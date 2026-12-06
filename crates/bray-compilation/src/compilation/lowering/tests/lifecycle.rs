@@ -11,7 +11,12 @@ fn empty_construction_skips_admission_but_preserves_implicit_calls() {
     for (declaration, initializer, admission, outcome_check) in [
         ("struct Value { payload: u64; }", "Value { payload = 1 }", false, false),
         ("struct Value { payload: u64 = risky(); }", "Value {}", false, true),
-        ("struct Value { construct() -> Self { risky(); return Value {}; } }", "Value()", false, true),
+        (
+            "struct Value { construct() -> Self { risky(); return Value {}; } }",
+            "Value()",
+            false,
+            true,
+        ),
         ("struct Value { destruct() { risky(); } }", "Value {}", true, true),
     ] {
         let source = format!(
@@ -32,7 +37,9 @@ fn empty_construction_skips_admission_but_preserves_implicit_calls() {
         let mir = lowered_mir(&lowered);
 
         assert_eq!(
-            mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::AdmitOutgoing { .. })),
+            mir.operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::AdmitOutgoing { .. })),
             admission,
             "{source}"
         );
@@ -59,7 +66,10 @@ fn panic_routes(mir: &bray_ir::MirUnit, matches: impl Fn(&MirOperationKind) -> b
         })
         .map(|block| match block.terminator().kind() {
             MirTerminatorKind::CheckCallOutcome { panicked, .. } => !matches!(
-                mir.block(panicked.target()).expect("fixture failure target must exist").terminator().kind(),
+                mir.block(panicked.target())
+                    .expect("fixture failure target must exist")
+                    .terminator()
+                    .kind(),
                 MirTerminatorKind::Unreachable
             ),
             _ => false,
@@ -69,9 +79,10 @@ fn panic_routes(mir: &bray_ir::MirUnit, matches: impl Fn(&MirOperationKind) -> b
 
 #[test]
 fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
-    for (destructor, unwinds) in
-        [("destruct() { if self.status == 0 { fail(); } }", true), ("destruct() { while self.status == 0 {} }", false)]
-    {
+    for (destructor, unwinds) in [
+        ("destruct() { if self.status == 0 { fail(); } }", true),
+        ("destruct() { while self.status == 0 {} }", false),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -98,12 +109,17 @@ fn owner_admission_failure_propagates_only_when_its_cleanup_can_unwind() {
             .expect("fixture root must contain its lambda")
             .clone();
 
-        let lambda = compilation.lowered_unit(inactive).expect("fixture lambda must lower successfully");
+        let lambda = compilation
+            .lowered_unit(inactive)
+            .expect("fixture lambda must lower successfully");
 
         assert!(!lambda.diagnostics().has_errors(), "{source}: {lambda:#?}");
 
         assert_eq!(
-            panic_routes(lowered_mir(&lambda), |kind| matches!(kind, MirOperationKind::AdmitOutgoing { .. })),
+            panic_routes(lowered_mir(&lambda), |kind| matches!(
+                kind,
+                MirOperationKind::AdmitOutgoing { .. }
+            )),
             [unwinds],
             "{source}"
         );
@@ -256,7 +272,9 @@ fn unit_valued_replacement_retains_old_owner_cleanup_exits() {
         .filter(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable));
 
     assert!(
-        failures.clone().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Panic { .. })),
+        failures
+            .clone()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Panic { .. })),
         "the old owner's possible panic has a failure continuation"
     );
 
@@ -270,7 +288,10 @@ fn unit_valued_replacement_retains_old_owner_cleanup_exits() {
         };
 
         for id in failure.operations() {
-            mir.operation(*id).expect("fixture MIR operation must exist").kind().for_each_operand(&mut count_transfer);
+            mir.operation(*id)
+                .expect("fixture MIR operation must exist")
+                .kind()
+                .for_each_operand(&mut count_transfer);
         }
 
         let terminator = failure.terminator().kind();
@@ -306,12 +327,17 @@ fn scoped_invocations_retain_distinct_inputs_and_clear_activity_before_exit() {
         "#
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let selections =
-            compilation.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .expect("fixture callable must have semantic selections");
 
         let scoped = selections
             .value()
@@ -390,14 +416,21 @@ fn borrowed_scoped_capability_retains_its_receiver_storage_through_exit() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("fixture callable must have a storage plan");
 
-    let dependencies =
-        compilation.dependency_contracts(key.clone()).expect("fixture `dependency_contracts` call must succeed");
+    let dependencies = compilation
+        .dependency_contracts(key.clone())
+        .expect("fixture `dependency_contracts` call must succeed");
 
     let (entry, _) = dependencies
         .value()
@@ -406,7 +439,9 @@ fn borrowed_scoped_capability_retains_its_receiver_storage_through_exit() {
         .find(|(site, _)| matches!(site, bray_bound_tree::BoundExecutionSite::ScopedEnter(_)))
         .expect("fixture lookup must find its expected value");
 
-    let expression = entry.expression().expect("fixture expression must retain its checked type or storage");
+    let expression = entry
+        .expression()
+        .expect("fixture expression must retain its checked type or storage");
 
     let (_, capability) = storage
         .value()
@@ -414,10 +449,15 @@ fn borrowed_scoped_capability_retains_its_receiver_storage_through_exit() {
         .find(|(_, loan)| loan.expression() == Some(expression))
         .expect("entry creates its receiver loan");
 
-    let receiver =
-        storage.value().root_identity(capability.access()).expect("fixture `root_identity` call must succeed");
+    let receiver = storage
+        .value()
+        .root_identity(capability.access())
+        .expect("fixture `root_identity` call must succeed");
 
-    assert!(matches!(storage.value().identity(receiver), Some(bray_bound_tree::StorageIdentity::Parameter(_))));
+    assert!(matches!(
+        storage.value().identity(receiver),
+        Some(bray_bound_tree::StorageIdentity::Parameter(_))
+    ));
 
     let liveness = compilation.liveness(key.clone()).expect("fixture `liveness` call must succeed");
 
@@ -454,11 +494,17 @@ fn asynchronous_scoped_phases_drive_selected_frames_and_shield_exit() {
         "#,
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let checked = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+        let checked = compilation
+            .async_analysis(key.clone())
+            .expect("fixture callable must complete async analysis");
 
         let phases = checked
             .value()
@@ -477,7 +523,9 @@ fn asynchronous_scoped_phases_drive_selected_frames_and_shield_exit() {
         assert!(mir.is_valid(), "scoped cleanup must forward its values through MIR edges");
 
         assert!(
-            mir.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
+            mir.blocks()
+                .iter()
+                .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
         );
 
         if !exit.is_empty() {
@@ -492,7 +540,10 @@ fn asynchronous_scoped_phases_drive_selected_frames_and_shield_exit() {
 fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
     for (enter, exit) in [
         ("enter() -> Result<bool, i32> { return Ok(true); }", "exit(pos lease: bool) {}"),
-        ("enter() -> bool { return true; }", "exit(pos lease: bool) -> Result<unit, i32> { return Ok(unit); }"),
+        (
+            "enter() -> bool { return true; }",
+            "exit(pos lease: bool) -> Result<unit, i32> { return Ok(unit); }",
+        ),
         (
             "enter() -> Result<bool, i32> { return Error(7); }",
             "exit(pos lease: bool) -> Result<unit, i32> { return Error(8); }",
@@ -518,12 +569,17 @@ fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
         "#
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let selections =
-            compilation.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .expect("fixture callable must have semantic selections");
 
         let scoped = selections
             .value()
@@ -535,8 +591,9 @@ fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
             })
             .expect("fixture selection must find its expected value");
 
-        let types =
-            compilation.expression_types(key.clone()).expect("fixture callable must complete expression typing");
+        let types = compilation
+            .expression_types(key.clone())
+            .expect("fixture callable must complete expression typing");
 
         assert!(scoped.failure_type().is_some());
 
@@ -551,7 +608,10 @@ fn fallible_scoped_phases_separate_the_capability_and_body_result_types() {
 
         let result = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered_mir(&result).is_valid(), "fallible scoped cleanup retains valid value ownership");
+        assert!(
+            lowered_mir(&result).is_valid(),
+            "fallible scoped cleanup retains valid value ownership"
+        );
     }
 }
 
@@ -574,7 +634,11 @@ fn fallible_scoped_exit_preserves_pending_control_outcomes() {
             "#
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
@@ -636,11 +700,17 @@ fn scoped_exit_errors_replace_the_body_result() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage flow");
+        let flow = compilation
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage flow");
 
         assert!(
             flow.value()
@@ -676,7 +746,11 @@ fn destructor_receiver_move_admits_before_transfer() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = destructor_body_key(&compilation);
 
@@ -697,7 +771,10 @@ fn destructor_receiver_move_admits_before_transfer() {
         })
         .expect("whole receiver transfer must be admitted");
 
-    assert!(matches!(admission.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
+    assert!(matches!(
+        admission.terminator().kind(),
+        MirTerminatorKind::CheckCallOutcome { .. }
+    ));
 
     assert_eq!(
         mir.operations()
@@ -745,11 +822,17 @@ fn default_failure_keeps_initialized_inputs_in_cleanup() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "main");
 
-        let result = compilation.lowered_unit(key).expect("construction failure must have an executable cleanup path");
+        let result = compilation
+            .lowered_unit(key)
+            .expect("construction failure must have an executable cleanup path");
 
         let mir = lowered_mir(&result);
 
@@ -789,7 +872,10 @@ fn default_failure_keeps_initialized_inputs_in_cleanup() {
             block.terminator().kind().for_each_successor(|target| pending.push(target));
         }
 
-        assert!(cleans_input, "default failure must reach lifecycle cleanup for the initialized guard");
+        assert!(
+            cleans_input,
+            "default failure must reach lifecycle cleanup for the initialized guard"
+        );
     }
 }
 
@@ -821,7 +907,11 @@ struct Receiver<T>
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_type_callable_member_body_key(&compilation, "receive"))
@@ -872,9 +962,13 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("fixture callable must have a storage plan");
 
-    let flow = compilation.storage_flow(key.clone()).expect("fixture callable must publish reached cleanup");
+    let flow = compilation
+        .storage_flow(key.clone())
+        .expect("fixture callable must publish reached cleanup");
 
     let required = flow
         .value()
@@ -888,7 +982,10 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
         .iter()
         .copied()
         .filter(|identity| {
-            matches!(storage.value().identity(*identity), Some(bray_bound_tree::StorageIdentity::LocalOwned(_)))
+            matches!(
+                storage.value().identity(*identity),
+                Some(bray_bound_tree::StorageIdentity::LocalOwned(_))
+            )
         })
         .collect::<Vec<_>>();
 
@@ -902,8 +999,9 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
         .and_then(|access| storage.value().access(access))
         .expect("the selected resource retains its checked root access");
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("resource cleanup must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("resource cleanup must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
@@ -919,7 +1017,10 @@ fn cleanup_materializes_every_verified_lifecycle_storage() {
     let cleanup_storages = cleanup_places
         .iter()
         .filter(|(storage, _)| {
-            lowered_mir(&lowered).storage(*storage).expect("fixture `storage` call must succeed").kind()
+            lowered_mir(&lowered)
+                .storage(*storage)
+                .expect("fixture `storage` call must succeed")
+                .kind()
                 != &bray_ir::MirStorageKind::Return
         })
         .map(|(storage, _)| *storage)
@@ -983,7 +1084,11 @@ fn assert_frame_admission_retains_capture(source: &str) {
         })
         .expect("factory keeps its staged guard before admission");
 
-    assert!(!flow.value().invocation_can_fail(invocation.into(), bray_symbols::DependencyFailureKind::Panic));
+    assert!(
+        !flow
+            .value()
+            .invocation_can_fail(invocation.into(), bray_symbols::DependencyFailureKind::Panic)
+    );
 
     assert!(
         flow.value().exits().iter().any(|exit| {
@@ -1021,7 +1126,12 @@ fn assert_frame_admission_retains_capture(source: &str) {
         owner: bray_ir::MirOutgoingOwner::FrameFactory(callee),
         ..
     } = mir
-        .operation(*admission.operations().last().expect("fixture sequence must contain its last item"))
+        .operation(
+            *admission
+                .operations()
+                .last()
+                .expect("fixture sequence must contain its last item"),
+        )
         .expect("fixture MIR operation must exist")
         .kind()
     {
@@ -1030,7 +1140,9 @@ fn assert_frame_admission_retains_capture(source: &str) {
         };
 
         assert!(matches!(
-            mir.storage(factory.storage()).expect("fixture `storage` call must succeed").kind(),
+            mir.storage(factory.storage())
+                .expect("fixture `storage` call must succeed")
+                .kind(),
             bray_ir::MirStorageKind::Temporary
         ));
 
@@ -1131,7 +1243,10 @@ fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
     let mir = lowered_mir(&lowered);
 
     let storages = |kind: bray_ir::MirStorageKind| {
-        mir.storages_with_ids().filter(|(_, storage)| *storage.kind() == kind).map(|(id, _)| id).collect::<Vec<_>>()
+        mir.storages_with_ids()
+            .filter(|(_, storage)| *storage.kind() == kind)
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>()
     };
 
     let destroyed = |storage| {
@@ -1140,9 +1255,10 @@ fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
     })
     };
 
-    let [local] =
-        storages(bray_ir::MirStorageKind::Local).into_iter().filter(|storage| destroyed(*storage)).collect::<Vec<_>>()
-            [..]
+    let [local] = storages(bray_ir::MirStorageKind::Local)
+        .into_iter()
+        .filter(|storage| destroyed(*storage))
+        .collect::<Vec<_>>()[..]
     else {
         panic!("fixture has one local owner: {mir:?}");
     };
@@ -1163,7 +1279,11 @@ fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
     };
 
     let operations = |block: &bray_ir::MirBlock| {
-        block.operations().iter().filter_map(|operation| mir.operation(*operation)).collect::<Vec<_>>()
+        block
+            .operations()
+            .iter()
+            .filter_map(|operation| mir.operation(*operation))
+            .collect::<Vec<_>>()
     };
 
     // The first cleanup reached after the local finalizer panics on the return route.
@@ -1190,7 +1310,11 @@ fn failed_finalizer_owner_is_destroyed_before_the_abandoned_result() {
 
             let mut successors = Vec::new();
 
-            block.terminator().kind().for_each_successor(|successor| successors.push(successor));
+            block
+                .terminator()
+                .kind()
+                .for_each_successor(|successor| successors.push(successor));
+
             pending.extend(successors.into_iter().rev());
         }
 
@@ -1254,24 +1378,28 @@ fn finalizer_cleanup_keeps_the_cancellation_its_body_can_enter() {
 
     let mir = lowered_mir(&lowered);
 
-    let cancellations =
-        mir.blocks()
-            .iter()
-            .filter(|block| {
-                block.operations().last().and_then(|operation| mir.operation(*operation)).is_some_and(
-                    |operation| matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()),
-                )
-            })
-            .filter_map(|block| match block.terminator().kind() {
-                MirTerminatorKind::CheckCallOutcome { cancelled, .. } => mir.block(cancelled.target()),
-                _ => None,
-            })
-            .collect::<Vec<_>>();
+    let cancellations = mir
+        .blocks()
+        .iter()
+        .filter(|block| {
+            block
+                .operations()
+                .last()
+                .and_then(|operation| mir.operation(*operation))
+                .is_some_and(|operation| matches!(operation.kind(), MirOperationKind::Call(call) if call.is_cleanup()))
+        })
+        .filter_map(|block| match block.terminator().kind() {
+            MirTerminatorKind::CheckCallOutcome { cancelled, .. } => mir.block(cancelled.target()),
+            _ => None,
+        })
+        .collect::<Vec<_>>();
 
     assert_eq!(cancellations.len(), 2, "{mir:?}");
 
     assert!(
-        cancellations.iter().all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)),
+        cancellations
+            .iter()
+            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Unreachable)),
         "{mir:?}"
     );
 }
@@ -1437,12 +1565,24 @@ fn caught_construction_lowers_only_its_checked_failure_routes() {
         })
         .expect("fixture has a selected construction");
 
-    let flow = compilation.storage_flow(key.clone()).expect("creation has checked storage flow");
+    let flow = compilation
+        .storage_flow(key.clone())
+        .expect("creation has checked storage flow");
 
-    assert!(flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Panic));
-    assert!(!flow.value().invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Cancellation));
+    assert!(
+        flow.value()
+            .invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Panic)
+    );
 
-    compilation.lowered_unit(key).expect("the construction lowers its caught panic without a cancellation route");
+    assert!(
+        !flow
+            .value()
+            .invocation_can_fail(construction.into(), bray_symbols::DependencyFailureKind::Cancellation)
+    );
+
+    compilation
+        .lowered_unit(key)
+        .expect("the construction lowers its caught panic without a cancellation route");
 }
 
 #[test]
@@ -1461,7 +1601,12 @@ fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
     let mir = lowered_mir(&lowered);
 
     let entry = mir
-        .block(mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed").states()[0].entry())
+        .block(
+            mir.frame_descriptor()
+                .expect("fixture `frame_descriptor` call must succeed")
+                .states()[0]
+                .entry(),
+        )
         .expect("fixture MIR block must exist");
 
     let MirTerminatorKind::Branch { condition, then_edge, else_edge } = entry.terminator().kind() else {
@@ -1470,8 +1615,10 @@ fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
 
     assert!(entry.operations().iter().any(|id| {
         let operation = mir.operation(*id).expect("fixture MIR operation must exist");
-        matches!(operation.kind(), MirOperationKind::Async(bray_ir::MirAsyncOperation::ObserveFrameCancellation))
-            && operation.result().map(bray_ir::MirOperand::Value).as_ref() == Some(condition)
+        matches!(
+            operation.kind(),
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ObserveFrameCancellation)
+        ) && operation.result().map(bray_ir::MirOperand::Value).as_ref() == Some(condition)
     }));
 
     let mut pending = vec![then_edge.target()];
@@ -1497,7 +1644,9 @@ fn inactive_frame_cancellation_cleans_captures_without_entering_body() {
             } = kind
             {
                 cleans_capture |= matches!(
-                    mir.storage(place.storage()).expect("fixture `storage` call must succeed").kind(),
+                    mir.storage(place.storage())
+                        .expect("fixture `storage` call must succeed")
+                        .kind(),
                     bray_ir::MirStorageKind::Parameter(_)
                 );
             }
@@ -1555,8 +1704,12 @@ fn scope_broadcast_visits_a_task_capability_consumed_by_scoped_exit() {
 
     assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 
-    let plans =
-        checked.value().exits().iter().filter(|plan| plan.scoped_exit() == Some(expression)).collect::<Vec<_>>();
+    let plans = checked
+        .value()
+        .exits()
+        .iter()
+        .filter(|plan| plan.scoped_exit() == Some(expression))
+        .collect::<Vec<_>>();
 
     assert!(!plans.is_empty());
 
@@ -1572,7 +1725,9 @@ fn scope_broadcast_visits_a_task_capability_consumed_by_scoped_exit() {
         assert!(!plan.lifecycle_resolution().contains(&access), "exit consumes the capability");
     }
 
-    let lowered = compilation.lowered_unit(key).expect("fixture lowers with its selected lifecycle");
+    let lowered = compilation
+        .lowered_unit(key)
+        .expect("fixture lowers with its selected lifecycle");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
@@ -1644,7 +1799,10 @@ fn scoped_exit_panic_broadcasts_only_for_newly_exited_owners() {
             operations(id).filter_map(|operation| match operation.kind() {
                 MirOperationKind::Cleanup {
                     phase: MirCleanupPhase::TaskCancellation, place, ..
-                } if mir.storage(place.storage()).is_some_and(|storage| storage.kind() == &MirStorageKind::Local) => {
+                } if mir
+                    .storage(place.storage())
+                    .is_some_and(|storage| storage.kind() == &MirStorageKind::Local) =>
+                {
                     Some(place.storage())
                 }
                 _ => None,
@@ -1721,7 +1879,10 @@ fn scoped_exit_panic_broadcasts_only_for_newly_exited_owners() {
             }
         }
 
-        assert!(!visited.iter().copied().any(invokes_exit), "the panic cannot invoke the scoped exit again");
+        assert!(
+            !visited.iter().copied().any(invokes_exit),
+            "the panic cannot invoke the scoped exit again"
+        );
 
         let discharges = visited.iter().copied().flat_map(operations).filter(|operation| matches!(
             operation.kind(), MirOperationKind::DischargeOutgoing { owner: MirOutgoingOwner::Invocation { selection, .. }, .. }
@@ -1747,7 +1908,10 @@ fn scoped_exit_panic_broadcasts_only_for_newly_exited_owners() {
 
 #[test]
 fn scoped_backing_rejection_reaches_the_catch_before_entering_the_scope() {
-    for exit in ["async exit(pos lease: bool) {}", "exit(pos lease: bool) -> Result<unit, i32> { return Ok(unit); }"] {
+    for exit in [
+        "async exit(pos lease: bool) {}",
+        "exit(pos lease: bool) -> Result<unit, i32> { return Ok(unit); }",
+    ] {
         let source = format!(
             r#"
         module app;
@@ -1770,7 +1934,10 @@ fn scoped_backing_rejection_reaches_the_catch_before_entering_the_scope() {
         let compilation = compilation(&source);
 
         let key = source_function_body_key(&compilation, "caller");
-        let selections = compilation.semantic_selections(key.clone()).expect("scoped use selects its entry");
+
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .expect("scoped use selects its entry");
 
         let scoped = selections
             .value()
@@ -1783,7 +1950,10 @@ fn scoped_backing_rejection_reaches_the_catch_before_entering_the_scope() {
             .expect("fixture has one scoped use");
 
         let expression = scoped.expression();
-        let storage = compilation.storage_flow(key.clone()).expect("scope publishes its reached exits");
+
+        let storage = compilation
+            .storage_flow(key.clone())
+            .expect("scope publishes its reached exits");
 
         assert!(!storage.value().invocation_can_fail(
             bray_bound_tree::BoundExecutionSite::ScopedEnter(expression),
@@ -1860,7 +2030,10 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
     );
 
     let key = source_function_body_key(&compilation, "caller");
-    let selected = compilation.semantic_selections(key.clone()).expect("scope has a selected entry");
+
+    let selected = compilation
+        .semantic_selections(key.clone())
+        .expect("scope has a selected entry");
 
     let expression = selected
         .value()
@@ -1872,7 +2045,10 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
         })
         .expect("fixture has one scoped use");
 
-    let storage = compilation.storage_plan(key.clone()).expect("scoped error has a planned result");
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("scoped error has a planned result");
+
     let region = storage.value().value_slot(expression).expect("scoped error has a slot");
     let result = storage.value().storage_type(region).expect("scoped result has a type");
     let lowered = compilation.lowered_unit(key).expect("committed scoped error lowers");
@@ -1918,7 +2094,10 @@ fn cancelled_scoped_entry_cleans_the_committed_error_without_running_exit() {
         .flat_map(|block| block.operations())
         .filter_map(|id| mir.operation(*id));
 
-    for expected in [bray_ir::MirCleanupPhase::TaskCancellation, bray_ir::MirCleanupPhase::LifecycleResolution] {
+    for expected in [
+        bray_ir::MirCleanupPhase::TaskCancellation,
+        bray_ir::MirCleanupPhase::LifecycleResolution,
+    ] {
         assert!(operations.clone().any(|operation| matches!(operation.kind(),
             MirOperationKind::Cleanup { phase, place, .. } if *phase == expected && place.storage() == owner.storage()
         )), "committed Error must own cleanup in {expected:?}");
@@ -1949,11 +2128,17 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let checked = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+    let checked = compilation
+        .async_analysis(key.clone())
+        .expect("fixture callable must complete async analysis");
 
     let exit = checked
         .value()
@@ -1982,7 +2167,10 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
         };
 
         if matches!(
-            mir.block(cancellation.edge().target()).expect("fixture MIR block must exist").terminator().kind(),
+            mir.block(cancellation.edge().target())
+                .expect("fixture MIR block must exist")
+                .terminator()
+                .kind(),
             MirTerminatorKind::Unreachable
         ) {
             shielded = true;
@@ -2033,7 +2221,9 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
                     assert_eq!(*phase, bray_ir::MirCleanupPhase::TaskCancellation);
 
                     broadcasts_task |= matches!(
-                        mir.storage(place.storage()).expect("fixture `storage` call must succeed").kind(),
+                        mir.storage(place.storage())
+                            .expect("fixture `storage` call must succeed")
+                            .kind(),
                         bray_ir::MirStorageKind::Parameter(0)
                     );
                 }
@@ -2043,7 +2233,9 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
                 {
                     assert!(
                         matches!(
-                            mir.storage(destination.storage()).expect("fixture `storage` call must succeed").kind(),
+                            mir.storage(destination.storage())
+                                .expect("fixture `storage` call must succeed")
+                                .kind(),
                             bray_ir::MirStorageKind::BroadcastLocal
                         ),
                         "broadcast preserves the suspended frame's pending state"
@@ -2054,7 +2246,11 @@ fn frame_broadcast_visits_captures_during_shielded_scoped_exit() {
             block.terminator().kind().for_each_successor(|next| pending.push(next));
         }
 
-        assert!(broadcasts_task, "state {} must broadcast its retained task", state.state().raw());
+        assert!(
+            broadcasts_task,
+            "state {} must broadcast its retained task",
+            state.state().raw()
+        );
     }
 }
 
@@ -2070,15 +2266,26 @@ fn frames_without_cancellation_obligations_have_empty_broadcasts() {
 
     assert!(mir.is_valid());
 
-    for state in mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed").states() {
+    for state in mir
+        .frame_descriptor()
+        .expect("fixture `frame_descriptor` call must succeed")
+        .states()
+    {
         let block = mir.block(state.retention().broadcast()).expect("fixture MIR block must exist");
 
         assert!(block.operations().is_empty());
 
-        assert!(matches!(block.terminator().kind(), MirTerminatorKind::Return { value: None, report: None }));
+        assert!(matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::Return { value: None, report: None }
+        ));
     }
 
-    assert!(!mir.storages().iter().any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BroadcastLocal)));
+    assert!(
+        !mir.storages()
+            .iter()
+            .any(|storage| matches!(storage.kind(), bray_ir::MirStorageKind::BroadcastLocal))
+    );
 }
 
 #[test]
@@ -2113,11 +2320,17 @@ fn ordinary_finalizers_keep_selected_execution_in_the_enclosing_cleanup() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let checked = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+        let checked = compilation
+            .async_analysis(key.clone())
+            .expect("fixture callable must complete async analysis");
 
         let selected = checked
             .value()
@@ -2189,14 +2402,24 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let checked = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+    let checked = compilation
+        .async_analysis(key.clone())
+        .expect("fixture callable must complete async analysis");
 
     assert!(
-        checked.value().suspensions().iter().any(|point| point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup)
+        checked
+            .value()
+            .suspensions()
+            .iter()
+            .any(|point| point.kind() == bray_bound_tree::AsyncSuspensionKind::Cleanup)
     );
 
     let selected = checked
@@ -2211,7 +2434,10 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.is_valid(), "ordinary async cleanup must obey MIR ownership and suspension contracts");
+    assert!(
+        mir.is_valid(),
+        "ordinary async cleanup must obey MIR ownership and suspension contracts"
+    );
 
     let retained = mir
         .operations()
@@ -2221,11 +2447,17 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
                 return None;
             }
 
-            operation.kind().cleanup_collection().and_then(|collection| collection.retention())
+            operation
+                .kind()
+                .cleanup_collection()
+                .and_then(|collection| collection.retention())
         })
         .collect::<Vec<_>>();
 
-    assert!(!retained.is_empty(), "failed finalizer quiescence preserves its checked continuation");
+    assert!(
+        !retained.is_empty(),
+        "failed finalizer quiescence preserves its checked continuation"
+    );
 
     for retention in retained {
         assert!(
@@ -2266,7 +2498,10 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         .operations()
         .iter()
         .filter(|operation| {
-            matches!(operation.kind(), MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. }))
+            matches!(
+                operation.kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::ComposeAwaitedFrame { .. })
+            )
         })
         .count();
 
@@ -2325,7 +2560,10 @@ fn ordinary_async_finalizers_suspend_with_live_owner_guards() {
         };
 
         assert!(matches!(
-            mir.block(cancellation.edge().target()).expect("fixture MIR block must exist").terminator().kind(),
+            mir.block(cancellation.edge().target())
+                .expect("fixture MIR block must exist")
+                .terminator()
+                .kind(),
             MirTerminatorKind::Unreachable
         ));
 
@@ -2374,7 +2612,11 @@ fn async_finalization_composes_with_local_owner_transitions() {
         "#
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "caller");
 
@@ -2418,7 +2660,11 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
 
         let application = compilation(&source);
 
-        assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+        assert!(
+            !application.check_diagnostics().has_errors(),
+            "{:?}",
+            application.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -2466,7 +2712,10 @@ fn failed_later_inputs_await_initialized_temporary_finalizers() {
             block.terminator().kind().for_each_successor(|target| pending.push(target));
         }
 
-        assert!(composed, "failed later input must compose the initialized input's async finalizer");
+        assert!(
+            composed,
+            "failed later input must compose the initialized input's async finalizer"
+        );
     }
 }
 
@@ -2488,7 +2737,11 @@ fn unconsumed_frame_results_await_their_finalizers() {
     "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -2505,7 +2758,10 @@ fn unconsumed_frame_results_await_their_finalizers() {
         })
         .collect::<Vec<_>>();
 
-    assert!(!suspended.is_empty(), "unconsumed completion cleanup must drive the result's finalizer");
+    assert!(
+        !suspended.is_empty(),
+        "unconsumed completion cleanup must drive the result's finalizer"
+    );
 
     for resume in suspended {
         let state = mir
@@ -2542,7 +2798,10 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
             false,
         ),
         ("async finalize() executes(total) { self.ready = false; }", false),
-        ("async finalize() -> Result<unit, bool> executes(pure, total) { return Error(true); }", false),
+        (
+            "async finalize() -> Result<unit, bool> executes(pure, total) { return Error(true); }",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -2561,7 +2820,11 @@ fn temporary_and_unconsumed_results_reuse_unconditional_completion() {
 
         let application = compilation(&source);
 
-        assert!(!application.check_diagnostics().has_errors(), "{source}: {:?}", application.check_diagnostics());
+        assert!(
+            !application.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            application.check_diagnostics()
+        );
 
         for name in ["input", "result"] {
             let lowered = crate::test_support::source_function_lowering(&application, name);
@@ -2666,7 +2929,9 @@ fn destructor_abandonment_applies_only_to_implicit_receiver_parts() {
                 ..
             }
             | MirOperationKind::Cleanup { place, .. } => !matches!(
-                body.storage(place.storage()).expect("fixture `storage` call must succeed").kind(),
+                body.storage(place.storage())
+                    .expect("fixture `storage` call must succeed")
+                    .kind(),
                 bray_ir::MirStorageKind::BorrowedParameter(0)
             ),
             _ => false,
@@ -2700,11 +2965,17 @@ fn inactive_future_cleanup_composes_without_result_storage() {
         "#
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let checked = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+        let checked = compilation
+            .async_analysis(key.clone())
+            .expect("fixture callable must complete async analysis");
 
         assert!(
             checked
@@ -2777,9 +3048,16 @@ fn destructor_nested_callable_does_not_inherit_receiver_abandonment() {
 
     let key = destructor_body_key(&compilation);
 
-    let bound = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+    let bound = compilation
+        .bound_unit(key.clone())
+        .expect("fixture callable must bind successfully");
 
-    let nested = bound.value().nested_units().first().expect("fixture sequence must contain its first item").clone();
+    let nested = bound
+        .value()
+        .nested_units()
+        .first()
+        .expect("fixture sequence must contain its first item")
+        .clone();
 
     for (key, receiver_cleanup) in [(key, true), (nested, false)] {
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
@@ -2854,9 +3132,15 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
         "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
-    let keys = application.declared_unit_keys_for_test().expect("fixture declarations must resolve their units");
+    let keys = application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units");
 
     let finalizers = keys
         .into_iter()
@@ -2877,7 +3161,11 @@ fn returned_error_owns_a_future_extracted_from_a_nullable_binding() {
 
 #[test]
 fn destructor_receiver_cleanup_uses_the_consuming_context() {
-    for (execution, completed, valid) in [("async ", false, true), ("", false, false), ("", true, true)] {
+    for (execution, completed, valid) in [
+        ("async ", false, true),
+        ("", false, false),
+        ("", true, true),
+    ] {
         let finalizer = if completed {
             "async finalize() executes(pure, total) {}"
         } else {
@@ -2906,7 +3194,11 @@ fn destructor_receiver_cleanup_uses_the_consuming_context() {
         ));
 
         if valid {
-            assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{:?}",
+                application.check_diagnostics()
+            );
 
             let lowered = crate::test_support::source_function_lowering(&application, "root");
 
@@ -2940,7 +3232,11 @@ async func root(pos holder: Holder) {}
 fn destructor_receiver_tail_collects_inactive_future_incidents() {
     let application = compilation(INACTIVE_FUTURE_DESTRUCTOR_TAIL);
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let key = destructor_body_key(&application);
 
@@ -2952,7 +3248,9 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
     // Its normal incidents need the body's pending collection.
     assert!(body.result().value().storage_flow().has_report_collection(None));
 
-    let lowered = application.lowered_unit(key).expect("fixture destructor must lower successfully");
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
 
     let mir = lowered_mir(&lowered);
 
@@ -2970,11 +3268,17 @@ fn destructor_receiver_tail_collects_inactive_future_incidents() {
 fn destructor_receiver_tail_resolves_inactive_futures_as_structural_disposal() {
     let application = compilation(INACTIVE_FUTURE_DESTRUCTOR_TAIL);
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let key = destructor_body_key(&application);
 
-    let lowered = application.lowered_unit(key).expect("fixture destructor must lower successfully");
+    let lowered = application
+        .lowered_unit(key)
+        .expect("fixture destructor must lower successfully");
 
     let mir = lowered_mir(&lowered);
 
@@ -3048,7 +3352,11 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
         ));
 
         if valid {
-            assert!(!application.check_diagnostics().has_errors(), "{owner}: {:?}", application.check_diagnostics());
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{owner}: {:?}",
+                application.check_diagnostics()
+            );
 
             let lowered = crate::test_support::source_function_lowering(&application, "main");
 
@@ -3064,9 +3372,10 @@ fn destructor_receiver_inactive_futures_resolve_at_synchronous_ownership_ends() 
 
 #[test]
 fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_context() {
-    for (finalizer, valid) in
-        [("async finalize() executes(pure, total) {}", true), ("async finalize() { await pause(); }", false)]
-    {
+    for (finalizer, valid) in [
+        ("async finalize() executes(pure, total) {}", true),
+        ("async finalize() { await pause(); }", false),
+    ] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -3090,7 +3399,11 @@ fn destructor_receiver_cleanup_excludes_consumed_parts_and_preserves_local_conte
         ));
 
         if valid {
-            assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{:?}",
+                application.check_diagnostics()
+            );
 
             let key = destructor_body_key(&application);
 
@@ -3129,13 +3442,22 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
     "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&application, "pending");
 
     let mir = lowered_mir(&lowered);
 
-    assert!(mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed").capture_cleanup().is_some());
+    assert!(
+        mir.frame_descriptor()
+            .expect("fixture `frame_descriptor` call must succeed")
+            .capture_cleanup()
+            .is_some()
+    );
 
     let mut cancellation_entries = 0;
 
@@ -3173,9 +3495,10 @@ fn retained_capture_cleanup_publishes_frame_outcomes() {
 
 #[test]
 fn destructor_receiver_tail_retains_normal_completion() {
-    for (fields, body, reports) in
-        [("", "assert(true);", false), ("action: func() -> unit executes(total);", "self.action();", true)]
-    {
+    for (fields, body, reports) in [
+        ("", "assert(true);", false),
+        ("action: func() -> unit executes(total);", "self.action();", true),
+    ] {
         // The child keeps a receiver tail whose own cleanup reports nothing.
         let source = r#"
         module app;
@@ -3198,7 +3521,11 @@ fn destructor_receiver_tail_retains_normal_completion() {
 
         let application = compilation(&source);
 
-        assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+        assert!(
+            !application.check_diagnostics().has_errors(),
+            "{:?}",
+            application.check_diagnostics()
+        );
 
         let key = destructor_body_key(&application);
 
@@ -3206,13 +3533,18 @@ fn destructor_receiver_tail_retains_normal_completion() {
 
         let mir = lowered_mir(&lowered);
 
-        let tail = mir.cleanup_continuation().expect("fixture `cleanup_continuation` call must succeed");
+        let tail = mir
+            .cleanup_continuation()
+            .expect("fixture `cleanup_continuation` call must succeed");
 
         assert!(mir.is_valid(), "{source}");
 
         assert_eq!(
             tail.entries().iter().any(|entry| matches!(
-                mir.block(entry.handoff()).expect("fixture MIR block must exist").terminator().kind(),
+                mir.block(entry.handoff())
+                    .expect("fixture MIR block must exist")
+                    .terminator()
+                    .kind(),
                 MirTerminatorKind::Return { report: Some(_), .. }
             )),
             reports,
@@ -3315,7 +3647,10 @@ fn scoped_exit_replacement_keeps_a_caught_success_reachable() {
             .expect("caller matches the caught result");
 
         for arm in caught.arms() {
-            assert!(flow.value().is_block_reachable(arm.body()), "{body}: every caught outcome remains reachable");
+            assert!(
+                flow.value().is_block_reachable(arm.body()),
+                "{body}: every caught outcome remains reachable"
+            );
         }
     }
 }
@@ -3505,7 +3840,11 @@ fn fallible_scoped_exit_retains_its_error_quiescence_continuation() {
                     quiescence += 1;
 
                     assert!(
-                        collection.as_ref().expect("fixture optional value must be present").retention().is_some(),
+                        collection
+                            .as_ref()
+                            .expect("fixture optional value must be present")
+                            .retention()
+                            .is_some(),
                         "{execution}, {body}: scoped error quiescence retains its caller continuation"
                     );
                 }
@@ -3609,7 +3948,9 @@ fn scoped_structural_cleanup_retires_the_source_initialization_guard() {
             };
 
             if !matches!(
-                mir.storage(place.storage()).expect("fixture `storage` call must succeed").kind(),
+                mir.storage(place.storage())
+                    .expect("fixture `storage` call must succeed")
+                    .kind(),
                 bray_ir::MirStorageKind::Local
             ) {
                 continue;
@@ -3684,7 +4025,11 @@ fn scoped_result_completion_reaches_the_following_return() {
 
             let mir = lowered_mir(&lowered);
 
-            assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
 
             assert!(mir.is_valid());
 
@@ -3704,7 +4049,10 @@ fn scoped_result_completion_reaches_the_following_return() {
                 })
             };
 
-            assert!(returns, "the checked with result must continue to its following return: {source}");
+            assert!(
+                returns,
+                "the checked with result must continue to its following return: {source}"
+            );
         }
     }
 }
@@ -3737,7 +4085,9 @@ fn discard_spellings_preserve_owned_storage_and_lifecycle_requirements() {
             let compilation = compilation(&source);
             let key = source_function_body_key(&compilation, "root");
 
-            let lowered = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+            let lowered = compilation
+                .lowered_unit(key.clone())
+                .expect("fixture callable must lower successfully");
 
             match expected {
                 Some(kind) => {
@@ -3748,7 +4098,9 @@ fn discard_spellings_preserve_owned_storage_and_lifecycle_requirements() {
                     assert!(lowered.diagnostics().is_empty(), "{source}: {lowered:#?}");
                     assert!(lowered.value().is_some());
 
-                    let storage = compilation.storage_plan(key).expect("fixture callable must have a storage plan");
+                    let storage = compilation
+                        .storage_plan(key)
+                        .expect("fixture callable must have a storage plan");
 
                     assert!(
                         storage.value().bindings().iter().any(|(target, _)| matches!(

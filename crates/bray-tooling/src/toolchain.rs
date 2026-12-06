@@ -29,7 +29,14 @@ pub fn llvm_tool_path(tool: DiagnosticLlvmToolRole) -> Result<PathBuf, LlvmToolP
 
     executable
         .ancestors()
-        .map(|ancestor| ancestor.join("toolchains").join("llvm").join("active").join("bin").join(&executable_name))
+        .map(|ancestor| {
+            ancestor
+                .join("toolchains")
+                .join("llvm")
+                .join("active")
+                .join("bin")
+                .join(&executable_name)
+        })
         .find_map(|path| match probe_tool_candidate(tool, &path) {
             Ok(true) => Some(Ok(path)),
             Ok(false) => None,
@@ -126,7 +133,12 @@ impl std::fmt::Display for LlvmToolPathError {
                 }
             }
             Self::CandidateInspection { tool, path, error } => {
-                write!(formatter, "could not inspect {} candidate {}: {error}", tool.executable_name(), path.display())
+                write!(
+                    formatter,
+                    "could not inspect {} candidate {}: {error}",
+                    tool.executable_name(),
+                    path.display()
+                )
             }
             Self::InvalidCandidate { tool, path } => write!(
                 formatter,

@@ -24,7 +24,10 @@ fn validate_cleanup_continuation(unit: &MirUnit) -> Option<()> {
     };
 
     if !matches!(unit.kind(), crate::MirUnitKind::Synchronous)
-        || !matches!(unit.storage(continuation.context())?.kind(), crate::MirStorageKind::Parameter(1))
+        || !matches!(
+            unit.storage(continuation.context())?.kind(),
+            crate::MirStorageKind::Parameter(1)
+        )
         || continuation.selector().storage() != continuation.context()
         || !matches!(continuation.selector().projections(), [first, second]
             if matches!(first.kind(), crate::MirProjectionKind::Dereference)
@@ -65,9 +68,14 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
 
     let (shutdown, preceding) = operations.split_last()?;
 
-    let selects_entries = host.requirements().requires_role(bray_runtime_interface::RuntimeAbiRole::TestEntrySelection);
+    let selects_entries = host
+        .requirements()
+        .requires_role(bray_runtime_interface::RuntimeAbiRole::TestEntrySelection);
 
-    if !matches!(shutdown, crate::MirOperationKind::Host(crate::MirHostOperation::StructuredShutdown { .. })) {
+    if !matches!(
+        shutdown,
+        crate::MirOperationKind::Host(crate::MirHostOperation::StructuredShutdown { .. })
+    ) {
         return None;
     }
 
@@ -96,12 +104,18 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
 
     let (admission, preceding) = preceding.split_first()?;
 
-    if !matches!(admission, crate::MirOperationKind::Host(crate::MirHostOperation::BeginProductEntry)) {
+    if !matches!(
+        admission,
+        crate::MirOperationKind::Host(crate::MirHostOperation::BeginProductEntry)
+    ) {
         return None;
     }
 
     let materialized = preceding.partition_point(|operation| {
-        matches!(operation, crate::MirOperationKind::Host(crate::MirHostOperation::MaterializeStatic { .. }))
+        matches!(
+            operation,
+            crate::MirOperationKind::Host(crate::MirHostOperation::MaterializeStatic { .. })
+        )
     });
 
     let entries = &preceding[materialized..];
@@ -146,7 +160,10 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
             return None;
         };
 
-        if [executed, observed, resolved].into_iter().any(|entry| usize::try_from(entry.slot()) != Ok(expected)) {
+        if [executed, observed, resolved]
+            .into_iter()
+            .any(|entry| usize::try_from(entry.slot()) != Ok(expected))
+        {
             return None;
         }
     }
@@ -166,7 +183,10 @@ fn validate_host_sequence(unit: &MirUnit) -> Option<()> {
 
 fn validate_frame_descriptor(unit: &MirUnit) -> Option<()> {
     if unit.frame_descriptor().is_none()
-        && unit.storages().iter().any(|storage| matches!(storage.kind(), crate::MirStorageKind::FrameCompletion))
+        && unit
+            .storages()
+            .iter()
+            .any(|storage| matches!(storage.kind(), crate::MirStorageKind::FrameCompletion))
     {
         return None;
     }
@@ -207,7 +227,12 @@ fn validate_frame_descriptor(unit: &MirUnit) -> Option<()> {
 
     match (descriptor.completion_state(), completions.next()) {
         (Some(state), Some((storage, value))) => {
-            if !descriptor.states().iter().find(|entry| entry.state() == state)?.retention().is_completion_cleanup()
+            if !descriptor
+                .states()
+                .iter()
+                .find(|entry| entry.state() == state)?
+                .retention()
+                .is_completion_cleanup()
                 || value.ty() != descriptor.result_type()
                 || !descriptor
                     .states()

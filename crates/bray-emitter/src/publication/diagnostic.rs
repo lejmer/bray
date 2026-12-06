@@ -35,7 +35,8 @@ impl PublicationDiagnostics {
     }
 
     pub(super) fn into_bag(mut self) -> DiagnosticBag {
-        self.pending.sort_by(|left, right| left.error.artifact().cmp(right.error.artifact()));
+        self.pending
+            .sort_by(|left, right| left.error.artifact().cmp(right.error.artifact()));
 
         let mut bag = DiagnosticBag::with_capacity(self.pending.len());
         let mut next_id = 0_u32;
@@ -245,12 +246,18 @@ mod tests {
     #[test]
     fn publication_failures_map_to_exact_structured_diagnostics() {
         let cases = [
-            (PublicationErrorKind::Read(io::ErrorKind::NotFound), DiagnosticKind::EmissionArtifactReadFailed),
+            (
+                PublicationErrorKind::Read(io::ErrorKind::NotFound),
+                DiagnosticKind::EmissionArtifactReadFailed,
+            ),
             (
                 PublicationErrorKind::LengthMismatch { expected: 1, actual: 2 },
                 DiagnosticKind::EmissionArtifactLengthMismatch,
             ),
-            (PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe), DiagnosticKind::EmissionArtifactFlushFailed),
+            (
+                PublicationErrorKind::Flush(io::ErrorKind::BrokenPipe),
+                DiagnosticKind::EmissionArtifactFlushFailed,
+            ),
         ];
 
         for (error, expected) in cases {
@@ -290,8 +297,14 @@ mod tests {
                 PublicationErrorKind::ManagedPublicationUnsupported,
                 DiagnosticKind::EmissionManagedPublicationUnsupported,
             ),
-            (PublicationErrorKind::GenerationCollision, DiagnosticKind::EmissionGenerationCollision),
-            (PublicationErrorKind::InvalidGenerationManifest, DiagnosticKind::EmissionGenerationManifestInvalid),
+            (
+                PublicationErrorKind::GenerationCollision,
+                DiagnosticKind::EmissionGenerationCollision,
+            ),
+            (
+                PublicationErrorKind::InvalidGenerationManifest,
+                DiagnosticKind::EmissionGenerationManifestInvalid,
+            ),
         ];
 
         for (index, (kind, expected)) in cases.into_iter().enumerate() {

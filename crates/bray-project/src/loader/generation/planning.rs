@@ -166,7 +166,11 @@ fn target_plan(
         )
     })?;
 
-    Ok(crate::ProjectTargetBuildPlan::new(target.clone(), packages.into(), products.into()))
+    Ok(crate::ProjectTargetBuildPlan::new(
+        target.clone(),
+        packages.into(),
+        products.into(),
+    ))
 }
 
 fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
@@ -175,7 +179,10 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
             let tool = generator.tool();
 
             let tool_package = graph.package(tool.product().package()).ok_or_else(|| {
-                let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                let path = package
+                    .path()
+                    .beneath(std::path::Path::new(""))
+                    .join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                 ProjectLoadError::unknown_dependency_package(
                     path,
@@ -189,7 +196,10 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
                 .iter()
                 .find(|product| product.identity() == tool.product())
                 .ok_or_else(|| {
-                    let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                    let path = package
+                        .path()
+                        .beneath(std::path::Path::new(""))
+                        .join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                     ProjectLoadError::unknown_dependency_product(
                         path,
@@ -208,7 +218,10 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
             }
 
             if !product.targets().contains(tool.target()) {
-                let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
+                let path = package
+                    .path()
+                    .beneath(std::path::Path::new(""))
+                    .join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
                 return Err(ProjectLoadError::dependency_target_unavailable(
                     path,
@@ -240,7 +253,9 @@ fn validate_tools(graph: &ProjectGraph) -> Result<(), ProjectLoadError> {
 fn node_dependencies(graph: &ProjectGraph, node: &Node) -> Result<Vec<Node>, ProjectLoadError> {
     match node {
         Node::Product { product: identity, target } => {
-            let package = graph.package(identity.package()).expect("product work node must have its validated owner");
+            let package = graph
+                .package(identity.package())
+                .expect("product work node must have its validated owner");
 
             let product = package
                 .products()
@@ -313,9 +328,14 @@ pub(super) fn failure(
     name: &str,
     failure: Failure,
 ) -> ProjectLoadError {
-    let package = graph.package(package).expect("generator failure must have a validated owning package");
+    let package = graph
+        .package(package)
+        .expect("generator failure must have a validated owning package");
 
-    let path = package.path().beneath(std::path::Path::new("")).join(crate::PACKAGE_MANIFEST_FILE_NAME);
+    let path = package
+        .path()
+        .beneath(std::path::Path::new(""))
+        .join(crate::PACKAGE_MANIFEST_FILE_NAME);
 
     ProjectLoadError::Generator {
         path,

@@ -95,7 +95,8 @@ where
         // Returned contracts can retain storage directly without a syntactic returned loan.
         // Exact reference identity is not needed to reject a dependency on a dying local.
         let live = self.execution.retained_storage.iter().copied().filter(|access| {
-            self.liveness.is_live_across_scope(block, exit, BoundDependencySubject::StorageAccess(*access))
+            self.liveness
+                .is_live_across_scope(block, exit, BoundDependencySubject::StorageAccess(*access))
         });
 
         let expired = report_storage
@@ -118,7 +119,11 @@ where
     fn evaluation_scope(&self) -> Option<bray_bound_tree::StorageScope> {
         let block = match self.request.root() {
             crate::CheckerUnitRoot::CallableBody(id) => {
-                let body = self.request.view().callable_body(id).expect("the unit root callable body is bound");
+                let body = self
+                    .request
+                    .view()
+                    .callable_body(id)
+                    .expect("the unit root callable body is bound");
 
                 match body.kind() {
                     bray_bound_tree::BoundCallableBodyKind::Block(block) => Some(block),
@@ -265,7 +270,10 @@ where
             .and_then(|node| bound_node_origin(self.request, node))
             .map(|origin| origin.source_anchor())
             .unwrap_or_else(|| {
-                self.storage.access(access).expect("retained dependency has its planned access").source()
+                self.storage
+                    .access(access)
+                    .expect("retained dependency has its planned access")
+                    .source()
             });
 
         self.diagnostics.record(
@@ -289,7 +297,9 @@ where
 
         for borrow in state.active_borrows.union(&carried_borrows).copied() {
             if !carried_borrows.contains(&borrow)
-                && !self.liveness.is_owner_retained_by(expression, BoundDependencySubject::BorrowCapability(borrow))
+                && !self
+                    .liveness
+                    .is_owner_retained_by(expression, BoundDependencySubject::BorrowCapability(borrow))
             {
                 continue;
             }
@@ -305,8 +315,10 @@ where
                 continue;
             }
 
-            let Some(identity) =
-                self.storage.root_identity(capability.access()).and_then(|root| self.storage.identity(root))
+            let Some(identity) = self
+                .storage
+                .root_identity(capability.access())
+                .and_then(|root| self.storage.identity(root))
             else {
                 continue;
             };
@@ -389,8 +401,11 @@ mod tests {
 
         let dependency = SourceSpan::new(source, TextRange::new(TextSize::new(2), TextSize::new(7)));
 
-        let diagnostics =
-            DiagnosticBag::single(escaping_storage_dependency_diagnostic(DiagnosticId::new(0), primary, dependency));
+        let diagnostics = DiagnosticBag::single(escaping_storage_dependency_diagnostic(
+            DiagnosticId::new(0),
+            primary,
+            dependency,
+        ));
 
         assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
     }

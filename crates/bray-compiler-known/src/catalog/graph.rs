@@ -157,7 +157,10 @@ fn find_by_key<'items, T, K>(items: &'items [T], key: &K, item_key: impl Fn(&T) 
 where
     K: Ord,
 {
-    items.binary_search_by(|item| item_key(item).cmp(key)).ok().and_then(|index| items.get(index))
+    items
+        .binary_search_by(|item| item_key(item).cmp(key))
+        .ok()
+        .and_then(|index| items.get(index))
 }
 
 #[cfg(test)]
@@ -249,7 +252,10 @@ mod tests {
             id: CompilerKnownScopeId::new(0),
             key: scope_key("Ambient"),
             location: CatalogScopeLocation::Ambient,
-            declaration_ids: Cow::Owned(vec![CompilerKnownDeclarationId::new(0), CompilerKnownDeclarationId::new(1)]),
+            declaration_ids: Cow::Owned(vec![
+                CompilerKnownDeclarationId::new(0),
+                CompilerKnownDeclarationId::new(1),
+            ]),
             value_ids: Cow::Borrowed(&[]),
         }
     }

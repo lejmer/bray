@@ -51,7 +51,11 @@ fn copyable_constraints_apply_inside_generic_bodies_and_at_instantiation() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -153,12 +157,18 @@ fn trait_satisfaction_constraints_select_exact_implementations() {
 fn generic_constraint_results_are_cached_by_exact_substitution() {
     let compilation = compilation(TRUE_CONSTRAINED_CALL);
 
-    let graph = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let graph = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let function = graph
         .functions()
         .iter()
-        .find(|function| graph.member_name(function.id().into()).is_some_and(|name| name.as_str() == "constrained"))
+        .find(|function| {
+            graph
+                .member_name(function.id().into())
+                .is_some_and(|name| name.as_str() == "constrained")
+        })
         .unwrap_or_else(|| panic!("constrained function must be declared"));
 
     let symbol = function.id().into();
@@ -214,7 +224,11 @@ fn members_of_generic_types_come_from_their_constraints() {
             "#
         ));
 
-        assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), Vec::from_iter(expected), "{ty} {member}");
+        assert_eq!(
+            diagnostic_kinds(compilation.check_diagnostics()),
+            Vec::from_iter(expected),
+            "{ty} {member}"
+        );
     }
 }
 

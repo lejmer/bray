@@ -20,7 +20,11 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
         return Ok(None);
     };
 
-    if !unit.operations().iter().any(|operation| selected_cleanup(operation.kind()).is_some()) {
+    if !unit
+        .operations()
+        .iter()
+        .any(|operation| selected_cleanup(operation.kind()).is_some())
+    {
         return Ok(None);
     }
 
@@ -41,10 +45,15 @@ pub fn expand_lifecycle_continuations<C: SyntheticLoweringContext + ?Sized>(
     let mut index = 0;
 
     while index < builder.block_count() {
-        let block =
-            MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated MIR block identity fits u32"));
+        let block = MirBlockId::from_slot(
+            unit.unit(),
+            u32::try_from(index).expect("allocated MIR block identity fits u32"),
+        );
 
-        while builder.last_operation(block).is_some_and(|operation| selected_cleanup(operation.kind()).is_some()) {
+        while builder
+            .last_operation(block)
+            .is_some_and(|operation| selected_cleanup(operation.kind()).is_some())
+        {
             if !lowerer.expand_cleanup_tail(&mut builder, block)? {
                 break;
             }
@@ -100,9 +109,13 @@ fn selected_cleanup(
 
 impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     fn expand_cleanup_tail(&mut self, builder: &mut MirUnitBuilder, block: MirBlockId) -> Result<bool, C::Error> {
-        let (role, place, _) =
-            selected_cleanup(builder.last_operation(block).expect("selected cleanup has a final operation").kind())
-                .expect("selected cleanup retains its operation contract");
+        let (role, place, _) = selected_cleanup(
+            builder
+                .last_operation(block)
+                .expect("selected cleanup has a final operation")
+                .kind(),
+        )
+        .expect("selected cleanup retains its operation contract");
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
 
@@ -136,7 +149,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             panic!("structural cleanup must end at its established continuation");
         };
 
-        assert!(continuation.arguments().is_empty(), "cleanup carries pending owners in established storage");
+        assert!(
+            continuation.arguments().is_empty(),
+            "cleanup carries pending owners in established storage"
+        );
 
         let continuation = continuation.target();
 
@@ -147,7 +163,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             selected_cleanup(&kind).expect("selected structural cleanup retains its collection");
 
         let finish = if discharge {
-            builder.push_block(source.clone(), builder.block_kind(block)).map_err(|cause| self.capacity_error(cause))?
+            builder
+                .push_block(source.clone(), builder.block_kind(block))
+                .map_err(|cause| self.capacity_error(cause))?
         } else {
             continuation
         };

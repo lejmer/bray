@@ -161,7 +161,10 @@ impl ConstantCallRequest {
         let mut seen = std::collections::BTreeSet::new();
 
         self.implementation_witnesses = shared_slice(
-            witnesses.into_iter().chain(self.selected_implementation).filter(|witness| seen.insert(*witness)),
+            witnesses
+                .into_iter()
+                .chain(self.selected_implementation)
+                .filter(|witness| seen.insert(*witness)),
         );
 
         self

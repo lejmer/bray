@@ -59,12 +59,16 @@ impl PathSyntax {
 
     /// Returns identifier tokens in source order.
     pub fn identifier_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(self.start).filter(|token| token.kind() == SyntaxKind::IdentifierToken)
+        self.node
+            .syntax_tokens(self.start)
+            .filter(|token| token.kind() == SyntaxKind::IdentifierToken)
     }
 
     /// Returns dot tokens in source order.
     pub fn dot_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.syntax_tokens(self.start).filter(|token| token.kind() == SyntaxKind::DotToken)
+        self.node
+            .syntax_tokens(self.start)
+            .filter(|token| token.kind() == SyntaxKind::DotToken)
     }
 
     /// Returns descendant syntax tokens in source order.

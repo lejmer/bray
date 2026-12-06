@@ -25,13 +25,24 @@ pub(crate) fn await_frame(
     cancellation: MirCleanupEdge,
 ) -> Result<Option<MirValueId>, MirCapacityError> {
     // Emitted nodes independently retain the same immutable source provenance.
-    let destination =
-        completion.map(|ty| builder.push_storage(source.clone(), MirStorageKind::Temporary, ty)).transpose()?;
+    let destination = completion
+        .map(|ty| builder.push_storage(source.clone(), MirStorageKind::Temporary, ty))
+        .transpose()?;
 
     let composition =
         destination.map_or(bray_ir::MirFrameComposition::Abandon, bray_ir::MirFrameComposition::Completion);
 
-    compose_frame(builder, current, source, parent, frame, composition, state, cancellation, completion)
+    compose_frame(
+        builder,
+        current,
+        source,
+        parent,
+        frame,
+        composition,
+        state,
+        cancellation,
+        completion,
+    )
 }
 
 /// Composes the checked child disposition using the enclosing continuation and collection.

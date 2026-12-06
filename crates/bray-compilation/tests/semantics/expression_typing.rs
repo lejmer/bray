@@ -10,7 +10,10 @@ use bray_symbols::ConstantValueKind;
 fn panic_arguments_require_one_message_before_lowering() {
     for (call, count) in [("panic()", 0), ("panic(\"one\", \"two\")", 2)] {
         for modifier in ["", "async "] {
-            for statement in [format!("{call};"), format!("for item in 0..2 {{ {call}; }}")] {
+            for statement in [
+                format!("{call};"),
+                format!("for item in 0..2 {{ {call}; }}"),
+            ] {
                 let source = format!("module app; {modifier}func main() {{ {statement} }}");
                 let compilation = compilation(&source);
                 let diagnostics = compilation.check_diagnostics();
@@ -58,7 +61,13 @@ fn panic_arguments_reject_names_before_the_mapping_is_erased() {
 
         let span = diagnostic.primary_span().expect("argument name retains its source");
 
-        assert_eq!(compilation.source(span.source_id()).expect("source exists").text_slice(span.range()), Some(name));
+        assert_eq!(
+            compilation
+                .source(span.source_id())
+                .expect("source exists")
+                .text_slice(span.range()),
+            Some(name)
+        );
 
         let lowered = compilation
             .lowered_unit(source_callable_body_key(&compilation))
@@ -70,7 +79,11 @@ fn panic_arguments_reject_names_before_the_mapping_is_erased() {
 
 #[test]
 fn panic_arguments_accept_one_string_with_an_optional_trailing_comma() {
-    for call in ["panic(\"message\")", "panic(\"message\",)", "panic(make_message(text = \"message\"))"] {
+    for call in [
+        "panic(\"message\")",
+        "panic(\"message\",)",
+        "panic(make_message(text = \"message\"))",
+    ] {
         for modifier in ["", "async "] {
             let source = format!(
                 "module app; func make_message(text: string) -> string {{ return text; }} \
@@ -79,7 +92,11 @@ fn panic_arguments_accept_one_string_with_an_optional_trailing_comma() {
 
             let compilation = compilation(&source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
 
             let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -109,7 +126,11 @@ fn panic_and_assertion_arguments_preserve_required_message_and_condition_types()
 
 #[test]
 fn assertion_arguments_keep_their_condition_and_optional_message_grammar() {
-    for call in ["assert()", "assert(true, \"one\", \"two\")", "assert(condition = true)"] {
+    for call in [
+        "assert()",
+        "assert(true, \"one\", \"two\")",
+        "assert(condition = true)",
+    ] {
         let source = format!("module app; func main() {{ {call}; }}");
         let compilation = compilation(&source);
 
@@ -162,8 +183,9 @@ trusted internal func handle_read(
 
     let key = source_function_body_key(&compilation, "main");
 
-    let selections =
-        compilation.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
+    let selections = compilation
+        .semantic_selections(key.clone())
+        .expect("fixture callable must have semantic selections");
 
     let diagnostic = selections
         .diagnostics()
@@ -177,7 +199,9 @@ trusted internal func handle_read(
 
     let span = diagnostic.primary_span().expect("type error must retain its argument span");
 
-    let source = compilation.source(span.source_id()).expect("fixture `source` call must succeed");
+    let source = compilation
+        .source(span.source_id())
+        .expect("fixture `source` call must succeed");
 
     assert_eq!(source.text_slice(span.range()).map(str::trim), Some("handle"));
 
@@ -204,8 +228,9 @@ trusted func choose(pos choice: bool) -> usize {{ return {expression}; }}"#
         let compilation = compilation(&source);
         let key = source_callable_body_key(&compilation);
 
-        let selections =
-            compilation.semantic_selections(key.clone()).expect("diverging call must retain its selected signature");
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .expect("diverging call must retain its selected signature");
 
         assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
@@ -219,8 +244,13 @@ trusted func choose(pos choice: bool) -> usize {{ return {expression}; }}"#
 
 #[test]
 fn unrepresentable_literals_publish_recovery_values_and_diagnostics() {
-    let compilation =
-        compilation(concat!("module app;\n", "func main()\n", "{\n", "    let value: i8 = 128;\n", "}\n",));
+    let compilation = compilation(concat!(
+        "module app;\n",
+        "func main()\n",
+        "{\n",
+        "    let value: i8 = 128;\n",
+        "}\n",
+    ));
 
     let key = source_callable_body_key(&compilation);
 
@@ -229,7 +259,13 @@ fn unrepresentable_literals_publish_recovery_values_and_diagnostics() {
         Err(error) => panic!("invalid literal values must recover: {error:?}"),
     };
 
-    assert_eq!(values.diagnostics().by_kind(DiagnosticKind::CheckingConstantLiteralNotRepresentable).count(), 1);
+    assert_eq!(
+        values
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingConstantLiteralNotRepresentable)
+            .count(),
+        1
+    );
 
     let [entry] = values.value().entries() else {
         panic!("source must publish one literal value");
@@ -257,7 +293,11 @@ fn contextual_numeric_operations_do_not_retain_provisional_diagnostics() {
         "}\n",
     ));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -365,7 +405,11 @@ fn nullable_destinations_do_not_become_async_initializer_evidence() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -387,7 +431,11 @@ fn nullable_initializers_do_not_satisfy_present_destinations() {
     );
 
     assert!(
-        compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).next().is_some()
+        compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+            .next()
+            .is_some()
     );
 }
 
@@ -420,7 +468,11 @@ fn directional_initializers_preserve_contextual_variant_types() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -458,7 +510,13 @@ fn byte_extents_report_incorrect_argument_counts() {
 
     assert!(lowered.value().is_none());
 
-    assert!(lowered.diagnostics().by_kind(DiagnosticKind::BindingGenericArgumentCountMismatch).next().is_some());
+    assert!(
+        lowered
+            .diagnostics()
+            .by_kind(DiagnosticKind::BindingGenericArgumentCountMismatch)
+            .next()
+            .is_some()
+    );
 }
 
 #[test]
@@ -485,9 +543,17 @@ fn embedded_type_equality_extents_do_not_assume_their_unchecked_header() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-    assert!(crate::test_support::source_function_lowering(&compilation, "caller").value().is_some());
+    assert!(
+        crate::test_support::source_function_lowering(&compilation, "caller")
+            .value()
+            .is_some()
+    );
 }
 
 #[test]
@@ -521,9 +587,17 @@ fn source_predicate_extents_reuse_checked_type_and_trait_headers() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}\n{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:#?}",
+            compilation.check_diagnostics()
+        );
 
-        assert!(crate::test_support::source_function_lowering(&compilation, "caller").value().is_some());
+        assert!(
+            crate::test_support::source_function_lowering(&compilation, "caller")
+                .value()
+                .is_some()
+        );
     }
 }
 
@@ -567,7 +641,11 @@ fn inherited_trait_premises_follow_scoped_type_equalities() {
         if valid {
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:#?}");
 
-            assert!(crate::test_support::source_function_lowering(&compilation, "caller").value().is_some());
+            assert!(
+                crate::test_support::source_function_lowering(&compilation, "caller")
+                    .value()
+                    .is_some()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingNoApplicableCandidate);
         }
@@ -576,9 +654,11 @@ fn inherited_trait_premises_follow_scoped_type_equalities() {
 
 #[test]
 fn diverging_catch_operands_take_the_expected_success_type() {
-    for (success, operand) in
-        [("unit", "{ panic(\"abandon\"); }"), ("i32", "{ panic(\"abandon\"); }"), ("i32", "panic(\"abandon\")")]
-    {
+    for (success, operand) in [
+        ("unit", "{ panic(\"abandon\"); }"),
+        ("i32", "{ panic(\"abandon\"); }"),
+        ("i32", "panic(\"abandon\")"),
+    ] {
         let source = format!(
             r#"module app;
 
@@ -593,6 +673,10 @@ func main()
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }

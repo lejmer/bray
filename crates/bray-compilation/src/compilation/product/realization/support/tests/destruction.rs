@@ -31,9 +31,15 @@ fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let definition = symbols
         .structures()
@@ -42,7 +48,9 @@ fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
         .expect("fixture lookup must find its expected value");
 
     let ty = named_type(
-        compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
         NamedTypeSymbolId::Struct(definition.id()),
     )
     .expect("fixture `named_type` call must succeed");
@@ -65,7 +73,10 @@ fn known_abandoned_destruction_excludes_async_receiver_cleanup() {
     )));
 
     assert!(
-        destroyed.blocks().iter().all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
+        destroyed
+            .blocks()
+            .iter()
+            .all(|block| !matches!(block.terminator().kind(), MirTerminatorKind::Suspend { .. }))
     );
 
     assert_eq!(
@@ -97,7 +108,9 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .compiler_known_type(RepresentationRole::PanicReport)
         .expect("the represented members have real destruction obligations");
 
-    let aggregate = values.intern_type(TypeData::tuple([leaf, leaf])).expect("aggregate type must intern");
+    let aggregate = values
+        .intern_type(TypeData::tuple([leaf, leaf]))
+        .expect("aggregate type must intern");
 
     let instance = compilation
         .concrete_codegen_lifecycle(
@@ -106,7 +119,9 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         )
         .expect("destruction instance must realize");
 
-    let reference = instance.generated_lifecycle_reference().expect("generated lifecycle payload must be retained");
+    let reference = instance
+        .generated_lifecycle_reference()
+        .expect("generated lifecycle payload must be retained");
 
     let generated = compilation
         .codegen_generated_lifecycle_mir(instance.key(), reference, MirUnitId::new(77), &CancellationToken::new())
@@ -119,7 +134,12 @@ fn generated_destruction_composes_parts_in_reverse_order() {
         .filter(|operation| matches!(operation, MirOperationKind::Cleanup { .. } | MirOperationKind::Destroy { .. }))
         .collect::<Vec<_>>();
 
-    let expected = [("destroy", 1), ("cleanup", 1), ("destroy", 0), ("cleanup", 0)];
+    let expected = [
+        ("destroy", 1),
+        ("cleanup", 1),
+        ("destroy", 0),
+        ("cleanup", 0),
+    ];
 
     assert_eq!(operations.len(), expected.len());
 
@@ -179,7 +199,9 @@ fn nullable_lifecycle_resolves_only_the_present_payload() {
         .compiler_known_type(RepresentationRole::PanicReport)
         .expect("the nullable payload has a real destruction obligation");
 
-    let nullable = values.intern_type(TypeData::Nullable(payload)).expect("nullable type must intern");
+    let nullable = values
+        .intern_type(TypeData::Nullable(payload))
+        .expect("nullable type must intern");
 
     let generated = generated_lifecycle(
         &compilation,
@@ -252,8 +274,10 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
 
     branches.sort_by_key(|(variant, _)| *variant);
 
-    let payload_blocks =
-        branches.into_iter().map(|(_, block)| reachable_cleanup_operations(&generated, block)).collect::<Vec<_>>();
+    let payload_blocks = branches
+        .into_iter()
+        .map(|(_, block)| reachable_cleanup_operations(&generated, block))
+        .collect::<Vec<_>>();
 
     assert_eq!(payload_blocks.iter().map(Vec::len).collect::<Vec<_>>(), [2, 0]);
 
@@ -271,7 +295,10 @@ fn union_lifecycle_resolves_only_the_active_variant_payload() {
     }
 
     assert!(
-        generated.blocks().iter().any(|block| { matches!(block.terminator().kind(), MirTerminatorKind::Unreachable) })
+        generated
+            .blocks()
+            .iter()
+            .any(|block| { matches!(block.terminator().kind(), MirTerminatorKind::Unreachable) })
     );
 }
 
@@ -282,11 +309,17 @@ fn generator_destruction_reaches_required_element_lifecycle_and_releases_storage
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let leaf = values.intern_type(TypeData::tuple([])).expect("generator leaf type must intern");
+    let leaf = values
+        .intern_type(TypeData::tuple([]))
+        .expect("generator leaf type must intern");
 
-    let element = values.intern_type(TypeData::Generator(leaf)).expect("nontrivial generator element type must intern");
+    let element = values
+        .intern_type(TypeData::Generator(leaf))
+        .expect("nontrivial generator element type must intern");
 
-    let generator = values.intern_type(TypeData::Generator(element)).expect("outer generator type must intern");
+    let generator = values
+        .intern_type(TypeData::Generator(element))
+        .expect("outer generator type must intern");
 
     let generated = generated_lifecycle(
         &compilation,
@@ -390,7 +423,11 @@ fn owned_indirection_uses_storage_policy_teardown() {
             .collect::<Vec<_>>()
     );
 
-    assert_eq!(calls.len(), 2, "projection and storage release retain their selected policy calls");
+    assert_eq!(
+        calls.len(),
+        2,
+        "projection and storage release retain their selected policy calls"
+    );
 
     compilation
         .owner_outgoing_capacity(owned, &cancellation)
@@ -400,13 +437,17 @@ fn owned_indirection_uses_storage_policy_teardown() {
         .codegen_generated_lifecycle(instance.key(), &reference, bray_ir::MirUnitId::new(0), &cancellation)
         .expect("fixture `codegen_generated_lifecycle` call must succeed");
 
-    assert!(std::sync::Arc::ptr_eq(&expanded, &reused), "emission must reuse the same generated body");
+    assert!(
+        std::sync::Arc::ptr_eq(&expanded, &reused),
+        "emission must reuse the same generated body"
+    );
 
     assert!(generated.operations().iter().any(|operation| {
         match operation.kind() {
-            MirOperationKind::Borrow { place, .. } => {
-                place.projections().iter().any(|projection| projection.kind() == &MirProjectionKind::OwnedStorage)
-            }
+            MirOperationKind::Borrow { place, .. } => place
+                .projections()
+                .iter()
+                .any(|projection| projection.kind() == &MirProjectionKind::OwnedStorage),
             _ => false,
         }
     }));
@@ -496,7 +537,13 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
         ("", "", "", "", 1),
         ("async ", "", "", "executes(pure, total)", 0),
         ("", "-> Result<unit, bool>", "return Ok(unit);", "executes(pure, total)", 0),
-        ("async ", "-> Result<unit, bool>", "return Ok(unit);", "executes(pure, total)", 0),
+        (
+            "async ",
+            "-> Result<unit, bool>",
+            "return Ok(unit);",
+            "executes(pure, total)",
+            0,
+        ),
         ("", "-> Result<unit, bool>", "return Error(true);", "executes(pure, total)", 1),
     ] {
         let compilation = compilation(&format!(
@@ -520,7 +567,9 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
 
         assert!(!compilation.check_diagnostics().has_errors());
 
-        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         let definition = symbols
             .structures()
@@ -529,7 +578,9 @@ fn completed_unit_finalizer_omits_only_its_invocation() {
             .expect("fixture lookup must find its expected value");
 
         let ty = named_type(
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+            compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store"),
             NamedTypeSymbolId::Struct(definition.id()),
         )
         .expect("fixture `named_type` call must succeed");
@@ -623,7 +674,9 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
         .expect("fixture `declaration_symbol` call must succeed");
 
     let storage = named_type(
-        compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
         NamedTypeSymbolId::Struct(heap),
     )
     .expect("fixture `named_type` call must succeed");
@@ -696,7 +749,12 @@ fn cancelling_lifecycle_expansion_owner_preserves_waiters_and_cached_result() {
         )
     });
 
-    assert!(matches!(owner, Err(crate::compilation::CodegenPreparationError::Query(crate::FactQueryError::Cancelled))));
+    assert!(matches!(
+        owner,
+        Err(crate::compilation::CodegenPreparationError::Query(
+            crate::FactQueryError::Cancelled
+        ))
+    ));
 
     let waiter = waiter.expect("active waiter must receive a successful expansion");
     let later = query(&CancellationToken::new()).expect("later requests must reuse success");
@@ -727,7 +785,9 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let definition = symbols
         .structures()
@@ -736,7 +796,9 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         .expect("fixture lookup must find its expected value");
 
     let ty = named_type(
-        compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
         NamedTypeSymbolId::Struct(definition.id()),
     )
     .expect("fixture `named_type` call must succeed");
@@ -781,7 +843,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         panicked,
         cancelled,
         completed_report: None,
-    } = generated.block(call_block).expect("fixture MIR block must exist").terminator().kind()
+    } = generated
+        .block(call_block)
+        .expect("fixture MIR block must exist")
+        .terminator()
+        .kind()
     else {
         panic!("the finalizer outcome must be checked before inspecting its Result");
     };
@@ -804,7 +870,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         .blocks_with_ids()
         .find_map(|(id, block)| {
             block.operations().iter().find_map(|operation| {
-                match generated.operation(*operation).expect("fixture MIR operation must exist").kind() {
+                match generated
+                    .operation(*operation)
+                    .expect("fixture MIR operation must exist")
+                    .kind()
+                {
                     MirOperationKind::Async(bray_ir::MirAsyncOperation::TransferCleanupIncident {
                         incident,
                         producer,
@@ -838,10 +908,16 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
 
     let mut seen = std::collections::BTreeSet::new();
 
-    while let MirTerminatorKind::Goto(next) =
-        generated.block(broadcast_id).expect("fixture MIR block must exist").terminator().kind()
+    while let MirTerminatorKind::Goto(next) = generated
+        .block(broadcast_id)
+        .expect("fixture MIR block must exist")
+        .terminator()
+        .kind()
     {
-        assert!(seen.insert(broadcast_id), "the completed broadcast cannot cycle before child resolution");
+        assert!(
+            seen.insert(broadcast_id),
+            "the completed broadcast cannot cycle before child resolution"
+        );
 
         broadcast_id = next.target();
 
@@ -851,8 +927,11 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
         );
     }
 
-    let MirTerminatorKind::ContinueCleanup(broadcast_complete) =
-        generated.block(broadcast_id).expect("fixture MIR block must exist").terminator().kind()
+    let MirTerminatorKind::ContinueCleanup(broadcast_complete) = generated
+        .block(broadcast_id)
+        .expect("fixture MIR block must exist")
+        .terminator()
+        .kind()
     else {
         panic!("shared broadcast collection proceeds directly to child resolution");
     };
@@ -947,14 +1026,21 @@ fn generated_finalizer_transfers_only_a_completed_error_payload() {
     );
 
     for target in [panicked.target(), cancelled.target(), matched.target()] {
-        assert!(!reachable(target).contains(&transfer_block), "only a returned Error owns an incident payload");
+        assert!(
+            !reachable(target).contains(&transfer_block),
+            "only a returned Error owns an incident payload"
+        );
     }
 
     let (destroy_id, destroyed, abandoned) = generated
         .blocks_with_ids()
         .find_map(|(id, block)| {
             block.operations().iter().find_map(|operation| {
-                match generated.operation(*operation).expect("fixture MIR operation must exist").kind() {
+                match generated
+                    .operation(*operation)
+                    .expect("fixture MIR operation must exist")
+                    .kind()
+                {
                     MirOperationKind::Destroy { place, abandoned: Some(abandoned), .. } if place.ty() == ty => {
                         Some((id, place, abandoned))
                     }
@@ -1033,7 +1119,9 @@ fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let definition = symbols
         .structures()
@@ -1042,7 +1130,9 @@ fn destructors_that_cannot_cancel_leave_their_cancelled_route_unreachable() {
         .expect("fixture declares its structure");
 
     let ty = named_type(
-        compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
         NamedTypeSymbolId::Struct(definition.id()),
     )
     .expect("fixture structure type must intern");
@@ -1103,7 +1193,11 @@ fn receiver_tails_continue_the_lifecycle_resolution_that_destroys_their_owner() 
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "fail");
 
@@ -1137,7 +1231,11 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "hold");
 
@@ -1171,14 +1269,19 @@ fn inactive_frame_broadcast_completes_without_retaining_a_report() {
             block.operations().iter().any(|operation| {
                 matches!(
                     broadcast.operation(*operation).map(bray_ir::MirOperation::kind),
-                    Some(MirOperationKind::Async(bray_ir::MirAsyncOperation::BroadcastInactiveFrame { .. }))
+                    Some(MirOperationKind::Async(
+                        bray_ir::MirAsyncOperation::BroadcastInactiveFrame { .. }
+                    ))
                 )
             })
         })
         .expect("the future lifecycle broadcasts to its inactive frame");
 
     assert!(
-        matches!(block.terminator().kind(), MirTerminatorKind::CheckCallOutcome { completed_report: None, .. }),
+        matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::CheckCallOutcome { completed_report: None, .. }
+        ),
         "{:?}",
         block.terminator().kind()
     );

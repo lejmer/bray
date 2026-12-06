@@ -58,23 +58,33 @@ fn link_failure_diagnostics_for_plan(plan: &LinkPlan, failure: &LinkFailure) -> 
 
 fn with_plan_context(diagnostic: Diagnostic, plan: &LinkPlan) -> Diagnostic {
     diagnostic
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(plan.target())))
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&plan.product())))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+            plan.target(),
+        )))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &plan.product(),
+        )))
         .with_arg(DiagnosticArg::linker_driver_identity(diagnostic_driver_identity(plan.driver())))
         .with_note(
             DiagnosticNote::new(DiagnosticNoteKind::LinkPlanContext)
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&plan.product())))
-                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(plan.target())))
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &plan.product(),
+                )))
+                .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+                    plan.target(),
+                )))
                 .with_arg(DiagnosticArg::linker_driver_identity(diagnostic_driver_identity(plan.driver()))),
         )
 }
 
 fn link_failure_diagnostic(failure: &LinkFailure) -> Diagnostic {
     match failure {
-        LinkFailure::UnsupportedRequirement(requirement) => {
-            Diagnostic::new(DiagnosticId::new(0), unsupported_requirement_diagnostic(requirement), SeverityKind::Error)
-                .with_arg(DiagnosticArg::link_requirement(diagnostic_link_requirement(requirement)))
-        }
+        LinkFailure::UnsupportedRequirement(requirement) => Diagnostic::new(
+            DiagnosticId::new(0),
+            unsupported_requirement_diagnostic(requirement),
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::link_requirement(diagnostic_link_requirement(requirement))),
         LinkFailure::DriverUnavailable => failure_diagnostic(DiagnosticKind::LinkerDriverUnavailable),
         LinkFailure::DriverIncompatible => failure_diagnostic(DiagnosticKind::LinkerDriverIncompatible),
         LinkFailure::MissingInput(input) => failure_diagnostic(DiagnosticKind::LinkerInputMissing).with_arg(
@@ -532,8 +542,11 @@ mod tests {
     fn complete_outcomes_retain_linker_produced_artifacts() {
         let first = LinkedArtifact::new(LinkedArtifactKind::Executable, StagingDestinationId::new(0), NonZeroU64::MIN);
 
-        let second =
-            LinkedArtifact::new(LinkedArtifactKind::DebugCompanion, StagingDestinationId::new(1), NonZeroU64::MIN);
+        let second = LinkedArtifact::new(
+            LinkedArtifactKind::DebugCompanion,
+            StagingDestinationId::new(1),
+            NonZeroU64::MIN,
+        );
 
         let outcome = LinkOutcome::complete([second, first], DiagnosticBag::new());
 
@@ -589,12 +602,18 @@ mod tests {
         let target = plan.target();
 
         let cases = [
-            (UnsupportedLinkRequirement::Target(target.linker_identity()), DiagnosticKind::LinkerUnsupportedTarget),
+            (
+                UnsupportedLinkRequirement::Target(target.linker_identity()),
+                DiagnosticKind::LinkerUnsupportedTarget,
+            ),
             (
                 UnsupportedLinkRequirement::Product(LinkedProductKind::Executable),
                 DiagnosticKind::LinkerUnsupportedProduct,
             ),
-            (UnsupportedLinkRequirement::Input(LinkInputKind::Bitcode), DiagnosticKind::LinkerUnsupportedInput),
+            (
+                UnsupportedLinkRequirement::Input(LinkInputKind::Bitcode),
+                DiagnosticKind::LinkerUnsupportedInput,
+            ),
             (
                 UnsupportedLinkRequirement::InputMode(LinkInputMode::WholeArchive),
                 DiagnosticKind::LinkerUnsupportedInputMode,
@@ -607,7 +626,10 @@ mod tests {
                 UnsupportedLinkRequirement::SearchPath(LinkSearchPathKind::Framework),
                 DiagnosticKind::LinkerUnsupportedSearchPath,
             ),
-            (UnsupportedLinkRequirement::LinkModel(LinkModel::Static), DiagnosticKind::LinkerUnsupportedLinkModel),
+            (
+                UnsupportedLinkRequirement::LinkModel(LinkModel::Static),
+                DiagnosticKind::LinkerUnsupportedLinkModel,
+            ),
             (
                 UnsupportedLinkRequirement::DeadStrip(DeadStripPolicy::RemoveUnreachable),
                 DiagnosticKind::LinkerUnsupportedDeadStrip,
@@ -618,7 +640,10 @@ mod tests {
                 ),
                 DiagnosticKind::LinkerUnsupportedSectionGarbageCollection,
             ),
-            (UnsupportedLinkRequirement::Debug(DebugLinkPolicy::Companion), DiagnosticKind::LinkerUnsupportedDebug),
+            (
+                UnsupportedLinkRequirement::Debug(DebugLinkPolicy::Companion),
+                DiagnosticKind::LinkerUnsupportedDebug,
+            ),
             (
                 UnsupportedLinkRequirement::Subsystem(LinkSubsystem::Windowed),
                 DiagnosticKind::LinkerUnsupportedSubsystem,
@@ -708,10 +733,19 @@ mod tests {
         let cases = [
             (LinkFailure::DriverUnavailable, DiagnosticKind::LinkerDriverUnavailable),
             (LinkFailure::DriverIncompatible, DiagnosticKind::LinkerDriverIncompatible),
-            (LinkFailure::MissingInput(crate::LinkInputId::new(0)), DiagnosticKind::LinkerInputMissing),
+            (
+                LinkFailure::MissingInput(crate::LinkInputId::new(0)),
+                DiagnosticKind::LinkerInputMissing,
+            ),
             (LinkFailure::Invocation, DiagnosticKind::LinkerInvocationFailed),
-            (LinkFailure::MissingOutput(StagingDestinationId::new(0)), DiagnosticKind::LinkerOutputMissing),
-            (LinkFailure::InvalidOutput(StagingDestinationId::new(0)), DiagnosticKind::LinkerOutputInvalid),
+            (
+                LinkFailure::MissingOutput(StagingDestinationId::new(0)),
+                DiagnosticKind::LinkerOutputMissing,
+            ),
+            (
+                LinkFailure::InvalidOutput(StagingDestinationId::new(0)),
+                DiagnosticKind::LinkerOutputInvalid,
+            ),
             (LinkFailure::ResourceExhausted, DiagnosticKind::LinkerResourceExhausted),
             (
                 LinkFailure::OptimizationReport(crate::LinkOptimizationReportProblem::Inaccessible(

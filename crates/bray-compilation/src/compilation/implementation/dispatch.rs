@@ -43,7 +43,11 @@ pub(in crate::compilation) fn witness_callable(
     requirement: ImplementationRequirementKey,
     witness: bray_symbols::ImplementationInstanceId,
 ) -> CheckerQueryResult<
-    Option<(bray_symbols::CallableInstanceData, bray_symbols::SelfTypeContext, bray_symbols::ImplementationInstanceId)>,
+    Option<(
+        bray_symbols::CallableInstanceData,
+        bray_symbols::SelfTypeContext,
+        bray_symbols::ImplementationInstanceId,
+    )>,
 > {
     let values = binding_context.semantic_values();
 

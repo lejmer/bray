@@ -100,7 +100,10 @@ impl Plan {
             if let Some(ty) = released_buffer_type(selections, entry.expression(), values)
                 && let Some(calls) = cleanup.get(&ty)
             {
-                self.expression_cleanup_calls.entry(entry.expression()).or_default().extend(calls.iter().cloned());
+                self.expression_cleanup_calls
+                    .entry(entry.expression())
+                    .or_default()
+                    .extend(calls.iter().cloned());
             }
         }
     }
@@ -152,10 +155,11 @@ impl Plan {
             let mut pending = BTreeSet::new();
             let mut suspends = false;
 
-            for input in node
-                .child_expressions()
-                .map(|input| receiver.filter(|(callee, _)| *callee == input).map_or(input, |(_, receiver)| receiver))
-            {
+            for input in node.child_expressions().map(|input| {
+                receiver
+                    .filter(|(callee, _)| *callee == input)
+                    .map_or(input, |(_, receiver)| receiver)
+            }) {
                 // Earlier inputs remain owned while later inputs are evaluated.
                 if suspends {
                     let walked = bray_bound_tree::walk_bound_tree(unit.tree(), input, |event| {

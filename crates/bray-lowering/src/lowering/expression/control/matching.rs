@@ -20,7 +20,10 @@ impl Lowerer<'_> {
         };
 
         let Some(subject) = subject.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression.subject());
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = expression.subject()
+            );
         };
 
         let source = self.source(expression.origin());
@@ -45,9 +48,13 @@ impl Lowerer<'_> {
                 continue;
             }
 
-            let matched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let matched = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let next = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let next = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             let guarded = arm.guard().is_some();
 
@@ -65,7 +72,9 @@ impl Lowerer<'_> {
             if guarded {
                 self.guard_bindings.pop();
 
-                let committed = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+                let committed = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
                 // Guards cannot change the subject, so the same structural branch selects
                 // the owning bindings without storing or consuming them on a rejected arm.

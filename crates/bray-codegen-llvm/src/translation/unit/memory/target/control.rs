@@ -21,7 +21,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.checked_volatile_pointer(pointer, address_space)?;
 
-        let value = llvm(self.builder.build_load(self.types.map(pointee)?, pointer, "memory.volatile.read"))?;
+        let value = llvm(
+            self.builder
+                .build_load(self.types.map(pointee)?, pointer, "memory.volatile.read"),
+        )?;
 
         value
             .as_instruction_value()
@@ -58,8 +61,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = self.memory_pointer(pointer)?;
 
-        llvm(self.builder.build_ptr_to_int(pointer, self.pointer_integer_type(), "pointer.exposed.address"))
-            .map(BasicValueEnum::from)
+        llvm(
+            self.builder
+                .build_ptr_to_int(pointer, self.pointer_integer_type(), "pointer.exposed.address"),
+        )
+        .map(BasicValueEnum::from)
     }
 
     pub(in crate::translation::unit::memory) fn translate_from_exposed_address(
@@ -102,8 +108,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             PointerAddressComparison::Less => inkwell::IntPredicate::ULT,
         };
 
-        llvm(self.builder.build_int_compare(predicate, left, right, "pointer.address.compare"))
-            .map(BasicValueEnum::from)
+        llvm(
+            self.builder
+                .build_int_compare(predicate, left, right, "pointer.address.compare"),
+        )
+        .map(BasicValueEnum::from)
     }
 
     pub(in crate::translation::unit::memory) fn translate_fence(
@@ -134,8 +143,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             VolatileAddressSpace::Device => bray_codegen::TargetAddressSpaceKind::Device,
         };
 
-        let expected =
-            self.request.target().data_layout().address_space(role).ok_or(CodegenFailure::UnsupportedTarget)?;
+        let expected = self
+            .request
+            .target()
+            .data_layout()
+            .address_space(role)
+            .ok_or(CodegenFailure::UnsupportedTarget)?;
 
         let expected = crate::conversion::target_value(expected, "address_space")?;
 
@@ -195,7 +208,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let feature = self.constant_string(feature);
         let control = TargetControlSupport::for_profile(self.request.target().profile());
 
-        Ok(self.types.context().bool_type().const_int(u64::from(control.supports_feature(feature)), false).into())
+        Ok(self
+            .types
+            .context()
+            .bool_type()
+            .const_int(u64::from(control.supports_feature(feature)), false)
+            .into())
     }
 }
 

@@ -67,7 +67,10 @@ impl ExecutionState {
         let owner_revoked =
             |pending, owner: &ExecutionCondition, witness: &crate::execution_guarantees::ExecutionWitness| {
                 owner_revoked(owner, witness)
-                    && !witness.conditions.iter().any(|(condition, support)| retains_clause(owner, condition, support))
+                    && !witness
+                        .conditions
+                        .iter()
+                        .any(|(condition, support)| retains_clause(owner, condition, support))
                     && (pending
                         || !is_private(std::ptr::from_ref(witness))
                         || !extraction.is_some_and(|(_, moved)| moved.retains_owner(owner)))
@@ -142,7 +145,10 @@ impl ExecutionState {
     }
 
     pub(super) fn live_witness_conditions(&self) -> impl Iterator<Item = &ExecutionCondition> {
-        self.witnesses.values().filter(|witness| witness.available).flat_map(|witness| witness.conditions.keys())
+        self.witnesses
+            .values()
+            .filter(|witness| witness.available)
+            .flat_map(|witness| witness.conditions.keys())
     }
 
     fn retire_witness_dependencies(&mut self, expired: &impl Fn(&crate::ExecutionPlace) -> bool) {
@@ -184,7 +190,8 @@ impl ExecutionState {
 
         self.trusted_assumptions.retain(|fact| !retired.contains(fact));
 
-        self.allocation_owners.retain(|condition, _| !retired.contains(&(condition.clone(), true)));
+        self.allocation_owners
+            .retain(|condition, _| !retired.contains(&(condition.clone(), true)));
 
         let owner_revoked = |_: &ExecutionCondition, witness: &crate::execution_guarantees::ExecutionWitness| {
             witness.dependencies.iter().any(expired)
@@ -198,7 +205,11 @@ impl ExecutionState {
         self.update_entry_snapshots(
             |entry| {
                 (entry.witness_support_revoked(&owner_revoked, &clause_revoked)
-                    || entry.addresses.values().flat_map(|addresses| addresses.values().flatten()).any(expired)
+                    || entry
+                        .addresses
+                        .values()
+                        .flat_map(|addresses| addresses.values().flatten())
+                        .any(expired)
                     || entry.pending_execution
                         && entry
                             .assumptions
@@ -234,7 +245,8 @@ impl ExecutionState {
             |_| false,
         );
 
-        self.assumptions.retain(|(condition, _)| !condition.observes_live_where(&observes_root, |_| false));
+        self.assumptions
+            .retain(|(condition, _)| !condition.observes_live_where(&observes_root, |_| false));
 
         self.retire_witness_dependencies(&|place| roots.contains(&place.root));
 

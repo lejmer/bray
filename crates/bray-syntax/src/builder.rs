@@ -126,7 +126,13 @@ fn skipped_syntax_node(tokens: impl IntoIterator<Item = SyntaxToken>) -> Option<
 }
 
 pub(crate) fn require_token_kind(actual: SyntaxKind, expected: SyntaxKind, slot_name: &'static str) {
-    assert_eq!(actual, expected, "syntax slot `{}` expected token kind `{}`", slot_name, expected.as_str());
+    assert_eq!(
+        actual,
+        expected,
+        "syntax slot `{}` expected token kind `{}`",
+        slot_name,
+        expected.as_str()
+    );
 }
 
 #[cfg(test)]
@@ -166,8 +172,10 @@ mod tests {
     fn green_node_builders_accept_token_elements() {
         let mut child_builder = GreenNodeBuilder::new();
 
-        child_builder
-            .push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
+        child_builder.push_token(SyntaxToken::new(
+            SyntaxKind::FuncKeyword,
+            TextRange::new(TextSize::ZERO, TextSize::new(4)),
+        ));
 
         let child = child_builder.build(SyntaxKind::SourceUnit);
 
@@ -176,7 +184,10 @@ mod tests {
         parent_builder.push_element(child.into());
         parent_builder.push_tokens([SyntaxToken::end_of_file(TextSize::new(4))]);
 
-        assert_eq!(parent_builder.last_token().map(|(kind, _presence)| kind), Some(SyntaxKind::EndOfFileToken));
+        assert_eq!(
+            parent_builder.last_token().map(|(kind, _presence)| kind),
+            Some(SyntaxKind::EndOfFileToken)
+        );
     }
 
     #[test]
@@ -184,8 +195,10 @@ mod tests {
         let mut first_builder = GreenNodeBuilder::new();
         let mut second_builder = GreenNodeBuilder::new();
 
-        first_builder
-            .push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
+        first_builder.push_token(SyntaxToken::new(
+            SyntaxKind::FuncKeyword,
+            TextRange::new(TextSize::ZERO, TextSize::new(4)),
+        ));
 
         second_builder.push_token(SyntaxToken::end_of_file(TextSize::new(4)));
 
@@ -196,16 +209,25 @@ mod tests {
 
         parent_builder.push_elements([first.into(), second.into()]);
 
-        assert_eq!(parent_builder.last_token().map(|(kind, _presence)| kind), Some(SyntaxKind::EndOfFileToken));
+        assert_eq!(
+            parent_builder.last_token().map(|(kind, _presence)| kind),
+            Some(SyntaxKind::EndOfFileToken)
+        );
     }
 
     #[test]
     fn green_node_builders_attach_skipped_syntax_nodes() {
         let mut builder = GreenNodeBuilder::new();
 
-        builder.push_token(SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::ZERO, TextSize::new(4))));
+        builder.push_token(SyntaxToken::new(
+            SyntaxKind::FuncKeyword,
+            TextRange::new(TextSize::ZERO, TextSize::new(4)),
+        ));
 
-        builder.push_skipped_tokens([SyntaxToken::invalid(TextRange::new(TextSize::new(4), TextSize::new(5)))]);
+        builder.push_skipped_tokens([SyntaxToken::invalid(TextRange::new(
+            TextSize::new(4),
+            TextSize::new(5),
+        ))]);
 
         builder.push_token(SyntaxToken::end_of_file(TextSize::new(5)));
 

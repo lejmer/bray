@@ -49,7 +49,9 @@ fn callable_surface(root: SyntaxNodeView<'_>, symbol: AnySymbolId) -> BindingQue
                 }
             }
             SyntaxKind::CallableResultClause => {
-                result = child.cast::<CallableResultClauseSyntax>().map(|clause| clause.type_expression());
+                result = child
+                    .cast::<CallableResultClauseSyntax>()
+                    .map(|clause| clause.type_expression());
             }
             SyntaxKind::CallableBodyBlockExpression => has_body = true,
             kind if is_callable_modifier_kind(kind) => collect_modifiers(child, &mut modifiers),
@@ -257,7 +259,10 @@ pub(in crate::compilation) fn with_declaration_root<R>(
     let surface = compiler_known_surface(context.symbols, symbol)?;
 
     let fragment = surface.syntax_fragment().unwrap_or_else(|cause| {
-        panic!("semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}", symbol, cause)
+        panic!(
+            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
+            symbol, cause
+        )
     });
 
     consume(fragment.root())
@@ -270,7 +275,12 @@ pub(super) fn syntax_node_for_anchor<'syntax>(
     context
         .compilation
         .syntax_tree()
-        .find_node(anchor.source_id(), anchor.syntax_kind(), anchor.full_range(), anchor.is_recovered())
+        .find_node(
+            anchor.source_id(),
+            anchor.syntax_kind(),
+            anchor.full_range(),
+            anchor.is_recovered(),
+        )
         .ok_or_else(|| {
             binding_contract(
                 SemanticQueryContext::Source(anchor.source_id()),

@@ -86,7 +86,8 @@ impl<C: CheckerRequestContext + ?Sized> ControlFlowGraphBuilder<'_, C> {
         phase: super::model::AnalysisResultPhase,
     ) {
         if self.view().node_is_recovered(expression.into()) == Some(false) {
-            self.storage.push_operation(block, super::model::AnalysisOperationKind::Result { expression, phase });
+            self.storage
+                .push_operation(block, super::model::AnalysisOperationKind::Result { expression, phase });
         } else {
             self.push_recovery(block, expression.into());
         }
@@ -97,7 +98,10 @@ impl<C: CheckerRequestContext + ?Sized> ControlFlowGraphBuilder<'_, C> {
         id: BoundExpressionId,
         current: AnalysisBlockId,
     ) -> Option<Option<AnalysisBlockId>> {
-        let result_region = self.view().expression(id).is_some_and(bray_bound_tree::BoundExpression::has_result_region);
+        let result_region = self
+            .view()
+            .expression(id)
+            .is_some_and(bray_bound_tree::BoundExpression::has_result_region);
 
         let loop_header = matches!(self.view().expression(id),
             Some(bray_bound_tree::BoundExpression::Structured(operation))
@@ -145,8 +149,10 @@ impl<C: CheckerRequestContext + ?Sized> ControlFlowGraphBuilder<'_, C> {
             self.push_result(current, id, super::model::AnalysisResultPhase::Completion);
         }
 
-        if let Some(ty) =
-            self.completion_semantics.and_then(|expressions| expressions.types().expression(id)).map(|entry| entry.ty())
+        if let Some(ty) = self
+            .completion_semantics
+            .and_then(|expressions| expressions.types().expression(id))
+            .map(|entry| entry.ty())
             && let Some(bray_compiler_known::RepresentationRole::Never) =
                 crate::representation::type_representation(self.request(), ty)
         {

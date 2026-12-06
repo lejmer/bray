@@ -360,7 +360,11 @@ fn expand_captured<C: CheckerRequestContext + ?Sized>(
 
     let scope = scope.clone().into_region();
 
-    resolved.extend(effects.into_iter().filter_map(|effect| project_captured_child(&scope, effect, include_inline)));
+    resolved.extend(
+        effects
+            .into_iter()
+            .filter_map(|effect| project_captured_child(&scope, effect, include_inline)),
+    );
 
     Ok(())
 }
@@ -391,8 +395,11 @@ fn project_captured_child(scope: &Effect, effect: Effect, include_inline: bool) 
 
     match kind {
         Kind::Dispose(ty) => {
-            let effect =
-                replace_kind(effect_data, Kind::DisposeCaptured { ty, include_inline: can_write }, access_type);
+            let effect = replace_kind(
+                effect_data,
+                Kind::DisposeCaptured { ty, include_inline: can_write },
+                access_type,
+            );
 
             Some(project_call_effect(scope, &effect, captures))
         }
@@ -431,8 +438,12 @@ fn append_part<C: CheckerRequestContext + ?Sized>(
             follow(scope, &[Projection::ProductField(fields.pointer)], Kind::Retire, None, false)
         };
 
-        let elements =
-            project(&backing, &[Projection::AnyElement], Kind::Dispose(fields.element), Some(fields.element));
+        let elements = project(
+            &backing,
+            &[Projection::AnyElement],
+            Kind::Dispose(fields.element),
+            Some(fields.element),
+        );
 
         effects.push(elements);
         effects.push(backing);
@@ -450,9 +461,10 @@ fn append_part<C: CheckerRequestContext + ?Sized>(
         return Ok(());
     }
 
-    for slot in
-        [bray_symbols::TypeAssociatedLifecycleSlot::Finalizer, bray_symbols::TypeAssociatedLifecycleSlot::Destructor]
-    {
+    for slot in [
+        bray_symbols::TypeAssociatedLifecycleSlot::Finalizer,
+        bray_symbols::TypeAssociatedLifecycleSlot::Destructor,
+    ] {
         let selected = request.context().lifecycle_callable(ty, slot)?;
 
         assert!(
@@ -478,7 +490,11 @@ fn append_call<E>(
 ) -> Result<(), CheckerQueryError<E>> {
     let selected = resolve(callable)?;
 
-    effects.extend(selected.iter().map(|effect| project_call_effect(scope, effect, cleanup_receiver)));
+    effects.extend(
+        selected
+            .iter()
+            .map(|effect| project_call_effect(scope, effect, cleanup_receiver)),
+    );
 
     Ok(())
 }
@@ -537,7 +553,10 @@ fn project_call_effect(scope: &Effect, effect: &Effect, uses_scope: fn(Dependenc
         effect => effect.clone(),
     };
 
-    if matches!(projected, Effect::Direct { addressed: false, .. } | Effect::Indirect { addressed: false, .. }) {
+    if matches!(
+        projected,
+        Effect::Direct { addressed: false, .. } | Effect::Indirect { addressed: false, .. }
+    ) {
         projected.into_region()
     } else if projected.is_addressed_retirement() && !discharged.is_empty() {
         let duties = discharged
@@ -750,7 +769,11 @@ mod tests {
                 addressed: false,
                 subject: DependencySubject::new(
                     DependencySubjectRoot::Receiver,
-                    [Projection::OwnedTarget, Projection::AnyElement, Projection::OwnedTarget]
+                    [
+                        Projection::OwnedTarget,
+                        Projection::AnyElement,
+                        Projection::OwnedTarget
+                    ]
                 ),
                 kind: Kind::Retire,
                 access_type: None,

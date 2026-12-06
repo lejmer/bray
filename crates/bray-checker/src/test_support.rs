@@ -98,7 +98,9 @@ impl TestCheckerContext {
 impl bray_base::Cancellation for TestCheckerContext {
     fn is_cancelled(&self) -> bool {
         self.cancelled
-            || self.cancel_after.is_some_and(|limit| self.observations.fetch_add(1, Ordering::Relaxed) >= limit)
+            || self
+                .cancel_after
+                .is_some_and(|limit| self.observations.fetch_add(1, Ordering::Relaxed) >= limit)
     }
 }
 
@@ -112,7 +114,10 @@ impl CheckerRequestContext for TestCheckerContext {
         contract: &mut crate::TrustedCallContract,
         _: &mut bray_diagnostics::DiagnosticBag,
     ) -> CheckerQueryResult<(), Self::UpstreamError> {
-        assert!(contract.guarantees.is_empty(), "checker test signatures have no trusted completion declarations");
+        assert!(
+            contract.guarantees.is_empty(),
+            "checker test signatures have no trusted completion declarations"
+        );
 
         Ok(())
     }
@@ -141,7 +146,9 @@ impl CheckerRequestContext for TestCheckerContext {
         bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>,
         Self::UpstreamError,
     > {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(instance.substitution())))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
+            instance.substitution(),
+        )))
     }
 
     fn implementation_subject_type(
@@ -182,9 +189,12 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         _callable: bray_symbols::CallableSymbolId,
     ) -> crate::CheckerQueryResult<bray_symbols::DependencyContractTemplateId, Self::UpstreamError> {
-        Ok(self.semantic_values().empty_dependency_contract_template().unwrap_or_else(|error| {
-            panic!("callable_result_dependencies must satisfy its checked construction contract: {error:?}")
-        }))
+        Ok(self
+            .semantic_values()
+            .empty_dependency_contract_template()
+            .unwrap_or_else(|error| {
+                panic!("callable_result_dependencies must satisfy its checked construction contract: {error:?}")
+            }))
     }
     fn anonymous_result_dependencies(
         &self,
@@ -273,8 +283,10 @@ impl CheckerRequestContext for TestCheckerContext {
         term: bray_symbols::ConstantTermId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ConstantTermId>> {
         assert!(
-            matches!(self.semantic_values().constant_term_data(term), bray_symbols::ConstantTermData::Value(_))
-                || !self.semantic_values().constant_term_is_closed(term),
+            matches!(
+                self.semantic_values().constant_term_data(term),
+                bray_symbols::ConstantTermData::Value(_)
+            ) || !self.semantic_values().constant_term_is_closed(term),
             "this test context requires pre-evaluated closed generic arguments"
         );
 
@@ -285,7 +297,9 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         _obligation: bray_symbols::GenericConstraintObligationKey,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ProofOutcome>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(bray_symbols::ProofOutcome::Proven))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
+            bray_symbols::ProofOutcome::Proven,
+        ))
     }
 
     fn storage_declaration_type(
@@ -311,9 +325,9 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         subject: bray_symbols::NamedTypeSymbolId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::DeclaredTypeRepresentation>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(bray_symbols::DeclaredTypeRepresentation::new(
-            subject,
-        )))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
+            bray_symbols::DeclaredTypeRepresentation::new(subject),
+        ))
     }
 
     fn raw_buffer_element(
@@ -341,7 +355,9 @@ impl CheckerRequestContext for TestCheckerContext {
         &self,
         _subject: bray_symbols::NamedTypeSymbolId,
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::TypeLifecycle>> {
-        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(bray_symbols::TypeLifecycle::None))
+        Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(
+            bray_symbols::TypeLifecycle::None,
+        ))
     }
 
     fn statically_establishes_copyability(
@@ -593,7 +609,9 @@ pub(crate) fn expression_unit(
 
 pub(crate) fn integer_expression_unit(unit: BoundUnitId, count: usize) -> (BoundUnit, Vec<BoundExpressionId>) {
     expression_unit(unit, |tree, origin| {
-        (0..count).map(|_| push_expression(tree, integer_literal_expression(origin, None))).collect()
+        (0..count)
+            .map(|_| push_expression(tree, integer_literal_expression(origin, None)))
+            .collect()
     })
 }
 
@@ -651,7 +669,9 @@ pub(crate) fn tuple_type(elements: impl IntoIterator<Item = TypeId>) -> TypeId {
 }
 
 pub(crate) fn array_type(element: TypeId, length: usize) -> TypeId {
-    let magnitude = u64::try_from(length).unwrap_or_else(|_| panic!("test array length must fit in u64")).to_be_bytes();
+    let magnitude = u64::try_from(length)
+        .unwrap_or_else(|_| panic!("test array length must fit in u64"))
+        .to_be_bytes();
 
     let value = IntegerConstant::new(IntegerSign::NonNegative, magnitude);
 
@@ -776,7 +796,11 @@ pub(crate) fn test_source_origins() -> [BoundNodeOrigin; 3] {
 
     let function = BoundSourceAnchor::new(SyntaxAnchor::from_node(&function), source_snapshot().version());
 
-    [BoundNodeOrigin::source(source), BoundNodeOrigin::source(module), BoundNodeOrigin::source(function)]
+    [
+        BoundNodeOrigin::source(source),
+        BoundNodeOrigin::source(module),
+        BoundNodeOrigin::source(function),
+    ]
 }
 
 fn source() -> Result<SourceSnapshot, TextSizeOverflow> {

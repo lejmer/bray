@@ -89,12 +89,14 @@ impl ExpressionSyntax {
         let expressions = self.expressions().collect::<Vec<_>>();
 
         let (left, right) = match (types.as_slice(), expressions.as_slice()) {
-            ([left, right], []) => {
-                (StaticTypeOperandSyntax::Type(left.clone()), StaticTypeOperandSyntax::Type(right.clone()))
-            }
-            ([], [left, right]) => {
-                (StaticTypeOperandSyntax::Expression(left.clone()), StaticTypeOperandSyntax::Expression(right.clone()))
-            }
+            ([left, right], []) => (
+                StaticTypeOperandSyntax::Type(left.clone()),
+                StaticTypeOperandSyntax::Type(right.clone()),
+            ),
+            ([], [left, right]) => (
+                StaticTypeOperandSyntax::Expression(left.clone()),
+                StaticTypeOperandSyntax::Expression(right.clone()),
+            ),
             _ => return None,
         };
 

@@ -388,7 +388,11 @@ mod tests {
         let report = |value| {
             MirPlace::new(
                 MirStorageId::from_slot(unit, 0),
-                [MirProjection::new(MirProjectionKind::Index(MirOperand::Constant { value, ty }), ty, ty)],
+                [MirProjection::new(
+                    MirProjectionKind::Index(MirOperand::Constant { value, ty }),
+                    ty,
+                    ty,
+                )],
                 ty,
             )
         };
@@ -406,6 +410,9 @@ mod tests {
 
         assert_eq!(demands.values(), &constants.into_iter().collect());
 
-        assert_eq!(demands.types(), &constants.into_iter().map(|value| (value, [ty].into_iter().collect())).collect());
+        assert_eq!(
+            demands.types(),
+            &constants.into_iter().map(|value| (value, [ty].into_iter().collect())).collect()
+        );
     }
 }

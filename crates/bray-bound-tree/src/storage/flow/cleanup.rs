@@ -114,7 +114,11 @@ impl StorageFlow {
             entries.iter().all(|((operation, after), entry)| {
                 operation.unit() == self.unit()
                     && after.is_none_or(|action| action.operation.unit() == self.unit())
-                    && entry.orders().iter().flat_map(|order| order.iter()).all(|access| access.unit() == self.unit())
+                    && entry
+                        .orders()
+                        .iter()
+                        .flat_map(|order| order.iter())
+                        .all(|access| access.unit() == self.unit())
                     && entry.absent_parts.iter().all(|(access, _, phase)| {
                         access.unit() == self.unit() && *phase != AsyncCleanupPhases::CancellationThenLifecycle
                     })
@@ -171,7 +175,9 @@ impl StorageFlow {
         let first = StorageMutation::CleanupFailure { action, kind: Panic, row: None };
         let last = StorageMutation::CleanupFailure { action, kind: Cancellation, row: Some(usize::MAX) };
 
-        self.outcome_mutations.range(first..=last).map(|(mutation, invalidation)| (*mutation, invalidation))
+        self.outcome_mutations
+            .range(first..=last)
+            .map(|(mutation, invalidation)| (*mutation, invalidation))
     }
 
     /// Returns whether this owner has a reached failure before the scope completes.
@@ -229,14 +235,14 @@ impl StorageFlow {
             ..first
         };
 
-        self.outcome_mutations.range(StorageMutation::Cleanup(first)..=StorageMutation::Cleanup(last)).map(
-            |(mutation, invalidation)| {
+        self.outcome_mutations
+            .range(StorageMutation::Cleanup(first)..=StorageMutation::Cleanup(last))
+            .map(|(mutation, invalidation)| {
                 let StorageMutation::Cleanup(action) = mutation else {
                     unreachable!("opaque cleanup range retains only those actions");
                 };
 
                 (action.operation, action.part, invalidation)
-            },
-        )
+            })
     }
 }

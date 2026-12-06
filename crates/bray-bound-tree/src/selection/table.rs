@@ -272,8 +272,10 @@ fn retain_callable_value_sources(unit: &BoundUnit, entries: &mut [SemanticSelect
             continue;
         }
 
-        let BoundExpression::Call(source) =
-            unit.tree().expression(entry.expression).expect("checked indirect call retains its bound expression")
+        let BoundExpression::Call(source) = unit
+            .tree()
+            .expression(entry.expression)
+            .expect("checked indirect call retains its bound expression")
         else {
             unreachable!()
         };
@@ -381,11 +383,13 @@ fn selection_matches_expression(
         (SemanticSelection::Propagation(selection), BoundExpression::Structured(expression)) => {
             matches!(
                 (selection, expression.kind()),
-                (SelectedPropagation::Nullable { .. }, BoundStructuredExpressionKind::NullablePropagation)
-                    | (
-                        SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. },
-                        BoundStructuredExpressionKind::ResultPropagation
-                    )
+                (
+                    SelectedPropagation::Nullable { .. },
+                    BoundStructuredExpressionKind::NullablePropagation
+                ) | (
+                    SelectedPropagation::Result { .. } | SelectedPropagation::CurrentRun { .. },
+                    BoundStructuredExpressionKind::ResultPropagation
+                )
             )
         }
         _ => false,
@@ -532,7 +536,11 @@ fn call_matches_expression(
     call: &SelectedCall,
     source: &crate::BoundCallExpression,
 ) -> bool {
-    if source.resolution().resolved().is_some_and(|resolution| resolution != call.resolution()) {
+    if source
+        .resolution()
+        .resolved()
+        .is_some_and(|resolution| resolution != call.resolution())
+    {
         return false;
     }
 
@@ -541,7 +549,9 @@ fn call_matches_expression(
         crate::BoundCallableTarget::Declaration(_) | crate::BoundCallableTarget::TraitView { .. }
     );
 
-    let source_receiver = declaration_backed.then(|| source_call_receiver(unit, selections, source.callee())).flatten();
+    let source_receiver = declaration_backed
+        .then(|| source_call_receiver(unit, selections, source.callee()))
+        .flatten();
 
     if call.receiver().map(crate::SelectedReceiver::expression) != source_receiver {
         return false;
@@ -623,9 +633,11 @@ fn construction_inputs_are_valid(construction: &crate::SelectedConstruction) -> 
 
 fn construction_source_inputs(expression: &BoundExpression) -> Vec<BoundExpressionId> {
     match expression {
-        BoundExpression::StructConstruction(source) => {
-            source.fields().iter().map(crate::BoundStructFieldInitializer::expression).collect()
-        }
+        BoundExpression::StructConstruction(source) => source
+            .fields()
+            .iter()
+            .map(crate::BoundStructFieldInitializer::expression)
+            .collect(),
         BoundExpression::Call(source) => source.arguments().iter().map(crate::BoundArgument::expression).collect(),
         BoundExpression::BoxConstruction(source) => {
             source.arguments().iter().map(crate::BoundArgument::expression).collect()
@@ -672,7 +684,10 @@ mod tests {
         let result = CheckedSemanticSelections::try_new(
             &fixture.unit,
             &fixture.types,
-            [SemanticSelectionEntry::new(missing, fixture.entry(fixture.value_type).selection().clone())],
+            [SemanticSelectionEntry::new(
+                missing,
+                fixture.entry(fixture.value_type).selection().clone(),
+            )],
         );
 
         assert_eq!(result, Err(SemanticSelectionTableBuildError::InvalidExpression(missing)));
@@ -698,7 +713,10 @@ mod tests {
         let result =
             CheckedSemanticSelections::try_new(&fixture.unit, &fixture.types, [fixture.entry(fixture.other_type)]);
 
-        assert_eq!(result, Err(SemanticSelectionTableBuildError::ResultTypeMismatch(fixture.member)));
+        assert_eq!(
+            result,
+            Err(SemanticSelectionTableBuildError::ResultTypeMismatch(fixture.member))
+        );
     }
 
     #[test]
@@ -708,7 +726,10 @@ mod tests {
 
         let result = CheckedSemanticSelections::try_new(&fixture.unit, &fixture.types, [entry.clone(), entry]);
 
-        assert_eq!(result, Err(SemanticSelectionTableBuildError::DuplicateExpression(fixture.member)));
+        assert_eq!(
+            result,
+            Err(SemanticSelectionTableBuildError::DuplicateExpression(fixture.member))
+        );
     }
 
     #[test]
@@ -738,8 +759,14 @@ mod tests {
         let types = checked_expression_types_from_entries(
             &unit,
             [
-                (expressions[0], ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid)),
-                (expressions[1], ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid)),
+                (
+                    expressions[0],
+                    ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid),
+                ),
+                (
+                    expressions[1],
+                    ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid),
+                ),
             ],
         );
 

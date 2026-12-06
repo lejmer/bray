@@ -91,8 +91,15 @@ pub(in crate::publication) fn publish_managed_generation(
         return Err(ArtifactPublicationFailure::Cancelled);
     }
 
-    let locator =
-        commit_generation(&private, &layout, identity, &manifest_bytes, &manifest, first.planned, cancellation)?;
+    let locator = commit_generation(
+        &private,
+        &layout,
+        identity,
+        &manifest_bytes,
+        &manifest,
+        first.planned,
+        cancellation,
+    )?;
 
     if cancellation.is_cancelled() {
         return Err(ArtifactPublicationFailure::Cancelled);
@@ -312,7 +319,13 @@ fn stage_generation(
         let published = portable_path(published)
             .ok_or_else(|| artifact_failure(artifact.planned, PublicationErrorKind::InvalidContribution))?;
 
-        manifest_artifacts.push(ManifestArtifact::new(artifact, relative.as_str(), &published, &digest, permissions));
+        manifest_artifacts.push(ManifestArtifact::new(
+            artifact,
+            relative.as_str(),
+            &published,
+            &digest,
+            permissions,
+        ));
 
         // Published records must own immutable plan records after publication returns.
         emitted.push(EmittedArtifact::new(
@@ -362,11 +375,16 @@ fn write_artifact(
 
     copy_content(cancellation, artifact.planned, &artifact.content, &mut file)?;
 
-    file.flush().map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Flush(error.kind())))?;
+    file.flush()
+        .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Flush(error.kind())))?;
 
-    let digest =
-        validate_staged_content(destination, artifact.content.byte_len(), artifact.content.digest(), cancellation)
-            .map_err(|error| content_failure(artifact.planned, error))?;
+    let digest = validate_staged_content(
+        destination,
+        artifact.content.byte_len(),
+        artifact.content.digest(),
+        cancellation,
+    )
+    .map_err(|error| content_failure(artifact.planned, error))?;
 
     let permissions = ManifestPermissions::read(destination, artifact.planned.id().kind())
         .map_err(|error| artifact_failure(artifact.planned, PublicationErrorKind::Read(error.kind())))?;
@@ -390,9 +408,11 @@ fn write_manifest(
     let path = private.path().join(GENERATION_MANIFEST);
     let mut file = create_new_file(&path, planned)?;
 
-    file.write_all(bytes).map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+    file.write_all(bytes)
+        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
 
-    file.flush().map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))
+    file.flush()
+        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))
 }
 
 fn create_new_file(path: &Path, planned: &crate::PlannedArtifact) -> Result<File, ArtifactPublicationFailure> {
@@ -472,10 +492,13 @@ fn commit_reference(
     let mut staging = StagedFile::create(&layout.reference, replacement_mode(replacement), None)
         .map_err(|error| artifact_failure(planned, PublicationErrorKind::Open(error.kind())))?;
 
-    staging.write_all(bytes).map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
+    staging
+        .write_all(bytes)
+        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Write(error.kind())))?;
 
-    let staging =
-        staging.finish().map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+    let staging = staging
+        .finish()
+        .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
 
     if cancellation.is_cancelled() {
         return Err(ArtifactPublicationFailure::Cancelled);

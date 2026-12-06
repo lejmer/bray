@@ -250,7 +250,10 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
     {
         match self {
             Self::Transfer(transfer)
-                if transfer.condition.as_ref().is_none_or(|condition| conditions.contains(condition)) =>
+                if transfer
+                    .condition
+                    .as_ref()
+                    .is_none_or(|condition| conditions.contains(condition)) =>
             {
                 [transfer.clone().with_condition(None)].into()
             }
@@ -351,12 +354,17 @@ impl<Projection, Input> DependencyOwnedResult<Projection, Input> {
             Self::Transfer(transfer) => return std::ptr::eq(transfer, occurrence),
             Self::Case { result, .. } => return result.collect_transfers_with(occurrence, conditions, companions),
             Self::Choice(values) => {
-                return values.iter().any(|value| value.collect_transfers_with(occurrence, conditions, companions));
+                return values
+                    .iter()
+                    .any(|value| value.collect_transfers_with(occurrence, conditions, companions));
             }
             Self::All(values) => values,
         };
 
-        if !values.iter().any(|value| value.collect_transfers_with(occurrence, conditions, companions)) {
+        if !values
+            .iter()
+            .any(|value| value.collect_transfers_with(occurrence, conditions, companions))
+        {
             return false;
         }
 
@@ -476,8 +484,14 @@ mod tests {
         assert!(complete.same_identity(&changed));
 
         for layout in [
-            Layout::choice([Layout::Transfer(complete.clone()), Layout::Transfer(changed.clone())]),
-            Layout::all([Layout::Transfer(complete), Layout::Transfer(changed.clone())]),
+            Layout::choice([
+                Layout::Transfer(complete.clone()),
+                Layout::Transfer(changed.clone()),
+            ]),
+            Layout::all([
+                Layout::Transfer(complete),
+                Layout::Transfer(changed.clone()),
+            ]),
         ] {
             assert_eq!(layout.guaranteed_transfers(), [changed.clone()].into());
         }
@@ -487,7 +501,12 @@ mod tests {
     fn guaranteed_transfers_require_the_same_move_in_every_alternative() {
         let common = DependencyOwnedTransfer::new(5, [0]);
         let other = DependencyOwnedTransfer::new(7, [1]);
-        let simultaneous = Layout::all([Layout::Transfer(common.clone()), Layout::Transfer(other.clone())]);
+
+        let simultaneous = Layout::all([
+            Layout::Transfer(common.clone()),
+            Layout::Transfer(other.clone()),
+        ]);
+
         let choice = Layout::choice([simultaneous.clone(), Layout::Transfer(common.clone())]);
 
         assert_eq!(choice.guaranteed_transfers(), [common.clone()].into());
@@ -500,13 +519,25 @@ mod tests {
         assert!(conditional.guaranteed_transfers().is_empty());
         assert!(conditional.guaranteed_transfers_under(&[3]).is_empty());
         assert_eq!(conditional.guaranteed_transfers_under(&[2]), [common.clone()].into());
-        assert_eq!(Layout::case(2, conditional.clone()).guaranteed_transfers_under(&[2]), [common.clone()].into());
-        assert!(Layout::choice([conditional.clone(), Layout::default()]).guaranteed_transfers_under(&[2]).is_empty());
+
+        assert_eq!(
+            Layout::case(2, conditional.clone()).guaranteed_transfers_under(&[2]),
+            [common.clone()].into()
+        );
 
         assert!(
-            Layout::choice([conditional, Layout::Transfer(common.with_condition(Some(3)))])
+            Layout::choice([conditional.clone(), Layout::default()])
                 .guaranteed_transfers_under(&[2])
                 .is_empty()
+        );
+
+        assert!(
+            Layout::choice([
+                conditional,
+                Layout::Transfer(common.with_condition(Some(3)))
+            ])
+            .guaranteed_transfers_under(&[2])
+            .is_empty()
         );
     }
 
@@ -516,7 +547,13 @@ mod tests {
         let child = DependencyOwnedTransfer::new(7, [0]);
 
         let layout = Layout::choice([
-            Layout::case(2, Layout::all([Layout::Transfer(owner.clone()), Layout::Transfer(child.clone())])),
+            Layout::case(
+                2,
+                Layout::all([
+                    Layout::Transfer(owner.clone()),
+                    Layout::Transfer(child.clone()),
+                ]),
+            ),
             Layout::case(3, Layout::Transfer(owner.clone())),
         ]);
 
@@ -529,7 +566,10 @@ mod tests {
         assert!(layout.guaranteed_transfers_under(&[2]).is_empty());
         assert_eq!(layout.transfers_with(visited, &[2]), [owner.clone(), child.clone()].into());
 
-        let separate = Layout::choice([Layout::Transfer(owner), Layout::case(2, Layout::Transfer(child.clone()))]);
+        let separate = Layout::choice([
+            Layout::Transfer(owner),
+            Layout::case(2, Layout::Transfer(child.clone())),
+        ]);
 
         let (visited, _) = separate
             .guarded_transfers()
@@ -541,7 +581,10 @@ mod tests {
 
     #[test]
     fn guarded_loop_alternatives_reach_a_fixed_point() {
-        let original = Layout::choice([Layout::Transfer(DependencyOwnedTransfer::new(7, [])), Layout::default()]);
+        let original = Layout::choice([
+            Layout::Transfer(DependencyOwnedTransfer::new(7, [])),
+            Layout::default(),
+        ]);
 
         let expected = Layout::choice([
             original.clone(),
@@ -553,7 +596,11 @@ mod tests {
         let mut current = original;
 
         for _ in 0..32 {
-            current = Layout::choice([current.clone(), Layout::case(2, current.clone()), Layout::case(3, current)]);
+            current = Layout::choice([
+                current.clone(),
+                Layout::case(2, current.clone()),
+                Layout::case(3, current),
+            ]);
         }
 
         assert_eq!(current, expected);

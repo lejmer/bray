@@ -34,7 +34,10 @@ fn main() -> Result<(), Box<dyn Error>> {
     println!("cargo:rustc-env=BRAY_LLVM_REVISION={version}");
     println!("cargo:rustc-env=BRAY_LLVM_TOOLCHAIN_IDENTITY={identity}");
 
-    println!("cargo:rustc-env=BRAY_LLVM_TARGETS={}", targets.split_whitespace().collect::<Vec<_>>().join(","));
+    println!(
+        "cargo:rustc-env=BRAY_LLVM_TARGETS={}",
+        targets.split_whitespace().collect::<Vec<_>>().join(",")
+    );
 
     configure_linkage(&prefix)?;
 

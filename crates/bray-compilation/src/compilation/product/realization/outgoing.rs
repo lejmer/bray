@@ -123,10 +123,15 @@ impl Compilation {
         let callee = self.concrete_codegen_callee(owner, &demand, None, target, cancellation)?;
 
         let super::super::specialization::ConcreteCodegenCallee::Instance(callee) = callee else {
-            panic!("outgoing lifecycle invocation in {:?} selects an executable body, got {selection:?}", owner.key());
+            panic!(
+                "outgoing lifecycle invocation in {:?} selects an executable body, got {selection:?}",
+                owner.key()
+            );
         };
 
-        let callable = callee.callable_instance().expect("selected invocation has a concrete callable instance");
+        let callable = callee
+            .callable_instance()
+            .expect("selected invocation has a concrete callable instance");
 
         let execution = result.execution();
         let result = result.completion_type();
@@ -243,7 +248,9 @@ impl Compilation {
             bray_bound_tree::BoundCallableTarget::Declaration(callable),
         );
 
-        Ok(self.target_unwind_behavior(target, &std::collections::BTreeSet::new(), cancellation)?.may_unwind())
+        Ok(self
+            .target_unwind_behavior(target, &std::collections::BTreeSet::new(), cancellation)?
+            .may_unwind())
     }
 
     pub(super) fn outgoing_requirement(
@@ -310,7 +317,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
     #[test]
     fn only_unwinding_lifecycles_require_outgoing_capacity() {
         // A destructor that cannot unwind never produces an incident, even when it is not total.
-        for (destructor, capacity) in [("destruct() { while true {} }", 0), ("destruct() { panic(\"cleanup\"); }", 1)] {
+        for (destructor, capacity) in [
+            ("destruct() { while true {} }", 0),
+            ("destruct() { panic(\"cleanup\"); }", 1),
+        ] {
             let source =
                 format!("module app; struct Value {{ ready: bool; {destructor} }} func dispose(pos value: Value) {{}}");
 
@@ -334,7 +344,12 @@ async func abandon(pos owner: Owner) { panic("body"); }
         // fails certification instead of admitting capacity.
         for (guarantee, body, total, capacity) in [
             ("executes(total)", "", true, 0),
-            ("when(self.ready) { executes(total) }", "if !self.ready { panic(\"not ready\"); }", false, 1),
+            (
+                "when(self.ready) { executes(total) }",
+                "if !self.ready { panic(\"not ready\"); }",
+                false,
+                1,
+            ),
             ("executes(total)", "panic(\"failed\");", false, 0),
         ] {
             let source = format!(
@@ -364,8 +379,9 @@ async func abandon(pos owner: Owner) { panic("body"); }
                 })
                 .expect("fixture lookup must find its expected value");
 
-            let certified =
-                compilation.execution_properties(key).expect("fixture callable must resolve its execution properties");
+            let certified = compilation
+                .execution_properties(key)
+                .expect("fixture callable must resolve its execution properties");
 
             assert_eq!(
                 certified.value().properties.contains(&bray_checker::ExecutionProperty::Total),
@@ -420,7 +436,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
         );
 
         let nominal = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "extract_nominal_witness"))
+            .lowered_unit(crate::test_support::source_function_body_key(
+                &compilation,
+                "extract_nominal_witness",
+            ))
             .expect("fixture callable must lower successfully");
 
         // The guarantee names the moved field itself, so moving it transfers the witness.
@@ -489,7 +508,10 @@ async func abandon(pos owner: Owner) { panic("body"); }
         let compilation = crate::compilation::trusted_contracts::production_host_compilation(declarations);
 
         let lowered = compilation
-            .lowered_unit(crate::test_support::source_function_body_key(&compilation, "take_attachment_exit"))
+            .lowered_unit(crate::test_support::source_function_body_key(
+                &compilation,
+                "take_attachment_exit",
+            ))
             .expect("fixture callable must lower successfully");
 
         assert!(!lowered.diagnostics().has_errors(), "{lowered:#?}");

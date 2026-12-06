@@ -54,7 +54,10 @@ impl Lowerer<'_> {
                     MirCallTarget::Direct(MirCallableReference::new(*fulfillment, CallableAbi::Bray)),
                     BoundCallResult::Immediate(conversion.target_type()),
                     [operand],
-                    [bray_bound_tree::SelectedImplementationWitness::new(*requirement, *witness)],
+                    [bray_bound_tree::SelectedImplementationWitness::new(
+                        *requirement,
+                        *witness,
+                    )],
                 ),
                 conversion.target_type(),
             ),

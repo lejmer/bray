@@ -71,11 +71,13 @@ fn lowering_is_deterministic_across_worker_widths() {
     let serial_key = source_callable_body_key(&serial);
     let parallel_key = source_callable_body_key(&parallel);
 
-    let serial_unit =
-        serial.lowered_unit(serial_key).unwrap_or_else(|error| panic!("serial MIR must publish: {error:?}"));
+    let serial_unit = serial
+        .lowered_unit(serial_key)
+        .unwrap_or_else(|error| panic!("serial MIR must publish: {error:?}"));
 
-    let parallel_unit =
-        parallel.lowered_unit(parallel_key).unwrap_or_else(|error| panic!("parallel MIR must publish: {error:?}"));
+    let parallel_unit = parallel
+        .lowered_unit(parallel_key)
+        .unwrap_or_else(|error| panic!("parallel MIR must publish: {error:?}"));
 
     assert_eq!(serial_unit.diagnostics(), parallel_unit.diagnostics());
 
@@ -124,11 +126,13 @@ fn lowering_is_deterministic_across_worker_widths() {
         panic!("simple lowering source must return one constant");
     };
 
-    let serial_values =
-        serial.semantic_value_store().unwrap_or_else(|error| panic!("serial values must be available: {error:?}"));
+    let serial_values = serial
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("serial values must be available: {error:?}"));
 
-    let parallel_values =
-        parallel.semantic_value_store().unwrap_or_else(|error| panic!("parallel values must be available: {error:?}"));
+    let parallel_values = parallel
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("parallel values must be available: {error:?}"));
 
     let serial_type = serial_values.type_data(*serial_type);
 
@@ -184,8 +188,9 @@ fn updated_snapshots_reuse_only_target_and_source_compatible_mir() {
     let previous = lowering_compilation();
     let key = source_callable_body_key(&previous);
 
-    let previous_mir =
-        previous.lowered_unit(key.clone()).unwrap_or_else(|error| panic!("initial MIR must be available: {error:?}"));
+    let previous_mir = previous
+        .lowered_unit(key.clone())
+        .unwrap_or_else(|error| panic!("initial MIR must be available: {error:?}"));
 
     let parallel = WorkerBudget::new(2).unwrap_or_else(|error| panic!("parallel worker budget must build: {error:?}"));
 

@@ -223,8 +223,13 @@ mod tests {
 
     #[test]
     fn source_locations_reject_spans_for_other_sources() {
-        let snapshot =
-            snapshot(SourceId::new(3), SourceIdentity::new(5), SourceOrigin::stdin(), SourceVersion::new(1), "abc");
+        let snapshot = snapshot(
+            SourceId::new(3),
+            SourceIdentity::new(5),
+            SourceOrigin::stdin(),
+            SourceVersion::new(1),
+            "abc",
+        );
 
         let line_index = line_index(snapshot.text());
         let span = SourceSpan::empty(SourceId::new(4), TextSize::ZERO);

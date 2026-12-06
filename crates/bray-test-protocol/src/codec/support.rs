@@ -192,7 +192,9 @@ pub(super) fn decode_optional_error_type(
 ) -> Result<Option<TestErrorTypeIdentity>, TestProtocolError> {
     match decoder.u8()? {
         0 => Ok(None),
-        1 => TestErrorTypeIdentity::try_new(decoder.string()?).map(Some).ok_or(TestProtocolError::Malformed),
+        1 => TestErrorTypeIdentity::try_new(decoder.string()?)
+            .map(Some)
+            .ok_or(TestProtocolError::Malformed),
         _ => Err(TestProtocolError::Malformed),
     }
 }
@@ -204,7 +206,10 @@ pub(super) fn write_frame(writer: &mut impl Write, payload: &[u8]) -> Result<(),
 
     let length = u32::try_from(payload.len()).map_err(|_| TestProtocolError::ResourceLimit)?;
 
-    writer.write_all(&length.to_le_bytes()).and_then(|()| writer.write_all(payload)).map_err(|_| TestProtocolError::Io)
+    writer
+        .write_all(&length.to_le_bytes())
+        .and_then(|()| writer.write_all(payload))
+        .map_err(|_| TestProtocolError::Io)
 }
 
 pub(super) fn read_frame(reader: &mut impl Read) -> Result<Vec<u8>, TestProtocolError> {

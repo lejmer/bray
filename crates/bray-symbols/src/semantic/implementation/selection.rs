@@ -95,8 +95,9 @@ impl ImplementationAmbiguity {
             return Err(ImplementationAmbiguityError::TooFewCandidates);
         }
 
-        let candidates =
-            canonical.into_iter().map(|(key, instance)| ImplementationSelectionCandidate::new(key, instance));
+        let candidates = canonical
+            .into_iter()
+            .map(|(key, instance)| ImplementationSelectionCandidate::new(key, instance));
 
         Ok(Self { candidates: shared_slice(candidates) })
     }
@@ -159,7 +160,10 @@ mod tests {
         assert_eq!(candidates[1].instance(), second);
 
         assert_eq!(
-            ImplementationSelection::ambiguous([ImplementationSelectionCandidate::new(implementation_key(1), first,)]),
+            ImplementationSelection::ambiguous([ImplementationSelectionCandidate::new(
+                implementation_key(1),
+                first,
+            )]),
             Err(ImplementationAmbiguityError::TooFewCandidates)
         );
 

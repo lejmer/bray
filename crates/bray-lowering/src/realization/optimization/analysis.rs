@@ -128,7 +128,10 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             };
 
             for operation in block.operations() {
-                unit.operation(*operation).expect("valid MIR operation").kind().for_each_operand(&mut visit);
+                unit.operation(*operation)
+                    .expect("valid MIR operation")
+                    .kind()
+                    .for_each_operand(&mut visit);
             }
 
             block.terminator().kind().for_each_input(&mut visit);
@@ -337,9 +340,12 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         match operand {
             MirOperand::Value(value) => self.states[slot(value.slot())],
             MirOperand::Constant { value, .. } => Scalar::Constant(*value),
-            MirOperand::ConstantTerm { term, .. } => {
-                Scalar::Constant(*self.terms.get(term).expect("concrete MIR term must resolve before scalar analysis"))
-            }
+            MirOperand::ConstantTerm { term, .. } => Scalar::Constant(
+                *self
+                    .terms
+                    .get(term)
+                    .expect("concrete MIR term must resolve before scalar analysis"),
+            ),
             MirOperand::Immediate { value: MirImmediateValue::Boolean(value), .. } => Scalar::Boolean(*value),
             MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => Scalar::NullableAbsent,
             MirOperand::Copy(place) if place.projections().is_empty() => match local.get(&place.storage()).copied() {
@@ -443,9 +449,9 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                     MirPatternPredicate::NullablePresent => {
                         self.nullable_present(self.nullable_operand(subject, local))
                     }
-                    MirPatternPredicate::NullableAbsent => {
-                        self.nullable_present(self.nullable_operand(subject, local)).map(|present| !present)
-                    }
+                    MirPatternPredicate::NullableAbsent => self
+                        .nullable_present(self.nullable_operand(subject, local))
+                        .map(|present| !present),
                     MirPatternPredicate::Literal(value) => self.equals_constant(state, *value),
                     MirPatternPredicate::Constant(term) => {
                         let term = self.context.concrete_constant_term(self.instance, *term)?;
@@ -470,10 +476,15 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
             MirTerminatorKind::Switch { discriminant, cases, otherwise } => {
                 let state = self.operand(discriminant, local);
 
-                if let Some(case) = cases.iter().find(|case| self.equals_constant(state, case.value()) == Some(true)) {
+                if let Some(case) = cases
+                    .iter()
+                    .find(|case| self.equals_constant(state, case.value()) == Some(true))
+                {
                     Decision::Known(case.edge().clone())
                 } else if matches!(state, Scalar::Constant(_) | Scalar::Boolean(_) | Scalar::NullableAbsent)
-                    && cases.iter().all(|case| self.equals_constant(state, case.value()) == Some(false))
+                    && cases
+                        .iter()
+                        .all(|case| self.equals_constant(state, case.value()) == Some(false))
                 {
                     Decision::Known(otherwise.clone())
                 } else {
@@ -493,9 +504,10 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
                 ConstantValueKind::Boolean(expected) => Some(actual == *expected),
                 _ => None,
             },
-            Scalar::NullableAbsent => {
-                Some(matches!(self.values.constant_value_data(value).kind(), ConstantValueKind::NullableAbsent))
-            }
+            Scalar::NullableAbsent => Some(matches!(
+                self.values.constant_value_data(value).kind(),
+                ConstantValueKind::NullableAbsent
+            )),
             _ => None,
         }
     }
@@ -556,7 +568,10 @@ impl<'a, C: ConcreteMirContext> ScalarAnalysis<'a, C> {
         let parameters = self.unit.block(target).expect("valid MIR successor").parameters();
 
         for (index, parameter) in parameters.iter().enumerate() {
-            let incoming = arguments.and_then(|arguments| arguments.get(index)).copied().unwrap_or(Scalar::Overdefined);
+            let incoming = arguments
+                .and_then(|arguments| arguments.get(index))
+                .copied()
+                .unwrap_or(Scalar::Overdefined);
 
             self.update_value(*parameter, incoming);
         }

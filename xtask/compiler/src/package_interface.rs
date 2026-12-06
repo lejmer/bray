@@ -116,7 +116,9 @@ fn read_bounded_interface(
     let mut bounded_reader = reader.take(maximum.saturating_add(1));
     let mut bytes = Vec::new();
 
-    bounded_reader.read_to_end(&mut bytes).map_err(|error| CommandError::read(path, error))?;
+    bounded_reader
+        .read_to_end(&mut bytes)
+        .map_err(|error| CommandError::read(path, error))?;
 
     let actual_length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
 
@@ -152,7 +154,12 @@ impl InspectionOutput {
             byte_len: inspection.byte_len(),
             section_count: inspection.section_count(),
             header: HeaderOutput::new(inspection.header()),
-            section_index: inspection.section_index().iter().copied().map(SectionIndexOutput::new).collect(),
+            section_index: inspection
+                .section_index()
+                .iter()
+                .copied()
+                .map(SectionIndexOutput::new)
+                .collect(),
             sections: inspection.sections().iter().map(SectionOutput::new).collect(),
         }
     }
@@ -339,7 +346,10 @@ mod tests {
 
         assert_eq!(output["kind"], "package_interface_inspection");
 
-        assert_eq!(output["section_index"].as_array().map(Vec::len), Some(InterfaceSectionTag::ALL.len()));
+        assert_eq!(
+            output["section_index"].as_array().map(Vec::len),
+            Some(InterfaceSectionTag::ALL.len())
+        );
 
         assert_eq!(output["sections"].as_array().map(Vec::len), Some(1));
         assert_eq!(output["sections"][0]["section"], "target_dependencies");
@@ -409,10 +419,22 @@ mod tests {
     fn command_failures_are_plain_development_tool_errors() {
         let cases = [
             (CommandError::Usage, USAGE),
-            (CommandError::UnexpectedAction("scan".to_owned()), "unexpected package-interface command: scan"),
-            (CommandError::UnexpectedArgument("--all".to_owned()), "unexpected package-interface argument: --all"),
-            (CommandError::MissingSection, "--section requires a package-interface section name"),
-            (CommandError::UnknownSection("unknown".to_owned()), "unknown package-interface section: unknown"),
+            (
+                CommandError::UnexpectedAction("scan".to_owned()),
+                "unexpected package-interface command: scan",
+            ),
+            (
+                CommandError::UnexpectedArgument("--all".to_owned()),
+                "unexpected package-interface argument: --all",
+            ),
+            (
+                CommandError::MissingSection,
+                "--section requires a package-interface section name",
+            ),
+            (
+                CommandError::UnknownSection("unknown".to_owned()),
+                "unknown package-interface section: unknown",
+            ),
         ];
 
         for (error, message) in cases {

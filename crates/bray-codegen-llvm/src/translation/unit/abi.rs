@@ -102,7 +102,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         } else {
             (0..coercion.pieces().len())
                 .map(|index| {
-                    extract_value(&self.builder, value, crate::conversion::resource_limit(index, "ABI result piece")?)
+                    extract_value(
+                        &self.builder,
+                        value,
+                        crate::conversion::resource_limit(index, "ABI result piece")?,
+                    )
                 })
                 .collect::<Result<Vec<_>, _>>()?
         };

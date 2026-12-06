@@ -29,7 +29,10 @@ pub(super) fn semantic_query_context(context: &SemanticQueryContext) -> Vec<Diag
             "symbol"
         }
         Context::SymbolKey(key) => {
-            fields.extend([key_field("symbol_key_kind", key.kind().as_str()), identity_field("symbol_key", key)]);
+            fields.extend([
+                key_field("symbol_key_kind", key.kind().as_str()),
+                identity_field("symbol_key", key),
+            ]);
 
             "symbol_key"
         }
@@ -275,7 +278,10 @@ fn push_fact_context(fields: &mut Vec<DiagnosticFailureField>, fact: &crate::fac
             "codegen_artifact"
         }
         Fact::GeneratedLifecycle(instance, unit) => {
-            fields.extend([identity_field("codegen_instance", instance), identity_field("mir_unit", unit)]);
+            fields.extend([
+                identity_field("codegen_instance", instance),
+                identity_field("mir_unit", unit),
+            ]);
 
             "generated_lifecycle"
         }
@@ -573,7 +579,10 @@ fn push_runtime_indexes(
                 runtime.iter().map(|index| DiagnosticName::of(index.artifact())).collect(),
             ),
         ),
-        key_list_field("runtime_native_index_purposes", runtime.iter().map(|index| index.purpose().as_str())),
+        key_list_field(
+            "runtime_native_index_purposes",
+            runtime.iter().map(|index| index.purpose().as_str()),
+        ),
         DiagnosticFailureField::new(
             "runtime_native_index_digests",
             DiagnosticFailureValue::IdentityList(runtime.iter().map(|index| index.digest().bytes()).collect()),

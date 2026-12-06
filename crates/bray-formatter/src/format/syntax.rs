@@ -64,9 +64,15 @@ pub(super) const fn is_declaration_clause_keyword(kind: SyntaxKind) -> bool {
 }
 
 pub(super) const fn is_open_delimiter(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::OpenParenToken | SyntaxKind::OpenBracketToken | SyntaxKind::LessToken)
+    matches!(
+        kind,
+        SyntaxKind::OpenParenToken | SyntaxKind::OpenBracketToken | SyntaxKind::LessToken
+    )
 }
 
 pub(super) const fn is_close_delimiter(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken)
+    matches!(
+        kind,
+        SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::GreaterToken
+    )
 }

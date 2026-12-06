@@ -13,11 +13,18 @@ const STATIC_DECLARATION_START_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::StaticKeyword,
 ];
 
-const STATIC_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::WithKeyword, SyntaxKind::EqualsToken, SyntaxKind::SemicolonToken, SyntaxKind::EndOfFileToken];
+const STATIC_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::WithKeyword,
+    SyntaxKind::EqualsToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const STATIC_INITIALIZER_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const STATIC_INITIALIZER_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_static_declaration(&mut self) -> StaticDeclarationSyntax {
@@ -179,11 +186,16 @@ mod tests {
 
         assert_eq!(
             declaration.full_text(),
-            source.strip_prefix("module app; ").expect("fixture `strip_prefix` call must succeed")
+            source
+                .strip_prefix("module app; ")
+                .expect("fixture `strip_prefix` call must succeed")
         );
 
         assert_eq!(
-            declaration.static_declaration_modifiers().visibility_token().map(|token| token.kind()),
+            declaration
+                .static_declaration_modifiers()
+                .visibility_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::InternalKeyword)
         );
 
@@ -192,7 +204,10 @@ mod tests {
         assert!(declaration.generic_parameter_list().is_some());
         assert_eq!(declaration.with_clauses().count(), 1);
 
-        assert_eq!(declaration.expression().map(|expression| expression.full_text()), Some("default<T>()".into()));
+        assert_eq!(
+            declaration.expression().map(|expression| expression.full_text()),
+            Some("default<T>()".into())
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -209,7 +224,9 @@ mod tests {
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
 
-        let declarations = result.syntax_tree().root().source_units()[0].static_declarations().collect::<Vec<_>>();
+        let declarations = result.syntax_tree().root().source_units()[0]
+            .static_declarations()
+            .collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one static declaration: {declarations:?}");
@@ -238,7 +255,9 @@ mod tests {
         let sources = test_source_store([source]);
         let result = parse_compilation_unit(&sources);
 
-        let declarations = result.syntax_tree().root().source_units()[0].static_declarations().collect::<Vec<_>>();
+        let declarations = result.syntax_tree().root().source_units()[0]
+            .static_declarations()
+            .collect::<Vec<_>>();
 
         assert_eq!(declarations.len(), 2);
         assert!(declarations[0].expression().is_none());

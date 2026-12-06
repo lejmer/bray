@@ -58,19 +58,25 @@ where
         let values = request.semantic_values();
 
         let is_open = !values.substitution_is_concrete(selected.substitution())
-            || selected.contextual_self().is_some_and(|(_, subject)| !values.type_is_concrete(subject));
+            || selected
+                .contextual_self()
+                .is_some_and(|(_, subject)| !values.type_is_concrete(subject));
 
         let key = if is_open {
             partial_key(request, selected)?
         } else {
-            if !schemes.iter().any(|scheme| super::induction::matches_basis(request, scheme.basis, selected))
+            if !schemes
+                .iter()
+                .any(|scheme| super::induction::matches_basis(request, scheme.basis, selected))
                 && let Some(scheme) =
                     super::induction::generalize(request, selected, maximum_depth, &mut proofs, completed)?
             {
                 schemes.push(scheme);
             }
 
-            let scheme = schemes.iter().find(|scheme| super::induction::matches_basis(request, scheme.basis, selected));
+            let scheme = schemes
+                .iter()
+                .find(|scheme| super::induction::matches_basis(request, scheme.basis, selected));
 
             if let Some(scheme) = scheme {
                 let assumptions = selected.instantiate(request, scheme.assumptions)?;
@@ -94,7 +100,10 @@ where
         }
 
         if depth > maximum_depth {
-            let owner = request.symbols().runtime_default_subject(selected.owner()).unwrap_or(selected.owner());
+            let owner = request
+                .symbols()
+                .runtime_default_subject(selected.owner())
+                .unwrap_or(selected.owner());
 
             crate::diagnostic::report_cleanup_recursion_limit(
                 request,

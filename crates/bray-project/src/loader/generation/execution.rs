@@ -106,7 +106,10 @@ pub(in super::super) fn generate_sources(
                 let validated = validate_outputs(&request, key, outputs).map_err(error)?;
 
                 if let Some(previous) = host.cache.entries.get(&key) {
-                    assert_eq!(previous, &validated, "generator output changed for equal inputs and policy: {key:?}");
+                    assert_eq!(
+                        previous, &validated,
+                        "generator output changed for equal inputs and policy: {key:?}"
+                    );
                 }
 
                 staged.insert(key, Arc::clone(&validated));
@@ -133,8 +136,9 @@ fn read_inputs(
     graph: &ProjectGraph,
     generator: &ProjectGenerator,
 ) -> Result<Vec<GeneratorInput>, ProjectLoadError> {
-    let package =
-        graph.package(generator.identity().package()).expect("generator declaration must have an owning package");
+    let package = graph
+        .package(generator.identity().package())
+        .expect("generator declaration must have an owning package");
 
     let package_root = package.path().beneath(workspace_root);
     let mut inputs = Vec::with_capacity(generator.inputs().len());

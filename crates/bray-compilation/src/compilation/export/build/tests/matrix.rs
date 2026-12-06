@@ -68,7 +68,11 @@ pub(super) fn provider(name: &str, api: &str) -> Compilation {
 
     drop(check);
 
-    assert!(!diagnostics.has_errors(), "{}", super::fixtures::diagnostic_messages(diagnostics));
+    assert!(
+        !diagnostics.has_errors(),
+        "{}",
+        super::fixtures::diagnostic_messages(diagnostics)
+    );
 
     provider
 }

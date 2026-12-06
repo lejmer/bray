@@ -42,7 +42,11 @@ pub fn decode_standard_library_manifest(
             let identity =
                 TargetIdentity::try_new(target.target).ok_or(StandardLibraryManifestError::InvalidIdentity)?;
 
-            let artifacts = target.artifacts.into_iter().map(decode_artifact).collect::<Result<Vec<_>, _>>()?;
+            let artifacts = target
+                .artifacts
+                .into_iter()
+                .map(decode_artifact)
+                .collect::<Result<Vec<_>, _>>()?;
 
             StandardLibraryTargetArtifacts::try_new(identity, runtime_abi(target.runtime_abi), artifacts)
         })
@@ -81,7 +85,11 @@ fn decode_artifact(wire: OwnedArtifactWire) -> Result<StandardLibraryArtifact, S
 
     let digest = StandardLibraryArtifactDigest::new(decode_digest(wire.digest)?);
 
-    let metadata_digest = wire.metadata_digest.map(decode_digest).transpose()?.map(StandardLibraryArtifactDigest::new);
+    let metadata_digest = wire
+        .metadata_digest
+        .map(decode_digest)
+        .transpose()?
+        .map(StandardLibraryArtifactDigest::new);
 
     let platform_services = wire
         .platform_services
@@ -89,7 +97,11 @@ fn decode_artifact(wire: OwnedArtifactWire) -> Result<StandardLibraryArtifact, S
         .map(|role| PlatformServiceRole::from_name(role).ok_or(StandardLibraryManifestError::InvalidPlatformServices))
         .collect::<Result<Vec<_>, _>>()?;
 
-    let native_links = wire.native_links.into_iter().map(decode_native_link).collect::<Result<Vec<_>, _>>()?;
+    let native_links = wire
+        .native_links
+        .into_iter()
+        .map(decode_native_link)
+        .collect::<Result<Vec<_>, _>>()?;
 
     StandardLibraryArtifact::try_new(kind, wire.path, wire.byte_len, digest)
         .map(|artifact| artifact.with_metadata_digest(metadata_digest))

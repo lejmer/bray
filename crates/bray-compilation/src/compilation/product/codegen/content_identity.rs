@@ -87,7 +87,9 @@ fn hash_source_origin(
         MirSourceOrigin::CompilerProvidedCallable(id) => {
             digest.write_u8(0);
 
-            context.semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?.hash(digest);
+            context
+                .semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?
+                .hash(digest);
         }
         MirSourceOrigin::Source(anchor) => {
             digest.write_u8(1);
@@ -120,7 +122,9 @@ fn hash_source_anchor(
         MirSourceAnchor::CompilerProvidedCallable(id) => {
             digest.write_u8(0);
 
-            context.semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?.hash(digest);
+            context
+                .semantic_identity(StructuralSemanticValue::Symbol(id.symbol()))?
+                .hash(digest);
         }
         MirSourceAnchor::Source(anchor) => {
             digest.write_u8(1);
@@ -163,7 +167,9 @@ fn hash_imported_key(
     context: &MirContentContext<'_, '_>,
     digest: &mut StableDigestHasher,
 ) -> Result<(), FactQueryError> {
-    context.semantic_identity(StructuralSemanticValue::Symbol(key.owner()))?.hash(digest);
+    context
+        .semantic_identity(StructuralSemanticValue::Symbol(key.owner()))?
+        .hash(digest);
 
     key.template().hash(digest);
     key.platform_service().hash(digest);
@@ -220,33 +226,45 @@ impl ExecutableTemplateEncodeContext for MirContentContext<'_, '_> {
     }
 
     fn constant_value_id(&mut self, id: ConstantValueId) -> Result<InterfaceConstantValueId, Self::Error> {
-        Ok(InterfaceConstantValueId::new(self.intern_semantic(StructuralSemanticValue::ConstantValue(id))?))
+        Ok(InterfaceConstantValueId::new(
+            self.intern_semantic(StructuralSemanticValue::ConstantValue(id))?,
+        ))
     }
 
     fn constant_term_id(&mut self, id: ConstantTermId) -> Result<InterfaceConstantTermId, Self::Error> {
-        Ok(InterfaceConstantTermId::new(self.intern_semantic(StructuralSemanticValue::ConstantTerm(id))?))
+        Ok(InterfaceConstantTermId::new(
+            self.intern_semantic(StructuralSemanticValue::ConstantTerm(id))?,
+        ))
     }
 
     fn substitution_id(&mut self, id: GenericSubstitutionId) -> Result<InterfaceGenericSubstitutionId, Self::Error> {
-        Ok(InterfaceGenericSubstitutionId::new(self.intern_semantic(StructuralSemanticValue::Substitution(id))?))
+        Ok(InterfaceGenericSubstitutionId::new(
+            self.intern_semantic(StructuralSemanticValue::Substitution(id))?,
+        ))
     }
 
     fn trait_application_id(&mut self, id: TraitApplicationId) -> Result<InterfaceTraitApplicationId, Self::Error> {
-        Ok(InterfaceTraitApplicationId::new(self.intern_semantic(StructuralSemanticValue::TraitApplication(id))?))
+        Ok(InterfaceTraitApplicationId::new(
+            self.intern_semantic(StructuralSemanticValue::TraitApplication(id))?,
+        ))
     }
 
     fn implementation_instance_id(
         &mut self,
         id: ImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, Self::Error> {
-        Ok(InterfaceImplementationInstanceId::new(self.intern_semantic(StructuralSemanticValue::Implementation(id))?))
+        Ok(InterfaceImplementationInstanceId::new(
+            self.intern_semantic(StructuralSemanticValue::Implementation(id))?,
+        ))
     }
 
     fn dependency_contract_id(
         &mut self,
         id: DependencyContractTemplateId,
     ) -> Result<InterfaceDependencyContractId, Self::Error> {
-        Ok(InterfaceDependencyContractId::new(self.intern_semantic(StructuralSemanticValue::DependencyContract(id))?))
+        Ok(InterfaceDependencyContractId::new(
+            self.intern_semantic(StructuralSemanticValue::DependencyContract(id))?,
+        ))
     }
 
     fn symbol_reference(&mut self, id: AnySymbolId) -> Result<InterfaceSymbolReference, Self::Error> {
@@ -362,10 +380,14 @@ mod tests {
             test_mir_target(),
         );
 
-        let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("test block must validate");
+        let entry = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("test block must validate");
 
         for _ in 0..count {
-            builder.push_storage(source.clone(), MirStorageKind::Local, ty).expect("test storage must validate");
+            builder
+                .push_storage(source.clone(), MirStorageKind::Local, ty)
+                .expect("test storage must validate");
         }
 
         builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });

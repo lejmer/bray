@@ -103,7 +103,10 @@ fn run_host_process(
 ) -> Result<HostProcessCompletion, ()> {
     let mut process = NativeProcessCommand::new(&location.executable).map_err(|_| ())?;
 
-    process.current_dir(workspace_root).env("BRAY_TEST_RESULT_PATH", result_path).stdin(NativeStdio::Piped);
+    process
+        .current_dir(workspace_root)
+        .env("BRAY_TEST_RESULT_PATH", result_path)
+        .stdin(NativeStdio::Piped);
 
     match command.capture() {
         TestCapturePolicy::Inherited => {
@@ -199,7 +202,10 @@ impl ReapedChild {
     fn output(&mut self, policy: TestCapturePolicy) -> (CapturedStream, CapturedStream) {
         assert!(self.reaped, "host output is collected only after native termination");
 
-        self.capture.take().map(HostCapture::finish).unwrap_or_else(|| (empty_stream(policy), empty_stream(policy)))
+        self.capture
+            .take()
+            .map(HostCapture::finish)
+            .unwrap_or_else(|| (empty_stream(policy), empty_stream(policy)))
     }
 
     fn take_stdin(&mut self) -> Option<NativePipeWriter> {
@@ -250,12 +256,10 @@ impl HostCapture {
 
         // The collector uses the same bounded sinks as ordinary test output.
         with_run_output_context(self.output.clone(), || {
-            for ((pipe, failure), stream) in self
-                .pipes
-                .iter_mut()
-                .zip(self.failures.iter_mut())
-                .zip([RunOutputStream::StandardOutput, RunOutputStream::StandardError])
-            {
+            for ((pipe, failure), stream) in self.pipes.iter_mut().zip(self.failures.iter_mut()).zip([
+                RunOutputStream::StandardOutput,
+                RunOutputStream::StandardError,
+            ]) {
                 let Some(reader) = pipe.as_mut() else {
                     continue;
                 };
@@ -305,13 +309,18 @@ impl HostCapture {
             }
         }
 
-        let [stdout, stderr] =
-            [(RunOutputStream::StandardOutput, self.failures[0]), (RunOutputStream::StandardError, self.failures[1])]
-                .map(|(stream, failure)| {
-                    let captured = self.output.captured_stream(stream).expect("host output has bounded capture sinks");
+        let [stdout, stderr] = [
+            (RunOutputStream::StandardOutput, self.failures[0]),
+            (RunOutputStream::StandardError, self.failures[1]),
+        ]
+        .map(|(stream, failure)| {
+            let captured = self
+                .output
+                .captured_stream(stream)
+                .expect("host output has bounded capture sinks");
 
-                    CapturedStream::captured(captured.bytes().iter().copied(), captured.discarded_byte_count(), failure)
-                });
+            CapturedStream::captured(captured.bytes().iter().copied(), captured.discarded_byte_count(), failure)
+        });
 
         (stdout, stderr)
     }
@@ -502,11 +511,16 @@ mod tests {
         )
         .expect("fixture execution plan");
 
-        TestAdmissionSchedule::new(plan).admit_next().expect("fixture invocation is admitted")
+        TestAdmissionSchedule::new(plan)
+            .admit_next()
+            .expect("fixture invocation is admitted")
     }
 
     fn captured_admission() -> TestAdmission {
-        admission(TestCapturePolicy::Captured(TestCaptureLimits::new(1024, 2048)), TestTimeoutPolicy::Unlimited)
+        admission(
+            TestCapturePolicy::Captured(TestCaptureLimits::new(1024, 2048)),
+            TestTimeoutPolicy::Unlimited,
+        )
     }
 
     fn assert_reports(result: bray_test_protocol::TestInvocationResult, termination: TestHostTermination) {
@@ -521,7 +535,11 @@ mod tests {
 
         let report = TestCommandReport::new(
             TestSelectionSummary::new(1, 1),
-            [TestProductReport::new(product(), TestCatalogDigest::from_bytes([4; 32]), [result])],
+            [TestProductReport::new(
+                product(),
+                TestCatalogDigest::from_bytes([4; 32]),
+                [result],
+            )],
         );
 
         let build = TestBuildProvenance::new(false);
@@ -588,7 +606,10 @@ mod tests {
         assert_eq!(std::path::Path::new(&recorded).parent(), Some(location.scratch.as_path()));
 
         assert!(
-            std::fs::read_dir(&location.scratch).expect("scratch directory remains readable").next().is_none(),
+            std::fs::read_dir(&location.scratch)
+                .expect("scratch directory remains readable")
+                .next()
+                .is_none(),
             "the runner removes the result file after reading it"
         );
     }
@@ -619,8 +640,10 @@ mod tests {
     fn concurrent_host_output_obeys_both_capture_budgets_without_blocking() {
         let (directory, location) = fixture("flood");
 
-        let admission =
-            admission(TestCapturePolicy::Captured(TestCaptureLimits::new(4, 6)), TestTimeoutPolicy::Unlimited);
+        let admission = admission(
+            TestCapturePolicy::Captured(TestCaptureLimits::new(4, 6)),
+            TestTimeoutPolicy::Unlimited,
+        );
 
         let result = run_host(directory.path(), &admission, &location);
         let stdout = result.standard_output();
@@ -694,7 +717,10 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
-        assert!(directory.path().join("finished").exists(), "descendant completes before fixture cleanup");
+        assert!(
+            directory.path().join("finished").exists(),
+            "descendant completes before fixture cleanup"
+        );
 
         assert_reports(
             result.expect("host completion cannot wait for descendant EOF"),

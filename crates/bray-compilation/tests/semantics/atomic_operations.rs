@@ -50,7 +50,10 @@ func initialize<T>(pos value: T) -> core.atomic.Atomic<T>
 
     assert_eq!(operations.value().operations().len(), 1);
 
-    assert!(matches!(operations.value().operations()[0].kind(), CheckedMemoryOperationKind::AtomicInitialize { .. }));
+    assert!(matches!(
+        operations.value().operations()[0].kind(),
+        CheckedMemoryOperationKind::AtomicInitialize { .. }
+    ));
 }
 
 #[test]
@@ -251,8 +254,14 @@ func main()
 fn atomic_value_initialization_is_pure_but_observation_and_mutation_are_not() {
     for (operation, valid) in [
         ("return core.atomic.initialize<u32>(7);", true),
-        ("_ = core.atomic.load<u32, 0>(existing); return core.atomic.initialize<u32>(7);", false),
-        ("core.atomic.store<u32, 0>(existing, 7); return core.atomic.initialize<u32>(7);", false),
+        (
+            "_ = core.atomic.load<u32, 0>(existing); return core.atomic.initialize<u32>(7);",
+            false,
+        ),
+        (
+            "core.atomic.store<u32, 0>(existing, 7); return core.atomic.initialize<u32>(7);",
+            false,
+        ),
     ] {
         let application = compilation(&format!(
             r#"module app;

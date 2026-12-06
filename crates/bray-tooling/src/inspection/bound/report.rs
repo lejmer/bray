@@ -82,7 +82,9 @@ pub(crate) fn render_bound_inspection(
 
     let symbols = compilation.symbol_graph().map_err(BoundInspectionRenderError::Evaluation)?;
 
-    let semantic_values = compilation.semantic_value_store().map_err(BoundInspectionRenderError::Evaluation)?;
+    let semantic_values = compilation
+        .semantic_value_store()
+        .map_err(BoundInspectionRenderError::Evaluation)?;
 
     let sources = InspectionSources::new(compilation.sources())?;
 
@@ -93,11 +95,13 @@ pub(crate) fn render_bound_inspection(
         // Each demanded result retains the same small Arc-backed unit identity.
         let key = bound.value().key().clone();
 
-        let expression_types =
-            compilation.expression_types(key.clone()).map_err(BoundInspectionRenderError::Evaluation)?;
+        let expression_types = compilation
+            .expression_types(key.clone())
+            .map_err(BoundInspectionRenderError::Evaluation)?;
 
-        let selections =
-            compilation.semantic_selections(key.clone()).map_err(BoundInspectionRenderError::Evaluation)?;
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .map_err(BoundInspectionRenderError::Evaluation)?;
 
         let storage = compilation.storage_plan(key).map_err(BoundInspectionRenderError::Evaluation)?;
 
@@ -308,9 +312,18 @@ fn build_tree(
         return Err(error);
     }
 
-    assert_eq!(outcome, BoundWalkOutcome::Completed, "bound inspection traversal must complete: unit={:?}", unit.key());
+    assert_eq!(
+        outcome,
+        BoundWalkOutcome::Completed,
+        "bound inspection traversal must complete: unit={:?}",
+        unit.key()
+    );
 
-    assert!(stack.is_empty(), "bound inspection traversal must exit every node: unit={:?}", unit.key());
+    assert!(
+        stack.is_empty(),
+        "bound inspection traversal must exit every node: unit={:?}",
+        unit.key()
+    );
 
     Ok(root.expect("bound inspection traversal must produce its root"))
 }
@@ -374,8 +387,10 @@ fn inspection_node(
             )
         }
         AnyBoundNodeId::Block(block_id) => {
-            let block =
-                unit.view().block(block_id).expect("retained bound/report.rs relationships must provide MissingNode");
+            let block = unit
+                .view()
+                .block(block_id)
+                .expect("retained bound/report.rs relationships must provide MissingNode");
 
             ("block", block.origin(), block.is_recovered(), None, None)
         }
@@ -459,7 +474,12 @@ fn render_text_report(report: &BoundInspectionReport) -> String {
 }
 
 fn push_text_unit(output: &mut String, unit: &InspectionBoundUnit) {
-    output.push_str(&format!("Unit {} [unit:{}] {}\n", unit.unit_kind, unit.unit_id, unit.source.location_text()));
+    output.push_str(&format!(
+        "Unit {} [unit:{}] {}\n",
+        unit.unit_kind,
+        unit.unit_id,
+        unit.source.location_text()
+    ));
 
     output.push_str(&format!("Owner: {}\n", unit.owner.text()));
 
@@ -469,7 +489,11 @@ fn push_text_unit(output: &mut String, unit: &InspectionBoundUnit) {
 
     output.push_str(&writer.into_string());
 
-    output.push_str(&format!("\nLocals: {} symbols, {} scopes\n", unit.locals.symbols.len(), unit.locals.scope_count));
+    output.push_str(&format!(
+        "\nLocals: {} symbols, {} scopes\n",
+        unit.locals.symbols.len(),
+        unit.locals.scope_count
+    ));
 
     for symbol in &unit.locals.symbols {
         let name = symbol.name.as_ref().map(|name| format!(" {name}")).unwrap_or_default();
@@ -508,23 +532,41 @@ fn push_text_unit(output: &mut String, unit: &InspectionBoundUnit) {
     output.push_str(&format!("\nSelections: {}\n", unit.selections.len()));
 
     for selection in &unit.selections {
-        let target = selection.target_text().map(|target| format!(" -> {target}")).unwrap_or_default();
+        let target = selection
+            .target_text()
+            .map(|target| format!(" -> {target}"))
+            .unwrap_or_default();
 
-        output.push_str(&format!("  expression:{} {}{target}\n", selection.expression(), selection.selection_kind()));
+        output.push_str(&format!(
+            "  expression:{} {}{target}\n",
+            selection.expression(),
+            selection.selection_kind()
+        ));
     }
 
     output.push_str(&format!("\nNested units: {}\n", unit.nested_units.len()));
 
     for nested in &unit.nested_units {
-        output.push_str(&format!("  {} {} {}\n", nested.unit_kind, nested.owner.text(), nested.source.location_text()));
+        output.push_str(&format!(
+            "  {} {} {}\n",
+            nested.unit_kind,
+            nested.owner.text(),
+            nested.source.location_text()
+        ));
     }
 }
 
 fn push_text_node(writer: &mut TreeWriter, node: &InspectionBoundNode, is_last: bool) {
-    let checked_type =
-        node.checked_type.as_ref().map(|checked| format!(" type={}", checked.r#type.text())).unwrap_or_default();
+    let checked_type = node
+        .checked_type
+        .as_ref()
+        .map(|checked| format!(" type={}", checked.r#type.text()))
+        .unwrap_or_default();
 
-    let selection = node.selection.map(|selection| format!(" selection={selection}")).unwrap_or_default();
+    let selection = node
+        .selection
+        .map(|selection| format!(" selection={selection}"))
+        .unwrap_or_default();
 
     let recovered = if node.recovered {
         " [recovered]"
@@ -636,15 +678,26 @@ mod tests {
             .filter_map(|access| access["id"].as_u64())
             .collect::<Vec<_>>();
 
-        for plan in storage["plans"].as_array().unwrap_or_else(|| panic!("storage plans must be an array")) {
-            let access = plan["access"].as_u64().unwrap_or_else(|| panic!("storage plan access must be an integer"));
+        for plan in storage["plans"]
+            .as_array()
+            .unwrap_or_else(|| panic!("storage plans must be an array"))
+        {
+            let access = plan["access"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("storage plan access must be an integer"));
 
             assert!(access_ids.contains(&access), "dangling access:{access}");
         }
 
-        assert!(storage["accesses"].as_array().is_some_and(|accesses| accesses.iter().all(|access| {
-            access.get("root").is_some() && access.get("reached_type").is_some() && access.get("source").is_some()
-        })));
+        assert!(
+            storage["accesses"]
+                .as_array()
+                .is_some_and(|accesses| accesses.iter().all(|access| {
+                    access.get("root").is_some()
+                        && access.get("reached_type").is_some()
+                        && access.get("source").is_some()
+                }))
+        );
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
@@ -665,8 +718,9 @@ mod tests {
 
         let (value, diagnostics) = json_inspection(&compilation, target);
 
-        let selections =
-            value["units"][0]["selections"].as_array().unwrap_or_else(|| panic!("selections must be an array"));
+        let selections = value["units"][0]["selections"]
+            .as_array()
+            .unwrap_or_else(|| panic!("selections must be an array"));
 
         assert!(selections.iter().any(|selection| {
             selection["target"]["target_kind"].as_str() == Some("built_in_index")
@@ -679,9 +733,11 @@ mod tests {
         }));
 
         assert!(value["units"][0]["storage"]["accesses"].as_array().is_some_and(|accesses| {
-            accesses
-                .iter()
-                .any(|access| access["projections"].as_array().is_some_and(|projections| !projections.is_empty()))
+            accesses.iter().any(|access| {
+                access["projections"]
+                    .as_array()
+                    .is_some_and(|projections| !projections.is_empty())
+            })
         }));
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -701,20 +757,34 @@ mod tests {
 
     #[test]
     fn source_inspection_renders_every_bound_unit_in_source_order() {
-        let source =
-            concat!("module example;\n", "\n", "func first()\n", "{\n", "}\n", "\n", "func second()\n", "{\n", "}\n",);
+        let source = concat!(
+            "module example;\n",
+            "\n",
+            "func first()\n",
+            "{\n",
+            "}\n",
+            "\n",
+            "func second()\n",
+            "{\n",
+            "}\n",
+        );
 
         let compilation = compilation(source);
         let target = InspectionTarget::source(0);
 
         let (value, diagnostics) = json_inspection(&compilation, target);
 
-        let units = value["units"].as_array().unwrap_or_else(|| panic!("bound units must be an array"));
+        let units = value["units"]
+            .as_array()
+            .unwrap_or_else(|| panic!("bound units must be an array"));
 
         assert_eq!(value["offset"], Value::Null);
         assert_eq!(units.len(), 2);
 
-        let starts = units.iter().filter_map(|unit| unit["source"]["range"]["start"].as_u64()).collect::<Vec<_>>();
+        let starts = units
+            .iter()
+            .filter_map(|unit| unit["source"]["range"]["start"].as_u64())
+            .collect::<Vec<_>>();
 
         assert!(starts.windows(2).all(|pair| pair[0] < pair[1]));
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -739,7 +809,9 @@ func main()
 
         let (value, diagnostics) = json_inspection(&compilation, target);
 
-        let units = value["units"].as_array().unwrap_or_else(|| panic!("bound units must be an array"));
+        let units = value["units"]
+            .as_array()
+            .unwrap_or_else(|| panic!("bound units must be an array"));
 
         assert_eq!(units.len(), 2);
 
@@ -779,14 +851,26 @@ func main()
 
     #[test]
     fn recovered_bound_units_remain_inspectable() {
-        let source = concat!("module example;\n", "\n", "func main()\n", "{\n", "    let broken: i32 = ;\n", "}\n",);
+        let source = concat!(
+            "module example;\n",
+            "\n",
+            "func main()\n",
+            "{\n",
+            "    let broken: i32 = ;\n",
+            "}\n",
+        );
 
         let compilation = compilation(source);
         let target = target_at(source, "let broken");
 
         let (value, diagnostics) = json_inspection(&compilation, target);
 
-        assert!(value.get("units").and_then(Value::as_array).is_some_and(|units| units.len() == 1));
+        assert!(
+            value
+                .get("units")
+                .and_then(Value::as_array)
+                .is_some_and(|units| units.len() == 1)
+        );
 
         assert_eq!(value["units"][0]["root"]["recovered"], true);
         assert!(diagnostics.has_errors());
@@ -809,7 +893,11 @@ func main()
 
         let compilation = compilation(source);
 
-        for target in [InspectionTarget::source(0), target_at(source, "return value"), target_at(source, "main")] {
+        for target in [
+            InspectionTarget::source(0),
+            target_at(source, "return value"),
+            target_at(source, "main"),
+        ] {
             let (value, diagnostics) = json_inspection(&compilation, target);
 
             assert!(value.get("units").and_then(Value::as_array).is_some_and(Vec::is_empty));
@@ -819,7 +907,9 @@ func main()
     }
 
     fn target_at(source: &str, needle: &str) -> InspectionTarget {
-        let offset = source.find(needle).unwrap_or_else(|| panic!("test source must contain {needle}"));
+        let offset = source
+            .find(needle)
+            .unwrap_or_else(|| panic!("test source must contain {needle}"));
 
         let position = match TextSize::try_from(offset) {
             Ok(position) => position,

@@ -42,9 +42,16 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
         let imported = execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
-            assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:#?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{source}: {:#?}",
+                compilation.check_diagnostics()
+            );
 
-            assert_eq!(source_constant_value(compilation, "CORRECT").kind(), &ConstantValueKind::Boolean(true));
+            assert_eq!(
+                source_constant_value(compilation, "CORRECT").kind(),
+                &ConstantValueKind::Boolean(true)
+            );
         }
     }
 }
@@ -53,7 +60,12 @@ fn numeric_truncation_values_agree_in_source_and_imported_constants() {
 fn numeric_truncation_rejects_invalid_constant_domains_with_requirement_context() {
     let provider = standard_library_compilation(NUMERIC_SOURCES);
 
-    for (target_type, value) in [("i8", "-129.0"), ("i8", "128.0"), ("u8", "-1.0"), ("u8", "256.0")] {
+    for (target_type, value) in [
+        ("i8", "-129.0"),
+        ("i8", "128.0"),
+        ("u8", "-1.0"),
+        ("u8", "256.0"),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -190,9 +202,16 @@ fn numeric_truncation_preserves_callable_value_and_predicate_contracts() {
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
-        assert_eq!(source_constant_value(compilation, "CORRECT").kind(), &ConstantValueKind::Boolean(true));
+        assert_eq!(
+            source_constant_value(compilation, "CORRECT").kind(),
+            &ConstantValueKind::Boolean(true)
+        );
 
         assert!(
             compilation
@@ -219,7 +238,10 @@ fn numeric_truncation_keeps_unproved_real_domains_out_of_predicates() {
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(compilation.check_diagnostics().has_errors(), "unproved real conversion must be rejected");
+        assert!(
+            compilation.check_diagnostics().has_errors(),
+            "unproved real conversion must be rejected"
+        );
     }
 }
 
@@ -241,7 +263,11 @@ fn integer_truncation_has_no_runtime_requirement_helper_before_llvm() {
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         assert_eq!(
             compilation
@@ -308,7 +334,11 @@ fn numeric_truncation_composes_with_open_generic_contracts() {
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         assert!(
             compilation
@@ -463,7 +493,11 @@ fn numeric_truncation_query_values_keep_their_static_domains() {
 
         for compilation in [&local, &imported] {
             if valid {
-                assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+                assert!(
+                    !compilation.check_diagnostics().has_errors(),
+                    "{:#?}",
+                    compilation.check_diagnostics()
+                );
 
                 assert!(
                     compilation
@@ -504,9 +538,16 @@ fn numeric_truncation_unsupported_support_queries_are_false_without_runtime_help
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
-        assert_eq!(source_constant_value(compilation, "SUPPORTED").kind(), &ConstantValueKind::Boolean(false));
+        assert_eq!(
+            source_constant_value(compilation, "SUPPORTED").kind(),
+            &ConstantValueKind::Boolean(false)
+        );
 
         assert_eq!(
             compilation
@@ -554,7 +595,11 @@ fn numeric_truncation_inherits_predicates_through_type_equalities() {
     let imported = execution_consumer(&provider, source);
 
     for compilation in [&local, &imported] {
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         assert!(
             compilation

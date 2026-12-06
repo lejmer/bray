@@ -22,8 +22,11 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
 
     let body = bray_ir::reachable_blocks(&unit, [unit.entry()], &BTreeMap::new());
 
-    let handoffs =
-        receiver.entries.iter().map(|(handoff, ordinary, abandoned)| (*handoff, vec![*ordinary, *abandoned])).collect();
+    let handoffs = receiver
+        .entries
+        .iter()
+        .map(|(handoff, ordinary, abandoned)| (*handoff, vec![*ordinary, *abandoned]))
+        .collect();
 
     let roots = receiver
         .entries
@@ -106,7 +109,10 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
         builder.substitute_block_values(*block, &replacements);
     }
 
-    let source = unit.storage(receiver.selector.storage()).expect("selector storage exists").source();
+    let source = unit
+        .storage(receiver.selector.storage())
+        .expect("selector storage exists")
+        .source();
 
     let fields = std::iter::once(receiver.selector.storage())
         .chain(captured.into_iter().filter(|id| *id != receiver.selector.storage()))
@@ -116,7 +122,9 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
 
     let tuple = input.semantic_values().intern_type(TypeData::Tuple(types.into()))?;
 
-    let pointer = input.semantic_values().intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: tuple })?;
+    let pointer = input
+        .semantic_values()
+        .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: tuple })?;
 
     let context = builder.push_storage(source.clone(), MirStorageKind::Parameter(1), pointer)?;
     let record = MirPlace::new(context, [], pointer).project(MirProjectionKind::Dereference, tuple);
@@ -127,11 +135,17 @@ pub(in crate::lowering) fn finish_receiver_cleanup(
         .map(|(index, storage)| {
             let index = u32::try_from(index).expect("MIR storage capacity bounds record fields");
 
-            (storage, record.project(MirProjectionKind::TupleField(index), builder.storage_type(storage)))
+            (
+                storage,
+                record.project(MirProjectionKind::TupleField(index), builder.storage_type(storage)),
+            )
         })
         .collect::<BTreeMap<_, _>>();
 
-    let selector = places.get(&receiver.selector.storage()).expect("selector is the first captured field").clone();
+    let selector = places
+        .get(&receiver.selector.storage())
+        .expect("selector is the first captured field")
+        .clone();
 
     builder.substitute_places(&places);
 
@@ -201,7 +215,10 @@ fn crossing_values(unit: &MirUnit, tail: &BTreeSet<MirBlockId>) -> BTreeMap<MirV
         let block = unit.block(*id).expect("reachable tail block exists");
 
         for operation in block.operations() {
-            unit.operation(*operation).expect("tail operation exists").kind().for_each_operand(&mut collect);
+            unit.operation(*operation)
+                .expect("tail operation exists")
+                .kind()
+                .for_each_operand(&mut collect);
         }
 
         block.terminator().kind().for_each_input(&mut collect);

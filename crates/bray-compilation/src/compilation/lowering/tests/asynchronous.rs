@@ -40,7 +40,11 @@ fn construction_inputs_survive_a_later_await() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let result = crate::test_support::source_function_lowering(&compilation, "build");
 
@@ -71,7 +75,11 @@ fn construction_inputs_survive_a_later_await() {
         let frame = mir.frame_descriptor().expect("async construction has a frame");
 
         assert!(
-            frame.states().iter().skip(1).any(|state| state.retention().initialized_storages().contains(&first)),
+            frame
+                .states()
+                .iter()
+                .skip(1)
+                .any(|state| state.retention().initialized_storages().contains(&first)),
             "the initialized {input_type} input must survive the later await"
         );
     }
@@ -82,7 +90,9 @@ fn async_callables_lower_to_protected_frames_and_explicit_suspension() {
     let compilation = compilation(ASYNC_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result = compilation.lowered_unit(key).unwrap_or_else(|error| panic!("async MIR must publish: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("async MIR must publish: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -149,7 +159,11 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let result = crate::test_support::source_function_lowering(&compilation, "partial");
 
@@ -157,7 +171,9 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     let frame = mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed");
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let boolean = compilation
         .available_compiler_known_symbols()
@@ -169,14 +185,16 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
         .expect("fixture MIR block must exist")
         .operations()
         .iter()
-        .filter_map(|id| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
-            MirOperationKind::Store {
-                kind: bray_ir::MirStoreKind::Initialize,
-                destination,
-                ..
-            } => Some(destination.storage()),
-            _ => None,
-        })
+        .filter_map(
+            |id| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
+                MirOperationKind::Store {
+                    kind: bray_ir::MirStoreKind::Initialize,
+                    destination,
+                    ..
+                } => Some(destination.storage()),
+                _ => None,
+            },
+        )
         .collect::<std::collections::BTreeSet<_>>();
 
     let guards = mir
@@ -225,7 +243,9 @@ async func partial(pos values: [[Guard; 2]; 2], pos index: usize, pos pending: F
 
     for state in frame.states().iter().filter(|state| resumptions.contains(&state.state())) {
         assert!(
-            guards.iter().all(|(guard, _)| state.retention().initialized_storages().contains(guard)),
+            guards
+                .iter()
+                .all(|(guard, _)| state.retention().initialized_storages().contains(guard)),
             "all entry-initialized flags must survive suspension: {frame:?}"
         );
     }
@@ -385,9 +405,11 @@ fn task_operations_retain_normal_completion_before_await() {
 
 #[test]
 fn run_result_retains_implicit_panic_report_cleanup() {
-    for (result_type, lifecycle) in
-        [("RunResult<unit>", true), ("Result<unit, unit>", false), ("Result<unit, PanicReport>", true)]
-    {
+    for (result_type, lifecycle) in [
+        ("RunResult<unit>", true),
+        ("Result<unit, unit>", false),
+        ("Result<unit, PanicReport>", true),
+    ] {
         for body in ["_ = await pending();", "let result = await pending();"] {
             let application = compilation(&format!(
                 r#"
@@ -402,7 +424,11 @@ fn run_result_retains_implicit_panic_report_cleanup() {
             "#
             ));
 
-            assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+            assert!(
+                !application.check_diagnostics().has_errors(),
+                "{:?}",
+                application.check_diagnostics()
+            );
 
             let lowered = crate::test_support::source_function_lowering(&application, "caller");
 
@@ -419,8 +445,9 @@ fn run_result_retains_implicit_panic_report_cleanup() {
                 })
                 .expect("await commits its completed value");
 
-            let completed_type =
-                completion.result().map(|value| mir.value(value).expect("completed value belongs to the MIR").ty());
+            let completed_type = completion
+                .result()
+                .map(|value| mir.value(value).expect("completed value belongs to the MIR").ty());
 
             for (phase, required) in [
                 (bray_ir::MirCleanupPhase::LifecycleResolution, lifecycle),
@@ -464,7 +491,12 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
     let mir = lowered_mir(&lowered);
 
     let resumed = mir
-        .block(mir.frame_descriptor().expect("fixture `frame_descriptor` call must succeed").states()[1].entry())
+        .block(
+            mir.frame_descriptor()
+                .expect("fixture `frame_descriptor` call must succeed")
+                .states()[1]
+                .entry(),
+        )
         .expect("fixture MIR block must exist");
 
     let committed = resumed
@@ -502,12 +534,16 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
         .operations()
         .iter()
         .enumerate()
-        .find_map(|(index, id)| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
-            MirOperationKind::Store { destination, value: MirOperand::Value(value), .. } if value == child_result => {
-                Some((index, destination.storage()))
-            }
-            _ => None,
-        })
+        .find_map(
+            |(index, id)| match mir.operation(*id).expect("fixture MIR operation must exist").kind() {
+                MirOperationKind::Store { destination, value: MirOperand::Value(value), .. }
+                    if value == child_result =>
+                {
+                    Some((index, destination.storage()))
+                }
+                _ => None,
+            },
+        )
         .expect("the completed result must become an initialized cleanup owner");
 
     let cancellation_index = completed
@@ -521,7 +557,10 @@ fn await_takes_the_child_outcome_before_cancellation_and_cleans_its_result() {
         })
         .expect("normal resumption observes cancellation");
 
-    assert!(store_index < cancellation_index, "the actual completed value owns cleanup before a new request");
+    assert!(
+        store_index < cancellation_index,
+        "the actual completed value owns cleanup before a new request"
+    );
 
     let MirTerminatorKind::Branch { then_edge, .. } = completed.terminator().kind() else {
         panic!("completed await observes cancellation before source continuation");
@@ -570,7 +609,11 @@ fn completed_frame_result_has_its_own_cleanup_state() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let result = crate::test_support::source_function_lowering(&application, "produce");
 
@@ -597,8 +640,10 @@ fn completed_frame_result_has_its_own_cleanup_state() {
 
     assert!(!frame.states()[0].retention().initialized_storages().contains(storage));
 
-    assert!(matches!(mir.block(completion.entry()).expect("fixture MIR block must exist").terminator().kind(),
-        MirTerminatorKind::ContinueCleanup(edge) if edge.phase() == bray_ir::MirCleanupPhase::LifecycleResolution));
+    assert!(
+        matches!(mir.block(completion.entry()).expect("fixture MIR block must exist").terminator().kind(),
+        MirTerminatorKind::ContinueCleanup(edge) if edge.phase() == bray_ir::MirCleanupPhase::LifecycleResolution)
+    );
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         MirOperationKind::Cleanup { phase: bray_ir::MirCleanupPhase::LifecycleResolution, place, .. }
@@ -626,11 +671,17 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let result = crate::test_support::source_function_lowering(&application, "produce");
 
-    let frame = lowered_mir(&result).frame_descriptor().expect("fixture `frame_descriptor` call must succeed");
+    let frame = lowered_mir(&result)
+        .frame_descriptor()
+        .expect("fixture `frame_descriptor` call must succeed");
 
     let completion = frame.completion_state().expect("fixture `completion_state` call must succeed");
 
@@ -644,5 +695,8 @@ fn completed_result_cleanup_retains_its_separate_execution_phase() {
 
     assert!(cleanup.retention().is_completion_cleanup());
 
-    assert!(cleanup.retention().lane_requirements().is_empty(), "concrete lifecycle realization owns this requirement");
+    assert!(
+        cleanup.retention().lane_requirements().is_empty(),
+        "concrete lifecycle realization owns this requirement"
+    );
 }

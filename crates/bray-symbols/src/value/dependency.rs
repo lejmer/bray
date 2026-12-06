@@ -69,7 +69,10 @@ impl<I: SemanticIds> DependencySubjectRoot<I> {
         match self {
             Self::Receiver if has_receiver => Some(SymbolOrdinal::new(0)),
             Self::Parameter(ordinal) => Some(SymbolOrdinal::new(
-                ordinal.raw().checked_add(u32::from(has_receiver)).expect("formal ordinal fits receiver-first order"),
+                ordinal
+                    .raw()
+                    .checked_add(u32::from(has_receiver))
+                    .expect("formal ordinal fits receiver-first order"),
             )),
             _ => None,
         }
@@ -231,7 +234,9 @@ impl<Subject: Clone + Ord> DependencyStoredValue<Subject> {
         >::new();
 
         for value in values {
-            let entry = destinations.entry(value.destination).or_insert_with(|| (Default::default(), true));
+            let entry = destinations
+                .entry(value.destination)
+                .or_insert_with(|| (Default::default(), true));
 
             entry.0.extend(value.sources.iter().cloned());
             entry.1 &= value.complete;
@@ -664,7 +669,11 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
     /// Records storage allocated during this invocation. References with the same
     /// allocation subject share one allocation identity, including aliased outputs.
     pub fn new_allocation(allocation: Subject, exit: Subject, kind: DependencyReferenceKind) -> Self {
-        assert_eq!(kind, DependencyReferenceKind::Address, "a raw allocation does not establish a borrowed lifetime");
+        assert_eq!(
+            kind,
+            DependencyReferenceKind::Address,
+            "a raw allocation does not establish a borrowed lifetime"
+        );
 
         Self {
             source: ReferenceSource::Allocation(allocation),
@@ -713,7 +722,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Retains a complete origin bound without claiming one exact address.
     pub const fn with_exactness(mut self, exact: bool) -> Self {
-        assert!(!exact || self.entry().is_some(), "independent reference origin cannot identify an input address");
+        assert!(
+            !exact || self.entry().is_some(),
+            "independent reference origin cannot identify an input address"
+        );
 
         if exact {
             self.provenance = DependencyReferenceProvenance::Exact;
@@ -754,7 +766,10 @@ impl<Subject, Projection> DependencyBorrowRelation<Subject, Projection> {
 
     /// Selects additional nested borrow layers before reading the entry reference.
     pub fn with_dereferences(mut self, count: u32) -> Self {
-        assert!(count == 0 || self.entry().is_some(), "independent reference origin has no input to dereference");
+        assert!(
+            count == 0 || self.entry().is_some(),
+            "independent reference origin has no input to dereference"
+        );
 
         self.dereferences = count;
 
@@ -903,7 +918,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             .into();
         } else {
             self.captured_values = sorted_unique_shared_slice(
-                self.captured_values.iter().cloned().map(|row| row.with_report(Some(Arc::clone(&report)))),
+                self.captured_values
+                    .iter()
+                    .cloned()
+                    .map(|row| row.with_report(Some(Arc::clone(&report)))),
             );
         }
 
@@ -949,7 +967,9 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         let mut reports = self.failure_outcomes.as_deref()?.iter().filter_map(|row| row.report.as_ref());
         let first = reports.next()?;
 
-        Some(sorted_unique_shared_slice(first.iter().chain(reports.flat_map(|report| report.iter())).cloned()))
+        Some(sorted_unique_shared_slice(
+            first.iter().chain(reports.flat_map(|report| report.iter())).cloned(),
+        ))
     }
 
     /// Removes implicit report outputs consumed by a native ABI boundary.
@@ -961,7 +981,10 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
         }
 
         let failures = self.failure_outcomes.as_deref().map(|rows| {
-            rows.iter().cloned().map(|row| super::CapturedFailureOutcome { report: None, ..row }).collect::<Vec<_>>()
+            rows.iter()
+                .cloned()
+                .map(|row| super::CapturedFailureOutcome { report: None, ..row })
+                .collect::<Vec<_>>()
         });
 
         self.with_failure_outcomes(failures)
@@ -974,7 +997,11 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
     ) -> Result<Self, E> {
         let mut result = self.with_requirements(map(DependencyCallOutput::Value, self.requirements())?);
 
-        if self.captured_values.iter().any(|row| row.report.is_some() || !row.report_payloads.is_empty()) {
+        if self
+            .captured_values
+            .iter()
+            .any(|row| row.report.is_some() || !row.report_payloads.is_empty())
+        {
             let rows = self
                 .captured_values
                 .iter()
@@ -1104,14 +1131,23 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
                     .flat_map(|row| row.report_payloads.iter())
                     .flat_map(|payload| payload.requirements.iter()),
             )
-            .chain(self.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()).flatten())
+            .chain(
+                self.failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|row| row.report.as_deref())
+                    .flatten(),
+            )
     }
 
     /// Enumerates paths needed to prepare references, effects and stored-value bounds.
     /// A stored-value path does not itself establish reference authority.
     pub fn reference_subjects(&self) -> impl Iterator<Item = &DependencySubject<I>> {
-        let storage_rows =
-            self.captured_values().iter().map(|row| (row.references.as_ref(), row.stored_values.as_ref())).chain(
+        let storage_rows = self
+            .captured_values()
+            .iter()
+            .map(|row| (row.references.as_ref(), row.stored_values.as_ref()))
+            .chain(
                 self.failure_outcomes()
                     .into_iter()
                     .flatten()
@@ -1122,13 +1158,22 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
             .clone()
             .flat_map(|(references, _)| references)
             .flat_map(|relation| relation.source_subject().into_iter().chain(std::iter::once(relation.exit())))
-            .chain(self.effects().iter().chain(self.cell_changes()).flat_map(DependencyStorageEffect::subjects))
+            .chain(
+                self.effects()
+                    .iter()
+                    .chain(self.cell_changes())
+                    .flat_map(DependencyStorageEffect::subjects),
+            )
             .chain(storage_rows.flat_map(|(_, stored)| stored).flat_map(|stored| {
                 std::iter::once(stored.destination().subject())
                     .chain(stored.sources().iter().map(DependencyStoredValuePath::subject))
             }))
             .chain(self.captured_values().iter().flat_map(|outcome| {
-                outcome.bindings.iter().map(|(subject, _)| subject).chain(outcome.inactive_payloads.iter())
+                outcome
+                    .bindings
+                    .iter()
+                    .map(|(subject, _)| subject)
+                    .chain(outcome.inactive_payloads.iter())
             }))
             .chain(
                 self.failure_outcomes()
@@ -1153,12 +1198,15 @@ impl<I: SemanticIds> DependencyContractTemplateData<I> {
 
     /// Visits the exact cell changes present in a guarded normal or abnormal outcome.
     pub fn cell_changes(&self) -> impl Iterator<Item = &super::StorageEffect<I>> {
-        self.captured_values().iter().flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()).chain(
-            self.failure_outcomes()
-                .into_iter()
-                .flatten()
-                .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
-        )
+        self.captured_values()
+            .iter()
+            .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
+            .chain(
+                self.failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
+            )
     }
 
     /// Visits the declared subjects of phase requirements, including their guards.
@@ -1369,8 +1417,14 @@ mod tests {
         assert!(relation(ReferenceSource::Input(subject()), Kind::Borrow, Provenance::Exact, 2, true).is_well_formed());
 
         assert!(
-            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::InputRegions, 0, true)
-                .is_well_formed()
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::InputRegions,
+                0,
+                true
+            )
+            .is_well_formed()
         );
 
         assert!(
@@ -1380,9 +1434,27 @@ mod tests {
         assert!(relation(ReferenceSource::Empty, Kind::Address, Provenance::Alternatives, 0, false).is_well_formed());
 
         for invalid in [
-            relation(ReferenceSource::Allocation(subject()), Kind::Borrow, Provenance::Alternatives, 0, false),
-            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Exact, 0, false),
-            relation(ReferenceSource::Allocation(subject()), Kind::Address, Provenance::Alternatives, 1, false),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Borrow,
+                Provenance::Alternatives,
+                0,
+                false,
+            ),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::Exact,
+                0,
+                false,
+            ),
+            relation(
+                ReferenceSource::Allocation(subject()),
+                Kind::Address,
+                Provenance::Alternatives,
+                1,
+                false,
+            ),
             relation(ReferenceSource::Independent, Kind::Borrow, Provenance::Exact, 0, false),
             relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 1, false),
             relation(ReferenceSource::BackingRegion, Kind::Borrow, Provenance::Alternatives, 0, true),
@@ -1401,8 +1473,9 @@ mod tests {
             DependencyRequirementKind::StorageAlive,
         );
 
-        let template =
-            DependencyContractTemplateData::new([]).with_completion_reports([input.clone()]).with_abnormal_reports([]);
+        let template = DependencyContractTemplateData::new([])
+            .with_completion_reports([input.clone()])
+            .with_abnormal_reports([]);
 
         let mapped = template
             .try_map_requirements::<std::convert::Infallible>(|_, requirements| {

@@ -191,7 +191,11 @@ impl SourceUnitDiscoverer {
     fn finish(self) -> DeclarationChunk {
         DeclarationChunk::new(
             self.source_id,
-            self.module_parts.into_iter().map(ModulePartBuilder::finish).collect::<Vec<_>>().into_boxed_slice(),
+            self.module_parts
+                .into_iter()
+                .map(ModulePartBuilder::finish)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
         )
     }
 }
@@ -215,7 +219,13 @@ impl DeclarationBuilder {
     }
 
     fn finish(self) -> DiscoveredDeclaration {
-        DiscoveredDeclaration::new(self.kind, self.name, self.syntax, self.surface, self.children.into_boxed_slice())
+        DiscoveredDeclaration::new(
+            self.kind,
+            self.name,
+            self.syntax,
+            self.surface,
+            self.children.into_boxed_slice(),
+        )
     }
 
     fn extend_children(&mut self, children: impl IntoIterator<Item = DiscoveredDeclaration>) {
@@ -272,7 +282,10 @@ mod tests {
         assert_eq!(part.source_id(), snapshot.source_id());
         assert_eq!(part.syntax_kind(), SyntaxKind::SourceUnitModuleDeclaration);
 
-        assert_eq!(part.syntax_anchor().full_range(), TextRange::new(TextSize::ZERO, TextSize::new(12)));
+        assert_eq!(
+            part.syntax_anchor().full_range(),
+            TextRange::new(TextSize::ZERO, TextSize::new(12))
+        );
 
         assert!(part.is_recovered());
 
@@ -339,7 +352,11 @@ mod tests {
 
         assert_eq!(part.path().dotted(), "core.io");
 
-        let declaration_kinds = part.declarations().iter().map(|declaration| declaration.kind()).collect::<Vec<_>>();
+        let declaration_kinds = part
+            .declarations()
+            .iter()
+            .map(|declaration| declaration.kind())
+            .collect::<Vec<_>>();
 
         assert_eq!(
             declaration_kinds,
@@ -432,7 +449,11 @@ mod tests {
             panic!("expected one module part: {:?}", chunk.module_parts());
         };
 
-        let top_level_kinds = part.declarations().iter().map(|declaration| declaration.kind()).collect::<Vec<_>>();
+        let top_level_kinds = part
+            .declarations()
+            .iter()
+            .map(|declaration| declaration.kind())
+            .collect::<Vec<_>>();
 
         assert_eq!(
             top_level_kinds,
@@ -444,7 +465,13 @@ mod tests {
             ]
         );
 
-        let [struct_declaration, union_declaration, trait_declaration, implementation] = part.declarations() else {
+        let [
+            struct_declaration,
+            union_declaration,
+            trait_declaration,
+            implementation,
+        ] = part.declarations()
+        else {
             panic!("expected four top-level declarations: {:?}", part.declarations());
         };
 
@@ -487,7 +514,11 @@ mod tests {
         );
 
         assert_eq!(
-            struct_declaration.children().iter().filter_map(identifier_name).collect::<Vec<_>>(),
+            struct_declaration
+                .children()
+                .iter()
+                .filter_map(identifier_name)
+                .collect::<Vec<_>>(),
             ["value", "origin", "make"]
         );
 
@@ -548,7 +579,10 @@ mod tests {
 
         assert_eq!(
             declaration_kinds(constructor.children()),
-            [DeclarationKind::CallableParameter, DeclarationKind::CallableParameter]
+            [
+                DeclarationKind::CallableParameter,
+                DeclarationKind::CallableParameter
+            ]
         );
 
         assert_eq!(identifier_names(constructor.children()), ["value", "count"]);
@@ -571,7 +605,10 @@ mod tests {
 
         assert_eq!(
             declaration_kinds(some.children()),
-            [DeclarationKind::UnionPayloadField, DeclarationKind::UnionPayloadField]
+            [
+                DeclarationKind::UnionPayloadField,
+                DeclarationKind::UnionPayloadField
+            ]
         );
 
         assert_eq!(identifier_names(some.children()), ["value", "fallback"]);
@@ -580,7 +617,10 @@ mod tests {
         let trait_predicate = identifier_declaration(scope.children(), "ready");
         let trait_callable = identifier_declaration(scope.children(), "show");
 
-        assert_eq!(declaration_kinds(trait_predicate.children()), [DeclarationKind::PredicateParameter]);
+        assert_eq!(
+            declaration_kinds(trait_predicate.children()),
+            [DeclarationKind::PredicateParameter]
+        );
 
         assert_eq!(identifier_names(trait_predicate.children()), ["value"]);
 
@@ -671,7 +711,10 @@ mod tests {
 
         assert_eq!(function.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(function.surface().modifiers(), &[SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword]);
+        assert_eq!(
+            function.surface().modifiers(),
+            &[SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword]
+        );
 
         assert_eq!(
             anchor_kinds(function.surface().directives()),
@@ -680,7 +723,12 @@ mod tests {
 
         assert_eq!(
             anchor_kinds(function.surface().contract_clauses()),
-            [SyntaxKind::RequiresClause, SyntaxKind::EnsuresClause, SyntaxKind::WithClause, SyntaxKind::UsesClause]
+            [
+                SyntaxKind::RequiresClause,
+                SyntaxKind::EnsuresClause,
+                SyntaxKind::WithClause,
+                SyntaxKind::UsesClause
+            ]
         );
 
         let value_parameter = identifier_declaration(function.children(), "value");
@@ -694,7 +742,10 @@ mod tests {
 
         assert_eq!(callable_contract.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(anchor_kinds(callable_contract.surface().constraints()), [SyntaxKind::WithClause]);
+        assert_eq!(
+            anchor_kinds(callable_contract.surface().constraints()),
+            [SyntaxKind::WithClause]
+        );
 
         let union = identifier_declaration(part.declarations(), "Maybe");
         let variant = identifier_declaration(union.children(), "Some");
@@ -718,7 +769,10 @@ mod tests {
         declarations: &'declarations [crate::DiscoveredDeclaration],
         name: &str,
     ) -> &'declarations crate::DiscoveredDeclaration {
-        match declarations.iter().find(|declaration| identifier_name(declaration) == Some(name)) {
+        match declarations
+            .iter()
+            .find(|declaration| identifier_name(declaration) == Some(name))
+        {
             Some(declaration) => declaration,
             None => panic!("expected identifier declaration named {name}: {declarations:?}"),
         }

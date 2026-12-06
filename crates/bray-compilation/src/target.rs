@@ -74,7 +74,9 @@ impl SelectedTarget {
 
     /// Returns the backend-neutral code generation target.
     pub fn codegen_target(&self) -> Result<CodegenTarget, CodegenTargetBuildError> {
-        self.native_target().map(CodegenTarget::for_native).ok_or(CodegenTargetBuildError::UnsupportedProfile)
+        self.native_target()
+            .map(CodegenTarget::for_native)
+            .ok_or(CodegenTargetBuildError::UnsupportedProfile)
     }
 }
 

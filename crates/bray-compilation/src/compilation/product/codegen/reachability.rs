@@ -123,8 +123,9 @@ fn finish_codegen_reachability(
         );
     }
 
-    let graph =
-        builder.finish().unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
+    let graph = builder
+        .finish()
+        .unwrap_or_else(|cause| panic!("native InvalidReachability construction failed: {cause:?}"));
 
     Ok(ConcreteCodegenReachability::new(
         execution_requirements,
@@ -191,18 +192,21 @@ impl Compilation {
                         let basic = options.with_optimization(OptimizationLevel::Basic);
 
                         // Preparation belongs to the shared Basic query, keyed by the original template.
-                        self.optimized_mir_for_plan(realization, raw, basic, target, cancellation).and_then(|base| {
-                            let Some(policy) = inline_site_policy(options) else {
-                                return Ok(base);
-                            };
+                        self.optimized_mir_for_plan(realization, raw, basic, target, cancellation)
+                            .and_then(|base| {
+                                let Some(policy) = inline_site_policy(options) else {
+                                    return Ok(base);
+                                };
 
-                            let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
+                                let context = ConcreteMirQueries::new(self, target, options, cancellation)?;
 
-                            match bray_lowering::inline_concrete_mir(&context, realization, &base, policy)? {
-                                Some(inlined) => bray_lowering::simplify_concrete_mir(&context, realization, &inlined),
-                                None => Ok(base),
-                            }
-                        })
+                                match bray_lowering::inline_concrete_mir(&context, realization, &base, policy)? {
+                                    Some(inlined) => {
+                                        bray_lowering::simplify_concrete_mir(&context, realization, &inlined)
+                                    }
+                                    None => Ok(base),
+                                }
+                            })
                     }
                 };
 
@@ -274,7 +278,11 @@ impl Compilation {
             .into_iter()
             .collect::<Vec<_>>();
 
-        let root_keys = root_instances.iter().map(ConcreteCodegenInstance::key).cloned().collect::<Vec<_>>();
+        let root_keys = root_instances
+            .iter()
+            .map(ConcreteCodegenInstance::key)
+            .cloned()
+            .collect::<Vec<_>>();
 
         let generated_host =
             generated_host.map(|(mir, source_roots)| (CodegenInstanceKey::non_generic(&mir), mir, source_roots));
@@ -294,8 +302,10 @@ impl Compilation {
 
                     let key = realization.key();
 
-                    if matches!(key.template(), MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_))
-                    {
+                    if matches!(
+                        key.template(),
+                        MirUnitKey::ExternalCallable(_) | MirUnitKey::ExternalRuntimeDefault(_)
+                    ) {
                         return Ok(BatchWork::leaf(ReachabilityEvaluation::External(None)));
                     }
 
@@ -354,7 +364,9 @@ impl Compilation {
                     let scheduled = concrete_dependencies
                         .iter()
                         .filter(|dependency| {
-                            previous.as_ref().is_none_or(|previous| previous.instance(dependency.key()).is_none())
+                            previous
+                                .as_ref()
+                                .is_none_or(|previous| previous.instance(dependency.key()).is_none())
                         })
                         .map(ConcreteCodegenDemand::instance)
                         .cloned()
@@ -377,7 +389,12 @@ impl Compilation {
 
         let retained = previous.iter().flat_map(|previous| {
             previous.graph().instances().iter().map(|instance| {
-                (instance, previous.instance(instance.key()).expect("retained instance has its realization"))
+                (
+                    instance,
+                    previous
+                        .instance(instance.key())
+                        .expect("retained instance has its realization"),
+                )
             })
         });
 

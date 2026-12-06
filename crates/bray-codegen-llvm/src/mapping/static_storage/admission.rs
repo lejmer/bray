@@ -22,7 +22,11 @@ pub(super) fn declare<'context>(
 
     let builder = context.create_builder();
 
-    builder.position_at_end(callback.get_first_basic_block().expect("static admission callback has an entry"));
+    builder.position_at_end(
+        callback
+            .get_first_basic_block()
+            .expect("static admission callback has an entry"),
+    );
 
     let requirements = mapping.outgoing_requirements();
     let retained = retained_resolution_requirement(mapping);
@@ -37,8 +41,10 @@ pub(super) fn declare<'context>(
 
     let descriptors = super::super::cleanup::descriptors(module, &builder, &admitted, types)?;
 
-    let count = crate::native::pointer_integer_type(context, types.target())
-        .const_int(u64::try_from(admitted.len()).expect("static descriptor count fits native ABI"), false);
+    let count = crate::native::pointer_integer_type(context, types.target()).const_int(
+        u64::try_from(admitted.len()).expect("static descriptor count fits native ABI"),
+        false,
+    );
 
     let bundle = super::super::cleanup::bundle(&builder, descriptors, count, types)?;
 
@@ -79,7 +85,10 @@ pub(super) fn declare<'context>(
     builder
         .build_call(
             admission,
-            &[bundle.into(), callback.get_nth_param(1).expect("static outcome parameter").into()],
+            &[
+                bundle.into(),
+                callback.get_nth_param(1).expect("static outcome parameter").into(),
+            ],
             "",
         )
         .map_err(CodegenFailure::backend_library)?;
@@ -91,14 +100,18 @@ pub(super) fn declare<'context>(
     let retirement =
         crate::native::declare_runtime_function(module, context, types.target(), RuntimeAbiRole::OutgoingDischarge)?;
 
-    builder.build_call(retirement, &[bundle.into()], "").map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_call(retirement, &[bundle.into()], "")
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(resolution);
 
     if let Some(retained_bundle) = retained_bundle {
-        builder.build_call(retirement, &[retained_bundle.into()], "").map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_call(retirement, &[retained_bundle.into()], "")
+            .map_err(CodegenFailure::backend_library)?;
     }
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
@@ -120,11 +133,17 @@ pub(super) fn declare<'context>(
 fn retained_resolution_requirement(mapping: &CodegenStaticStorageMapping) -> Option<&CodegenCleanupRequirement> {
     let finalization = mapping.finalization()?;
 
-    if !matches!(finalization.result(), bray_runtime_interface::ExecutableEntryResult::Fallible { .. }) {
+    if !matches!(
+        finalization.result(),
+        bray_runtime_interface::ExecutableEntryResult::Fallible { .. }
+    ) {
         return None;
     }
 
     let selected = finalization.selected()?;
 
-    mapping.outgoing_requirements().iter().find(|requirement| requirement.callable() == selected)
+    mapping
+        .outgoing_requirements()
+        .iter()
+        .find(|requirement| requirement.callable() == selected)
 }

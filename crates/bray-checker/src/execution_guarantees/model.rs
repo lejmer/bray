@@ -68,7 +68,10 @@ impl ExecutionDeclaration {
 
     /// Returns the independent properties declared on this callable.
     pub fn properties(&self) -> &[DeclaredExecutionProperty] {
-        self.domains.iter().find(|domain| domain.guards.is_empty()).map_or(&[], |domain| domain.properties.as_slice())
+        self.domains
+            .iter()
+            .find(|domain| domain.guards.is_empty())
+            .map_or(&[], |domain| domain.properties.as_slice())
     }
 
     /// Whether invocations need an entry-precondition proof beyond this unconditional certificate.
@@ -100,8 +103,11 @@ pub enum ExecutionDependencyTarget {
 
 impl ExecutionDependencyTarget {
     pub(crate) fn selected(call: &bray_bound_tree::SelectedCall) -> Self {
-        let target =
-            call.resolution().declaration_source().map(BoundCallableTarget::Declaration).unwrap_or(call.target());
+        let target = call
+            .resolution()
+            .declaration_source()
+            .map(BoundCallableTarget::Declaration)
+            .unwrap_or(call.target());
 
         if let Some(dispatch) = call.resolution().trait_dispatch() {
             let BoundCallableTarget::Declaration(callable) = target else {
@@ -149,7 +155,13 @@ pub struct ExecutionCandidate {
         std::collections::BTreeSet<std::sync::Arc<ExecutionCallEvidence>>,
     >,
     pub(crate) cleanup: std::collections::BTreeMap<
-        (AnyBoundNodeId, bray_bound_tree::StorageAccessId, usize, bray_symbols::TypeAssociatedLifecycleSlot, bool),
+        (
+            AnyBoundNodeId,
+            bray_bound_tree::StorageAccessId,
+            usize,
+            bray_symbols::TypeAssociatedLifecycleSlot,
+            bool,
+        ),
         ExecutionCleanup,
     >,
     pub(crate) result_variant: Option<bray_symbols::UnionVariantSymbolId>,
@@ -196,7 +208,13 @@ impl ExecutionCandidate {
         &self,
     ) -> impl Iterator<
         Item = (
-            (AnyBoundNodeId, bray_bound_tree::StorageAccessId, usize, bray_symbols::TypeAssociatedLifecycleSlot, bool),
+            (
+                AnyBoundNodeId,
+                bray_bound_tree::StorageAccessId,
+                usize,
+                bray_symbols::TypeAssociatedLifecycleSlot,
+                bool,
+            ),
             &ExecutionCleanup,
         ),
     > {

@@ -131,7 +131,10 @@ impl SyntaxToken {
     pub fn with_leading_trivia(self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
         let leading_trivia = shared_slice(trivia);
 
-        assert!(self.is_present() || leading_trivia.is_empty(), "missing syntax tokens cannot carry trivia");
+        assert!(
+            self.is_present() || leading_trivia.is_empty(),
+            "missing syntax tokens cannot carry trivia"
+        );
 
         Self { leading_trivia, ..self }
     }
@@ -140,7 +143,10 @@ impl SyntaxToken {
     pub fn with_trailing_trivia(self, trivia: impl IntoIterator<Item = SyntaxTrivia>) -> Self {
         let trailing_trivia = shared_slice(trivia);
 
-        assert!(self.is_present() || trailing_trivia.is_empty(), "missing syntax tokens cannot carry trivia");
+        assert!(
+            self.is_present() || trailing_trivia.is_empty(),
+            "missing syntax tokens cannot carry trivia"
+        );
 
         Self { trailing_trivia, ..self }
     }
@@ -266,7 +272,10 @@ mod tests {
 
         let contextual = original.clone().with_kind(SyntaxKind::IdentifierToken);
 
-        assert_eq!(contextual, SyntaxToken::with_trivia(SyntaxKind::IdentifierToken, range, [leading], [trailing]));
+        assert_eq!(
+            contextual,
+            SyntaxToken::with_trivia(SyntaxKind::IdentifierToken, range, [leading], [trailing])
+        );
 
         assert_eq!(original.kind(), SyntaxKind::StaticKeyword);
     }
@@ -356,7 +365,10 @@ mod tests {
 
         let token = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(8), TextSize::new(12)))
             .with_leading_trivia([leading, separator])
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(12), TextSize::new(13)))]);
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(12),
+                TextSize::new(13),
+            ))]);
 
         assert_eq!(token.full_text(source_text), source_text);
 
@@ -384,8 +396,9 @@ mod tests {
     #[test]
     #[should_panic]
     fn missing_tokens_reject_trivia() {
-        let _ = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4))
-            .with_leading_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(3), TextSize::new(4)))]);
+        let _ = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4)).with_leading_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(3), TextSize::new(4))),
+        ]);
     }
 
     fn assert_send_sync<T: Send + Sync>() {}

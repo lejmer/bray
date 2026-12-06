@@ -45,7 +45,11 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
     };
 
     assert_eq!(
-        selected.selected_native(imported).expect("native unit must be selected").symbol.as_str(),
+        selected
+            .selected_native(imported)
+            .expect("native unit must be selected")
+            .symbol
+            .as_str(),
         "bray_test_precompiled",
     );
 
@@ -63,7 +67,12 @@ fn exact_native_binding_replaces_imported_mir_and_missing_binding_falls_back() {
             true,
             false,
             fixture,
-            Some((CodegenOptions::default().with_optimization(OptimizationLevel::Full), false, false, None)),
+            Some((
+                CodegenOptions::default().with_optimization(OptimizationLevel::Full),
+                false,
+                false,
+                None,
+            )),
         ),
     ] {
         let fallback =
@@ -198,7 +207,12 @@ fn native_reuse_defers_optional_executable_body_decoding() {
         true,
         true,
         fixture,
-        Some((CodegenOptions::default().with_optimization(OptimizationLevel::Full), false, false, None)),
+        Some((
+            CodegenOptions::default().with_optimization(OptimizationLevel::Full),
+            false,
+            false,
+            None,
+        )),
     ));
 
     let error = match fallback {
@@ -389,9 +403,11 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
         artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let payloads =
-        native_fixture_payloads(dependency.clone().with_native_implementations([duplicate]), ProductKind::Executable)
-            .expect("identical companion must select one representation");
+    let payloads = native_fixture_payloads(
+        dependency.clone().with_native_implementations([duplicate]),
+        ProductKind::Executable,
+    )
+    .expect("identical companion must select one representation");
 
     assert_eq!(payloads.len(), 1);
 
@@ -408,13 +424,17 @@ fn native_companions_reject_conflicting_publications_and_semantic_interfaces() {
         artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
     );
 
-    let error =
-        native_fixture_payloads(dependency.clone().with_native_implementations([companion]), ProductKind::Executable)
-            .expect_err("different publications must not silently choose the first input");
+    let error = native_fixture_payloads(
+        dependency.clone().with_native_implementations([companion]),
+        ProductKind::Executable,
+    )
+    .expect_err("different publications must not silently choose the first input");
 
-    assert!(matches!(error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
+    assert!(
+        matches!(error, NativeProductPlanningError::ConflictingNativeArtifacts { first, second }
             if first == std::path::Path::new("dependency.brayimpl")
-                && second == std::path::Path::new("conflict.brayimpl")));
+                && second == std::path::Path::new("conflict.brayimpl"))
+    );
 
     let different_interface = dependency_from_fixture_with_native(
         true,
@@ -611,8 +631,11 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
     let compilation = native_fixture_compilation(dependency, ProductKind::Library, None);
     let cancellation = CancellationToken::new();
 
-    let target =
-        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("fixture target must support code generation");
 
     let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
@@ -631,7 +654,9 @@ fn reused_native_c_body_retains_its_distinct_callable_address() {
         .find(|key| matches!(key.template(), MirUnitKey::ImportedExecutable(_)))
         .expect("fixture lookup must find its expected value");
 
-    let selected = reachability.selected_native(key).expect("exact C body uses its native artifact");
+    let selected = reachability
+        .selected_native(key)
+        .expect("exact C body uses its native artifact");
 
     let realization = reachability.instance(key).expect("fixture `instance` call must succeed");
 
@@ -692,12 +717,19 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
 
-    let target =
-        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("fixture target must support code generation");
 
     let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
@@ -716,7 +748,9 @@ fn imported_async_companions_keep_the_selected_native_constructor_identity() {
         .find(|key| matches!(key.template(), MirUnitKey::ImportedExecutable(_)))
         .expect("fixture lookup must find its expected value");
 
-    let selected = reachability.selected_native(key).expect("native async constructor must be reused");
+    let selected = reachability
+        .selected_native(key)
+        .expect("native async constructor must be reused");
 
     let constructor = bray_runtime_interface::BinarySymbolName::try_new(selected.symbol.as_str())
         .expect("fixture binary symbol name must be valid");

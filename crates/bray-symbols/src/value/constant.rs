@@ -121,7 +121,9 @@ impl IntegerConstant {
             return None;
         }
 
-        self.magnitude.iter().try_fold(0_u128, |value, byte| value.checked_mul(256)?.checked_add(u128::from(*byte)))
+        self.magnitude
+            .iter()
+            .try_fold(0_u128, |value, byte| value.checked_mul(256)?.checked_add(u128::from(*byte)))
     }
 }
 

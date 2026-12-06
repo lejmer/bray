@@ -39,8 +39,11 @@ impl<'source> SourceInspectionReport<'source> {
     fn from_compilation(
         compilation: &'source Compilation,
     ) -> Result<SourceInspectionReport<'source>, SourceInspectionRenderError> {
-        let sources =
-            compilation.sources().iter().map(SourceInspection::from_snapshot).collect::<Result<Vec<_>, _>>()?;
+        let sources = compilation
+            .sources()
+            .iter()
+            .map(SourceInspection::from_snapshot)
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(SourceInspectionReport {
             kind: "source_inspection",
@@ -90,7 +93,9 @@ fn line_start_offsets(index: &LineIndex) -> Result<Vec<u32>, SourceInspectionRen
         let line = u32::try_from(line)
             .map_err(|_| SourceInspectionRenderError::Capacity { resource: "source_line_count", actual: line })?;
 
-        let start = index.line_start(line).expect("retained source.rs relationships must provide SourceIndex");
+        let start = index
+            .line_start(line)
+            .expect("retained source.rs relationships must provide SourceIndex");
 
         starts.push(start.bytes());
     }

@@ -75,7 +75,10 @@ where
 
     for expression in &expressions {
         let Some(bound) = request.view().expression(*expression) else {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", (*expression));
+            panic!(
+                "bound node {:?} must belong to the committed tree and checked inputs",
+                (*expression)
+            );
         };
 
         let binding_id = pattern_binding_id(*expression, bound);
@@ -106,7 +109,10 @@ where
         };
 
         let Some(pattern) = patterns.pattern(reference.pattern()) else {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", reference.pattern());
+            panic!(
+                "bound node {:?} must belong to the committed tree and checked inputs",
+                reference.pattern()
+            );
         };
 
         if pattern.target().is_none() || pattern.is_recovered() {
@@ -122,7 +128,9 @@ where
 
             let mut diagnostic = Diagnostic::new(diagnostic_id(diagnostics.len()), kind, SeverityKind::Error)
                 .with_primary_span(span)
-                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&reference.name())));
+                .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
+                    &reference.name(),
+                )));
 
             if kind == DiagnosticKind::BindingWrongNameKind {
                 diagnostic = diagnostic.with_arg(DiagnosticArg::expected_name_kind(DiagnosticNameKind::Value));
@@ -156,7 +164,10 @@ where
 
     for expression in expressions {
         let Some(bound) = request.view().expression(*expression) else {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", (*expression));
+            panic!(
+                "bound node {:?} must belong to the committed tree and checked inputs",
+                (*expression)
+            );
         };
 
         let binding = pattern_binding_id(*expression, bound);
@@ -168,7 +179,9 @@ where
         // Default literal types are provisional while an initializer still depends
         // on unresolved bindings. Commit evidence only after those inputs settle.
         if !binding_type.is_recovered()
-            && dependencies.get(&binding).is_none_or(|inputs| inputs.iter().all(|input| !expressions.contains(input)))
+            && dependencies
+                .get(&binding)
+                .is_none_or(|inputs| inputs.iter().all(|input| !expressions.contains(input)))
         {
             evidence.push(ExpressionTypeEvidence::new(*expression, binding_type.ty()));
         }
@@ -184,13 +197,19 @@ fn pattern_binding_id(
     match bound {
         BoundExpression::Name(name) => {
             let BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::Binding(binding)) = name.target() else {
-                panic!("bound node {:?} must belong to the committed tree and checked inputs", expression);
+                panic!(
+                    "bound node {:?} must belong to the committed tree and checked inputs",
+                    expression
+                );
             };
 
             binding
         }
         BoundExpression::PatternReference(reference) => reference.binding(),
-        _ => panic!("bound node {:?} must belong to the committed tree and checked inputs", expression),
+        _ => panic!(
+            "bound node {:?} must belong to the committed tree and checked inputs",
+            expression
+        ),
     }
 }
 
@@ -255,8 +274,11 @@ pub(super) fn binding_type_dependencies<C: CheckerRequestContext + ?Sized>(
         while let Some(pattern) = patterns.pop() {
             let bound = request.view().pattern(pattern).expect("committed pattern exists");
 
-            for binding in
-                bound.bindings().iter().copied().chain(bound.entries().iter().filter_map(|entry| entry.binding()))
+            for binding in bound
+                .bindings()
+                .iter()
+                .copied()
+                .chain(bound.entries().iter().filter_map(|entry| entry.binding()))
             {
                 // Destructured bindings share their initializer's immutable dependency list.
                 dependencies.insert(binding, inputs.clone());

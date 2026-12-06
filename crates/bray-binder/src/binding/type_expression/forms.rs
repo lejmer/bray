@@ -101,9 +101,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         };
 
         match self.resolve_trait_application_template(&application)? {
-            Some(application) => {
-                self.intern_type(TypeData::TraitView(application)).map(TypeExpressionTemplate::Resolved)
-            }
+            Some(application) => self
+                .intern_type(TypeData::TraitView(application))
+                .map(TypeExpressionTemplate::Resolved),
             None => Ok(TypeExpressionTemplate::TraitView(application)),
         }
     }
@@ -112,8 +112,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &mut self,
         syntax: &TypeExpressionSyntax,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let mut elements =
-            syntax.type_expressions().map(|element| self.bind_type(&element)).collect::<Result<Vec<_>, _>>()?;
+        let mut elements = syntax
+            .type_expressions()
+            .map(|element| self.bind_type(&element))
+            .collect::<Result<Vec<_>, _>>()?;
 
         if elements.len() == 1 && syntax.comma_token().is_none() {
             let Some(element) = elements.pop() else {
@@ -123,10 +125,15 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return Ok(element);
         }
 
-        let resolved = elements.iter().map(TypeExpressionTemplate::resolved_type).collect::<Option<Vec<_>>>();
+        let resolved = elements
+            .iter()
+            .map(TypeExpressionTemplate::resolved_type)
+            .collect::<Option<Vec<_>>>();
 
         match resolved {
-            Some(elements) => self.intern_type(TypeData::tuple(elements)).map(TypeExpressionTemplate::Resolved),
+            Some(elements) => self
+                .intern_type(TypeData::tuple(elements))
+                .map(TypeExpressionTemplate::Resolved),
             None => Ok(TypeExpressionTemplate::Tuple(Arc::from(elements))),
         }
     }
@@ -167,11 +174,13 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     }
 
     fn bind_heap_storage_type(&mut self) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
-        let definition = self
-            .symbols
-            .compiler_known_provider()
-            .heap_storage_policy()
-            .ok_or(BindingQueryError::Binding(BindingError::CompilerKnownHeapStoragePolicyUnavailable))?;
+        let definition =
+            self.symbols
+                .compiler_known_provider()
+                .heap_storage_policy()
+                .ok_or(BindingQueryError::Binding(
+                    BindingError::CompilerKnownHeapStoragePolicyUnavailable,
+                ))?;
 
         self.bind_named_type(definition.into(), None)
     }

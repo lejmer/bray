@@ -54,7 +54,9 @@ pub(super) fn read_arguments(
             }
         };
 
-        let identity = reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::Identity))?;
+        let identity = reader
+            .read_array::<32>()
+            .map_err(wire_error(InterfaceValidationField::Identity))?;
 
         arguments.push(ImplementationSpecializationArgument::new(kind, identity));
     }
@@ -72,14 +74,18 @@ pub(super) fn read_dependency(
     reader: &mut WireReader<'_>,
     limits: InterfaceValidationLimits,
 ) -> Result<InterfaceDependency, InterfaceValidationError> {
-    let package = PackageIdentity::try_new(read_string(reader, limits)?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName))?;
+    let package = PackageIdentity::try_new(read_string(reader, limits)?).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName),
+    )?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName))?;
+    let product = InterfaceProductIdentity::try_new(read_string(reader, limits)?).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
+    )?;
 
     let content_hash = InterfaceContentHash::from_bytes(
-        reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::ContentHash))?,
+        reader
+            .read_array::<32>()
+            .map_err(wire_error(InterfaceValidationField::ContentHash))?,
     );
 
     Ok(InterfaceDependency::new(package, product, content_hash))
@@ -103,16 +109,20 @@ pub(super) fn read_string(
 
     let offset = reader.position();
 
-    let bytes = reader.read_bytes(length).map_err(wire_error(InterfaceValidationField::String))?;
+    let bytes = reader
+        .read_bytes(length)
+        .map_err(wire_error(InterfaceValidationField::String))?;
 
     let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,
         field: InterfaceValidationField::String,
         offset: offset as u64,
         length: length as u64,
-        cause: cause.error_len().map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
-            InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
-        }),
+        cause: cause
+            .error_len()
+            .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
+                InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
+            }),
     })?;
 
     if value.is_empty() {

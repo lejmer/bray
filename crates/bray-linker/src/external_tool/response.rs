@@ -181,11 +181,17 @@ mod tests {
         assert_eq!(&encoded[..2], &[0xff, 0xfe]);
 
         let decoded = String::from_utf16(
-            &encoded[2..].chunks_exact(2).map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]])).collect::<Vec<_>>(),
+            &encoded[2..]
+                .chunks_exact(2)
+                .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]))
+                .collect::<Vec<_>>(),
         )
         .unwrap_or_else(|error| panic!("test response must decode: {error:?}"));
 
-        assert_eq!(decoded, format!("{}\r\n{}\r\n", quote_microsoft("plain"), quote_microsoft(r#"space \"name\""#)));
+        assert_eq!(
+            decoded,
+            format!("{}\r\n{}\r\n", quote_microsoft("plain"), quote_microsoft(r#"space \"name\""#))
+        );
     }
 
     #[test]

@@ -109,7 +109,9 @@ mod tests {
         let values =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("test value store must initialize: {error:?}"));
 
-        let ty = values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let positive = values
             .intern_constant_value(ConstantValueData::new(

@@ -197,15 +197,21 @@ fn package_interface_export_bundle_for(
         ],
     );
 
-    let template_owner =
-        surface.symbol_by_external_key(&function).unwrap_or_else(|| panic!("test template owner must be present"));
+    let template_owner = surface
+        .symbol_by_external_key(&function)
+        .unwrap_or_else(|| panic!("test template owner must be present"));
 
     let direct_callable = local_by_key(&surface, &direct_callable);
     let inherent_implementation = local_by_key(&surface, &inherent_implementation);
     let inherent_callable = local_by_key(&surface, &inherent_callable);
 
-    let semantics =
-        template_semantics(&surface, template_owner, direct_callable, inherent_implementation, inherent_callable);
+    let semantics = template_semantics(
+        &surface,
+        template_owner,
+        direct_callable,
+        inherent_implementation,
+        inherent_callable,
+    );
 
     PackageInterfaceExportBundle::try_new(
         surface,
@@ -286,8 +292,9 @@ pub(crate) fn identity_surface(
 
         let ordinal = *next_ordinal;
 
-        *next_ordinal =
-            next_ordinal.checked_add(1).unwrap_or_else(|| panic!("test relationship ordinal must fit the wire format"));
+        *next_ordinal = next_ordinal
+            .checked_add(1)
+            .unwrap_or_else(|| panic!("test relationship ordinal must fit the wire format"));
 
         Some(ExportRelationshipInput::new(kind, owner.clone(), key.clone(), ordinal))
     });
@@ -339,7 +346,10 @@ fn template_semantics(
                 InterfaceGenericSubstitution::new(structure.clone(), []),
                 InterfaceGenericSubstitution::new(trait_definition.clone(), []),
             ],
-            [InterfaceTraitApplication::new(trait_definition.clone(), InterfaceGenericSubstitutionId::new(1))],
+            [InterfaceTraitApplication::new(
+                trait_definition.clone(),
+                InterfaceGenericSubstitutionId::new(1),
+            )],
             [],
             [],
         )
@@ -366,7 +376,10 @@ fn template_semantics(
                     CallablePhaseBehaviors::synchronous(invocation_behavior.clone()),
                 ),
             ],
-            [InterfaceConstantValue::new(InterfaceTypeId::new(1), InterfaceConstantValueKind::Boolean(true))],
+            [InterfaceConstantValue::new(
+                InterfaceTypeId::new(1),
+                InterfaceConstantValueKind::Boolean(true),
+            )],
             [InterfaceConstantTerm::Parameter(generic_constant.clone())],
         )
         .with_contracts(
@@ -423,7 +436,10 @@ fn template_semantics(
                     crate::InterfaceDependencyContractId::new(0),
                 ),
             ],
-            [crate::InterfaceGenericDeclaration::new(owner.clone(), [generic_type, generic_constant])],
+            [crate::InterfaceGenericDeclaration::new(
+                owner.clone(),
+                [generic_type, generic_constant],
+            )],
             [InterfaceCallableParameterDefault::new(parameter, true)],
             [
                 InterfacePredicateDefinition::new(
@@ -522,8 +538,10 @@ fn declaration_templates(
 fn type_representations(structure: InterfaceSymbolReference) -> [InterfaceTypeRepresentation; 1] {
     let member = DeclaredStructStorageMember::new(None, InterfaceTypeId::new(0));
 
-    [InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Structure([member].into()))
-        .with_properties(DeclaredCopyContract::Absent, true, true, false)]
+    [
+        InterfaceTypeRepresentation::with_storage(structure, DeclaredStorageShape::Structure([member].into()))
+            .with_properties(DeclaredCopyContract::Absent, true, true, false),
+    ]
 }
 
 /// Creates a safe Bray callable type whose parameters are immutable and positional.

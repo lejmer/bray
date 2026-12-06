@@ -14,8 +14,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         finish: &mut impl FnMut(&mut Self, MirBlockId, MirOperand, Option<bool>) -> Result<(), C::Error>,
     ) -> Result<(), C::Error> {
         // Retain the immutable operation while recursive lowering updates this invocation's cache.
-        let operation =
-            self.template.nodes()[usize::try_from(id.raw()).expect("checked node fits host")].operation().clone();
+        let operation = self.template.nodes()[usize::try_from(id.raw()).expect("checked node fits host")]
+            .operation()
+            .clone();
 
         if !self.values.contains_key(&id) {
             match operation {

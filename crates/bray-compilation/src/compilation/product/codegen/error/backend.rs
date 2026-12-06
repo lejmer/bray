@@ -17,7 +17,10 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
         Error::UnsupportedTargetValue { constraint, actual } => {
             Kind::CodegenBackendUnsupportedTargetDetail(failure_detail(
                 "codegen_backend_unsupported_target_value",
-                [key_failure_field("constraint", constraint), natural_failure_field("actual", *actual)],
+                [
+                    key_failure_field("constraint", constraint),
+                    natural_failure_field("actual", *actual),
+                ],
             ))
         }
         Error::UnsupportedArtifact(artifact) => Kind::CodegenBackendUnsupportedArtifact(failure_detail(
@@ -32,7 +35,10 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
         Error::ResourceExhausted => Kind::CodegenBackendResourceExhausted,
         Error::ResourceLimit { resource, actual } => Kind::CodegenBackendResourceLimit(failure_detail(
             "codegen_backend_resource_limit",
-            [key_failure_field("resource", resource), natural_failure_field("actual", *actual)],
+            [
+                key_failure_field("resource", resource),
+                natural_failure_field("actual", *actual),
+            ],
         )),
         Error::BackendLibrary { report } => Kind::CodegenBackendLibraryFailure(failure_detail(
             "codegen_backend_library_failure",
@@ -60,7 +66,10 @@ pub(super) fn codegen_backend_failure_kind(error: &bray_codegen::CodegenFailure)
         )),
         Error::ArtifactSerialization { artifact, report } => Kind::CodegenBackendArtifactConstruction(failure_detail(
             "codegen_backend_artifact_serialization",
-            [key_failure_field("artifact_kind", artifact.as_str()), foreign_failure_field("report", report)],
+            [
+                key_failure_field("artifact_kind", artifact.as_str()),
+                foreign_failure_field("report", report),
+            ],
         )),
         Error::ArtifactRead { artifact, operation, kind } => Kind::CodegenBackendArtifactRead(failure_detail(
             "codegen_backend_artifact_read",

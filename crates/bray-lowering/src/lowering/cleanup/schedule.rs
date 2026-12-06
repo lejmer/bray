@@ -54,7 +54,11 @@ impl Lowerer<'_> {
             guards.insert(access, (place, root, parts, present));
         }
 
-        self.set_terminator(entry, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(header, [])))?;
+        self.set_terminator(
+            entry,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(header, [])),
+        )?;
 
         let mut current = header;
 
@@ -104,7 +108,10 @@ impl Lowerer<'_> {
                 },
             )?;
 
-            for consumer in consumers.iter().filter_map(|access| guards.get(access).map(|(_, _, _, guard)| guard)) {
+            for consumer in consumers
+                .iter()
+                .filter_map(|access| guards.get(access).map(|(_, _, _, guard)| guard))
+            {
                 let unblocked = self.builder.push_block(Self::retained_source(source), kind)?;
 
                 self.set_terminator(

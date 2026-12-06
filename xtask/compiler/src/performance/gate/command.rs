@@ -28,7 +28,15 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
     let base_ref = required(&mut options, "--base-ref")?;
     let candidate_revision = git(root, &["rev-parse", "HEAD"])?;
 
-    let base_revision = git(root, &["rev-parse", "--verify", "--end-of-options", &format!("{base_ref}^{{commit}}")])?;
+    let base_revision = git(
+        root,
+        &[
+            "rev-parse",
+            "--verify",
+            "--end-of-options",
+            &format!("{base_ref}^{{commit}}"),
+        ],
+    )?;
 
     let merge_base = git(root, &["merge-base", "--all", &base_revision, &candidate_revision])?;
 
@@ -48,7 +56,10 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
         return Err(format!("gate output already exists: {}", output.display()));
     }
 
-    let confirmation = match (options.remove("--confirmation-baseline"), options.remove("--confirmation-candidate")) {
+    let confirmation = match (
+        options.remove("--confirmation-baseline"),
+        options.remove("--confirmation-candidate"),
+    ) {
         (None, None) => None,
         (Some(baseline), Some(candidate)) => {
             Some((read::<PerformanceReport>(&baseline)?, read::<PerformanceReport>(&candidate)?))
@@ -56,7 +67,10 @@ pub(super) fn execute(root: &Path, arguments: impl Iterator<Item = String>) -> R
         _ => return Err("confirmation requires both baseline and candidate reports".to_owned()),
     };
 
-    let checkpoint = options.remove("--checkpoint").map(|path| read::<Checkpoint>(&path)).transpose()?;
+    let checkpoint = options
+        .remove("--checkpoint")
+        .map(|path| read::<Checkpoint>(&path))
+        .transpose()?;
 
     let policy: Policy = read(root.join("xtask/performance-policy.json"))?;
 

@@ -78,7 +78,10 @@ impl StorageInitialization {
 
     /// Returns the states of the whole storage instance, unless it only holds a value.
     fn whole(places: &RootStates) -> Option<&PlaceStates> {
-        places.first_key_value().filter(|(path, _)| path.projections.is_empty()).map(|(_, states)| states)
+        places
+            .first_key_value()
+            .filter(|(path, _)| path.projections.is_empty())
+            .map(|(_, states)| states)
     }
 
     fn places(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = (&StoragePath, &PlaceStates)> + Clone {
@@ -95,7 +98,9 @@ impl StorageInitialization {
 
     /// Whether some path created this storage.
     pub fn is_live(&self, root: StorageIdentityId) -> bool {
-        self.0.get(&root).is_some_and(|places| Self::whole(places).is_none_or(PlaceStates::is_live))
+        self.0
+            .get(&root)
+            .is_some_and(|places| Self::whole(places).is_none_or(PlaceStates::is_live))
     }
 
     /// Whether this storage was created with a complete value on every path.
@@ -113,7 +118,10 @@ impl StorageInitialization {
 
     /// Returns storage that some path created.
     pub fn live(&self) -> impl Iterator<Item = StorageIdentityId> + '_ {
-        self.0.iter().filter(|(_, places)| Self::whole(places).is_none_or(PlaceStates::is_live)).map(|(root, _)| *root)
+        self.0
+            .iter()
+            .filter(|(_, places)| Self::whole(places).is_none_or(PlaceStates::is_live))
+            .map(|(root, _)| *root)
     }
 
     /// Returns places that some path has moved, with the transfers responsible.
@@ -121,27 +129,34 @@ impl StorageInitialization {
         &self,
         root: Option<StorageIdentityId>,
     ) -> impl Iterator<Item = (&StoragePath, &StorageMoves)> + Clone {
-        self.places(root).filter_map(|(path, states)| Some((path, states.moved.as_ref()?)))
+        self.places(root)
+            .filter_map(|(path, states)| Some((path, states.moved.as_ref()?)))
     }
 
     /// Returns places that hold no value on any path.
     pub fn absent(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| states.is_absent().then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| states.is_absent().then_some(path))
     }
 
     /// Returns absent places that are an inactive payload on some path.
     pub fn no_payload(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| (states.is_absent() && states.no_payload).then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| (states.is_absent() && states.no_payload).then_some(path))
     }
 
     /// Returns places that every path has moved.
     pub fn moved(&self, root: Option<StorageIdentityId>) -> impl Iterator<Item = &StoragePath> + Clone {
-        self.places(root).filter_map(|(path, states)| (states.is_absent() && !states.no_payload).then_some(path))
+        self.places(root)
+            .filter_map(|(path, states)| (states.is_absent() && !states.no_payload).then_some(path))
     }
 
     /// Whether this exact place holds no value on any path.
     pub fn is_absent(&self, path: &StoragePath) -> bool {
-        self.0.get(&path.root).and_then(|places| places.get(path)).is_some_and(PlaceStates::is_absent)
+        self.0
+            .get(&path.root)
+            .and_then(|places| places.get(path))
+            .is_some_and(PlaceStates::is_absent)
     }
 
     fn update(&mut self, path: StoragePath, change: impl FnOnce(&mut PlaceStates)) {
@@ -261,7 +276,11 @@ impl StorageInitialization {
 
     /// Drops observed payload absence that a mutation can have changed.
     pub fn invalidate_payloads(&mut self, invalidates: impl Fn(&StoragePath) -> bool) {
-        let invalidated = self.no_payload(None).filter(|path| invalidates(path)).cloned().collect::<Vec<_>>();
+        let invalidated = self
+            .no_payload(None)
+            .filter(|path| invalidates(path))
+            .cloned()
+            .collect::<Vec<_>>();
 
         for path in invalidated {
             self.update(path, PlaceStates::may_hold);

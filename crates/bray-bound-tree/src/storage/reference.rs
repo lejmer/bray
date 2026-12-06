@@ -174,7 +174,12 @@ impl StorageReferencePath {
     pub fn strip_prefix(&self, prefix: &[StorageProjection]) -> Option<Self> {
         Some(Self {
             projections: self.projections.strip_prefix(prefix)?.into(),
-            steps: self.steps.iter().map(|step| step.shifted(prefix.len())).collect::<Option<Vec<_>>>()?.into(),
+            steps: self
+                .steps
+                .iter()
+                .map(|step| step.shifted(prefix.len()))
+                .collect::<Option<Vec<_>>>()?
+                .into(),
         })
     }
 
@@ -215,7 +220,10 @@ impl StorageProjection {
 
             if reached != projection {
                 assert!(
-                    matches!(reached, Self::ElementFromInput(_) | Self::ElementFromStart(_) | Self::AnyElement),
+                    matches!(
+                        reached,
+                        Self::ElementFromInput(_) | Self::ElementFromStart(_) | Self::AnyElement
+                    ),
                     "a bound index retains the same inline sequence projection"
                 );
 

@@ -88,7 +88,10 @@ fn concurrent_source_sets_return_mixed_results_in_input_order() {
         panic!("invalid source must retain the second result position");
     };
 
-    assert!(matches!(error.failure(), FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { .. })));
+    assert!(matches!(
+        error.failure(),
+        FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { .. })
+    ));
 
     assert_eq!(error.path(), invalid.path());
 
@@ -96,7 +99,10 @@ fn concurrent_source_sets_return_mixed_results_in_input_order() {
         panic!("source with syntax errors must retain the third result position");
     };
 
-    assert!(matches!(error.failure(), FormatFileFailure::Source(FormatBytesError::SyntaxErrors(_))));
+    assert!(matches!(
+        error.failure(),
+        FormatFileFailure::Source(FormatBytesError::SyntaxErrors(_))
+    ));
 
     assert_eq!(error.path(), broken.path());
 
@@ -114,7 +120,10 @@ fn invalid_utf8_returns_a_typed_failure_without_writing() {
     };
 
     assert!(
-        matches!(error.failure(), FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })),
+        matches!(
+            error.failure(),
+            FormatFileFailure::Source(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })
+        ),
         "{error:?}"
     );
 
@@ -155,7 +164,9 @@ fn failed_atomic_replacement_preserves_original_source() {
     let file = TemporaryFile::write("main.bray", b"module app;func main(){return;}");
     let original = read(file.path());
 
-    let permissions = std::fs::metadata(file.path()).expect("fixture metadata must be readable").permissions();
+    let permissions = std::fs::metadata(file.path())
+        .expect("fixture metadata must be readable")
+        .permissions();
 
     let lock = match OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(file.path()) {
         Ok(lock) => lock,
@@ -171,7 +182,12 @@ fn failed_atomic_replacement_preserves_original_source() {
 
     assert_eq!(read(file.path()), original);
 
-    assert_eq!(std::fs::metadata(file.path()).expect("fixture metadata must be readable").permissions(), permissions);
+    assert_eq!(
+        std::fs::metadata(file.path())
+            .expect("fixture metadata must be readable")
+            .permissions(),
+        permissions
+    );
 
     drop(lock);
 }

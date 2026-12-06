@@ -48,17 +48,26 @@ impl Lowerer<'_> {
             });
 
             let record = storage.identity(identity).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+                panic!(
+                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                    value = identity
+                )
             });
 
             let access = storage.access(access).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageAccessRecord {value:?}", value = access)
+                panic!(
+                    "lowering contract violation: MissingStorageAccessRecord {value:?}",
+                    value = access
+                )
             });
 
             let initialized = record.is_initialized_at_entry();
 
             let ty = storage.storage_type(identity).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+                panic!(
+                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                    value = identity
+                )
             });
 
             let place = self.place_for_identity(identity, ty, BoundNodeOrigin::source(access.source()))?;
@@ -91,7 +100,8 @@ impl Lowerer<'_> {
                 }
             }
 
-            self.initialization_guards.insert(place.storage(), InitializationState { guard, parts: parts.into() });
+            self.initialization_guards
+                .insert(place.storage(), InitializationState { guard, parts: parts.into() });
         }
 
         Ok(())
@@ -107,7 +117,9 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, MirCapacityError> {
         let ty = array_types.first().copied().unwrap_or(boolean);
 
-        let flag = self.builder.push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
+        let flag = self
+            .builder
+            .push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
 
         let flag = MirPlace::new(flag, [], ty);
 
@@ -197,7 +209,9 @@ impl Lowerer<'_> {
             _ => None,
         };
 
-        let commit = self.builder.push_operation(block, Self::retained_source(&source), kind, result_type)?;
+        let commit = self
+            .builder
+            .push_operation(block, Self::retained_source(&source), kind, result_type)?;
 
         if let Some(place) = initialized {
             self.set_storage_initialized(block, &source, &place, true)?;
@@ -241,7 +255,8 @@ impl Lowerer<'_> {
                     value,
                 };
 
-                self.builder.push_operation(block, Self::retained_source(source), operation, None)?;
+                self.builder
+                    .push_operation(block, Self::retained_source(source), operation, None)?;
             }
         }
 
@@ -295,7 +310,9 @@ impl Lowerer<'_> {
             return Ok(());
         }
 
-        let bridge = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(edge.target()))?;
+        let bridge = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(edge.target()))?;
 
         let mut arguments = Vec::with_capacity(edge.arguments().len());
 
@@ -389,7 +406,8 @@ impl Lowerer<'_> {
                 value,
             };
 
-            self.builder.push_operation(block, Self::retained_source(source), operation, None)?;
+            self.builder
+                .push_operation(block, Self::retained_source(source), operation, None)?;
         }
 
         Ok(())

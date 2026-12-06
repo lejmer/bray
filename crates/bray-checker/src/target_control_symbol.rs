@@ -43,9 +43,12 @@ where
         .iter()
         .copied()
         .map(|parameter| {
-            request.semantic_values().intern_generic_parameter_argument(parameter).unwrap_or_else(|error| {
-                panic!("callable_symbol must satisfy its checked construction contract: {error:?}")
-            })
+            request
+                .semantic_values()
+                .intern_generic_parameter_argument(parameter)
+                .unwrap_or_else(|error| {
+                    panic!("callable_symbol must satisfy its checked construction contract: {error:?}")
+                })
         })
         .collect::<Vec<_>>();
 
@@ -89,7 +92,10 @@ where
         return Ok(None);
     };
 
-    Ok(Some(InlineAssemblySymbol::new(CallableInstanceData::new(definition, substitution), callable.abi())))
+    Ok(Some(InlineAssemblySymbol::new(
+        CallableInstanceData::new(definition, substitution),
+        callable.abi(),
+    )))
 }
 fn intern_substitution<C>(
     request: CheckerUnitView<'_, C>,

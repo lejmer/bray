@@ -71,7 +71,12 @@ fn artifacts_reject_duplicate_constant_body_owners() {
         InterfaceValidationLimits::default(),
     );
 
-    assert_eq!(result, Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(fixture.body.owner())));
+    assert_eq!(
+        result,
+        Err(PackageImplementationArtifactBuildError::DuplicateCallableBody(
+            fixture.body.owner()
+        ))
+    );
 }
 
 #[test]
@@ -100,7 +105,10 @@ fn artifacts_reject_platform_services_on_nested_executable_templates() {
         InterfaceValidationLimits::default(),
     );
 
-    assert_eq!(result, Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(owner)));
+    assert_eq!(
+        result,
+        Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(owner))
+    );
 }
 
 #[test]
@@ -123,7 +131,10 @@ fn artifacts_reject_incomplete_executable_template_families() {
 
     let result = PackageImplementationArtifact::try_from_bytes(bytes, InterfaceValidationLimits::default());
 
-    assert_eq!(result, Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value)));
+    assert_eq!(
+        result,
+        Err(crate::implementation::invalid_value(crate::InterfaceValidationField::Value))
+    );
 }
 
 #[test]
@@ -161,7 +172,10 @@ fn artifacts_publish_complete_inspectable_identity_and_reject_configuration_mism
 
     assert_eq!(artifact.identity().runtime_requirements(), expected_runtime_requirements);
 
-    assert_eq!(artifact.identity().configuration(), fixture.bundle.implementation_configuration());
+    assert_eq!(
+        artifact.identity().configuration(),
+        fixture.bundle.implementation_configuration()
+    );
 
     let selected_runtime = bray_runtime_interface::RuntimeIdentity::try_new("bray.runtime.test")
         .unwrap_or_else(|| panic!("test runtime identity must be valid"));

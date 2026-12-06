@@ -261,7 +261,10 @@ impl BoundExpression {
             _ => &[],
         };
 
-        children.iter().copied().chain(arguments.iter().map(super::BoundArgument::expression))
+        children
+            .iter()
+            .copied()
+            .chain(arguments.iter().map(super::BoundArgument::expression))
     }
 
     /// Returns direct block children in source-semantic order.

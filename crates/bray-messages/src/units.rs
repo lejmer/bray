@@ -112,7 +112,10 @@ mod tests {
             assert_eq!(scaled_duration(Duration::from_nanos(nanoseconds)), expected);
         }
 
-        assert_eq!(scaled_duration(Duration::MAX), (307_445_734_561_825_860, 266, DurationUnit::Minutes));
+        assert_eq!(
+            scaled_duration(Duration::MAX),
+            (307_445_734_561_825_860, 266, DurationUnit::Minutes)
+        );
     }
 
     #[test]

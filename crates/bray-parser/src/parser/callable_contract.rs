@@ -6,8 +6,11 @@ use bray_syntax::{
 use super::module::MODULE_ITEM_START_KINDS;
 use super::state::Parser;
 
-const CALLABLE_CONTRACT_DECLARATION_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::CallableKeyword];
+const CALLABLE_CONTRACT_DECLARATION_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::PublicKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::CallableKeyword,
+];
 
 const CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::WithKeyword,
@@ -17,8 +20,11 @@ const CALLABLE_CONTRACT_CONSTRAINT_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const CALLABLE_CONTRACT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CALLABLE_CONTRACT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_callable_contract_declaration(&mut self) -> CallableContractDeclarationSyntax {
@@ -118,7 +124,10 @@ mod tests {
         assert_eq!(declaration.full_text(), "public callable Mapper = func(value: Int) -> Bool;");
 
         assert_eq!(
-            declaration.callable_contract_modifiers().visibility_token().map(|token| token.kind()),
+            declaration
+                .callable_contract_modifiers()
+                .visibility_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
@@ -145,7 +154,10 @@ mod tests {
 
         assert_eq!(source_unit.full_text(), source);
 
-        assert_eq!(declaration.full_text(), "callable Mapper<T> with(copyable) = func(value: T) -> Bool;");
+        assert_eq!(
+            declaration.full_text(),
+            "callable Mapper<T> with(copyable) = func(value: T) -> Bool;"
+        );
 
         let generic_parameter_list = match declaration.generic_parameter_list() {
             Some(list) => list,

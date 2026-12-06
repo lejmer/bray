@@ -87,7 +87,14 @@ fn build_linker(toolchain: &Path, source: &Path, build: &Path, identity: &str) -
 
     instrument_instruction_sinking_source(&combining_source)?;
 
-    let mut support_objects = vec![compile(toolchain, source, build, "assembly_writer", &assembly_writer, identity)?];
+    let mut support_objects = vec![compile(
+        toolchain,
+        source,
+        build,
+        "assembly_writer",
+        &assembly_writer,
+        identity,
+    )?];
 
     if cfg!(windows) {
         for relative in COMPRESSION_SOURCES {
@@ -118,7 +125,14 @@ fn build_linker(toolchain: &Path, source: &Path, build: &Path, identity: &str) -
     objects.extend(support_objects);
 
     if cfg!(windows) {
-        objects.push(compile(toolchain, source, build, "manifest", &build.join("manifest.cpp"), identity)?);
+        objects.push(compile(
+            toolchain,
+            source,
+            build,
+            "manifest",
+            &build.join("manifest.cpp"),
+            identity,
+        )?);
     }
 
     link(toolchain, build, flavor, &objects)
@@ -149,7 +163,15 @@ fn compile(
     let mut command = Command::new(tool(toolchain, compiler));
 
     if cfg!(windows) {
-        command.args(["/nologo", "/std:c++17", "/O2", "/DNDEBUG", "/DLLVM_BUILD_STATIC", "/EHsc", "/c"]);
+        command.args([
+            "/nologo",
+            "/std:c++17",
+            "/O2",
+            "/DNDEBUG",
+            "/DLLVM_BUILD_STATIC",
+            "/EHsc",
+            "/c",
+        ]);
 
         command.arg(format!("/DBRAY_LLD_TOOLCHAIN_IDENTITY=\"{identity}\""));
         command.arg(source);
@@ -160,7 +182,15 @@ fn compile(
 
         command.arg(format!("/Fo{}", object.display()));
     } else {
-        command.args(["-std=c++17", "-O2", "-DNDEBUG", "-DLLVM_BUILD_STATIC", "-fno-exceptions", "-fno-rtti", "-c"]);
+        command.args([
+            "-std=c++17",
+            "-O2",
+            "-DNDEBUG",
+            "-DLLVM_BUILD_STATIC",
+            "-fno-exceptions",
+            "-fno-rtti",
+            "-c",
+        ]);
 
         command.arg(format!("-DBRAY_LLD_TOOLCHAIN_IDENTITY=\"{identity}\""));
 
@@ -185,9 +215,10 @@ fn run_native_tests(
     identity: &str,
     support_objects: &[PathBuf],
 ) -> Result<(), InstrumentationError> {
-    for (name, stem) in
-        [("definition-sizes-test", "definition_sizes_test"), ("instruction-sinking-test", "instruction_sinking_test")]
-    {
+    for (name, stem) in [
+        ("definition-sizes-test", "definition_sizes_test"),
+        ("instruction-sinking-test", "instruction_sinking_test"),
+    ] {
         let object = compile(toolchain, source, build, stem, &build.join(format!("{stem}.cpp")), identity)?;
 
         let binary = build.join(executable(name));
@@ -307,17 +338,24 @@ fn system_libraries(toolchain: &Path) -> Result<Vec<String>, InstrumentationErro
 }
 
 fn command_words(command: &mut Command, program: &'static str) -> Result<Vec<String>, InstrumentationError> {
-    let output = command.output().map_err(|error| InstrumentationError::ProcessStart { program, error })?;
+    let output = command
+        .output()
+        .map_err(|error| InstrumentationError::ProcessStart { program, error })?;
 
     if !output.status.success() {
         return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
     }
 
-    Ok(String::from_utf8_lossy(&output.stdout).split_whitespace().map(str::to_owned).collect())
+    Ok(String::from_utf8_lossy(&output.stdout)
+        .split_whitespace()
+        .map(str::to_owned)
+        .collect())
 }
 
 pub(super) fn run(command: &mut Command, program: &'static str) -> Result<(), InstrumentationError> {
-    let output = command.output().map_err(|error| InstrumentationError::ProcessStart { program, error })?;
+    let output = command
+        .output()
+        .map_err(|error| InstrumentationError::ProcessStart { program, error })?;
 
     if !output.status.success() {
         return Err(InstrumentationError::ProcessFailed { program, detail: output_detail(&output) });
@@ -450,10 +488,18 @@ impl fmt::Display for InstrumentationError {
             ),
             Self::MissingOutput(path) => write!(formatter, "instrumented LLD output is missing at {}", path.display()),
             Self::Rename { source, destination, error } => {
-                write!(formatter, "failed to rename {} to {}: {error}", source.display(), destination.display())
+                write!(
+                    formatter,
+                    "failed to rename {} to {}: {error}",
+                    source.display(),
+                    destination.display()
+                )
             }
             Self::Cleanup { installation, cleanup } => {
-                write!(formatter, "instrumented LLD build failed ({installation}) and cleanup failed ({cleanup})")
+                write!(
+                    formatter,
+                    "instrumented LLD build failed ({installation}) and cleanup failed ({cleanup})"
+                )
             }
         }
     }
@@ -515,7 +561,11 @@ mod tests {
 
     #[test]
     fn unshipped_windows_libraries_match_by_file_name() {
-        for library in ["xml2s.lib", "zs.lib", "S:/llvm/build/zstdbuild/install/lib/zstd_static.lib"] {
+        for library in [
+            "xml2s.lib",
+            "zs.lib",
+            "S:/llvm/build/zstdbuild/install/lib/zstd_static.lib",
+        ] {
             assert!(super::is_unshipped_windows_library(library), "{library}");
         }
 
@@ -537,8 +587,11 @@ mod tests {
 
         let path = directory.path().join("LTO.cpp");
 
-        std::fs::write(&path, "#include \"LTO.h\"\nlocalCache(\"ThinLTO\", \"Thin\", cache);\n  return c;\n}\n")
-            .unwrap_or_else(|error| panic!("test source must be written: {error}"));
+        std::fs::write(
+            &path,
+            "#include \"LTO.h\"\nlocalCache(\"ThinLTO\", \"Thin\", cache);\n  return c;\n}\n",
+        )
+        .unwrap_or_else(|error| panic!("test source must be written: {error}"));
 
         instrument_lto_source(&path).unwrap_or_else(|error| panic!("pinned source must be instrumented: {error}"));
 
@@ -549,6 +602,9 @@ mod tests {
         assert!(source.contains("bray::lld::configure_telemetry(c)"));
         assert!(source.contains("bray::lld::telemetry_cache(cache)"));
 
-        assert!(matches!(instrument_lto_source(&path), Err(InstrumentationError::SourceContract(_))));
+        assert!(matches!(
+            instrument_lto_source(&path),
+            Err(InstrumentationError::SourceContract(_))
+        ));
     }
 }

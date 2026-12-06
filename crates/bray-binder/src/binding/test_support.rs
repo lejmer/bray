@@ -35,8 +35,11 @@ pub(crate) fn binder_for_first_function<'binding_context, C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(symbol) =
-        binding_context.symbols().functions().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source)
+    let Some(symbol) = binding_context
+        .symbols()
+        .functions()
+        .iter()
+        .find(|symbol| symbol.origin() == SymbolOrigin::Source)
     else {
         panic!("test graph must contain a source function");
     };
@@ -65,8 +68,11 @@ pub(crate) fn internal_path_context<C>(binding_context: &C, scope: bray_symbols:
 where
     C: BindingQueryContext + ?Sized,
 {
-    let Some(module) =
-        binding_context.symbols().modules().iter().find(|module| module.origin() == SymbolOrigin::Source)
+    let Some(module) = binding_context
+        .symbols()
+        .modules()
+        .iter()
+        .find(|module| module.origin() == SymbolOrigin::Source)
     else {
         panic!("test graph must contain a source module");
     };

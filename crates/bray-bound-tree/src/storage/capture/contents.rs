@@ -25,7 +25,9 @@ pub struct StorageContents {
 
 impl StorageContents {
     pub fn is_initialized(&self, ty: TypeId) -> bool {
-        self.initialized.get(&ty).is_some_and(|state| *state != Initialization::Consumed)
+        self.initialized
+            .get(&ty)
+            .is_some_and(|state| *state != Initialization::Consumed)
     }
 
     pub fn has_initialization(&self) -> bool {
@@ -64,7 +66,9 @@ impl StorageContents {
 
     /// Types whose duties have already been transferred from this exact cell.
     pub fn consumed_types(&self) -> impl Iterator<Item = TypeId> + '_ {
-        self.initialized.iter().filter_map(|(&ty, state)| (*state == Initialization::Consumed).then_some(ty))
+        self.initialized
+            .iter()
+            .filter_map(|(&ty, state)| (*state == Initialization::Consumed).then_some(ty))
     }
 
     pub fn clear_initialization(&mut self) -> bool {

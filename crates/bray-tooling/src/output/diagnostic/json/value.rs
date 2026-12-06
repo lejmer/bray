@@ -174,7 +174,13 @@ impl DiagnosticTypeJson {
                 "named",
                 None,
                 Some(named.path().iter().map(String::from).collect()),
-                Some(named.arguments().iter().map(DiagnosticTypeArgumentJson::from_argument).collect()),
+                Some(
+                    named
+                        .arguments()
+                        .iter()
+                        .map(DiagnosticTypeArgumentJson::from_argument)
+                        .collect(),
+                ),
             ),
             DiagnosticType::Unknown => ("unknown", None, None, None),
             DiagnosticType::TypeParameter => ("type_parameter", None, None, None),

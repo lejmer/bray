@@ -23,21 +23,23 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let site = operation.occurrence();
 
-        let await_completion =
-            matches!(operation, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. })
-                && site.expression().is_some_and(|expression| {
-                    matches!(
-                        self.request.view().expression(expression),
-                        Some(bray_bound_tree::BoundExpression::Await(_))
-                    )
-                });
+        let await_completion = matches!(
+            operation,
+            AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }
+        ) && site.expression().is_some_and(|expression| {
+            matches!(
+                self.request.view().expression(expression),
+                Some(bray_bound_tree::BoundExpression::Await(_))
+            )
+        });
 
         let (producer, entry) = match operation {
             _ if operation.awaited_expression().is_some() || await_completion => {
-                self.direct_await_body(state, site).map_or((None, None), |(_, producer, frame)| {
-                    // Share the admitted producer identity and its portable row selection.
-                    (Some(producer.clone()), Some(frame.entry.as_ref()))
-                })
+                self.direct_await_body(state, site)
+                    .map_or((None, None), |(_, producer, frame)| {
+                        // Share the admitted producer identity and its portable row selection.
+                        (Some(producer.clone()), Some(frame.entry.as_ref()))
+                    })
             }
             AnalysisOperationKind::Call {
                 phase: AnalysisCallPhase::Attempt | AnalysisCallPhase::Completion,
@@ -45,7 +47,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
             | AnalysisOperationKind::Bound(_)
             | AnalysisOperationKind::AssignmentInstall(_)
-                if self.dependencies.calls().get(&site).is_some_and(|call| call.captured_values().len() > 1) =>
+                if self
+                    .dependencies
+                    .calls()
+                    .get(&site)
+                    .is_some_and(|call| call.captured_values().len() > 1) =>
             {
                 (None, state.admitted_call(site))
             }
@@ -79,7 +85,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let expression = operation.occurrence().expression()?;
 
-        let completion = matches!(operation, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. });
+        let completion = matches!(
+            operation,
+            AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }
+        );
 
         let value = if let Some(bray_bound_tree::BoundExpression::Await(_)) = self.request.view().expression(expression)
         {
@@ -111,13 +120,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         loop {
             let deferred = value.deferred_value()?;
 
-            let mut feasible =
-                deferred.producers.iter().filter(|(_, candidate)| deferred::possible(&candidate.selection, &proof));
+            let mut feasible = deferred
+                .producers
+                .iter()
+                .filter(|(_, candidate)| deferred::possible(&candidate.selection, &proof));
 
             let first = feasible.next();
             let second = feasible.next();
 
-            let unknown = deferred.unknown.as_ref().filter(|guard| deferred::possible(&guard.selection, &proof));
+            let unknown = deferred
+                .unknown
+                .as_ref()
+                .filter(|guard| deferred::possible(&guard.selection, &proof));
 
             if second.is_some() || (first.is_some() && unknown.is_some()) {
                 let mut alternatives = first
@@ -185,8 +199,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             self.select_deferred(evidence, Arc::clone(&frame), alternative);
 
-            if !matches!(operation, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. })
-                || self.normal_completion(evidence, operation.occurrence())
+            if !matches!(
+                operation,
+                AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }
+            ) || self.normal_completion(evidence, operation.occurrence())
             {
                 visit(producer, branch);
             }
@@ -208,9 +224,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     bray_bound_tree::SemanticSelection::Call(call) => call.implementation_hook(),
                     _ => None,
                 }),
-            StorageDeferredProducer::Summary { callee, .. } => {
-                callee.as_deref().and_then(|callee| self.dependencies.frame_callees().get(callee)?.hook)
-            }
+            StorageDeferredProducer::Summary { callee, .. } => callee
+                .as_deref()
+                .and_then(|callee| self.dependencies.frame_callees().get(callee)?.hook),
         };
 
         matches!(
@@ -230,7 +246,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        candidate.entry.arguments.get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(0)))?.deferred_value()
+        candidate
+            .entry
+            .arguments
+            .get(&ValueName::argument(bray_symbols::SymbolOrdinal::new(0)))?
+            .deferred_value()
     }
 
     pub(in crate::analysis) fn awaited_task_frame(
@@ -257,8 +277,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let mut feasible =
-            frame.producers.iter().filter(|(_, producer)| deferred::possible(&producer.selection, &proof));
+        let mut feasible = frame
+            .producers
+            .iter()
+            .filter(|(_, producer)| deferred::possible(&producer.selection, &proof));
 
         let (source, producer) = feasible.next()?;
 

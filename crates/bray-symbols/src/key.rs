@@ -528,7 +528,10 @@ mod tests {
             None
         );
 
-        assert_eq!(SymbolKey::source_declaration(owner, SymbolKind::LocalBinding, DeclarationId::new(1)), None);
+        assert_eq!(
+            SymbolKey::source_declaration(owner, SymbolKind::LocalBinding, DeclarationId::new(1)),
+            None
+        );
     }
 
     #[test]

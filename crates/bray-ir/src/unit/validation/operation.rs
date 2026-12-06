@@ -405,21 +405,53 @@ mod tests {
 
         let cases = [
             (CheckedMemoryOperationKind::UninitNew { element: ty }, 0, true),
-            (CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty }, 1, true),
+            (
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element: ty },
+                1,
+                true,
+            ),
             (CheckedMemoryOperationKind::UninitWrite { element: ty }, 2, true),
             (CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty }, 1, true),
             (CheckedMemoryOperationKind::UninitMove { element: ty }, 1, true),
-            (CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty }, 2, true),
-            (CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty }, 1, true),
+            (
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: ty },
+                2,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Shared, pointee: ty },
+                1,
+                true,
+            ),
             (CheckedMemoryOperationKind::Null { pointee: ty }, 0, true),
             (CheckedMemoryOperationKind::IsNull { pointee: ty }, 1, true),
-            (CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty }, 2, true),
+            (
+                CheckedMemoryOperationKind::Offset { unit: MemoryOffsetUnit::Element, pointee: ty },
+                2,
+                true,
+            ),
             (CheckedMemoryOperationKind::Reinterpret { source: ty, target: other }, 1, true),
-            (CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Move }, 1, true),
+            (
+                CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Move },
+                1,
+                true,
+            ),
             (CheckedMemoryOperationKind::Write { pointee: ty }, 2, false),
-            (CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping }, 3, false),
-            (CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size }, 0, true),
-            (CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout }, 1, true),
+            (
+                CheckedMemoryOperationKind::Copy { pointee: ty, kind: MemoryCopyKind::NonOverlapping },
+                3,
+                false,
+            ),
+            (
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Size },
+                0,
+                true,
+            ),
+            (
+                CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
+                1,
+                true,
+            ),
             (CheckedMemoryOperationKind::RawAllocate, 2, true),
             (CheckedMemoryOperationKind::RawDeallocate, 3, false),
             (CheckedMemoryOperationKind::Allocate, 1, true),
@@ -531,7 +563,9 @@ fn validate_call(
             }
         }
         MirCallTarget::Direct(reference) => {
-            if let Some(contract) = call.contract().and_then(bray_symbols::CallableContractTemplate::source_template)
+            if let Some(contract) = call
+                .contract()
+                .and_then(bray_symbols::CallableContractTemplate::source_template)
                 && contract.owner() != reference.instance().definition().callable_symbol()
             {
                 return None;
@@ -633,7 +667,11 @@ fn validate_construction(
         validate_operand(unit, supplied.value(), block, Some(operation))?;
     }
 
-    if ordinals.iter().enumerate().any(|(expected, actual)| u32::try_from(expected) != Ok(*actual)) {
+    if ordinals
+        .iter()
+        .enumerate()
+        .any(|(expected, actual)| u32::try_from(expected) != Ok(*actual))
+    {
         return None;
     }
 

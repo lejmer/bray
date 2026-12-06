@@ -772,8 +772,17 @@ mod tests {
         let constant = crate::test_support::test_constant_value();
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
 
-        operands[0] =
-            Some(InlineAssemblyOperand::new(InlineAssemblyOperandKind::Label, ty, None, None, None, None, None, 0, 5));
+        operands[0] = Some(InlineAssemblyOperand::new(
+            InlineAssemblyOperandKind::Label,
+            ty,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0,
+            5,
+        ));
 
         let contract =
             InlineAssemblyContract::try_new(constant, constant, constant, constant, constant, operands, 1, "", "label")

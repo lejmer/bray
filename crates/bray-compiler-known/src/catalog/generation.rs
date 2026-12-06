@@ -128,7 +128,10 @@ struct BrayFragmentValidator {
 
 impl BrayFragmentValidator {
     fn into_surfaces(self) -> (Vec<CatalogDeclarationSurfaceSyntax>, Vec<CatalogTypeSurfaceSyntax>) {
-        (self.declaration_surfaces.into_values().collect(), self.type_surfaces.into_values().collect())
+        (
+            self.declaration_surfaces.into_values().collect(),
+            self.type_surfaces.into_values().collect(),
+        )
     }
 }
 
@@ -140,39 +143,62 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
         context: CatalogSurfaceContext,
     ) -> Result<CatalogDeclarationKind, CatalogDiagnostics> {
         let Some(text) = surface.anchor().range().slice_str(source.text()) else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
         let Some(sources) = fragment_sources(source.relative_path(), text) else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
         let Some(snapshot) = sources.iter().next() else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
         let Some(context) = parser_context(context) else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
         let result = parse_declaration_fragment(snapshot, context);
 
         if !result.diagnostics().is_empty() || result.is_recovered() {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         }
 
         let Some(declaration) = result.declaration() else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
         let kind = declaration_kind(declaration);
 
         let Some(elements) = declaration_elements(declaration, text) else {
-            return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidDeclarationSurface));
+            return Err(invalid_surface(
+                surface.anchor(),
+                CatalogDiagnosticKind::InvalidDeclarationSurface,
+            ));
         };
 
-        self.declaration_surfaces
-            .insert(surface.anchor(), CatalogDeclarationSurfaceSyntax { surface, kind, elements: elements.into() });
+        self.declaration_surfaces.insert(
+            surface.anchor(),
+            CatalogDeclarationSurfaceSyntax { surface, kind, elements: elements.into() },
+        );
 
         Ok(kind)
     }
@@ -204,7 +230,10 @@ impl CatalogFragmentValidator for BrayFragmentValidator {
             return Err(invalid_surface(surface.anchor(), CatalogDiagnosticKind::InvalidTypeSurface));
         };
 
-        self.type_surfaces.insert(surface.anchor(), CatalogTypeSurfaceSyntax { surface, elements: elements.into() });
+        self.type_surfaces.insert(
+            surface.anchor(),
+            CatalogTypeSurfaceSyntax { surface, elements: elements.into() },
+        );
 
         Ok(())
     }
@@ -218,7 +247,12 @@ fn fragment_sources(name: &str, text: &str) -> Option<SourceStore> {
     let mut sources = SourceStore::new();
 
     sources
-        .insert(SourceIdentity::new(0), SourceOrigin::test_fixture(name), SourceVersion::new(0), text.to_owned())
+        .insert(
+            SourceIdentity::new(0),
+            SourceOrigin::test_fixture(name),
+            SourceVersion::new(0),
+            text.to_owned(),
+        )
         .ok()?;
 
     Some(sources)
@@ -485,12 +519,18 @@ mod tests {
 
         assert_eq!(surface.kind(), declaration.kind());
 
-        assert!(surface.elements().contains(&CatalogSurfaceElement::EnterNode(SyntaxKind::GenericParameterList)));
+        assert!(
+            surface
+                .elements()
+                .contains(&CatalogSurfaceElement::EnterNode(SyntaxKind::GenericParameterList))
+        );
 
         assert_balanced(surface.elements());
 
-        let Some(value) =
-            COMPILER_KNOWN_CATALOG.compiler_known_values().iter().find(|value| value.key().as_str() == "None")
+        let Some(value) = COMPILER_KNOWN_CATALOG
+            .compiler_known_values()
+            .iter()
+            .find(|value| value.key().as_str() == "None")
         else {
             panic!("published catalog should contain None");
         };

@@ -101,7 +101,10 @@ impl StorageCapturedValue {
     /// Visits actual checked observation roles relative to this captured value.
     pub fn observations(&self) -> impl Iterator<Item = (&[StorageProjection], crate::StorageObservationKind)> + '_ {
         storage_value_subtree(&self.state.values, &self.root).flat_map(move |(target, value)| {
-            value.observations.iter().map(move |kind| (&target.projections()[self.root.projections().len()..], *kind))
+            value
+                .observations
+                .iter()
+                .map(move |kind| (&target.projections()[self.root.projections().len()..], *kind))
         })
     }
 
@@ -151,7 +154,11 @@ impl StorageCapturedValue {
     pub fn with_dependency_support(mut self, support: std::sync::Arc<crate::ReportDependencies>) -> Self {
         let state = std::sync::Arc::make_mut(&mut self.state);
 
-        state.values.entry(self.root.clone()).or_default().include_dependency_support(&support);
+        state
+            .values
+            .entry(self.root.clone())
+            .or_default()
+            .include_dependency_support(&support);
 
         self.state_hash = Self::state_hash(state);
 
@@ -165,7 +172,11 @@ impl StorageCapturedValue {
 
     /// Returns the captured address only when it establishes one current actual target.
     pub fn known_address(&self) -> Option<&Target> {
-        self.binding()?.address.as_ref()?.single_location().filter(|target| target.is_exact())
+        self.binding()?
+            .address
+            .as_ref()?
+            .single_location()
+            .filter(|target| target.is_exact())
     }
 
     /// Records the enclosing inline view established for this actual descriptor.
@@ -211,14 +222,19 @@ impl StorageCapturedValue {
             let kind = value.reference_kind();
             let capability = value.borrow_capability();
 
-            value.reference_regions().into_iter().flatten().map(move |target| (target, kind, capability)).chain(
-                value
-                    .owned_backing()
-                    .and_then(crate::StorageAddressValue::regions)
-                    .into_iter()
-                    .flatten()
-                    .map(|target| (target, bray_symbols::DependencyReferenceKind::Address, None)),
-            )
+            value
+                .reference_regions()
+                .into_iter()
+                .flatten()
+                .map(move |target| (target, kind, capability))
+                .chain(
+                    value
+                        .owned_backing()
+                        .and_then(crate::StorageAddressValue::regions)
+                        .into_iter()
+                        .flatten()
+                        .map(|target| (target, bray_symbols::DependencyReferenceKind::Address, None)),
+                )
         })
     }
 
@@ -349,7 +365,9 @@ impl StorageCapturedValue {
 
             if affected {
                 // All retirements of this affected capture share one mutable copy.
-                updated.get_or_insert_with(|| self.state.as_ref().clone()).retire_dependencies(current, *retirement);
+                updated
+                    .get_or_insert_with(|| self.state.as_ref().clone())
+                    .retire_dependencies(current, *retirement);
             }
         }
 

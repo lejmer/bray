@@ -29,32 +29,41 @@ pub fn selected_storage_values<'a, V>(
         .iter()
         .position(|projection| {
             !projection.is_exact()
-                || matches!(projection, StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_))
+                || matches!(
+                    projection,
+                    StorageProjection::ElementFromStart(_) | StorageProjection::ElementFromEnd(_)
+                )
         })
         .map_or_else(|| source.clone(), |length| source.prefix(length));
 
     let widened = prefix != *source;
     let limit = prefix.clone();
 
-    values.range(prefix.clone()..).take_while(move |(slot, _)| limit.contains(slot)).filter(move |(slot, _)| {
-        let length = source.projections().len();
+    values
+        .range(prefix.clone()..)
+        .take_while(move |(slot, _)| limit.contains(slot))
+        .filter(move |(slot, _)| {
+            let length = source.projections().len();
 
-        if slot.projections().len() < length || !StorageProjection::remains_in_allocation(&slot.projections()[length..])
-        {
-            return false;
-        }
+            if slot.projections().len() < length
+                || !StorageProjection::remains_in_allocation(&slot.projections()[length..])
+            {
+                return false;
+            }
 
-        if !widened {
-            return true;
-        }
+            if !widened {
+                return true;
+            }
 
-        slot.prefix(prefix.projections().len()) == prefix
-            && StorageProjection::relationship(source.projections(), &slot.projections()[..length])
-                != crate::StorageRelationship::Disjoint
-            && (dynamic
-                || slot.projections()[..length]
-                    .iter()
-                    .zip(source.projections())
-                    .all(|(actual, requested)| actual == requested || matches!(actual, StorageProjection::AnyElement)))
-    })
+            slot.prefix(prefix.projections().len()) == prefix
+                && StorageProjection::relationship(source.projections(), &slot.projections()[..length])
+                    != crate::StorageRelationship::Disjoint
+                && (dynamic
+                    || slot.projections()[..length]
+                        .iter()
+                        .zip(source.projections())
+                        .all(|(actual, requested)| {
+                            actual == requested || matches!(actual, StorageProjection::AnyElement)
+                        }))
+        })
 }

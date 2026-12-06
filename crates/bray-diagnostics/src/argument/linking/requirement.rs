@@ -3,7 +3,10 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an exact native link-requirement argument.
     pub fn link_requirement(requirement: DiagnosticLinkRequirement) -> Self {
-        Self::new(DiagnosticArgName::LinkRequirement, DiagnosticArgValue::LinkRequirement(requirement))
+        Self::new(
+            DiagnosticArgName::LinkRequirement,
+            DiagnosticArgValue::LinkRequirement(requirement),
+        )
     }
 }
 

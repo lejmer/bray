@@ -75,7 +75,11 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 fn build_command(arguments: impl Iterator<Item = String>) -> Result<Package, CommandError> {
     let options = BuildOptions::parse(arguments)?;
 
-    let target = options.native.target().or_else(NativeTarget::current).ok_or(CommandError::HostTarget)?;
+    let target = options
+        .native
+        .target()
+        .or_else(NativeTarget::current)
+        .ok_or(CommandError::HostTarget)?;
 
     let output = options.native.target_output(target);
     let package = build(target, &output, &options.profile, &options.inspections)?;
@@ -106,15 +110,20 @@ fn smoke_test_command(arguments: impl Iterator<Item = String>) -> Result<(), Com
 
     let target = NativeTarget::current().ok_or(CommandError::HostTarget)?;
 
-    if options.as_ref().and_then(|options| options.native.target()).is_some_and(|requested| requested != target) {
+    if options
+        .as_ref()
+        .and_then(|options| options.native.target())
+        .is_some_and(|requested| requested != target)
+    {
         return Err(CommandError::HostTarget);
     }
 
     let root = workspace::root().map_err(CommandError::Workspace)?;
 
-    let output = options
-        .as_ref()
-        .map_or_else(|| readiness_directory(&root, target), |options| options.native.target_output(target));
+    let output = options.as_ref().map_or_else(
+        || readiness_directory(&root, target),
+        |options| options.native.target_output(target),
+    );
 
     let profile = options.as_ref().map_or("release", |options| options.profile.as_str());
 
@@ -135,14 +144,20 @@ fn run_smoke(mut package: Package, target: NativeTarget) -> Result<(), CommandEr
         super::smoke::add_package_dependencies(&mut package, target, directory.path())
     })?;
 
-    let result =
-        xtask::progress::run("Running runtime artifact smoke tests", || smoke_test(&package, target, directory.path()));
+    let result = xtask::progress::run("Running runtime artifact smoke tests", || {
+        smoke_test(&package, target, directory.path())
+    });
 
     crate::native_toolchain::retain_failed_artifacts(directory, result)
 }
 
 pub(crate) fn readiness_directory(root: &Path, target: NativeTarget) -> PathBuf {
-    workspace::cargo_target(root).join("release").join("lib").join("bray").join("runtime").join(target.as_str())
+    workspace::cargo_target(root)
+        .join("release")
+        .join("lib")
+        .join("bray")
+        .join("runtime")
+        .join(target.as_str())
 }
 
 pub(crate) fn build_for_readiness(target: NativeTarget, output: &Path) -> Result<Package, String> {
@@ -185,8 +200,11 @@ fn build(
 
     let existing_package = package(output, target);
 
-    let expected_archives =
-        existing_package.components.iter().map(|component| component.archive.clone()).collect::<Vec<_>>();
+    let expected_archives = existing_package
+        .components
+        .iter()
+        .map(|component| component.archive.clone())
+        .collect::<Vec<_>>();
 
     let existing_identity = super::bootstrap::cache_identity(&root, target, output, &input, &expected_archives)
         .map_err(CommandError::Bootstrap)?;
@@ -549,7 +567,10 @@ impl BuildOptions {
         let mut rust_host = None;
 
         while let Some(argument) = arguments.next() {
-            if native.parse_option(&argument, &mut arguments).map_err(CommandError::BuildOptions)? {
+            if native
+                .parse_option(&argument, &mut arguments)
+                .map_err(CommandError::BuildOptions)?
+            {
                 continue;
             }
 
@@ -637,8 +658,14 @@ impl RuntimeArchiveKind {
         Self::TestHost,
     ];
 
-    const OWNING: [Self; 6] =
-        [Self::Host, Self::Callback, Self::Scheduler, Self::Cancellation, Self::Event, Self::TestHost];
+    const OWNING: [Self; 6] = [
+        Self::Host,
+        Self::Callback,
+        Self::Scheduler,
+        Self::Cancellation,
+        Self::Event,
+        Self::TestHost,
+    ];
 
     pub(super) const fn archive_stem(self) -> &'static str {
         match self {
@@ -810,10 +837,17 @@ impl fmt::Display for CommandError {
                 write!(formatter, "could not run native compiler: {error}")
             }
             Self::RuntimeRoleExports { kind, error } => {
-                write!(formatter, "runtime {kind:?} archive role exports do not match the catalog: {error}")
+                write!(
+                    formatter,
+                    "runtime {kind:?} archive role exports do not match the catalog: {error}"
+                )
             }
             Self::RuntimeComponentBoundary { kind, forbidden } => {
-                write!(formatter, "runtime {kind:?} archive has forbidden exports [{}]", forbidden.join(", "))
+                write!(
+                    formatter,
+                    "runtime {kind:?} archive has forbidden exports [{}]",
+                    forbidden.join(", ")
+                )
             }
             Self::RuntimePartitionTool(error) => {
                 write!(formatter, "could not run runtime archive partition tool: {error}")
@@ -882,11 +916,19 @@ mod tests {
 
         assert!(matches!(
             missing,
-            Err(CommandError::BuildOptions(crate::bundle::NativeBuildOptionsError::MissingOutput))
+            Err(CommandError::BuildOptions(
+                crate::bundle::NativeBuildOptionsError::MissingOutput
+            ))
         ));
 
         let options = BuildOptions::parse(
-            ["--output".to_owned(), "runtime".to_owned(), "--profile".to_owned(), "ci".to_owned()].into_iter(),
+            [
+                "--output".to_owned(),
+                "runtime".to_owned(),
+                "--profile".to_owned(),
+                "ci".to_owned(),
+            ]
+            .into_iter(),
         )
         .unwrap_or_else(|error| panic!("host runtime build options must parse: {error}"));
 
@@ -899,9 +941,16 @@ mod tests {
     #[test]
     fn build_options_accept_repeated_inspections_and_reject_unknown_artifacts() {
         let arguments = |inspection: &str| {
-            ["--output", "runtime", "--inspect", "unoptimized-backend-ir", "--inspect", inspection]
-                .map(str::to_owned)
-                .into_iter()
+            [
+                "--output",
+                "runtime",
+                "--inspect",
+                "unoptimized-backend-ir",
+                "--inspect",
+                inspection,
+            ]
+            .map(str::to_owned)
+            .into_iter()
         };
 
         let options = BuildOptions::parse(arguments("backend-ir"))
@@ -909,7 +958,10 @@ mod tests {
 
         assert_eq!(
             options.inspections,
-            [DriverInspectionArtifact::UnoptimizedBackendIr, DriverInspectionArtifact::BackendIr,]
+            [
+                DriverInspectionArtifact::UnoptimizedBackendIr,
+                DriverInspectionArtifact::BackendIr,
+            ]
         );
 
         assert!(matches!(
@@ -930,7 +982,10 @@ mod tests {
             "bray_runtime_test_host.lib"
         );
 
-        assert_eq!(archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Host), "libbray_runtime_host.a");
+        assert_eq!(
+            archive_file_name(NativeTarget::X86_64LinuxGnu, RuntimeArchiveKind::Host),
+            "libbray_runtime_host.a"
+        );
 
         assert_eq!(
             archive_file_name(NativeTarget::Aarch64LinuxGnu, RuntimeArchiveKind::Callback),
@@ -1066,11 +1121,17 @@ mod tests {
 
         let roles: Vec<_> = bindings.iter().map(|binding| binding.role()).collect();
 
-        let exported =
-            RuntimeAbiRole::ALL.into_iter().filter(|role| role.native_symbol().is_some()).collect::<Vec<_>>();
+        let exported = RuntimeAbiRole::ALL
+            .into_iter()
+            .filter(|role| role.native_symbol().is_some())
+            .collect::<Vec<_>>();
 
         assert_eq!(roles, exported);
 
-        assert!(bindings.iter().any(|binding| binding.role() == RuntimeAbiRole::TestEntrySelection));
+        assert!(
+            bindings
+                .iter()
+                .any(|binding| binding.role() == RuntimeAbiRole::TestEntrySelection)
+        );
     }
 }

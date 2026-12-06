@@ -26,9 +26,11 @@ pub(crate) fn exclude_infallible_cleanup_edges(
     excluded.extend(graph.edges().iter().filter_map(|edge| {
         let point = edge.cleanup_failure_point()?;
 
-        let owners = fallible_owners
-            .entry(point.scope())
-            .or_insert_with(|| cleanup.fallible_scope_owners(storage, dependencies, point.scope()).collect::<Vec<_>>());
+        let owners = fallible_owners.entry(point.scope()).or_insert_with(|| {
+            cleanup
+                .fallible_scope_owners(storage, dependencies, point.scope())
+                .collect::<Vec<_>>()
+        });
 
         if owners.is_empty() {
             return Some(edge.id());
@@ -129,7 +131,9 @@ where
             let destination = if preserves_exit_value
                 && bray_bound_tree::scoped_exit_completes_result(self.request().view(), expression, Some(exit))
             {
-                let slot = storage.value_slot(expression).expect("with result replacement retains its private slot");
+                let slot = storage
+                    .value_slot(expression)
+                    .expect("with result replacement retains its private slot");
 
                 let Some(bray_bound_tree::StorageBinding::Identity(displaced)) =
                     storage.binding(bray_bound_tree::StorageBindingTarget::ScopedResultReplacement(expression))
@@ -343,22 +347,36 @@ where
         tails: &mut FailureTails,
     ) -> AnalysisBlockId {
         let catch = (kind == DependencyFailureKind::Panic)
-            .then(|| self.catches.iter().rev().find(|catch| catch.scope_depth <= scope_index).copied())
+            .then(|| {
+                self.catches
+                    .iter()
+                    .rev()
+                    .find(|catch| catch.scope_depth <= scope_index)
+                    .copied()
+            })
             .flatten();
 
         let depth = catch.map_or(0, |catch| catch.scope_depth);
         let entry = self.push_block();
         let active = self.push_block();
 
-        self.push_edge(entry, active, AnalysisEdgeKind::Sequential, Some(AnalysisRefinement::BeginCleanup(kind)));
+        self.push_edge(
+            entry,
+            active,
+            AnalysisEdgeKind::Sequential,
+            Some(AnalysisRefinement::BeginCleanup(kind)),
+        );
 
         let broadcast = abandoned.map_or(active, |scope| self.storage.push_scope_broadcast(active, scope, exit, false));
         let broadcast = self.resolve_scope_broadcasts(broadcast, depth..broadcast_depth, exit, false);
 
-        let lifecycle = abandoned
-            .map_or(broadcast, |scope| self.storage.push_scope_lifecycle(broadcast, scope, exit, false, None, None));
+        let lifecycle = abandoned.map_or(broadcast, |scope| {
+            self.storage.push_scope_lifecycle(broadcast, scope, exit, false, None, None)
+        });
 
-        let remaining = self.storage.push_scope_lifecycle(lifecycle, self.scopes[scope_index], exit, false, None, None);
+        let remaining = self
+            .storage
+            .push_scope_lifecycle(lifecycle, self.scopes[scope_index], exit, false, None, None);
 
         let tails = tails.entry((catch.map(|catch| catch.target), kind)).or_insert_with(|| {
             let start = self.push_block();
@@ -422,7 +440,9 @@ where
         preserves_exit_value: bool,
     ) -> AnalysisBlockId {
         for index in scopes.rev() {
-            current = self.storage.push_scope_broadcast(current, self.scopes[index], exit, preserves_exit_value);
+            current = self
+                .storage
+                .push_scope_broadcast(current, self.scopes[index], exit, preserves_exit_value);
         }
 
         current
@@ -471,7 +491,9 @@ where
                 }
             });
 
-            current = self.storage.push_scope_lifecycle(current, scope, exit, preserves_exit_value, scoped, failures);
+            current = self
+                .storage
+                .push_scope_lifecycle(current, scope, exit, preserves_exit_value, scoped, failures);
         }
 
         current

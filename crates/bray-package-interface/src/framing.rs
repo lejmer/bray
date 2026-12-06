@@ -19,7 +19,9 @@ pub(crate) enum CheckedRangeError {
 }
 
 pub(crate) fn checked_range(offset: u64, length: u64, file_length: usize) -> Result<Range<usize>, CheckedRangeError> {
-    let end = offset.checked_add(length).ok_or(CheckedRangeError::Overflow { offset, length })?;
+    let end = offset
+        .checked_add(length)
+        .ok_or(CheckedRangeError::Overflow { offset, length })?;
 
     let start = usize::try_from(offset).map_err(|_| CheckedRangeError::Overflow { offset, length })?;
 
@@ -43,11 +45,13 @@ pub(crate) fn allocate_items<T>(
 ) -> Result<Vec<T>, InterfaceValidationError> {
     let mut values = Vec::new();
 
-    values.try_reserve_exact(count).map_err(|_| InterfaceValidationError::AllocationUnavailable {
-        context,
-        field,
-        requested: usize_to_u64_saturating(count.saturating_mul(std::mem::size_of::<T>())),
-    })?;
+    values
+        .try_reserve_exact(count)
+        .map_err(|_| InterfaceValidationError::AllocationUnavailable {
+            context,
+            field,
+            requested: usize_to_u64_saturating(count.saturating_mul(std::mem::size_of::<T>())),
+        })?;
 
     Ok(values)
 }

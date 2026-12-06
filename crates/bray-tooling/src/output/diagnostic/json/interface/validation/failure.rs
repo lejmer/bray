@@ -10,12 +10,19 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
     match failure {
         Failure::InvalidMagic { actual } => problem(failure.as_str(), [problem_text("actual", hex_bytes(actual))]),
         Failure::UnsupportedFormatRevision { expected, actual }
-        | Failure::UnsupportedLanguageRevision { expected, actual } => {
-            problem(failure.as_str(), [problem_count_u64("expected", *expected), problem_count_u64("actual", *actual)])
-        }
+        | Failure::UnsupportedLanguageRevision { expected, actual } => problem(
+            failure.as_str(),
+            [
+                problem_count_u64("expected", *expected),
+                problem_count_u64("actual", *actual),
+            ],
+        ),
         Failure::UnsupportedByteOrder { expected, actual } => problem(
             failure.as_str(),
-            [problem_count_u64("expected", u64::from(*expected)), problem_count_u64("actual", u64::from(*actual))],
+            [
+                problem_count_u64("expected", u64::from(*expected)),
+                problem_count_u64("actual", u64::from(*actual)),
+            ],
         ),
         Failure::UnsupportedRequiredFlags { actual } => {
             problem(failure.as_str(), [problem_count_u64("actual", *actual)])
@@ -37,13 +44,16 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
         ),
         Failure::TrailingBytes { context, offset, count } => problem(
             failure.as_str(),
-            validation_context_fields(context)
-                .into_iter()
-                .chain([problem_count_u64("offset", *offset), problem_count_u64("count", *count)]),
+            validation_context_fields(context).into_iter().chain([
+                problem_count_u64("offset", *offset),
+                problem_count_u64("count", *count),
+            ]),
         ),
         Failure::Malformed { context, cause } => problem(
             failure.as_str(),
-            validation_context_fields(context).into_iter().chain(malformed_cause_fields(*cause)),
+            validation_context_fields(context)
+                .into_iter()
+                .chain(malformed_cause_fields(*cause)),
         ),
         Failure::InvalidUtf8 { context, field, offset, length, cause } => problem(
             failure.as_str(),
@@ -59,17 +69,22 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
         ),
         Failure::Compression { context, cause } => problem(
             failure.as_str(),
-            validation_context_fields(context).into_iter().chain(compression_failure_fields(*cause)),
+            validation_context_fields(context)
+                .into_iter()
+                .chain(compression_failure_fields(*cause)),
         ),
         Failure::DigestUnavailable { context, field } => problem(
             failure.as_str(),
-            validation_context_fields(context).into_iter().chain([problem_text("field", field.as_str())]),
+            validation_context_fields(context)
+                .into_iter()
+                .chain([problem_text("field", field.as_str())]),
         ),
         Failure::AllocationUnavailable { context, field, requested } => problem(
             failure.as_str(),
-            validation_context_fields(context)
-                .into_iter()
-                .chain([problem_text("field", field.as_str()), problem_count_u64("requested", *requested)]),
+            validation_context_fields(context).into_iter().chain([
+                problem_text("field", field.as_str()),
+                problem_count_u64("requested", *requested),
+            ]),
         ),
         Failure::SurfaceBuild { cause } => problem(
             failure.as_str(),
@@ -84,12 +99,17 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
         Failure::PayloadChecksumMismatch { context, expected, actual }
         | Failure::PayloadContentHashMismatch { context, expected, actual } => problem(
             failure.as_str(),
-            validation_context_fields(context).into_iter().chain(digest_fields(expected, actual)),
+            validation_context_fields(context)
+                .into_iter()
+                .chain(digest_fields(expected, actual)),
         ),
         Failure::SpecializationKeyMismatch { expected, actual }
         | Failure::ImplementationConfigurationMismatch { expected, actual } => problem(
             failure.as_str(),
-            [problem_text("expected", hex_bytes(expected)), problem_text("actual", hex_bytes(actual))],
+            [
+                problem_text("expected", hex_bytes(expected)),
+                problem_text("actual", hex_bytes(actual)),
+            ],
         ),
         Failure::ImplementationInterfaceIdentityMismatch { expected, actual } => problem(
             failure.as_str(),
@@ -109,11 +129,15 @@ pub(in crate::output::diagnostic::json) fn interface_validation_failure_json(
         Failure::SectionChecksumMismatch { section, expected, actual }
         | Failure::SectionContentHashMismatch { section, expected, actual } => problem(
             failure.as_str(),
-            [problem_text("section", section.as_str())].into_iter().chain(digest_fields(expected, actual)),
+            [problem_text("section", section.as_str())]
+                .into_iter()
+                .chain(digest_fields(expected, actual)),
         ),
         Failure::UnknownSectionChecksumMismatch { raw_tag, expected, actual } => problem(
             failure.as_str(),
-            [problem_count_u64("raw_tag", u64::from(*raw_tag))].into_iter().chain(digest_fields(expected, actual)),
+            [problem_count_u64("raw_tag", u64::from(*raw_tag))]
+                .into_iter()
+                .chain(digest_fields(expected, actual)),
         ),
         Failure::NativeArtifact {
             cause,
@@ -371,7 +395,10 @@ fn digest_fields(
     expected: &bray_diagnostics::DiagnosticArtifactDigest,
     actual: &bray_diagnostics::DiagnosticArtifactDigest,
 ) -> [DiagnosticProblemFieldJson; 2] {
-    [problem_text("expected", digest_text(expected)), problem_text("actual", digest_text(actual))]
+    [
+        problem_text("expected", digest_text(expected)),
+        problem_text("actual", digest_text(actual)),
+    ]
 }
 
 fn digest_text(digest: &bray_diagnostics::DiagnosticArtifactDigest) -> String {

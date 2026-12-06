@@ -49,12 +49,17 @@ func acquire(pos lock: &core.atomic.Atomic<u32>) -> bool
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "acquire");
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrowed atomic lock loop must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("borrowed atomic lock loop must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
@@ -159,8 +164,9 @@ fn checked_borrows_lower_to_explicit_borrow_operations() {
     let compilation = compilation(BORROW_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrow MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("borrow MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -191,7 +197,11 @@ impl I32Read = i32(Read)
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_trait_callable_fulfillment_body_key(&compilation, "read"))
@@ -234,7 +244,11 @@ func read(pos owner: &Owner) -> i32
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "read"))
@@ -258,7 +272,10 @@ func read(pos owner: &Owner) -> i32
     };
 
     assert_eq!(
-        projections.iter().filter(|projection| projection.kind() == &MirProjectionKind::Dereference).count(),
+        projections
+            .iter()
+            .filter(|projection| projection.kind() == &MirProjectionKind::Dereference)
+            .count(),
         2,
         "{mir:#?}"
     );

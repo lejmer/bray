@@ -96,11 +96,17 @@ pub(crate) fn write_owned_json(path: &Path, value: &impl serde::Serialize) -> Re
     let mut staging = StagedFile::create(path, FileReplacementMode::ReplaceExisting, None)
         .map_err(|error| StorageError::io(path, StorageOperation::Create, error))?;
 
-    staging.write_all(&bytes).map_err(|error| StorageError::io(path, StorageOperation::Write, error))?;
+    staging
+        .write_all(&bytes)
+        .map_err(|error| StorageError::io(path, StorageOperation::Write, error))?;
 
-    let staging = staging.finish().map_err(|error| StorageError::io(path, StorageOperation::Flush, error))?;
+    let staging = staging
+        .finish()
+        .map_err(|error| StorageError::io(path, StorageOperation::Flush, error))?;
 
-    staging.promote(path).map_err(|error| StorageError::io(path, StorageOperation::Rename, error))
+    staging
+        .promote(path)
+        .map_err(|error| StorageError::io(path, StorageOperation::Rename, error))
 }
 
 pub(crate) fn stage_owned_copy(
@@ -127,7 +133,9 @@ pub(crate) fn stage_owned_copy(
         }
     })?;
 
-    output.finish().map_err(|error| StorageError::io(destination, StorageOperation::Flush, error))
+    output
+        .finish()
+        .map_err(|error| StorageError::io(destination, StorageOperation::Flush, error))
 }
 
 pub(crate) fn open_lock(path: &Path) -> Result<File, StorageError> {

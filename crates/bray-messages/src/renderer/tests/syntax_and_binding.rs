@@ -98,7 +98,9 @@ fn generic_application_errors_identify_the_source_and_required_correction() {
         ),
         (
             DiagnosticKind::BindingGenericApplicationRequiresName,
-            vec![DiagnosticArg::token_text(crate::test_support::snippet("(bool)"))],
+            vec![DiagnosticArg::token_text(crate::test_support::snippet(
+                "(bool)",
+            ))],
             DiagnosticNoteKind::GenericApplicationRequiresDeclaredName,
             "generic arguments cannot be applied to '(bool)' because it is not a declaration name",
             "apply generic arguments directly to a generic type or trait name",
@@ -156,14 +158,20 @@ fn renderer_renders_syntax_diagnostics_from_catalog() {
 fn renderer_renders_declaration_diagnostics_from_catalog() {
     let duplicate_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(6), TextSize::new(11)));
 
-    let duplicate =
-        Diagnostic::new(DiagnosticId::new(6), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("Point")))
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate_span))
-            .with_related_location(DiagnosticRelatedLocation::new(
-                DiagnosticRelatedLocationKind::FirstDeclaration,
-                SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(5))),
-            ));
+    let duplicate = Diagnostic::new(
+        DiagnosticId::new(6),
+        DiagnosticKind::DeclarationDuplicateName,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("Point")))
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::DuplicateDeclaration,
+        duplicate_span,
+    ))
+    .with_related_location(DiagnosticRelatedLocation::new(
+        DiagnosticRelatedLocationKind::FirstDeclaration,
+        SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(5))),
+    ));
 
     let visibility = Diagnostic::new(
         DiagnosticId::new(12),
@@ -174,20 +182,29 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
     .with_arg(DiagnosticArg::expected_visibility(DiagnosticVisibility::Public))
     .with_arg(DiagnosticArg::actual_visibility(DiagnosticVisibility::Internal));
 
-    let trust =
-        Diagnostic::new(DiagnosticId::new(13), DiagnosticKind::DeclarationConflictingModuleTrust, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
-            .with_arg(DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted))
-            .with_arg(DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary));
+    let trust = Diagnostic::new(
+        DiagnosticId::new(13),
+        DiagnosticKind::DeclarationConflictingModuleTrust,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("core")))
+    .with_arg(DiagnosticArg::expected_module_trust(DiagnosticModuleTrust::Trusted))
+    .with_arg(DiagnosticArg::actual_module_trust(DiagnosticModuleTrust::Ordinary));
 
-    let modifier =
-        Diagnostic::new(DiagnosticId::new(14), DiagnosticKind::DeclarationInvalidModifier, SeverityKind::Error)
-            .with_arg(DiagnosticArg::modifier_kind(SyntaxKind::PublicKeyword));
+    let modifier = Diagnostic::new(
+        DiagnosticId::new(14),
+        DiagnosticKind::DeclarationInvalidModifier,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::modifier_kind(SyntaxKind::PublicKeyword));
 
-    let directives =
-        Diagnostic::new(DiagnosticId::new(15), DiagnosticKind::DeclarationIncompatibleDirectives, SeverityKind::Error)
-            .with_arg(DiagnosticArg::directive_kind(SyntaxKind::EntrypointDirective))
-            .with_arg(DiagnosticArg::conflicting_directive_kind(SyntaxKind::TestDirective));
+    let directives = Diagnostic::new(
+        DiagnosticId::new(15),
+        DiagnosticKind::DeclarationIncompatibleDirectives,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::directive_kind(SyntaxKind::EntrypointDirective))
+    .with_arg(DiagnosticArg::conflicting_directive_kind(SyntaxKind::TestDirective));
 
     let renderer = DiagnosticRenderer::english();
     let duplicate = renderer.render(&duplicate);
@@ -216,25 +233,34 @@ fn renderer_renders_declaration_diagnostics_from_catalog() {
         "module 'core' has conflicting trust state: expected trusted, found non-trusted"
     );
 
-    assert_eq!(renderer.render(&modifier).message(), "public modifier is not valid on this declaration");
+    assert_eq!(
+        renderer.render(&modifier).message(),
+        "public modifier is not valid on this declaration"
+    );
 
-    assert_eq!(renderer.render(&directives).message(), "entrypoint and test directives cannot be combined");
+    assert_eq!(
+        renderer.render(&directives).message(),
+        "entrypoint and test directives cannot be combined"
+    );
 }
 
 #[test]
 fn renderer_renders_expected_expression_diagnostics_from_catalog() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(1)));
 
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::SyntaxExpectedExpression, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression))
-            .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken))
-            .with_arg(DiagnosticArg::token_text(crate::test_support::snippet("@")))
-            .with_label(
-                DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span)
-                    .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression)),
-            );
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::SyntaxExpectedExpression,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression))
+    .with_arg(DiagnosticArg::actual_syntax_kind(SyntaxKind::AtToken))
+    .with_arg(DiagnosticArg::token_text(crate::test_support::snippet("@")))
+    .with_label(
+        DiagnosticLabel::primary(DiagnosticLabelKind::ExpectedExpression, span)
+            .with_arg(DiagnosticArg::expected_syntax_kind(SyntaxKind::Expression)),
+    );
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -249,9 +275,12 @@ fn renderer_renders_expected_expression_diagnostics_from_catalog() {
 
 #[test]
 fn renderer_renders_syntax_nesting_limits_from_typed_counts() {
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::SyntaxNestingLimitExceeded, SeverityKind::Error)
-            .with_arg(DiagnosticArg::maximum_count(128));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(1),
+        DiagnosticKind::SyntaxNestingLimitExceeded,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::maximum_count(128));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -268,9 +297,12 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
 
     assert_eq!(rendered.message(), "name 'Size' does not refer to a type");
 
-    let shadowing =
-        Diagnostic::new(DiagnosticId::new(15), DiagnosticKind::BindingNameAlreadyDefined, SeverityKind::Error)
-            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("value")));
+    let shadowing = Diagnostic::new(
+        DiagnosticId::new(15),
+        DiagnosticKind::BindingNameAlreadyDefined,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("value")));
 
     let incoherent = Diagnostic::new(
         DiagnosticId::new(16),
@@ -278,7 +310,10 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
         SeverityKind::Error,
     );
 
-    assert_eq!(DiagnosticRenderer::english().render(&shadowing).message(), "name is already defined: 'value'");
+    assert_eq!(
+        DiagnosticRenderer::english().render(&shadowing).message(),
+        "name is already defined: 'value'"
+    );
 
     assert_eq!(
         DiagnosticRenderer::english().render(&incoherent).message(),
@@ -290,12 +325,15 @@ fn renderer_renders_binding_diagnostics_from_structured_arguments() {
 fn renderer_identifies_an_undeclared_module_dependency_and_its_correction() {
     let span = SourceSpan::empty(SourceId::new(0), TextSize::new(5));
 
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(5), DiagnosticKind::BindingUndeclaredDependency, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
-            .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("codec.decode")))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::ModuleDependencyRequiresUsing));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(5),
+        DiagnosticKind::BindingUndeclaredDependency,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, span))
+    .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("codec.decode")))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ModuleDependencyRequiresUsing));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -318,11 +356,15 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
     };
 
     let mismatch = |id, fact, expected, actual| {
-        Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::BindingInterfaceTargetMismatch, SeverityKind::Error)
-            .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("geometry.area")))
-            .with_arg(DiagnosticArg::target_fact(fact))
-            .with_arg(DiagnosticArg::expected_target_value(expected))
-            .with_arg(DiagnosticArg::actual_target_value(actual))
+        Diagnostic::new(
+            DiagnosticId::new(id),
+            DiagnosticKind::BindingInterfaceTargetMismatch,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::declaration_name(crate::test_support::name("geometry.area")))
+        .with_arg(DiagnosticArg::target_fact(fact))
+        .with_arg(DiagnosticArg::expected_target_value(expected))
+        .with_arg(DiagnosticArg::actual_target_value(actual))
     };
 
     let property = mismatch(
@@ -336,7 +378,10 @@ fn interface_target_mismatch_names_the_target_fact_and_both_values() {
         1,
         DiagnosticTargetFact::Layout {
             ty: DiagnosticType::Named(DiagnosticNamedType::new(
-                [crate::test_support::name("geometry"), crate::test_support::name("Point")],
+                [
+                    crate::test_support::name("geometry"),
+                    crate::test_support::name("Point"),
+                ],
                 [],
             )),
             measure: DiagnosticLayoutMeasure::Size,

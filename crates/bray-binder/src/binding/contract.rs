@@ -19,10 +19,14 @@ where
     C: BindingQueryContext + ?Sized,
 {
     let scope =
-        binder.unit_mut().push_scope(parent, LocalScopeBoundary::Contract, syntax, syntax.full_range().start())?;
+        binder
+            .unit_mut()
+            .push_scope(parent, LocalScopeBoundary::Contract, syntax, syntax.full_range().start())?;
 
     if has_result {
-        binder.unit_mut().push_postcondition_result(scope, syntax, None, syntax.is_recovered())?;
+        binder
+            .unit_mut()
+            .push_postcondition_result(scope, syntax, None, syntax.is_recovered())?;
     }
 
     Ok(scope)

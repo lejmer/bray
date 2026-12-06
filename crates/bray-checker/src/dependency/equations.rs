@@ -66,7 +66,11 @@ pub(super) fn map_input_requirements<E>(
     inputs
         .iter()
         .map(|input| {
-            Ok(DependencyCallInput::new(input.root(), transform(input.values())?, transform(input.storage())?))
+            Ok(DependencyCallInput::new(
+                input.root(),
+                transform(input.values())?,
+                transform(input.storage())?,
+            ))
         })
         .collect()
 }
@@ -83,15 +87,19 @@ pub(super) fn shift_variables(
             return None;
         }
 
-        let shifted = i64::from(*depth).checked_add(amount).expect("dependency depth shift must fit i64");
+        let shifted = i64::from(*depth)
+            .checked_add(amount)
+            .expect("dependency depth shift must fit i64");
 
         assert!(shifted >= 0, "dependency depth {depth} cannot shift by {amount}");
 
-        Some(u32::try_from(shifted).map(|depth| vec![DependencyRequirement::variable(depth, *ordinal)]).map_err(|_| {
-            SemanticValueStoreError::CapacityExhausted {
-                kind: bray_symbols::SemanticValueKind::DependencyContractTemplate,
-            }
-        }))
+        Some(
+            u32::try_from(shifted)
+                .map(|depth| vec![DependencyRequirement::variable(depth, *ordinal)])
+                .map_err(|_| SemanticValueStoreError::CapacityExhausted {
+                    kind: bray_symbols::SemanticValueKind::DependencyContractTemplate,
+                }),
+        )
     })
 }
 

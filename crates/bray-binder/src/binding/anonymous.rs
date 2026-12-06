@@ -56,8 +56,9 @@ where
         for (index, parameter) in syntax.parameter_list().parameters().enumerate() {
             self.check_cancellation()?;
 
-            let ordinal =
-                u32::try_from(index).map(SymbolOrdinal::new).map_err(|_| BindingError::IdentityCapacityExceeded)?;
+            let ordinal = u32::try_from(index)
+                .map(SymbolOrdinal::new)
+                .map_err(|_| BindingError::IdentityCapacityExceeded)?;
 
             let token = parameter.identifier_token();
 
@@ -197,7 +198,10 @@ mod tests {
             crate::lookup::NameAccess::Local,
         );
 
-        assert!(matches!(parameter_lookup, MemberLookupResult::Found(crate::lookup::ResolvedName::Local(_))));
+        assert!(matches!(
+            parameter_lookup,
+            MemberLookupResult::Found(crate::lookup::ResolvedName::Local(_))
+        ));
 
         let nested = binder.finish();
 
@@ -207,6 +211,9 @@ mod tests {
 
         assert_eq!(callable.parameters().len(), 1);
 
-        assert_eq!(nested.unit().local_symbols().key().role(), bray_symbols::LocalSymbolRegionRole::AnonymousCallable);
+        assert_eq!(
+            nested.unit().local_symbols().key().role(),
+            bray_symbols::LocalSymbolRegionRole::AnonymousCallable
+        );
     }
 }

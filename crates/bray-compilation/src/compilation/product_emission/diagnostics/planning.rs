@@ -23,10 +23,20 @@ pub(super) fn planning_failure_diagnostics(
     let diagnostic = match error {
         EmissionPlanningError::TargetMismatch { requested, selected } => {
             return DiagnosticBag::single(
-                Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
-                    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-                    .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
-                    .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
+                Diagnostic::new(
+                    DiagnosticId::new(0),
+                    DiagnosticKind::EmissionTargetMismatch,
+                    SeverityKind::Error,
+                )
+                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                    &product,
+                )))
+                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &requested,
+                )))
+                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                    &selected,
+                ))),
             );
         }
         EmissionPlanningError::ProductArtifactMismatch { product: kind, artifact } => emission_failure_diagnostic(
@@ -88,7 +98,9 @@ pub(super) fn planning_failure_diagnostics(
             target,
         ),
         EmissionPlanningError::UnsupportedBackendArtifact(artifact) => emission_failure_diagnostic(
-            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedBackendArtifact(artifact.diagnostic_kind())),
+            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedBackendArtifact(
+                artifact.diagnostic_kind(),
+            )),
             product,
             target,
         ),
@@ -100,16 +112,16 @@ pub(super) fn planning_failure_diagnostics(
             target,
         ),
         EmissionPlanningError::UnsupportedDebugOutput(mode) => emission_failure_diagnostic(
-            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedDebugOutput(diagnostic_debug_output_mode(
-                *mode,
-            ))),
+            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedDebugOutput(
+                diagnostic_debug_output_mode(*mode),
+            )),
             product,
             target,
         ),
         EmissionPlanningError::UnsupportedAssemblySyntax(syntax) => emission_failure_diagnostic(
-            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedAssemblySyntax(diagnostic_assembly_syntax(
-                *syntax,
-            ))),
+            planning_failure(DiagnosticEmissionPlanningFailure::UnsupportedAssemblySyntax(
+                diagnostic_assembly_syntax(*syntax),
+            )),
             product,
             target,
         ),
@@ -154,7 +166,9 @@ pub(super) fn planning_failure_diagnostics(
             target,
         ),
         EmissionPlanningError::InvalidGeneratedFileName(artifact) => emission_failure_diagnostic(
-            planning_failure(DiagnosticEmissionPlanningFailure::InvalidGeneratedFileName(artifact.diagnostic_kind())),
+            planning_failure(DiagnosticEmissionPlanningFailure::InvalidGeneratedFileName(
+                artifact.diagnostic_kind(),
+            )),
             product,
             target,
         ),
@@ -186,7 +200,9 @@ pub(super) fn planning_failure_diagnostics(
             target,
         ),
         EmissionPlanningError::ArtifactOrdinalOverflow(artifact) => emission_failure_diagnostic(
-            planning_failure(DiagnosticEmissionPlanningFailure::ArtifactOrdinalOverflow(artifact.diagnostic_kind())),
+            planning_failure(DiagnosticEmissionPlanningFailure::ArtifactOrdinalOverflow(
+                artifact.diagnostic_kind(),
+            )),
             product,
             target,
         ),

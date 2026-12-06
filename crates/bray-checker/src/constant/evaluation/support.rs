@@ -21,7 +21,10 @@ where
 {
     pub(super) fn expression_type(&self, expression: BoundExpressionId) -> Result<TypeId, EvaluationFailure> {
         let Some(result) = self.input.expression_types().expression(expression) else {
-            panic!("The selected expression has no checked type. in expression_type, expression: {:?}", expression);
+            panic!(
+                "The selected expression has no checked type. in expression_type, expression: {:?}",
+                expression
+            );
         };
 
         if result.status() == ExpressionTypeStatus::Recovered {
@@ -78,7 +81,10 @@ where
         }
 
         if self.term_value(term).is_some_and(|value| {
-            matches!(self.request.semantic_values().constant_value_data(value).kind(), ConstantValueKind::Error)
+            matches!(
+                self.request.semantic_values().constant_value_data(value).kind(),
+                ConstantValueKind::Error
+            )
         }) {
             return Ok(self.recovery_term(target_type));
         }
@@ -158,7 +164,8 @@ where
         term: ConstantTermId,
         expression: BoundExpressionId,
     ) -> Result<ConstantValueId, EvaluationFailure> {
-        self.term_value(term).ok_or_else(|| EvaluationFailure::invalid_expression(expression))
+        self.term_value(term)
+            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))
     }
 
     pub(super) fn finalize_closed_value(

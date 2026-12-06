@@ -10,7 +10,10 @@ pub(crate) fn implicit_input_type(
     storage: &bray_bound_tree::StoragePlan,
     plan: bray_bound_tree::StorageAccessPlan,
 ) -> TypeId {
-    let reached = storage.access(plan.access()).expect("implicit input retains its checked access").reached_type();
+    let reached = storage
+        .access(plan.access())
+        .expect("implicit input retains its checked access")
+        .reached_type();
 
     match plan.purpose() {
         bray_bound_tree::StorageAccessPurpose::Borrow(kind) => values
@@ -30,17 +33,24 @@ pub(crate) fn selected_storage_protocol_call<C: CheckerRequestContext + ?Sized>(
 
     let (selected, diagnostics) = selected.into_parts();
 
-    let call = selected.filter(|_| !diagnostics.has_errors()).and_then(|(callable, signature)| {
-        let [parameter] = signature.parameters() else {
-            return None;
-        };
+    let call = selected
+        .filter(|_| !diagnostics.has_errors())
+        .and_then(|(callable, signature)| {
+            let [parameter] = signature.parameters() else {
+                return None;
+            };
 
-        if signature.receiver().is_some() {
-            return None;
-        }
+            if signature.receiver().is_some() {
+                return None;
+            }
 
-        Some(StorageProtocolCall::new(callable, signature.callable_type(), parameter.ty(), signature.result()))
-    });
+            Some(StorageProtocolCall::new(
+                callable,
+                signature.callable_type(),
+                parameter.ty(),
+                signature.result(),
+            ))
+        });
 
     Ok(DiagnosticResult::new(call, diagnostics))
 }
@@ -101,11 +111,18 @@ impl<C: CheckerRequestContext + ?Sized> super::plan::Planner<'_, C> {
         target: TypeId,
         member: &CompilerKnownDeclarationKey,
     ) -> Result<Option<StorageProtocolCall>, super::plan::PlanError<C::UpstreamError>> {
-        let Some(owner) = self.request.symbols().symbol_for_key(self.request.unit().key().declared_owner()) else {
+        let Some(owner) = self
+            .request
+            .symbols()
+            .symbol_for_key(self.request.unit().key().declared_owner())
+        else {
             return Ok(None);
         };
 
-        let selected = self.request.context().constrained_storage_protocol_callable(owner, storage, target, member)?;
+        let selected = self
+            .request
+            .context()
+            .constrained_storage_protocol_callable(owner, storage, target, member)?;
 
         Ok(selected.and_then(|(callable, signature, dispatch)| {
             let [parameter] = signature.parameters() else {

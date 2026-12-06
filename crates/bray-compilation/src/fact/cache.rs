@@ -113,7 +113,11 @@ impl<T> FactCell<T> {
             return None;
         }
 
-        let publication = self.storage.publication.get().expect("published fact flag requires an immutable value");
+        let publication = self
+            .storage
+            .publication
+            .get()
+            .expect("published fact flag requires an immutable value");
 
         assert_eq!(publication.key.as_ref(), key, "published fact key mismatch");
 
@@ -172,7 +176,11 @@ impl<T> FactCell<T> {
             key.clone(),
             key,
             cancellation,
-            || runtime.current_priority().map(|priority| priority.unwrap_or(QueryPriority::Normal)),
+            || {
+                runtime
+                    .current_priority()
+                    .map(|priority| priority.unwrap_or(QueryPriority::Normal))
+            },
             |_| compute(),
         )
     }
@@ -213,7 +221,11 @@ impl<T> FactCell<T> {
             key.clone(),
             key,
             cancellation,
-            || runtime.current_priority().map(|priority| priority.unwrap_or(QueryPriority::Normal)),
+            || {
+                runtime
+                    .current_priority()
+                    .map(|priority| priority.unwrap_or(QueryPriority::Normal))
+            },
             compute,
         )
     }
@@ -255,7 +267,11 @@ impl<T> FactCell<T> {
             key,
             cycle_key,
             cancellation,
-            || runtime.current_priority().map(|priority| priority.unwrap_or(QueryPriority::Normal)),
+            || {
+                runtime
+                    .current_priority()
+                    .map(|priority| priority.unwrap_or(QueryPriority::Normal))
+            },
             |_| compute(),
         )
     }
@@ -275,7 +291,9 @@ impl<T> FactCell<T> {
         // Cache coordination failures can outlive this request and therefore own exact keys.
         let mut compute = Some(compute);
 
-        let profile = runtime.profile().map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
+        let profile = runtime
+            .profile()
+            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
 
         let mut query_request = profile.map(|(profile, query)| profile.start_query_request(query));
 
@@ -604,7 +622,8 @@ impl<T> FactCell<T> {
         };
 
         #[cfg(test)]
-        self.observe(FactCellTestEvent::Abandoned(task)).expect("abandoned fact observation must remain available");
+        self.observe(FactCellTestEvent::Abandoned(task))
+            .expect("abandoned fact observation must remain available");
 
         self.storage.changed.notify_all();
     }
@@ -754,12 +773,18 @@ mod tests {
 
         assert_eq!(computations.load(Ordering::SeqCst), 1);
 
-        let report = runtime.profile_report().unwrap_or_else(|| panic!("profiled fact runtime must report"));
+        let report = runtime
+            .profile_report()
+            .unwrap_or_else(|| panic!("profiled fact runtime must report"));
 
         let query = report
             .queries
             .iter()
-            .find(|query| report.query_descriptor(query.id).is_some_and(|descriptor| descriptor.name == "syntax_tree"))
+            .find(|query| {
+                report
+                    .query_descriptor(query.id)
+                    .is_some_and(|descriptor| descriptor.name == "syntax_tree")
+            })
             .unwrap_or_else(|| panic!("syntax-tree query statistics must be present"));
 
         assert_eq!(query.requests, 8);
@@ -786,7 +811,9 @@ mod tests {
         .expect("fact observer");
 
         assert_eq!(
-            cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &CancellationToken::new(), || Ok(42_u32),),
+            cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &CancellationToken::new(), || Ok(
+                42_u32
+            ),),
             Ok(&42)
         );
     }
@@ -887,10 +914,13 @@ mod tests {
             assert!(released.load(Ordering::SeqCst));
             assert!(cell.is_vacant());
 
-            cell.set_test_observer(FactCellTestObserver::new(|_| {})).expect("retry observer");
+            cell.set_test_observer(FactCellTestObserver::new(|_| {}))
+                .expect("retry observer");
 
             assert_eq!(
-                cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &CancellationToken::new(), || Ok(7_u32),),
+                cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &CancellationToken::new(), || Ok(
+                    7_u32
+                ),),
                 Ok(&7)
             );
         }
@@ -903,9 +933,16 @@ mod tests {
         let cell = FactCell::new();
         let key = CompilationFactKey::SyntaxTree;
 
-        assert_eq!(cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(42_u32)), Ok(&42));
+        assert_eq!(
+            cell.get_or_compute(&runtime, key.clone(), &cancellation, || Ok(42_u32)),
+            Ok(&42)
+        );
 
-        let state = cell.storage.state.lock().unwrap_or_else(|_| panic!("fact state must remain available"));
+        let state = cell
+            .storage
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact state must remain available"));
 
         let (sender, receiver) = mpsc::sync_channel(1);
 
@@ -937,12 +974,18 @@ mod tests {
         assert_eq!(first, Ok(&7));
         assert_eq!(second, Ok(&7));
 
-        let report = runtime.profile_report().unwrap_or_else(|| panic!("profiled fact runtime must report"));
+        let report = runtime
+            .profile_report()
+            .unwrap_or_else(|| panic!("profiled fact runtime must report"));
 
         let query = report
             .queries
             .iter()
-            .find(|query| report.query_descriptor(query.id).is_some_and(|descriptor| descriptor.name == "syntax_tree"))
+            .find(|query| {
+                report
+                    .query_descriptor(query.id)
+                    .is_some_and(|descriptor| descriptor.name == "syntax_tree")
+            })
             .unwrap_or_else(|| panic!("syntax-tree query statistics must be present"));
 
         assert_eq!(query.requests, 2);
@@ -998,11 +1041,16 @@ mod tests {
         let parent_key = CompilationFactKey::DeclarationTable;
         let child_key = CompilationFactKey::SyntaxTree;
 
-        assert_eq!(child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(1_u32)), Ok(&1));
+        assert_eq!(
+            child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(1_u32)),
+            Ok(&1)
+        );
 
         let cycle =
             parent.get_or_compute_with_cycle_key(&runtime, parent_key, child_key.clone(), &cancellation, || {
-                child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(2_u32)).copied()
+                child
+                    .get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(2_u32))
+                    .copied()
             });
 
         let Err(FactQueryError::Cycle(cycle)) = cycle else {
@@ -1025,7 +1073,10 @@ mod tests {
 
         cancelled.cancel();
 
-        assert_eq!(cell.get_or_compute(&runtime, key, &cancelled, || Ok(2_u32)), Err(FactQueryError::Cancelled));
+        assert_eq!(
+            cell.get_or_compute(&runtime, key, &cancelled, || Ok(2_u32)),
+            Err(FactQueryError::Cancelled)
+        );
     }
 
     #[test]
@@ -1258,7 +1309,10 @@ mod tests {
 
         assert_eq!(result, Ok(&5));
 
-        assert_eq!(runtime.dependencies(&parent_key), Ok(Some(vec![declaration_key, syntax_key].into_boxed_slice())));
+        assert_eq!(
+            runtime.dependencies(&parent_key),
+            Ok(Some(vec![declaration_key, syntax_key].into_boxed_slice()))
+        );
     }
 
     #[test]
@@ -1279,8 +1333,11 @@ mod tests {
 
             let child_value = std::thread::scope(|scope| {
                 join(scope.spawn(|| {
-                    context
-                        .run(|| child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(2_u32)).copied())
+                    context.run(|| {
+                        child
+                            .get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(2_u32))
+                            .copied()
+                    })
                 }))
             })?;
 
@@ -1308,7 +1365,9 @@ mod tests {
             std::thread::scope(|scope| {
                 join(scope.spawn(|| {
                     context.run(|| {
-                        parent.get_or_compute(&runtime, parent_key.clone(), &cancellation, || Ok(2_u32)).copied()
+                        parent
+                            .get_or_compute(&runtime, parent_key.clone(), &cancellation, || Ok(2_u32))
+                            .copied()
                     })
                 }))
             })
@@ -1382,7 +1441,9 @@ mod tests {
                 let worker_result = std::thread::scope(|worker_scope| {
                     worker_scope.spawn(|| {
                         let result = context.run(|| {
-                            child.get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(5_u32)).copied()
+                            child
+                                .get_or_compute(&runtime, child_key.clone(), &cancellation, || Ok(5_u32))
+                                .copied()
                         });
 
                         let _ = result_sender.send(result);
@@ -1569,7 +1630,10 @@ mod tests {
 
         assert_eq!(retried, Ok(&3));
 
-        assert_eq!(runtime.dependencies(&parent_key), Ok(Some(vec![committed_key].into_boxed_slice())));
+        assert_eq!(
+            runtime.dependencies(&parent_key),
+            Ok(Some(vec![committed_key].into_boxed_slice()))
+        );
     }
 
     #[test]
@@ -1596,7 +1660,10 @@ mod tests {
 
         assert_eq!(result, Ok(&3));
 
-        assert_eq!(runtime.dependencies(&parent_key), Ok(Some(Vec::<CompilationFactKey>::new().into_boxed_slice())));
+        assert_eq!(
+            runtime.dependencies(&parent_key),
+            Ok(Some(Vec::<CompilationFactKey>::new().into_boxed_slice()))
+        );
     }
 
     #[test]
@@ -1664,7 +1731,9 @@ mod tests {
                     .get_or_compute(&runtime, first_key.clone(), &cancellation, || {
                         barrier.wait();
 
-                        second.get_or_compute(&runtime, second_key.clone(), &cancellation, || Ok(20_u32)).copied()
+                        second
+                            .get_or_compute(&runtime, second_key.clone(), &cancellation, || Ok(20_u32))
+                            .copied()
                     })
                     .copied()
             });
@@ -1674,7 +1743,9 @@ mod tests {
                     .get_or_compute(&runtime, second_key.clone(), &cancellation, || {
                         barrier.wait();
 
-                        first.get_or_compute(&runtime, first_key.clone(), &cancellation, || Ok(10_u32)).copied()
+                        first
+                            .get_or_compute(&runtime, first_key.clone(), &cancellation, || Ok(10_u32))
+                            .copied()
                     })
                     .copied()
             });
@@ -1686,7 +1757,13 @@ mod tests {
 
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
 
-        assert_eq!(results.iter().filter(|result| matches!(result, Err(FactQueryError::Cycle(_)))).count(), 1);
+        assert_eq!(
+            results
+                .iter()
+                .filter(|result| matches!(result, Err(FactQueryError::Cycle(_))))
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -1714,7 +1791,11 @@ mod tests {
                             // The helper stays busy until the inner demand runs, so the outer
                             // evaluation waits for it after finishing the first item.
                             if index == 1 {
-                                inner_running.lock().expect("inner start receiver").recv().expect("inner demand start");
+                                inner_running
+                                    .lock()
+                                    .expect("inner start receiver")
+                                    .recv()
+                                    .expect("inner demand start");
                             }
                         })?;
 
@@ -1807,7 +1888,8 @@ mod tests {
             std::thread::spawn(move || {
                 let value = runtime
                     .map_indexed(1, |_| {
-                        fact.get_or_compute(&runtime, key.clone(), &CancellationToken::new(), || Ok(0_u32)).copied()
+                        fact.get_or_compute(&runtime, key.clone(), &CancellationToken::new(), || Ok(0_u32))
+                            .copied()
                     })
                     .and_then(|mut values| values.remove(0));
 
@@ -1822,7 +1904,9 @@ mod tests {
         release.send(()).expect("owner release");
 
         for _ in 0..3 {
-            let value = done.recv_timeout(WATCHDOG).expect("waiting callers must not starve the fact's owner");
+            let value = done
+                .recv_timeout(WATCHDOG)
+                .expect("waiting callers must not starve the fact's owner");
 
             assert_eq!(value, Ok(42));
         }
@@ -1936,8 +2020,9 @@ mod tests {
             let waiter_key = key;
 
             let waiter = scope.spawn(move || {
-                let result =
-                    waiter_cell.get_or_compute(waiter_runtime, waiter_key, waiter_token, || Ok(9_u32)).copied();
+                let result = waiter_cell
+                    .get_or_compute(waiter_runtime, waiter_key, waiter_token, || Ok(9_u32))
+                    .copied();
 
                 if result_sender.send(result).is_err() {
                     panic!("test should observe the waiting result");
@@ -2010,7 +2095,9 @@ mod tests {
                         owner_token,
                         crate::QueryPriority::Background,
                         |shared_cancellation| {
-                            started_sender.send(()).unwrap_or_else(|_| panic!("test must observe shared work"));
+                            started_sender
+                                .send(())
+                                .unwrap_or_else(|_| panic!("test must observe shared work"));
 
                             owner_release
                                 .lock()
@@ -2045,7 +2132,9 @@ mod tests {
 
             owner_cancellation.cancel();
 
-            release_sender.send(()).unwrap_or_else(|_| panic!("test must release shared work"));
+            release_sender
+                .send(())
+                .unwrap_or_else(|_| panic!("test must release shared work"));
 
             (join(owner), join(waiter))
         });
@@ -2062,8 +2151,11 @@ mod tests {
         let cell = FactCell::new();
         let computations = AtomicUsize::new(0);
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(3),
+            DiagnosticKind::DeclarationDuplicateName,
+            SeverityKind::Error,
+        );
 
         let first = match cell.get_or_compute(&runtime, CompilationFactKey::DeclarationTable, &cancellation, || {
             computations.fetch_add(1, Ordering::SeqCst);
@@ -2128,7 +2220,10 @@ mod tests {
 
         FactRuntime::with_profile(
             worker_budget,
-            Some((CompilationProfileConfiguration::new(CompilationProfileMode::Summary), profile_context())),
+            Some((
+                CompilationProfileConfiguration::new(CompilationProfileMode::Summary),
+                profile_context(),
+            )),
         )
     }
 

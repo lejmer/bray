@@ -152,9 +152,11 @@ fn emit_with_configuration(
             ArtifactKind::StaticLibrary,
             TargetOutputKind::StaticLibrary,
         ),
-        ProductKind::Executable => {
-            (bray_linker::LinkedProductKind::Executable, ArtifactKind::Executable, TargetOutputKind::Executable)
-        }
+        ProductKind::Executable => (
+            bray_linker::LinkedProductKind::Executable,
+            ArtifactKind::Executable,
+            TargetOutputKind::Executable,
+        ),
         ProductKind::Test => unreachable!("native fixtures select an executable or library"),
     };
 
@@ -168,16 +170,27 @@ fn emit_with_configuration(
         .map_err(|error| format!("native runtime artifact is invalid: {error:?}"))?;
 
     let native = compilation
-        .native_product_plan(product.clone(), configuration, Some(runtime), [], Some((linker.linker(), linked)))
+        .native_product_plan(
+            product.clone(),
+            configuration,
+            Some(runtime),
+            [],
+            Some((linker.linker(), linked)),
+        )
         .map_err(|error| {
             crate::diagnostic_output::failure_detail(
                 format!("could not build native fixture product: {error:?}"),
-                [Some(compilation.check_diagnostics()), error.diagnostics()].into_iter().flatten(),
+                [Some(compilation.check_diagnostics()), error.diagnostics()]
+                    .into_iter()
+                    .flatten(),
                 compilation.sources(),
             )
         })?;
 
-    let native = native.as_ref().clone().with_additional_link_search_paths(additional_search_paths);
+    let native = native
+        .as_ref()
+        .clone()
+        .with_additional_link_search_paths(additional_search_paths);
 
     let debug_companion =
         kind == ProductKind::Executable && configuration.requires_linked_debug_companion(target.object_format());
@@ -200,10 +213,10 @@ fn emit_with_configuration(
             RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Optional),
         ]
         .into_iter()
-        .chain(
-            debug_companion
-                .then_some(RequestedArtifact::new(ArtifactKind::LinkedCompanion, ArtifactRequirement::Required)),
-        ),
+        .chain(debug_companion.then_some(RequestedArtifact::new(
+            ArtifactKind::LinkedCompanion,
+            ArtifactRequirement::Required,
+        ))),
         ReplacementPolicy::ReplaceExisting,
     )
     .map_err(|error| format!("native fixture emission request is invalid: {error:?}"))?

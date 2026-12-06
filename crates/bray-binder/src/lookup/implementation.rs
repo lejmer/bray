@@ -38,7 +38,12 @@ pub fn bind_named_trait_implementation_path<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    Ok(classify_named_trait_implementation(bind_module_path(binding_context, module, path, access)?))
+    Ok(classify_named_trait_implementation(bind_module_path(
+        binding_context,
+        module,
+        path,
+        access,
+    )?))
 }
 
 /// Binds one explicit `using` declaration when it names a trait implementation.
@@ -97,11 +102,16 @@ where
         | MemberLookupResult::Malformed(_) => None,
     };
 
-    Ok(DiagnosticResult::new(value, diagnostic.map_or_else(DiagnosticBag::new, DiagnosticBag::single)))
+    Ok(DiagnosticResult::new(
+        value,
+        diagnostic.map_or_else(DiagnosticBag::new, DiagnosticBag::single),
+    ))
 }
 
 fn contains_named_trait_implementation(candidates: &[AnySymbolId]) -> bool {
-    candidates.iter().any(|candidate| matches!(candidate, AnySymbolId::NamedTraitImplementation(_)))
+    candidates
+        .iter()
+        .any(|candidate| matches!(candidate, AnySymbolId::NamedTraitImplementation(_)))
 }
 
 fn classify_named_trait_implementation(
@@ -196,7 +206,10 @@ mod tests {
 
         assert_eq!(bound.implementation(), named_implementation(imported.declaration));
 
-        assert_eq!(bound.using_declaration(), bray_declarations::SyntaxAnchor::from_node(&declaration));
+        assert_eq!(
+            bound.using_declaration(),
+            bray_declarations::SyntaxAnchor::from_node(&declaration)
+        );
     }
 
     #[test]

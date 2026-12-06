@@ -20,7 +20,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         observed: &ExecutionCondition,
     ) {
         if let Some(place) = self.storage_place(path) {
-            if !matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
+            if !matches!(
+                self.request.semantic_values().type_data(ty),
+                bray_symbols::TypeData::Borrow { .. }
+            ) {
                 // The checked transition can follow semantic consumption. Its
                 // evaluated source still owns the value that actually moved.
                 let value = observed.clone().into_referent();
@@ -110,7 +113,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let assignment = expression
             .filter(|_| {
-                matches!(operation, AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_))
+                matches!(
+                    operation,
+                    AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_)
+                )
             })
             .and_then(|expression| target(StorageStateTarget::Assignment(expression)))
             .filter(|target| target.is_exact())
@@ -212,7 +218,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         operation: &AnalysisOperation,
         rows: Option<&StorageOutcomeRows>,
     ) {
-        let flow = self.checked_body.expect("execution replay retains its checked storage transitions").storage_flow();
+        let flow = self
+            .checked_body
+            .expect("execution replay retains its checked storage transitions")
+            .storage_flow();
 
         for plan in operation.kind().storage_plans(self.storage) {
             if self.storage.effective_purpose(plan) == bray_bound_tree::StorageAccessPurpose::Move
@@ -229,13 +238,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         plan: bray_bound_tree::StorageAccessPlan,
         reached: Option<&bray_bound_tree::StorageTarget>,
     ) {
-        let Some(path) =
-            reached.filter(|target| target.is_exact()).and_then(bray_bound_tree::StorageTarget::value_observation_path)
+        let Some(path) = reached
+            .filter(|target| target.is_exact())
+            .and_then(bray_bound_tree::StorageTarget::value_observation_path)
         else {
             return;
         };
 
-        let ty = self.storage.access(plan.access()).expect("checked move retains its source access").reached_type();
+        let ty = self
+            .storage
+            .access(plan.access())
+            .expect("checked move retains its source access")
+            .reached_type();
+
         let observed = self.value(state, plan.expression());
 
         self.observe_move(state, &path, ty, &observed);
@@ -254,7 +269,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         (self.dependencies.calls().contains_key(&site)
             || self.memory.operation(expression).is_some()
-            || self.request.trusted_contracts().is_some_and(|contracts| contracts.calls.contains_key(&site)))
+            || self
+                .request
+                .trusted_contracts()
+                .is_some_and(|contracts| contracts.calls.contains_key(&site)))
         .then_some(expression)
     }
 
@@ -371,8 +389,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if let AnalysisOperationKind::AssignmentInstall(expression) = operation {
-            let result =
-                self.private_operator_result(expression).expect("assignment retains the selected operator's result");
+            let result = self
+                .private_operator_result(expression)
+                .expect("assignment retains the selected operator's result");
 
             let value = result.value_in(&state.current).unwrap_or_else(ExecutionCondition::unknown);
 
@@ -385,11 +404,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             }
 
             if let Some((target, ty)) = assignment {
-                let source =
-                    self.storage.invocation_result(expression.into()).expect("selected operator has its own storage");
+                let source = self
+                    .storage
+                    .invocation_result(expression.into())
+                    .expect("selected operator has its own storage");
 
-                let source_ty =
-                    self.storage.access(source).expect("assignment source has its checked type").reached_type();
+                let source_ty = self
+                    .storage
+                    .access(source)
+                    .expect("assignment source has its checked type")
+                    .reached_type();
 
                 self.publish_current_value(
                     state,
@@ -470,7 +494,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     pub(in crate::analysis) fn admit_await_inputs(&self, state: &mut ExecutionState, expression: BoundExpressionId) {
         state.suspend_admitted_witnesses(expression.into());
-        self.consume_value_slots(state, expression.into(), bray_bound_tree::StorageValueConsumptionPhase::Admission);
+
+        self.consume_value_slots(
+            state,
+            expression.into(),
+            bray_bound_tree::StorageValueConsumptionPhase::Admission,
+        );
     }
 
     pub(super) fn retain_successor_values(
@@ -660,7 +689,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                                 })
                                 .or_else(|| actual.as_ref().and_then(|value| self.value_types.type_of(value)))
                                 .or_else(|| {
-                                    actual.as_ref().and_then(|value| self.value_types.type_of(value.owner_identity()))
+                                    actual
+                                        .as_ref()
+                                        .and_then(|value| self.value_types.type_of(value.owner_identity()))
                                 })?;
 
                             let length = crate::constant::known_array_length(self.request.semantic_values(), ty)?;
@@ -822,7 +853,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         if let Some(private) = self.private_operator_result(expression) {
             self.complete_call(state, expression, observations);
 
-            let value = state.expressions.remove(&expression).unwrap_or_else(ExecutionCondition::unknown);
+            let value = state
+                .expressions
+                .remove(&expression)
+                .unwrap_or_else(ExecutionCondition::unknown);
 
             state.assign(private, value);
 
@@ -933,7 +967,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 )
             });
 
-        let frame = self.started_future(state, expression).and_then(|source| source.deferred_value().cloned());
+        let frame = self
+            .started_future(state, expression)
+            .and_then(|source| source.deferred_value().cloned());
 
         let value = match frame {
             Some(frame) => value.with_deferred_value(frame),
@@ -953,7 +989,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 self.operand_value(state, *source).coerce(
                     self.request.semantic_values(),
-                    types.expression(*source).expect("assignment source retains its checked type").ty(),
+                    types
+                        .expression(*source)
+                        .expect("assignment source retains its checked type")
+                        .ty(),
                     destination_ty,
                 )
             } else {
@@ -995,7 +1034,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 self.publish_return(state, value);
             }
             Some(BoundExpression::ControlTransfer(transfer))
-                if matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break) =>
+                if matches!(
+                    transfer.kind(),
+                    BoundControlTransferKind::Yield | BoundControlTransferKind::Break
+                ) =>
             {
                 if let Some(generator) = self.graph.generator_yield(expression) {
                     if let Some(owner) = self.storage.value_slot(generator)
@@ -1086,7 +1128,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             if let Some(bray_bound_tree::StorageBinding::Identity(identity)) = self.storage.binding(binding) {
                 value = value.coerce(
                     self.request.semantic_values(),
-                    self.storage.access(access).expect("pattern retains its source storage").reached_type(),
+                    self.storage
+                        .access(access)
+                        .expect("pattern retains its source storage")
+                        .reached_type(),
                     self.storage.identity_type(identity).expect("binding retains its checked type"),
                 );
             }

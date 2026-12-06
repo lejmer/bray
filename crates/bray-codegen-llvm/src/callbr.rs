@@ -140,7 +140,9 @@ fn validate_callbr<'context>(
     }
 
     if default_destination.get_parent() != Some(function)
-        || indirect_destinations.iter().any(|destination| destination.get_parent() != Some(function))
+        || indirect_destinations
+            .iter()
+            .any(|destination| destination.get_parent() != Some(function))
     {
         return Err(CallBrError::DestinationOutsideFunction);
     }
@@ -255,14 +257,24 @@ mod tests {
         let assembly =
             context.create_inline_asm(function_type, String::new(), "=r,=r,0,!i".to_owned(), false, false, None, false);
 
-        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function
+            .get_first_param()
+            .unwrap_or_else(|| panic!("test function must have an input"));
 
         builder.position_at_end(entry);
 
-        let output =
-            build_callbr(&builder, function_type, assembly, default, &[alternate], &[input.into()], &[], "assembly")
-                .unwrap_or_else(|error| panic!("callbr must build: {error:?}"))
-                .unwrap_or_else(|| panic!("callbr must retain its aggregate output"));
+        let output = build_callbr(
+            &builder,
+            function_type,
+            assembly,
+            default,
+            &[alternate],
+            &[input.into()],
+            &[],
+            "assembly",
+        )
+        .unwrap_or_else(|error| panic!("callbr must build: {error:?}"))
+        .unwrap_or_else(|| panic!("callbr must retain its aggregate output"));
 
         assert!(matches!(output, BasicValueEnum::StructValue(_)));
 
@@ -287,7 +299,9 @@ mod tests {
         let assembly =
             context.create_inline_asm(function_type, String::new(), "*m,!i".to_owned(), true, false, None, false);
 
-        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function
+            .get_first_param()
+            .unwrap_or_else(|| panic!("test function must have an input"));
 
         let kind = Attribute::get_named_enum_kind_id("elementtype");
         let attribute = context.create_type_attribute(kind, context.i16_type().as_any_type_enum());
@@ -304,23 +318,35 @@ mod tests {
             default,
             &[alternate],
             &[input.into()],
-            &[(AttributeLoc::Param(0), attribute), (AttributeLoc::Function, read_only)],
+            &[
+                (AttributeLoc::Param(0), attribute),
+                (AttributeLoc::Function, read_only),
+            ],
             "assembly",
         )
         .unwrap_or_else(|error| panic!("memory callbr must build: {error:?}"));
 
         builder.position_at_end(default);
 
-        builder.build_unreachable().unwrap_or_else(|error| panic!("default block must terminate: {error:?}"));
+        builder
+            .build_unreachable()
+            .unwrap_or_else(|error| panic!("default block must terminate: {error:?}"));
 
         builder.position_at_end(alternate);
 
-        builder.build_unreachable().unwrap_or_else(|error| panic!("alternate block must terminate: {error:?}"));
+        builder
+            .build_unreachable()
+            .unwrap_or_else(|error| panic!("alternate block must terminate: {error:?}"));
 
         assert!(module.verify().is_ok());
 
         assert!(module.print_to_string().to_string().contains("memory(read)"));
 
-        assert!(module.print_to_string().to_string().contains("ptr addrspace(1) elementtype(i16)"));
+        assert!(
+            module
+                .print_to_string()
+                .to_string()
+                .contains("ptr addrspace(1) elementtype(i16)")
+        );
     }
 }

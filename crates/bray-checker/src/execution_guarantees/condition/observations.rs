@@ -39,7 +39,9 @@ impl ExecutionCondition {
     /// Reading a stored reference preserves its own referent instead of rebasing it on the container.
     pub(super) fn projected_observation(kind: ObservationKind, selected: Self, owner: impl FnOnce() -> Self) -> Self {
         if kind != ObservationKind::Owned
-            && selected.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference)
+            && selected
+                .ownership_identity()
+                .is_some_and(|(role, _)| role == ObservationKind::Reference)
         {
             return selected;
         }
@@ -400,7 +402,9 @@ impl ExecutionCondition {
     pub(crate) fn owned_components(&self) -> impl Iterator<Item = &Self> {
         let present = match self.kind() {
             crate::ExecutionConditionKind::Observation { contents: value, kind: ObservationKind::Owned, .. }
-                if !self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference) =>
+                if !self
+                    .ownership_identity()
+                    .is_some_and(|(role, _)| role == ObservationKind::Reference) =>
             {
                 Some(value.as_ref())
             }
@@ -409,7 +413,9 @@ impl ExecutionCondition {
             | crate::ExecutionConditionKind::DeferredValue { value, .. }
             | crate::ExecutionConditionKind::Tagged(_, value) => Some(value.as_ref()),
             crate::ExecutionConditionKind::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
-                if self.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Owned) =>
+                if self
+                    .ownership_identity()
+                    .is_some_and(|(role, _)| role == ObservationKind::Owned) =>
             {
                 self.nullable_payload_snapshot()
             }
@@ -588,7 +594,8 @@ impl ExecutionCondition {
     }
 
     pub(crate) fn observes(&self, value: &Self) -> bool {
-        self.observations().any(|condition| condition == value || condition.overlaps_observation(value))
+        self.observations()
+            .any(|condition| condition == value || condition.overlaps_observation(value))
     }
 
     /// Observes an access subject through trusted claims, excluding ordinary guards.

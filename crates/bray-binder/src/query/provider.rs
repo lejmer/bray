@@ -75,7 +75,9 @@ mod tests {
                 return Err(BindingQueryError::DependencyUnavailable);
             };
 
-            Ok(DiagnosticResult::without_diagnostics(context.symbol_semantics().result.value().clone()))
+            Ok(DiagnosticResult::without_diagnostics(
+                context.symbol_semantics().result.value().clone(),
+            ))
         }
     }
 
@@ -145,7 +147,9 @@ mod tests {
 
         assert_eq!(
             first,
-            Ok(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(fixture.declared_type)))
+            Ok(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(
+                fixture.declared_type
+            )))
         );
 
         let unknown =
@@ -165,6 +169,9 @@ mod tests {
 
         context.cancellation().cancel();
 
-        assert_eq!(DeclaredTypeBinder.evaluate_symbol_query(&context, request), Err(BindingQueryError::Cancelled));
+        assert_eq!(
+            DeclaredTypeBinder.evaluate_symbol_query(&context, request),
+            Err(BindingQueryError::Cancelled)
+        );
     }
 }

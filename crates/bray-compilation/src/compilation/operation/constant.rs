@@ -80,10 +80,16 @@ impl Compilation {
                 .intern_constant_term(bray_symbols::ConstantTermData::TraitConstant { requirement, member })
                 .map_err(FactQueryError::SemanticValueStore)?;
 
-            let target =
-                MemberTarget::new(member.into(), ty, []).with_constant_reference(term).with_trait_dispatch(*dispatch);
+            let target = MemberTarget::new(member.into(), ty, [])
+                .with_constant_reference(term)
+                .with_trait_dispatch(*dispatch);
 
-            return Ok(Some(SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))));
+            return Ok(Some(SemanticResolution::new(
+                expression,
+                ty,
+                [],
+                Some(SelectedOperation::Member(target)),
+            )));
         }
 
         let Some(instance) = self.selected_trait_constant_instance(context, requirement, member, None, diagnostics)?
@@ -99,7 +105,9 @@ impl Compilation {
             return Ok(None);
         };
 
-        let witness = instance.selected_implementation().expect("selected trait constant retains its implementation");
+        let witness = instance
+            .selected_implementation()
+            .expect("selected trait constant retains its implementation");
 
         let implementation = values.implementation_instance_data(witness);
 
@@ -142,7 +150,12 @@ impl Compilation {
         )
         .with_constant_reference(term);
 
-        Ok(Some(SemanticResolution::new(expression, ty, [], Some(SelectedOperation::Member(target)))))
+        Ok(Some(SemanticResolution::new(
+            expression,
+            ty,
+            [],
+            Some(SelectedOperation::Member(target)),
+        )))
     }
 
     pub(super) fn resolve_constant_member(

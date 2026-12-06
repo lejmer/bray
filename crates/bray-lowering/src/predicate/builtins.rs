@@ -57,7 +57,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         // The operation retains cheap operand descriptors independently of the selected call.
-        let inputs = call.arguments().iter().map(|argument| argument.value().clone()).collect::<Vec<_>>();
+        let inputs = call
+            .arguments()
+            .iter()
+            .map(|argument| argument.value().clone())
+            .collect::<Vec<_>>();
 
         let types = inputs.iter().map(|input| self.builder.operand_type(input)).collect::<Vec<_>>();
 
@@ -99,9 +103,13 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             let value = match kind {
                 crate::lowering::expression::sequence::SequenceOperationKind::Length => length,
-                crate::lowering::expression::sequence::SequenceOperationKind::IsEmpty => {
-                    self.machine(block, MirBinaryOperator::Equal, length, self.integer(usize_type, 0)?, self.boolean)?
-                }
+                crate::lowering::expression::sequence::SequenceOperationKind::IsEmpty => self.machine(
+                    block,
+                    MirBinaryOperator::Equal,
+                    length,
+                    self.integer(usize_type, 0)?,
+                    self.boolean,
+                )?,
             };
 
             return Ok(Some(value));
@@ -109,7 +117,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         if let Some(kind) = crate::lowering::expression::text::text_operation_kind(hook) {
             return self
-                .value(block, MirOperationKind::Text(MirTextOperation::new(kind, inputs, types, Some(result))), result)
+                .value(
+                    block,
+                    MirOperationKind::Text(MirTextOperation::new(kind, inputs, types, Some(result))),
+                    result,
+                )
                 .map(Some);
         }
 
@@ -134,7 +146,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         result: TypeId,
     ) -> Result<Option<CheckedMemoryOperationKind>, C::Error> {
         if let Some(kind) = MemoryLayoutQueryKind::for_implementation_hook(hook) {
-            let substitution = self.context.semantic_values().generic_substitution_data(callable.substitution());
+            let substitution = self
+                .context
+                .semantic_values()
+                .generic_substitution_data(callable.substitution());
 
             let [binding] = substitution.bindings() else {
                 panic!("checked layout query retains exactly one generic argument");

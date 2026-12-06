@@ -77,11 +77,13 @@ impl Compilation {
         mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
         pending: &mut BTreeSet<TypeId>,
     ) -> Result<CodegenParameterMapping, CodegenPreparationError> {
-        let mapping =
-            mappings.get(&ty).unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
+        let mapping = mappings
+            .get(&ty)
+            .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
-        let layout =
-            mapping.layout().unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty));
+        let layout = mapping
+            .layout()
+            .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty));
 
         if layout.size() == 0 {
             return Ok(CodegenParameterMapping::Ignore);
@@ -141,11 +143,13 @@ impl Compilation {
         mappings: &mut BTreeMap<TypeId, CodegenTypeMapping>,
         pending: &mut BTreeSet<TypeId>,
     ) -> Result<CodegenResultMapping, CodegenPreparationError> {
-        let mapping =
-            mappings.get(&ty).unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
+        let mapping = mappings
+            .get(&ty)
+            .unwrap_or_else(|| panic!("checked native UnresolvedType contract failed: {:?}", ty));
 
-        let layout =
-            mapping.layout().unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty));
+        let layout = mapping
+            .layout()
+            .unwrap_or_else(|| panic!("checked native UnsizedTypeByValue contract failed: {:?}", ty));
 
         if layout.size() == 0 {
             return Ok(CodegenResultMapping::Void);
@@ -170,7 +174,10 @@ impl Compilation {
             pointer,
             ty,
             layout.alignment(),
-            [CodegenValueAttribute::NoAlias, CodegenValueAttribute::NonNull],
+            [
+                CodegenValueAttribute::NoAlias,
+                CodegenValueAttribute::NonNull,
+            ],
         ))
     }
 }
@@ -266,8 +273,9 @@ mod tests {
         let compilation = compilation("module app;");
         let target = CodegenTarget::for_native(NativeTarget::X86_64WindowsMsvc);
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let byte = compilation
             .compiler_known_type(RepresentationRole::ScalarU8)
@@ -315,7 +323,10 @@ mod tests {
 
             let bray = classify(&compilation, &target, CallableAbi::Bray, [aggregate], aggregate);
 
-            assert!(matches!(bray.parameters(), [CodegenParameterMapping::Direct { coercion: None, .. }]));
+            assert!(matches!(
+                bray.parameters(),
+                [CodegenParameterMapping::Direct { coercion: None, .. }]
+            ));
 
             assert!(matches!(bray.result(), CodegenResultMapping::Direct { coercion: None, .. }));
         }
@@ -340,8 +351,9 @@ mod tests {
 
         let (scalar, pair) = pair_types(&compilation);
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let small = intern_type(values, TypeData::tuple([scalar]));
         let large = intern_type(values, TypeData::tuple([scalar, scalar, scalar]));
@@ -355,7 +367,10 @@ mod tests {
             CodegenParameterMapping::Indirect { kind: CodegenIndirectParameterKind::ByValue, .. }
         ));
 
-        assert!(matches!(direct.parameters()[6], CodegenParameterMapping::Direct { coercion: Some(_), .. }));
+        assert!(matches!(
+            direct.parameters()[6],
+            CodegenParameterMapping::Direct { coercion: Some(_), .. }
+        ));
 
         let hidden = classify(&compilation, &target, CallableAbi::C, parameters, large);
 
@@ -406,7 +421,11 @@ mod tests {
             ),
         ]);
 
-        assert!(sysv::coercion(pair, &mappings).expect("fixture `sysv::coercion` call must succeed").is_none());
+        assert!(
+            sysv::coercion(pair, &mappings)
+                .expect("fixture `sysv::coercion` call must succeed")
+                .is_none()
+        );
 
         let target = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
 
@@ -468,12 +487,19 @@ mod tests {
         let compilation = Compilation::load_with_codegen(request, codegen)
             .expect("fixture compilation must load for code generation");
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
-        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         let types = symbols
             .structures()
@@ -545,7 +571,9 @@ mod tests {
             .expect("fixture compiler-known type must resolve");
 
         let pair = intern_type(
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+            compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store"),
             TypeData::tuple([scalar, scalar]),
         );
 

@@ -42,18 +42,26 @@ impl Lowerer<'_> {
         };
 
         let [inputs] = operands else {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            );
         };
 
         let labels = labels.unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            )
         });
 
         let alternates = self.inline_assembly_alternates(expression, source, labels)?;
 
         let normal = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let output = self.builder.push_block_parameter(normal, Self::retained_source(source), *output_type)?;
+        let output = self
+            .builder
+            .push_block_parameter(normal, Self::retained_source(source), *output_type)?;
 
         self.set_terminator(
             current,
@@ -71,7 +79,11 @@ impl Lowerer<'_> {
             ))),
         )?;
 
-        Ok(Some(LoweredExpression::continuing(normal, Some(MirOperand::Value(output)), source.clone())))
+        Ok(Some(LoweredExpression::continuing(
+            normal,
+            Some(MirOperand::Value(output)),
+            source.clone(),
+        )))
     }
 
     pub(super) fn lower_inline_assembly_inputs(
@@ -81,11 +93,17 @@ impl Lowerer<'_> {
         contract: InlineAssemblyContract,
     ) -> Result<LoweredExpression, LoweringError> {
         let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            );
         };
 
         if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            );
         }
 
         let mut runtime = contract
@@ -99,11 +117,17 @@ impl Lowerer<'_> {
 
         for ((runtime_ordinal, source_ordinal), _) in runtime {
             if usize::from(runtime_ordinal) != operands.len() {
-                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = expression
+                );
             }
 
             let Some(element) = tuple.operands().get(usize::from(source_ordinal)).copied() else {
-                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = expression
+                );
             };
 
             let lowered = self.lower_expression(element, current)?;
@@ -141,11 +165,17 @@ impl Lowerer<'_> {
         mut current: MirBlockId,
     ) -> Result<(MirBlockId, Vec<InlineAssemblyLabel>), LoweringError> {
         let Some(BoundExpression::Structured(tuple)) = self.input.unit().view().expression(expression) else {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            );
         };
 
         if tuple.kind() != BoundStructuredExpressionKind::Tuple {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            );
         }
 
         let elements = tuple.operands().to_vec();
@@ -158,7 +188,10 @@ impl Lowerer<'_> {
             let lowered = self.materialize_for_later_evaluation(element, lowered)?;
 
             let Some(continuation) = lowered.block else {
-                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = element);
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = element
+                );
             };
 
             let Some(callable) = lowered.value else {
@@ -185,7 +218,10 @@ impl Lowerer<'_> {
             let data = self.input.semantic_values().type_data(label.ty);
 
             let TypeData::Callable(callable) = data else {
-                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression);
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = expression
+                );
             };
 
             let alternate = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;

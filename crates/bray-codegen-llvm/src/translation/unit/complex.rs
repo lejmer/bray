@@ -8,7 +8,10 @@ use super::support::{float_predicate, llvm};
 
 impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'request, 'types> {
     pub(super) fn is_complex_operand(&self, ty: TypeId) -> bool {
-        matches!(self.type_mapping(ty).map(|mapping| mapping.kind()), Some(CodegenTypeKind::Aggregate(_)))
+        matches!(
+            self.type_mapping(ty).map(|mapping| mapping.kind()),
+            Some(CodegenTypeKind::Aggregate(_))
+        )
     }
 
     fn complex_components(

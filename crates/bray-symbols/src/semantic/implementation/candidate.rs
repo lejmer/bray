@@ -406,7 +406,11 @@ mod tests {
             fixture.first_definition.into(),
             fixture.first_substitution,
             [later_constraint.clone(), earlier_constraint.clone()],
-            [second_target.clone(), first_target.clone(), second_target.clone()],
+            [
+                second_target.clone(),
+                first_target.clone(),
+                second_target.clone(),
+            ],
             coherence.clone(),
         ) else {
             panic!("first retained candidate must be valid");
@@ -447,7 +451,10 @@ mod tests {
 
         assert_eq!(candidates.candidates()[1].substitution(), fixture.first_substitution);
 
-        assert_eq!(candidates.candidates()[1].constraints(), &[earlier_constraint, later_constraint]);
+        assert_eq!(
+            candidates.candidates()[1].constraints(),
+            &[earlier_constraint, later_constraint]
+        );
 
         assert_eq!(candidates.candidates()[1].target_dependencies(), &[first_target, second_target]);
 
@@ -523,7 +530,10 @@ mod tests {
 
         let Ok(second_only) = ImplementationCoherenceEvidence::try_new(
             fixture.lookup,
-            [ImplementationCoherenceParticipant::new(implementation_key(2), fixture.second_definition.into())],
+            [ImplementationCoherenceParticipant::new(
+                implementation_key(2),
+                fixture.second_definition.into(),
+            )],
         ) else {
             panic!("non-empty coherence evidence must be valid");
         };
@@ -550,7 +560,10 @@ mod tests {
                 fixture.first_definition.into(),
                 fixture.first_substitution,
                 [],
-                [target_dependency(30, fixture.first_value), conflicting_target],
+                [
+                    target_dependency(30, fixture.first_value),
+                    conflicting_target
+                ],
                 coherence,
             ),
             Err(ImplementationCandidateError::ConflictingTargetProperty)
@@ -558,7 +571,10 @@ mod tests {
 
         let first_only = coherence_for(
             fixture.lookup,
-            [ImplementationCoherenceParticipant::new(implementation_key(1), fixture.first_definition.into())],
+            [ImplementationCoherenceParticipant::new(
+                implementation_key(1),
+                fixture.first_definition.into(),
+            )],
         );
 
         let expanded = coherence_for(
@@ -579,7 +595,10 @@ mod tests {
 
         let other_evidence = coherence_for(
             fixture.other_lookup,
-            [ImplementationCoherenceParticipant::new(implementation_key(1), fixture.first_definition.into())],
+            [ImplementationCoherenceParticipant::new(
+                implementation_key(1),
+                fixture.first_definition.into(),
+            )],
         );
 
         let mismatched_candidate = candidate(&fixture, other_evidence);

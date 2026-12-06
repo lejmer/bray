@@ -73,7 +73,12 @@ pub fn assert_tokens_cover_source_text(snapshot: &SourceSnapshot, tokens: &[Synt
     for token in tokens {
         let range = token.full_range();
 
-        assert_eq!(range.start(), cursor, "token stream has a gap or overlap in {:?}", snapshot.text());
+        assert_eq!(
+            range.start(),
+            cursor,
+            "token stream has a gap or overlap in {:?}",
+            snapshot.text()
+        );
 
         reconstructed.push_str(&token.full_text(snapshot.text()));
 

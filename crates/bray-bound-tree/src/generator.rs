@@ -49,10 +49,14 @@ impl GeneratorObservations {
             return false;
         };
 
-        if storage.identity(root).and_then(|identity| identity.definition_node()).is_some_and(|node| match node {
-            crate::AnyBoundNodeId::Expression(expression) => self.producer(expression).is_some(),
-            _ => false,
-        }) {
+        if storage
+            .identity(root)
+            .and_then(|identity| identity.definition_node())
+            .is_some_and(|node| match node {
+                crate::AnyBoundNodeId::Expression(expression) => self.producer(expression).is_some(),
+                _ => false,
+            })
+        {
             return true;
         }
 

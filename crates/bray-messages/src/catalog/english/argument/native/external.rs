@@ -49,8 +49,10 @@ pub(crate) const fn format_english_external_tool_failure(kind: DiagnosticExterna
 }
 
 pub(crate) fn format_english_external_tool_exit(exit: &bray_diagnostics::DiagnosticExternalToolExit) -> String {
-    let mut rendered =
-        exit.code().map_or_else(|| "without a portable exit code".to_owned(), |code| format!("with exit code {code}"));
+    let mut rendered = exit.code().map_or_else(
+        || "without a portable exit code".to_owned(),
+        |code| format!("with exit code {code}"),
+    );
 
     append_external_tool_stream(&mut rendered, "standard error", exit.standard_error());
     append_external_tool_stream(&mut rendered, "standard output", exit.standard_output());

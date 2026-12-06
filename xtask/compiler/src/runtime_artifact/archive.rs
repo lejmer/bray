@@ -48,7 +48,9 @@ fn validate_exports(kind: RuntimeArchiveKind, strong: &[String], weak: &[String]
         .filter(|symbol| {
             kind == RuntimeArchiveKind::Bootstrap
                 && ["__rust_", "rust_"].iter().any(|prefix| symbol.starts_with(prefix))
-                || ["bray_runtime_string_", "bray_runtime_character_"].iter().any(|prefix| symbol.starts_with(prefix))
+                || ["bray_runtime_string_", "bray_runtime_character_"]
+                    .iter()
+                    .any(|prefix| symbol.starts_with(prefix))
                 || kind != RuntimeArchiveKind::Observation && symbol.starts_with("bray_runtime_memory_")
         })
         .collect::<BTreeSet<_>>()
@@ -138,7 +140,10 @@ mod tests {
 
     #[test]
     fn rejects_unprojected_and_source_owned_exports() {
-        for symbol in ["bray_runtime_unprojected_operation", "bray_platform_unprojected_operation"] {
+        for symbol in [
+            "bray_runtime_unprojected_operation",
+            "bray_platform_unprojected_operation",
+        ] {
             let mut host = exports(RuntimeArchiveKind::Host);
 
             host.push(symbol.to_owned());
@@ -148,8 +153,9 @@ mod tests {
                 if error.unexpected == [symbol]));
         }
 
-        let misplaced =
-            RuntimeAbiRole::RootExecution.native_symbol().expect("root execution has a Source-owned native symbol");
+        let misplaced = RuntimeAbiRole::RootExecution
+            .native_symbol()
+            .expect("root execution has a Source-owned native symbol");
 
         let mut callback = exports(RuntimeArchiveKind::Callback);
 

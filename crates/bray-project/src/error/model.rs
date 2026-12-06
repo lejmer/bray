@@ -345,7 +345,10 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         identity: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(path, ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity })
+        Self::manifest_problem(
+            path,
+            ProjectManifestViolation::StandardLibraryRootPackageRequired { field, identity },
+        )
     }
 
     pub(crate) fn missing_selection(path: PathBuf, field: DiagnosticProjectManifestField) -> Self {
@@ -393,7 +396,10 @@ impl ProjectLoadError {
         field: DiagnosticProjectManifestField,
         property: bray_diagnostics::DiagnosticSnippet,
     ) -> Self {
-        Self::manifest_problem(path, ProjectManifestViolation::UnknownTargetPredicateProperty { field, property })
+        Self::manifest_problem(
+            path,
+            ProjectManifestViolation::UnknownTargetPredicateProperty { field, property },
+        )
     }
 
     pub(crate) fn target_predicate_value_kind_mismatch(
@@ -439,7 +445,10 @@ impl ProjectLoadError {
         product: ProductIdentity,
         target: TargetIdentity,
     ) -> Self {
-        Self::manifest_problem(path, ProjectManifestViolation::DependencyTargetUnavailable { field, product, target })
+        Self::manifest_problem(
+            path,
+            ProjectManifestViolation::DependencyTargetUnavailable { field, product, target },
+        )
     }
 
     pub(crate) fn tested_library_on_non_test_product(

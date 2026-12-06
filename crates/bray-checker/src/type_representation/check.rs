@@ -221,7 +221,10 @@ where
         if let Some(cycle_start) = self.active.iter().position(|active| active.subject == subject) {
             return Ok(CheckedRepresentation {
                 representation: DeclaredTypeRepresentation::new(subject),
-                recursive_cycles: vec![canonical_cycle(&self.active[cycle_start..], incoming_member)],
+                recursive_cycles: vec![canonical_cycle(
+                    &self.active[cycle_start..],
+                    incoming_member,
+                )],
             });
         }
 
@@ -314,13 +317,17 @@ where
             let valid_position = matches!(definition.subject(), NamedTypeSymbolId::Struct(_))
                 && flexible_members.as_slice() == [definition.fields().len().saturating_sub(1)];
 
-            let valid_element =
-                flexible_members.iter().all(|index| members[*index].plain && members[*index].c_compatible);
+            let valid_element = flexible_members
+                .iter()
+                .all(|index| members[*index].plain && members[*index].c_compatible);
 
             if !valid_position || layout.mode != bray_symbols::DeclaredLayoutMode::C {
                 for index in &flexible_members {
                     self.add_invalid_stored_type_diagnostic(
-                        definition.fields().get(*index).map_or(definition.span(), DeclaredStorageMember::span),
+                        definition
+                            .fields()
+                            .get(*index)
+                            .map_or(definition.span(), DeclaredStorageMember::span),
                         DiagnosticStoredTypeProblem::FlexibleArrayRequiresFinalCStructField,
                     );
                 }
@@ -332,7 +339,10 @@ where
                 for index in &flexible_members {
                     if !members[*index].plain || !members[*index].c_compatible {
                         self.add_invalid_stored_type_diagnostic(
-                            definition.fields().get(*index).map_or(definition.span(), DeclaredStorageMember::span),
+                            definition
+                                .fields()
+                                .get(*index)
+                                .map_or(definition.span(), DeclaredStorageMember::span),
                             DiagnosticStoredTypeProblem::FlexibleArrayElementRequiresPlainCStorage,
                         );
                     }
@@ -363,7 +373,12 @@ where
 
         Ok(CheckedRepresentation {
             representation: DeclaredTypeRepresentation::with_storage(definition.subject(), storage_shape(definition))
-                .with_layout(layout.mode, layout.alignment, layout.packing, tag_type.map(|tag_type| tag_type.ty()))
+                .with_layout(
+                    layout.mode,
+                    layout.alignment,
+                    layout.packing,
+                    tag_type.map(|tag_type| tag_type.ty()),
+                )
                 .with_union_tags(tags)
                 .with_tagless_union(layout.tagless)
                 .with_opaque_size(layout.size)
@@ -388,7 +403,9 @@ where
             && result.recursive_cycles.is_empty()
             && result.stored_type_problems.is_empty()
         {
-            result.stored_type_problems.insert(DiagnosticStoredTypeProblem::ReferencedTypeHasNoFiniteRepresentation);
+            result
+                .stored_type_problems
+                .insert(DiagnosticStoredTypeProblem::ReferencedTypeHasNoFiniteRepresentation);
         }
 
         for problem in &result.stored_type_problems {
@@ -630,7 +647,10 @@ where
                     .map(|ty| self.check_type(ty, origin))
                     .collect::<Result<Vec<_>, _>>()?;
 
-                Ok(apply_copy_dependencies(representation, MemberRepresentation::aggregate(dependencies)))
+                Ok(apply_copy_dependencies(
+                    representation,
+                    MemberRepresentation::aggregate(dependencies),
+                ))
             }
             TypeData::TypeParameter(parameter) => Ok(MemberRepresentation {
                 finite: true,
@@ -767,7 +787,10 @@ where
         self.diagnostics.add(
             Diagnostic::new(DiagnosticId::new(id), kind, SeverityKind::Error)
                 .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTypeRepresentationContract, span))
+                .with_label(DiagnosticLabel::primary(
+                    DiagnosticLabelKind::InvalidTypeRepresentationContract,
+                    span,
+                ))
                 .with_arg(DiagnosticArg::actual_count(u64::try_from(actual).unwrap_or(u64::MAX)))
                 .with_arg(DiagnosticArg::maximum_count(u64::try_from(maximum).unwrap_or(u64::MAX))),
         );
@@ -777,11 +800,18 @@ where
         let id = u32::try_from(self.diagnostics.len()).unwrap_or(u32::MAX);
 
         self.diagnostics.add(
-            Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::CheckingInvalidStoredType, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTypeRepresentationContract, span))
-                .with_arg(DiagnosticArg::stored_type_problem(problem))
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection)),
+            Diagnostic::new(
+                DiagnosticId::new(id),
+                DiagnosticKind::CheckingInvalidStoredType,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::InvalidTypeRepresentationContract,
+                span,
+            ))
+            .with_arg(DiagnosticArg::stored_type_problem(problem))
+            .with_note(DiagnosticNote::new(DiagnosticNoteKind::StoredTypeRequiresIndirection)),
         );
     }
 
@@ -795,7 +825,10 @@ where
             SeverityKind::Error,
         )
         .with_primary_span(primary_span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTypeRepresentationContract, primary_span))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::InvalidTypeRepresentationContract,
+            primary_span,
+        ))
         .with_arg(DiagnosticArg::actual_count(actual));
 
         for location in cycle.locations.iter().copied().filter(|location| *location != primary_span) {
@@ -810,7 +843,11 @@ where
 }
 
 fn canonical_cycle(active: &[ActiveRepresentation], closing_member: Option<SourceSpan>) -> RepresentationCycle {
-    let root_index = active.iter().enumerate().min_by_key(|(_, entry)| entry.subject).map_or(0, |(index, _)| index);
+    let root_index = active
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, entry)| entry.subject)
+        .map_or(0, |(index, _)| index);
 
     let mut locations = Vec::with_capacity(active.len().saturating_mul(2));
 
@@ -1031,7 +1068,10 @@ mod tests {
         assert!(!result.plain);
         assert_eq!(result.copyable, Copyability::Never);
 
-        assert_eq!(result.stored_type_problems, BTreeSet::from([DiagnosticStoredTypeProblem::Slice]));
+        assert_eq!(
+            result.stored_type_problems,
+            BTreeSet::from([DiagnosticStoredTypeProblem::Slice])
+        );
     }
 
     #[test]

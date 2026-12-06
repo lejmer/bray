@@ -49,7 +49,13 @@ const IMPLEMENTATION_TERMS: &[&str] = &[
 ];
 
 /// Predicates that leave a primary message vague unless an argument names the affected construct.
-const VAGUE_PREDICATES: &[&str] = &["invalid", "inconsistent", "unavailable", "missing", "unsupported"];
+const VAGUE_PREDICATES: &[&str] = &[
+    "invalid",
+    "inconsistent",
+    "unavailable",
+    "missing",
+    "unsupported",
+];
 
 pub(crate) fn forbidden_internal_term(message: &str) -> Option<&'static str> {
     let normalized = message.to_ascii_lowercase();

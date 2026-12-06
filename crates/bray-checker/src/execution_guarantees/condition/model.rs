@@ -92,9 +92,15 @@ pub enum ExecutionConditionKind {
     Present(Arc<ExecutionCondition>),
     /// An aggregate snapshot with checked component values over its immutable base.
     /// Unlisted components retain the base identity; explicit unknown components do not.
-    Constructed(Arc<ExecutionCondition>, Arc<[(bray_bound_tree::StorageProjection, ExecutionCondition)]>),
+    Constructed(
+        Arc<ExecutionCondition>,
+        Arc<[(bray_bound_tree::StorageProjection, ExecutionCondition)]>,
+    ),
     /// A checked whole-value storage operation over actual captured operands.
-    StorageValue(bray_symbols::CapturedValueOperation<bray_bound_tree::StorageProjection>, ExecutionOperands),
+    StorageValue(
+        bray_symbols::CapturedValueOperation<bray_bound_tree::StorageProjection>,
+        ExecutionOperands,
+    ),
     /// One evaluated value and the inline physical information captured with it.
     CapturedValue {
         value: Arc<ExecutionCondition>,
@@ -124,11 +130,19 @@ pub enum ExecutionConditionKind {
     ValueAlias(Arc<ExecutionCondition>, Arc<ExecutionCondition>),
     /// Immutable initialized-state observation at an ownership join. The value
     /// identity distinguishes incarnations without becoming access authority.
-    InitializedSnapshot(crate::execution_guarantees::ExecutionPlace, Arc<ExecutionCondition>, Arc<ExecutionCondition>),
+    InitializedSnapshot(
+        crate::execution_guarantees::ExecutionPlace,
+        Arc<ExecutionCondition>,
+        Arc<ExecutionCondition>,
+    ),
     /// A selected built-in operation on other known values.
     Operation(BoundOperator, ExecutionOperands),
     /// A checked predicate application, compared by declaration and selected arguments.
-    Predicate(bray_symbols::PredicateDefinitionSymbolId, bray_symbols::GenericSubstitutionId, ExecutionOperands),
+    Predicate(
+        bray_symbols::PredicateDefinitionSymbolId,
+        bray_symbols::GenericSubstitutionId,
+        ExecutionOperands,
+    ),
     /// A checked deterministic callable application with stable declaration and argument identity.
     Call(
         bray_symbols::CallableInstanceData,
@@ -189,7 +203,11 @@ impl Drop for ConditionNode {
 
 impl std::fmt::Debug for ConditionNode {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("ConditionNode").field("kind", &self.kind).field("hash", &self.hash).finish()
+        formatter
+            .debug_struct("ConditionNode")
+            .field("kind", &self.kind)
+            .field("hash", &self.hash)
+            .finish()
     }
 }
 
@@ -513,9 +531,9 @@ impl ConditionNode {
             ) => child(owner, other_owner)
                 .then_with(|| child(contents, other_contents))
                 .then_with(|| kind.cmp(other_kind)),
-            (C::StorageValue(operation, operands), C::StorageValue(other_operation, other_operands)) => {
-                operation.cmp(other_operation).then_with(|| compare_operands(operands, other_operands, child))
-            }
+            (C::StorageValue(operation, operands), C::StorageValue(other_operation, other_operands)) => operation
+                .cmp(other_operation)
+                .then_with(|| compare_operands(operands, other_operands, child)),
             (C::CapturedValue { value, storage }, C::CapturedValue { value: other_value, storage: other_storage }) => {
                 child(value, other_value).then_with(|| same_or_cmp(storage, other_storage))
             }
@@ -534,10 +552,13 @@ impl ConditionNode {
             (
                 C::InitializedSnapshot(place, join, value),
                 C::InitializedSnapshot(other_place, other_join, other_value),
-            ) => place.cmp(other_place).then_with(|| child(join, other_join)).then_with(|| child(value, other_value)),
-            (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => {
-                operator.cmp(other_operator).then_with(|| compare_operands(operands, other_operands, child))
-            }
+            ) => place
+                .cmp(other_place)
+                .then_with(|| child(join, other_join))
+                .then_with(|| child(value, other_value)),
+            (C::Operation(operator, operands), C::Operation(other_operator, other_operands)) => operator
+                .cmp(other_operator)
+                .then_with(|| compare_operands(operands, other_operands, child)),
             (
                 C::Predicate(predicate, substitution, operands),
                 C::Predicate(other_predicate, other_substitution, other_operands),
@@ -594,9 +615,10 @@ impl ConditionNode {
                 | C::CapturedValue { .. }
                 | C::DeferredValue { .. },
                 _,
-            ) => {
-                self.kind.partial_cmp(&other.kind).expect("execution condition variants retain their declaration order")
-            }
+            ) => self
+                .kind
+                .partial_cmp(&other.kind)
+                .expect("execution condition variants retain their declaration order"),
         }
     }
 }
@@ -613,7 +635,8 @@ fn compare_nodes(left: &ConditionNode, right: &ConditionNode) -> Ordering {
         return Ordering::Equal;
     }
 
-    left.shallow_cmp(right).then_with(|| compare_structure(left, right, &mut ComparedPairs::default()))
+    left.shallow_cmp(right)
+        .then_with(|| compare_structure(left, right, &mut ComparedPairs::default()))
 }
 
 fn compare_structure(left: &ConditionNode, right: &ConditionNode, pairs: &mut ComparedPairs) -> Ordering {
@@ -817,30 +840,48 @@ mod tests {
         let mut seen = HashSet::new();
 
         assert!(!shared.contains_trusted_in(&mut seen, false));
-        assert!(seen.len() <= 41, "qualification work follows the graph rather than its expanded tree");
+
+        assert!(
+            seen.len() <= 41,
+            "qualification work follows the graph rather than its expanded tree"
+        );
 
         seen.clear();
 
         assert!(!shared.contains_unknown_in(&mut seen, false));
-        assert!(seen.len() <= 41, "unknown detection follows the graph rather than its expanded tree");
+
+        assert!(
+            seen.len() <= 41,
+            "unknown detection follows the graph rather than its expanded tree"
+        );
 
         let qualified = C::new(K::Trusted(Arc::new(C::unknown())));
 
-        let tagged =
-            C::new(K::Tagged(UnionVariantSymbolId::from_symbol_id(SymbolId::new(900)), Arc::new(qualified.clone())));
+        let tagged = C::new(K::Tagged(
+            UnionVariantSymbolId::from_symbol_id(SymbolId::new(900)),
+            Arc::new(qualified.clone()),
+        ));
 
         assert!(tagged.contains_trusted());
         assert!(!tagged.contains_unknown(), "tagged payloads are opaque to unknown detection");
 
         let scalar = C::new(K::ScalarValue(Arc::new(qualified.clone())));
 
-        assert!(!scalar.contains_trusted(), "scalar observations do not carry qualified authority");
+        assert!(
+            !scalar.contains_trusted(),
+            "scalar observations do not carry qualified authority"
+        );
+
         assert!(!scalar.contains_unknown());
 
         let later = C::new(K::Operation(LogicalOr, vec![shared, qualified].into()));
 
         assert!(later.contains_trusted());
-        assert!(later.contains_unknown(), "an earlier false shared subtree cannot hide a later unknown");
+
+        assert!(
+            later.contains_unknown(),
+            "an earlier false shared subtree cannot hide a later unknown"
+        );
     }
 
     #[test]
@@ -876,12 +917,22 @@ mod tests {
             shared = C::new(K::Operation(LogicalOr, vec![shared.clone(), shared].into()));
         }
 
-        let mut terms = vec![C::unknown(), C::result(), C::boolean(false), C::boolean(true), shared.clone()];
+        let mut terms = vec![
+            C::unknown(),
+            C::result(),
+            C::boolean(false),
+            C::boolean(true),
+            shared.clone(),
+        ];
 
         for value in [C::boolean(false), C::boolean(true), shared] {
             let value = Arc::new(value);
 
-            for other in [Arc::new(C::boolean(false)), Arc::new(C::boolean(true)), Arc::clone(&value)] {
+            for other in [
+                Arc::new(C::boolean(false)),
+                Arc::new(C::boolean(true)),
+                Arc::clone(&value),
+            ] {
                 terms.extend([
                     C::new(K::ValueAlias(Arc::clone(&value), Arc::clone(&other))),
                     C::new(K::Observation {
@@ -901,7 +952,10 @@ mod tests {
                         vec![(bray_bound_tree::StorageProjection::NullableValue, (*other).clone())].into(),
                     )),
                     C::new(K::Operation(LogicalOr, vec![(*value).clone(), (*other).clone()].into())),
-                    C::new(K::Operation(LogicalAnd, vec![(*other).clone(), (*value).clone(), C::unknown()].into())),
+                    C::new(K::Operation(
+                        LogicalAnd,
+                        vec![(*other).clone(), (*value).clone(), C::unknown()].into(),
+                    )),
                 ]);
             }
         }

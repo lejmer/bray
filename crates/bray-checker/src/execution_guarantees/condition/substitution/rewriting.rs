@@ -81,7 +81,10 @@ impl ExecutionCondition {
             }
             K::Operation(operator, operands) => Self::operation(
                 *operator,
-                operands.iter().map(|operand| operand.capture_entry(input, trusted, ordinary)).collect(),
+                operands
+                    .iter()
+                    .map(|operand| operand.capture_entry(input, trusted, ordinary))
+                    .collect(),
             ),
             _ => self.clone(),
         };
@@ -99,7 +102,10 @@ impl ExecutionCondition {
             let (left, right) = match condition.kind() {
                 K::ValueAlias(left, right) if *value => (left.as_ref(), right.as_ref()),
                 K::Operation(operator, operands)
-                    if matches!((operator, value), (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)) =>
+                    if matches!(
+                        (operator, value),
+                        (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)
+                    ) =>
                 {
                     let [left, right] = operands.as_ref() else {
                         continue;
@@ -180,7 +186,11 @@ pub(super) fn snapshot_value(
         prefix.projections = name.projections[..length].into();
 
         if let Some(value) = snapshots.get(&ExecutionCondition::new(crate::ExecutionConditionKind::Input(prefix))) {
-            return Some(name.projections[length..].iter().fold(value.clone(), |value, field| value.project(*field)));
+            return Some(
+                name.projections[length..]
+                    .iter()
+                    .fold(value.clone(), |value, field| value.project(*field)),
+            );
         }
     }
 
@@ -371,8 +381,11 @@ impl EqualityRewrite<'_> {
                     if replacements.contains_key(&prefix) {
                         let root = self.rewrite(&prefix, role);
 
-                        rewritten =
-                            Some(name.projections[length..].iter().fold(root, |value, field| value.project(*field)));
+                        rewritten = Some(
+                            name.projections[length..]
+                                .iter()
+                                .fold(root, |value, field| value.project(*field)),
+                        );
 
                         break;
                     }

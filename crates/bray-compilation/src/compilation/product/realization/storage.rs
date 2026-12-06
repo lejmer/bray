@@ -35,7 +35,9 @@ impl CallableEffects {
         target: &bray_ir::MirTargetContract,
     ) {
         for identity in identities {
-            let entry = statics.get(identity).expect("resolved native accesses must retain their static metadata");
+            let entry = statics
+                .get(identity)
+                .expect("resolved native accesses must retain their static metadata");
 
             self.accesses.insert(CodegenStaticInstanceKey::new(
                 Arc::from(entry.order_key()),
@@ -84,9 +86,17 @@ impl Compilation {
             .chain(graph.external_instances())
             .collect::<Vec<_>>();
 
-        let positions = keys.iter().enumerate().map(|(index, key)| (*key, index)).collect::<BTreeMap<_, _>>();
+        let positions = keys
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (*key, index))
+            .collect::<BTreeMap<_, _>>();
 
-        let native_statics = native.statics().iter().map(|entry| (entry.identity(), entry)).collect::<BTreeMap<_, _>>();
+        let native_statics = native
+            .statics()
+            .iter()
+            .map(|entry| (entry.identity(), entry))
+            .collect::<BTreeMap<_, _>>();
 
         let mut direct = Vec::with_capacity(keys.len());
         let mut edges = Vec::with_capacity(keys.len());
@@ -108,14 +118,17 @@ impl Compilation {
                         .expect("selected native callable must have a nonempty symbol"),
                 );
 
-                let accesses =
-                    native.static_accesses(&symbol).expect("selected native callable must be a resolved native demand");
+                let accesses = native
+                    .static_accesses(&symbol)
+                    .expect("selected native callable must be a resolved native demand");
 
                 effects.include_native_accesses(accesses, &native_statics, key.target());
             } else if let Some(instance) = graph.instance(key) {
                 effects.lanes = ExecutionLaneRequirement::set(reachability.instance_lanes(instance));
 
-                let owner = reachability.instance(key).expect("reachable MIR must have its concrete realization");
+                let owner = reachability
+                    .instance(key)
+                    .expect("reachable MIR must have its concrete realization");
 
                 if let Some(runtime) = runtime {
                     let target = bray_target::NativeTarget::for_identity(key.target().identity())
@@ -156,9 +169,17 @@ impl Compilation {
                     ));
                 }
 
-                dependencies.extend(instance.dependencies().iter().map(|dependency| positions[dependency.instance()]));
+                dependencies.extend(
+                    instance
+                        .dependencies()
+                        .iter()
+                        .map(|dependency| positions[dependency.instance()]),
+                );
             } else {
-                assert!(graph.is_external(key), "reachable callable must have MIR or an external binding");
+                assert!(
+                    graph.is_external(key),
+                    "reachable callable must have MIR or an external binding"
+                );
             }
 
             direct.push(effects);
@@ -192,7 +213,10 @@ impl Compilation {
                 effects.include_lanes(own.lanes);
 
                 dependencies.extend(
-                    edges[member].iter().map(|&callee| component_of[callee]).filter(|&callee| callee != component),
+                    edges[member]
+                        .iter()
+                        .map(|&callee| component_of[callee])
+                        .filter(|&callee| callee != component),
                 );
             }
 
@@ -329,7 +353,12 @@ impl Compilation {
             .map(|(key, entry)| {
                 (
                     key.clone(),
-                    entry.dependencies.iter().filter(|provider| retained.contains(*provider)).cloned().collect(),
+                    entry
+                        .dependencies
+                        .iter()
+                        .filter(|provider| retained.contains(*provider))
+                        .cloned()
+                        .collect(),
                 )
             })
             .collect();

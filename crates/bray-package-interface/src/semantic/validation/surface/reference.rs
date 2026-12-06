@@ -10,7 +10,9 @@ pub(in crate::semantic::validation) fn validate_owned_parameter(
 ) -> Result<(), InterfaceValidationError> {
     if validate_symbol_kind(parameter, surface)? != expected_kind || !reference_is_owned_by(parameter, owner, surface)?
     {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Reference,
+        ));
     }
 
     Ok(())
@@ -57,15 +59,19 @@ pub(in crate::semantic::validation) fn reference_key<'surface>(
     surface: &'surface PackageInterfaceSurface,
 ) -> Result<&'surface bray_symbols::ExternalSymbolKey, InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => surface
-            .symbols()
-            .symbol(*id)
-            .map(|symbol| symbol.key())
-            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)),
-        InterfaceSymbolReference::Dependency { key, .. } => Ok(key),
-        InterfaceSymbolReference::CompilerKnown(_) => {
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))
+        InterfaceSymbolReference::Local(id) => {
+            surface
+                .symbols()
+                .symbol(*id)
+                .map(|symbol| symbol.key())
+                .ok_or(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ))
         }
+        InterfaceSymbolReference::Dependency { key, .. } => Ok(key),
+        InterfaceSymbolReference::CompilerKnown(_) => Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Reference,
+        )),
     }
 }
 
@@ -74,9 +80,9 @@ pub(in crate::semantic::validation) fn local_symbol(
 ) -> Result<bray_symbols::InterfaceSymbolId, InterfaceValidationError> {
     match reference {
         InterfaceSymbolReference::Local(symbol) => Ok(*symbol),
-        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => {
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))
-        }
+        InterfaceSymbolReference::Dependency { .. } | InterfaceSymbolReference::CompilerKnown(_) => Err(
+            crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference),
+        ),
     }
 }
 
@@ -99,18 +105,26 @@ pub(in crate::semantic::validation) fn validate_symbol_kind(
     surface: &PackageInterfaceSurface,
 ) -> Result<SymbolKind, InterfaceValidationError> {
     match reference {
-        InterfaceSymbolReference::Local(id) => surface
-            .symbols()
-            .symbol(*id)
-            .map(|symbol| symbol.kind())
-            .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference)),
+        InterfaceSymbolReference::Local(id) => {
+            surface
+                .symbols()
+                .symbol(*id)
+                .map(|symbol| symbol.kind())
+                .ok_or(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ))
+        }
         InterfaceSymbolReference::Dependency { dependency, key } => {
             let Some(dependency) = dependency.to_index().and_then(|index| surface.dependencies().get(index)) else {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ));
             };
 
             if key.package_identity() != dependency.package() {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ));
             }
 
             Ok(key.kind())

@@ -40,7 +40,10 @@ impl DiagnosticStorageOperation {
 impl DiagnosticArg {
     /// Creates a managed build-storage operation argument.
     pub const fn storage_operation(operation: DiagnosticStorageOperation) -> Self {
-        Self::new(DiagnosticArgName::StorageOperation, DiagnosticArgValue::StorageOperation(operation))
+        Self::new(
+            DiagnosticArgName::StorageOperation,
+            DiagnosticArgValue::StorageOperation(operation),
+        )
     }
 }
 
@@ -115,6 +118,9 @@ impl DiagnosticRetainedGenerationProblem {
 impl DiagnosticArg {
     /// Creates a retained-generation validation argument.
     pub const fn retained_generation_problem(problem: DiagnosticRetainedGenerationProblem) -> Self {
-        Self::new(DiagnosticArgName::RetainedGenerationProblem, DiagnosticArgValue::RetainedGenerationProblem(problem))
+        Self::new(
+            DiagnosticArgName::RetainedGenerationProblem,
+            DiagnosticArgValue::RetainedGenerationProblem(problem),
+        )
     }
 }

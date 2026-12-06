@@ -92,8 +92,10 @@ impl RuntimeContract {
             return Err(RuntimeCompatibilityError::FrameAbi(operation));
         }
 
-        if let Some(capability) =
-            requirements.capabilities().iter().find(|capability| self.capabilities.binary_search(capability).is_err())
+        if let Some(capability) = requirements
+            .capabilities()
+            .iter()
+            .find(|capability| self.capabilities.binary_search(capability).is_err())
         {
             return Err(RuntimeCompatibilityError::MissingCapability(*capability));
         }
@@ -237,9 +239,10 @@ mod tests {
 
     #[test]
     fn compatibility_failures_preserve_the_exact_typed_cause() {
-        let Ok(runtime) =
-            runtime([runtime_binding(RuntimeAbiRole::TaskStart), runtime_binding(RuntimeAbiRole::TaskAllocation)])
-        else {
+        let Ok(runtime) = runtime([
+            runtime_binding(RuntimeAbiRole::TaskStart),
+            runtime_binding(RuntimeAbiRole::TaskAllocation),
+        ]) else {
             panic!("test runtime contract must be valid");
         };
 
@@ -353,9 +356,10 @@ mod tests {
 
     #[test]
     fn compatible_runtime_contracts_cover_roles_capabilities_and_target() {
-        let Ok(runtime) =
-            runtime([runtime_binding(RuntimeAbiRole::TaskAllocation), runtime_binding(RuntimeAbiRole::TaskStart)])
-        else {
+        let Ok(runtime) = runtime([
+            runtime_binding(RuntimeAbiRole::TaskAllocation),
+            runtime_binding(RuntimeAbiRole::TaskStart),
+        ]) else {
             panic!("test runtime contract must be valid");
         };
 

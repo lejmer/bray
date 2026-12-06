@@ -27,7 +27,10 @@ pub(super) fn imported_callable_signature(
     };
 
     // Candidate-facing results retain shallow Arc-backed templates and diagnostics.
-    Ok(DiagnosticResult::new(signature.signature().clone(), result.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        signature.signature().clone(),
+        result.diagnostics().clone(),
+    ))
 }
 
 pub(super) fn imported_result_dependencies(
@@ -44,7 +47,10 @@ pub(super) fn imported_result_dependencies(
         ));
     };
 
-    Ok(DiagnosticResult::new(signature.result_dependencies(), result.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        signature.result_dependencies(),
+        result.diagnostics().clone(),
+    ))
 }
 
 pub(super) fn imported_generic_declaration(
@@ -58,7 +64,11 @@ pub(super) fn imported_generic_declaration(
         [ImportedSemanticRecord::GenericDeclaration(declaration)] => declaration.declaration().clone(),
         [] => GenericDeclarationTemplate::new(owner, [], []),
         records => {
-            return Err(invalid_imported_record_set(address, InterfaceSemanticRecordKind::GenericDeclaration, records));
+            return Err(invalid_imported_record_set(
+                address,
+                InterfaceSemanticRecordKind::GenericDeclaration,
+                records,
+            ));
         }
     };
 
@@ -116,7 +126,10 @@ pub(super) fn imported_predicate_signature(
     };
 
     // Candidate queries share the immutable parameter signature and diagnostics.
-    Ok(DiagnosticResult::new(definition.signature().clone(), result.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        definition.signature().clone(),
+        result.diagnostics().clone(),
+    ))
 }
 
 pub(super) fn imported_declared_type(
@@ -126,7 +139,11 @@ pub(super) fn imported_declared_type(
     let result = imported_records(context, address, InterfaceSemanticRecordKind::DeclaredType)?;
 
     let [ImportedSemanticRecord::DeclaredType(declared)] = result.value().as_ref() else {
-        return Err(invalid_imported_record_set(address, InterfaceSemanticRecordKind::DeclaredType, result.value()));
+        return Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::DeclaredType,
+            result.value(),
+        ));
     };
 
     Ok(DiagnosticResult::new(
@@ -170,7 +187,10 @@ pub(super) fn imported_callable_contracts(
         ));
     };
 
-    Ok(DiagnosticResult::new(contracts.contract().clone(), result.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        contracts.contract().clone(),
+        result.diagnostics().clone(),
+    ))
 }
 
 pub(in crate::compilation) fn imported_declaration_template(
@@ -224,7 +244,11 @@ pub(in crate::compilation) fn imported_implementation(
     let result = imported_records(context, address, InterfaceSemanticRecordKind::Implementation)?;
 
     let [ImportedSemanticRecord::Implementation(implementation)] = result.value().as_ref() else {
-        return Err(invalid_imported_record_set(address, InterfaceSemanticRecordKind::Implementation, result.value()));
+        return Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::Implementation,
+            result.value(),
+        ));
     };
 
     // The adapter owns an Arc-backed header independently of the exact query result.
@@ -238,7 +262,11 @@ pub(super) fn imported_implemented_trait_application(
     let result = imported_records(context, address, InterfaceSemanticRecordKind::Implementation)?;
 
     let [ImportedSemanticRecord::Implementation(implementation)] = result.value().as_ref() else {
-        return Err(invalid_imported_record_set(address, InterfaceSemanticRecordKind::Implementation, result.value()));
+        return Err(invalid_imported_record_set(
+            address,
+            InterfaceSemanticRecordKind::Implementation,
+            result.value(),
+        ));
     };
 
     let Some(application) = implementation.trait_application() else {
@@ -252,7 +280,10 @@ pub(super) fn imported_implemented_trait_application(
     let template = TraitApplicationTemplate::new(
         application.definition(),
         substitution.bindings().iter().map(|binding| binding.parameter()),
-        substitution.bindings().iter().map(|binding| GenericArgumentTemplate::Resolved(binding.argument())),
+        substitution
+            .bindings()
+            .iter()
+            .map(|binding| GenericArgumentTemplate::Resolved(binding.argument())),
     );
 
     // The reconstructed result owns imported diagnostics beyond the shared interface query.
@@ -284,7 +315,10 @@ pub(super) fn target_mismatch(
 ) -> BindingQueryResult<DiagnosticBag> {
     let dependencies = imported_target_dependencies(context, address)?;
 
-    context.compilation.target_mismatch_diagnostics(owner, &dependencies).map_err(super::binding::binder_error)
+    context
+        .compilation
+        .target_mismatch_diagnostics(owner, &dependencies)
+        .map_err(super::binding::binder_error)
 }
 
 fn imported_records(
@@ -338,7 +372,11 @@ pub(in crate::compilation) fn missing_imported_template(
     address: ImportedSemanticAddress,
     kind: InterfaceSemanticRecordKind,
 ) -> BindingQueryError<crate::fact::FactQueryError> {
-    imported_record_contract(address, kind, SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate))
+    imported_record_contract(
+        address,
+        kind,
+        SemanticQueryViolation::Missing(SemanticDataKind::ImportedTemplate),
+    )
 }
 
 fn imported_record_contract(
@@ -374,13 +412,19 @@ mod tests {
             .imported_symbol_skeleton_result()
             .unwrap_or_else(|error| panic!("imported skeleton must load: {error:?}"));
 
-        let skeleton =
-            skeleton.value().as_deref().unwrap_or_else(|| panic!("valid dependency must publish its symbol skeleton"));
+        let skeleton = skeleton
+            .value()
+            .as_deref()
+            .unwrap_or_else(|| panic!("valid dependency must publish its symbol skeleton"));
 
         let function = skeleton
             .functions()
             .iter()
-            .find(|function| function.imported_semantic_key().is_some_and(|key| key.symbol() == fixture.template_owner))
+            .find(|function| {
+                function
+                    .imported_semantic_key()
+                    .is_some_and(|key| key.symbol() == fixture.template_owner)
+            })
             .unwrap_or_else(|| panic!("fixture function must be imported"));
 
         let address = skeleton
@@ -401,7 +445,10 @@ mod tests {
         assert!(message.contains("actual: 0"));
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            binding_query_error(missing_imported_template(address, InterfaceSemanticRecordKind::DeclarationTemplate))
+            binding_query_error(missing_imported_template(
+                address,
+                InterfaceSemanticRecordKind::DeclarationTemplate,
+            ))
         }))
         .expect_err("compiler invariant must panic");
 

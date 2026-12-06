@@ -847,7 +847,9 @@ fn normal_result_shapes_keep_empty_exits_without_reusing_replaced_entry_tags() {
             let consumer = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 compilation_from_sources([declarations, source.as_str()])
@@ -922,7 +924,9 @@ fn two_input_owner_selection_keeps_only_the_selected_witness() {
             let consumer = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 compilation_from_sources([declarations, source.as_str()])
@@ -968,7 +972,10 @@ fn two_input_owner_selection_keeps_only_the_selected_witness() {
 
         if actual != expected
             || !summary.owned_result().guaranteed_transfers().is_empty()
-            || summary.owned_result().transfers().any(|transfer| !transfer.preservation().preserves_value())
+            || summary
+                .owned_result()
+                .transfers()
+                .any(|transfer| !transfer.preservation().preserves_value())
         {
             failures.push(format!("{name} must retain both possible inputs and their ordinary contents without unconditionally selecting either: {:?}", summary.owned_result()));
         }
@@ -1003,7 +1010,9 @@ fn conditional_payloads_preserve_only_the_selected_owner() {
             let application = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 compilation_from_sources([API, source.as_str()])
@@ -1157,9 +1166,18 @@ fn generic_borrowed_fields_observe_current_referents() {
 
 fn owned_cases() -> Vec<(String, String, bool)> {
     let cases = [
-        ("deferred", "let result = await api.deferred_tuple<(api.Receipt?)>(INPUT); api.observe(&result.1);"),
-        ("tuple", "let result = api.tuple<(api.Receipt?)>(INPUT); api.observe(&result.1);"),
-        ("product", "let result = api.product<(api.Receipt?)>(INPUT); api.observe(&result.value);"),
+        (
+            "deferred",
+            "let result = await api.deferred_tuple<(api.Receipt?)>(INPUT); api.observe(&result.1);",
+        ),
+        (
+            "tuple",
+            "let result = api.tuple<(api.Receipt?)>(INPUT); api.observe(&result.1);",
+        ),
+        (
+            "product",
+            "let result = api.product<(api.Receipt?)>(INPUT); api.observe(&result.value);",
+        ),
         (
             "union",
             "let result = api.variant<(api.Receipt?)>(INPUT); match consume result { case .Value(value) { api.observe(&value); } case .Empty {} }",
@@ -1168,7 +1186,10 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "nullable",
             "let result = api.nullable<(api.Receipt?)>(INPUT); match consume result { case ?value { api.observe(&value); } case none {} }",
         ),
-        ("array", "let result = api.array<(api.Receipt?)>(INPUT); let [value] = result; api.observe(&value);"),
+        (
+            "array",
+            "let result = api.array<(api.Receipt?)>(INPUT); let [value] = result; api.observe(&value);",
+        ),
         (
             "nested",
             "let result = api.nested<(api.Receipt?)>(INPUT); match consume result.value.1 { case ?value { api.observe(&value); } case none {} }",
@@ -1213,7 +1234,10 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "mutation",
             "let result = { let mut state: api.State = { count = 0 }; yield api.mutate<(api.Receipt?)>(INPUT, &mut state); }; api.observe(&result.1);",
         ),
-        ("branches", "let result = api.branches<(api.Receipt?)>(INPUT, choice); api.observe(&result.1);"),
+        (
+            "branches",
+            "let result = api.branches<(api.Receipt?)>(INPUT, choice); api.observe(&result.1);",
+        ),
         (
             "composition",
             "let result = api.product<(u32, api.Receipt?)>(api.tuple<(api.Receipt?)>(INPUT)); api.observe(&result.value.1);",
@@ -1257,7 +1281,11 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "let value: api.Marker? = if choice { yield api.make_marker(); } else { yield api.Marker {}; }; match consume value { case ?item { api.inspect_marker(&item); } case none {} }",
             false,
         ),
-        ("array_factory", "let [left, right] = api.factory(); api.observe(&left); api.observe(&right);", true),
+        (
+            "array_factory",
+            "let [left, right] = api.factory(); api.observe(&left); api.observe(&right);",
+            true,
+        ),
         (
             "array_payload_factory",
             "let [left, right] = api.marker_factory(); api.inspect_marker(&left); api.inspect_marker(&right);",
@@ -1413,7 +1441,11 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "let result = api.extract<api.Marker>(api.marker_box()); api.inspect_marker(&result.1);",
             false,
         ),
-        ("deferred_partial_input_inactive", "let pending = api.deferred_extract<api.Marker>(api.marker_box());", true),
+        (
+            "deferred_partial_input_inactive",
+            "let pending = api.deferred_extract<api.Marker>(api.marker_box());",
+            true,
+        ),
         (
             "deferred_partial_input_awaited",
             "let result = await api.deferred_extract<api.Marker>(api.marker_box()); api.inspect_marker(&result);",
@@ -1424,9 +1456,21 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "let wrapped: api.Box<api.Marker> = { value = api.make_marker() }; let result = await api.deferred_extract<api.Marker>(wrapped); api.inspect_marker(&result);",
             true,
         ),
-        ("partial_optional_inactive", "let result = api.extract_optional<api.Marker>(api.marker_box(), false);", true),
-        ("partial_optional_active", "let result = api.extract_optional<api.Marker>(api.marker_box(), true);", false),
-        ("partial_optional_unknown", "let result = api.extract_optional<api.Marker>(api.marker_box(), choice);", false),
+        (
+            "partial_optional_inactive",
+            "let result = api.extract_optional<api.Marker>(api.marker_box(), false);",
+            true,
+        ),
+        (
+            "partial_optional_active",
+            "let result = api.extract_optional<api.Marker>(api.marker_box(), true);",
+            false,
+        ),
+        (
+            "partial_optional_unknown",
+            "let result = api.extract_optional<api.Marker>(api.marker_box(), choice);",
+            false,
+        ),
         (
             "partial_optional_inactive_path",
             "if choice { return; } let result = api.extract_optional<api.Marker>(api.marker_box(), choice);",
@@ -1472,9 +1516,21 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "let wrapped: api.Box<api.Marker> = { value = api.make_marker() }; let result = await api.deferred_extract_optional<api.Marker>(wrapped, choice); match consume result { case ?value { api.inspect_marker(&value); } case none {} }",
             true,
         ),
-        ("partial_choice_inactive", "let result = api.extract_choice<api.Marker>(api.marker_box(), false);", true),
-        ("partial_choice_active", "let result = api.extract_choice<api.Marker>(api.marker_box(), true);", false),
-        ("partial_choice_unknown", "let result = api.extract_choice<api.Marker>(api.marker_box(), choice);", false),
+        (
+            "partial_choice_inactive",
+            "let result = api.extract_choice<api.Marker>(api.marker_box(), false);",
+            true,
+        ),
+        (
+            "partial_choice_active",
+            "let result = api.extract_choice<api.Marker>(api.marker_box(), true);",
+            false,
+        ),
+        (
+            "partial_choice_unknown",
+            "let result = api.extract_choice<api.Marker>(api.marker_box(), choice);",
+            false,
+        ),
         (
             "partial_choice_inactive_path",
             "if choice { return; } let result = api.extract_choice<api.Marker>(api.marker_box(), choice);",
@@ -2304,7 +2360,11 @@ fn owned_cases() -> Vec<(String, String, bool)> {
             "let pending: Future<api.Marker> = api.only_deferred<api.Marker>(api.make_marker(), false);",
             true,
         ),
-        ("scalar_impossible_completion", "let value = api.only_return<bool>(true, false); if value {}", true),
+        (
+            "scalar_impossible_completion",
+            "let value = api.only_return<bool>(true, false); if value {}",
+            true,
+        ),
         (
             "captured_true_selector",
             "let mut selected = true; let pending = api.only_deferred<api.Marker>(api.make_marker(), selected); selected = false; let value = await pending; api.inspect_marker(&value);",
@@ -2345,7 +2405,9 @@ fn check(provider: &crate::Compilation, imported: bool, name: &str, body: &str, 
     let consumer = if imported {
         execution_consumer(
             provider,
-            &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+            &source
+                .replace("using api;", "using example.package.api;")
+                .replace("api.", "example.package.api."),
         )
     } else {
         crate::test_support::with_fixture_caller(provider, &source)
@@ -2402,7 +2464,10 @@ fn check(provider: &crate::Compilation, imported: bool, name: &str, body: &str, 
 }
 
 fn check_matrix_catalogue(names: &[&str]) {
-    assert_eq!(owned_cases().iter().map(|case| case.0.to_ascii_lowercase()).collect::<Vec<_>>(), names);
+    assert_eq!(
+        owned_cases().iter().map(|case| case.0.to_ascii_lowercase()).collect::<Vec<_>>(),
+        names
+    );
 }
 
 fn check_matrix_case(imported: bool, index: usize, expected: &str) {
@@ -2854,7 +2919,12 @@ fn produced_owned_results_survive_enclosing_scope_cleanup() {
                 ("", "", "trusted api.create()", true),
                 ("let guard = api.Guard\n{\n};", "", "trusted api.create()", true),
                 ("let guard = api.Guard\n{\n};", "release();", "trusted api.create()", true),
-                ("let guard = api.Guard\n{\n};", "release();", "api.Worker\n{\n    marker = api.Marker {}\n}", false),
+                (
+                    "let guard = api.Guard\n{\n};",
+                    "release();",
+                    "api.Worker\n{\n    marker = api.Marker {}\n}",
+                    false,
+                ),
             ] {
                 let extra_variants = if complex {
                     "Created(pos owner: Worker);\nBacking;"
@@ -3217,7 +3287,11 @@ fn values_moved_out_of_a_consumed_owner_do_not_depend_on_it() {
 
     let application = super::fixtures::memory_library_compilation([source]);
 
-    assert!(application.check_diagnostics().is_empty(), "{:#?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:#?}",
+        application.check_diagnostics()
+    );
 }
 
 #[test]
@@ -3385,7 +3459,9 @@ async func pause()
             let application = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 compilation_from_sources([declarations, source.as_str()])

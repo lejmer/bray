@@ -36,7 +36,9 @@ impl RootCancellationHandle {
     }
 
     fn request_with_source(&self, source: RootCancellationSource) -> bool {
-        let _ = self.source.compare_exchange(0, source.code(), Ordering::AcqRel, Ordering::Acquire);
+        let _ = self
+            .source
+            .compare_exchange(0, source.code(), Ordering::AcqRel, Ordering::Acquire);
 
         self.cancellation.request()
     }
@@ -115,7 +117,10 @@ mod tests {
         let mut admitted = crate::outgoing::OutgoingRecords::admit(1)
             .expect("fixture outgoing records must admit the supplied values");
 
-        assert!(matches!(execute_synchronous_root(|| 17, |_| {}, &mut admitted), RunOutcome::Completed(17)));
+        assert!(matches!(
+            execute_synchronous_root(|| 17, |_| {}, &mut admitted),
+            RunOutcome::Completed(17)
+        ));
 
         let panicked = execute_synchronous_root(|| -> i32 { panic!("root panic") }, |_| {}, &mut admitted);
 
@@ -174,6 +179,9 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(cancellation.and_then(|cancellation| cancellation.source()), Some(RootCancellationSource::Timeout));
+        assert_eq!(
+            cancellation.and_then(|cancellation| cancellation.source()),
+            Some(RootCancellationSource::Timeout)
+        );
     }
 }

@@ -49,7 +49,10 @@ pub(crate) fn acquire(asynchronous: u32, output: &mut MaybeUninit<NativeProductE
         Err(status) => return status,
     };
 
-    resources().lock().expect("execution retention remains available").insert(resource, retained.map(Arc::new));
+    resources()
+        .lock()
+        .expect("execution retention remains available")
+        .insert(resource, retained.map(Arc::new));
 
     output.write(NativeProductExecution {
         resource,
@@ -75,7 +78,10 @@ extern "C" fn with_cleanup(
 
     let cleanup = || {
         crate::native::with_static_cleanup_context(runtime.as_deref(), || {
-            assert!(body(context).is_success(), "Bray terminal work completes after its cleanup context has entered");
+            assert!(
+                body(context).is_success(),
+                "Bray terminal work completes after its cleanup context has entered"
+            );
         })
     };
 
@@ -142,7 +148,10 @@ extern "C" fn discard(execution: &NativeProductExecution, admission: usize) {
     })
     .expect("the product's retained cleanup context releases its unused admission");
 
-    assert!(status.is_success(), "formation rollback consumes its unstarted Source claim once");
+    assert!(
+        status.is_success(),
+        "formation rollback consumes its unstarted Source claim once"
+    );
 
     if !retired.is_success() {
         crate::native::record_cleanup_failure(1);

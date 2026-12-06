@@ -300,8 +300,9 @@ pub(super) fn invocation_dependency(
             crate::ExecutionDependencyTarget::selected(call)
         }
         _ => {
-            let callable =
-                selections.invoked_callable(invocation).expect("invocation dependency retains its selected callable");
+            let callable = selections
+                .invoked_callable(invocation)
+                .expect("invocation dependency retains its selected callable");
 
             let dispatch = match selection {
                 Some(SemanticSelection::Operation(operation)) => match operation.operator_target() {
@@ -432,7 +433,9 @@ pub(super) fn check_input<C: CheckerRequestContext + ?Sized>(
         panic!("input execution checking has its exact occurrence");
     };
 
-    let selection = selections.expression(expression).expect("input execution retains its selected invocation");
+    let selection = selections
+        .expression(expression)
+        .expect("input execution retains its selected invocation");
 
     let input = selection.input(ordinal).expect("input execution retains its exact input");
 

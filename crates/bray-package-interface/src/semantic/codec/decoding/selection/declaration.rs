@@ -28,7 +28,9 @@ pub(super) fn decode_callable_parameter_default(
         tables.callable_parameter_defaults.decode(record, &mut context, decode_value)?;
 
     if default.parameter() != &owner {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     }
 
     let semantics = InterfaceSemantics::new().with_declarations([], [], [default], []);
@@ -63,7 +65,9 @@ pub(super) fn decode_predicate_definition(
     }
 
     if definition.signature().owner() != owner {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     }
 
     crate::semantic::validation::validate_predicate_definition(&definition, surface)?;
@@ -87,7 +91,9 @@ pub(super) fn decode_predicate_definition(
         let template: InterfaceDeclarationTemplate = templates.decode(entry.record(), &mut context, decode_value)?;
 
         if template.owner() != &owner {
-            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+            return Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Declaration,
+            ));
         }
 
         if crate::semantic::validation::validate_predicate_template(&template)? {
@@ -109,7 +115,9 @@ fn validate_declaration_template_directory(
         .filter(|entry| entry.kind() == InterfaceSemanticRecordKind::DeclarationTemplate)
         .map(|entry| {
             if entry.section() != InterfaceSectionTag::DeclarationTemplates {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Declaration,
+                ));
             }
 
             usize::try_from(entry.record())
@@ -120,7 +128,9 @@ fn validate_declaration_template_directory(
     records.sort_unstable();
 
     if records.len() != record_count || !records.into_iter().enumerate().all(|(expected, actual)| expected == actual) {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     }
 
     Ok(())
@@ -136,11 +146,15 @@ fn declaration_record(
         .filter(|entry| entry.section() == InterfaceSectionTag::DeclarationSemantics);
 
     let Some(entry) = entries.next() else {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     };
 
     if entries.next().is_some() {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     }
 
     Ok(entry.record())

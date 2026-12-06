@@ -137,7 +137,9 @@ macro_rules! impl_overload_template_binding {
                     context
                         .imported_symbols()?
                         .and_then(|symbols| symbols.$accessor(request.owner()))
-                        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(request.symbol())))?
+                        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+                            request.symbol(),
+                        )))?
                 };
 
                 Ok(DiagnosticResult::without_diagnostics(overload_template(
@@ -225,7 +227,10 @@ fn bind_generic_declaration_template(
             }
         }
 
-        Ok(DiagnosticResult::new(GenericDeclarationTemplate::new(owner, parameters, constraints), diagnostics))
+        Ok(DiagnosticResult::new(
+            GenericDeclarationTemplate::new(owner, parameters, constraints),
+            diagnostics,
+        ))
     })
 }
 
@@ -257,7 +262,11 @@ fn bind_callable_contract_template(
 
         push_callable_contract_children(symbol, &root, &mut expressions, &mut capabilities)?;
 
-        Ok(DiagnosticResult::without_diagnostics(CallableContractTemplate::source(owner, expressions, capabilities)))
+        Ok(DiagnosticResult::without_diagnostics(CallableContractTemplate::source(
+            owner,
+            expressions,
+            capabilities,
+        )))
     })
 }
 
@@ -317,7 +326,10 @@ fn push_capabilities(
     };
 
     for path in clause.paths() {
-        output.push(DeclarationCapabilityTemplate::new(symbol_ordinal(output.len())?, SyntaxAnchor::from_node(&path)));
+        output.push(DeclarationCapabilityTemplate::new(
+            symbol_ordinal(output.len())?,
+            SyntaxAnchor::from_node(&path),
+        ));
     }
 
     Ok(())
@@ -403,7 +415,10 @@ fn bind_predicate_signature_template(
 
         let is_trusted = predicate_is_trusted(&root, owner)?;
 
-        Ok(DiagnosticResult::new(PredicateSignatureTemplate::new(owner, entries, is_trusted), diagnostics))
+        Ok(DiagnosticResult::new(
+            PredicateSignatureTemplate::new(owner, entries, is_trusted),
+            diagnostics,
+        ))
     })
 }
 
@@ -424,8 +439,9 @@ fn bind_implementation_head_template(
     implementation: ImplementationSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<ImplementationHeadTemplate>> {
     let generic = context.resolve_symbol_query(SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(
-        GenericOwnerId::try_new(implementation.into_any())
-            .ok_or(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(implementation.into_any())))?,
+        GenericOwnerId::try_new(implementation.into_any()).ok_or(BindingQueryError::Binding(
+            BindingError::GenericOwnerUnavailable(implementation.into_any()),
+        ))?,
     ))?;
 
     let subject =
@@ -434,7 +450,10 @@ fn bind_implementation_head_template(
     let trait_application =
         context.resolve_symbol_query(SymbolQueryRequest::<ImplementedTraitApplicationQuery>::new(implementation))?;
 
-    let diagnostics = generic.diagnostics().merged(subject.diagnostics()).merged(trait_application.diagnostics());
+    let diagnostics = generic
+        .diagnostics()
+        .merged(subject.diagnostics())
+        .merged(trait_application.diagnostics());
 
     // The composed head shares immutable values owned by its dependency binding_context.
     Ok(DiagnosticResult::new(
@@ -491,7 +510,10 @@ fn bind_default_template(
             ));
         }
 
-        return Ok(DiagnosticResult::new(UnevaluatedDefaultTemplate::Resolved, imported.diagnostics().clone()));
+        return Ok(DiagnosticResult::new(
+            UnevaluatedDefaultTemplate::Resolved,
+            imported.diagnostics().clone(),
+        ));
     }
 
     with_declaration_root(context, owner, |root| {
@@ -514,23 +536,26 @@ fn bind_compiler_known_callable_parameter_default(
     context: &CompilationBindingContext<'_>,
     parameter: CallableParameterSymbolId,
 ) -> BindingQueryResult<DiagnosticResult<UnevaluatedDefaultTemplate>> {
-    let parameter_symbol = context
-        .symbols
-        .callable_parameter(parameter)
-        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
+    let parameter_symbol = context.symbols.callable_parameter(parameter).ok_or(BindingQueryError::Binding(
+        BindingError::SymbolRecordUnavailable(parameter.into()),
+    ))?;
 
     let surface = declaration_callable_surface(context, parameter_symbol.owner().into_any())?;
 
-    let parameter = surface.parameters.parameters().nth(parameter_symbol.ordinal() as usize).ok_or_else(|| {
-        binding_contract(
-            crate::compilation::SemanticQueryContext::Symbol(parameter.into()),
-            crate::compilation::SemanticQueryViolation::CountMismatch {
-                data: crate::compilation::SemanticDataKind::CallableSignature,
-                expected: parameter_symbol.ordinal() as usize + 1,
-                actual: surface.parameters.parameters().count(),
-            },
-        )
-    })?;
+    let parameter = surface
+        .parameters
+        .parameters()
+        .nth(parameter_symbol.ordinal() as usize)
+        .ok_or_else(|| {
+            binding_contract(
+                crate::compilation::SemanticQueryContext::Symbol(parameter.into()),
+                crate::compilation::SemanticQueryViolation::CountMismatch {
+                    data: crate::compilation::SemanticDataKind::CallableSignature,
+                    expected: parameter_symbol.ordinal() as usize + 1,
+                    actual: surface.parameters.parameters().count(),
+                },
+            )
+        })?;
 
     let default = parameter
         .expression()
@@ -664,13 +689,18 @@ overload choose_any = {fast}
             panic!("function must be a generic declaration owner");
         };
 
-        let generic =
-            resolved_query(&binding_context, SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner));
+        let generic = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(owner),
+        );
 
         assert_eq!(generic.value().parameters().len(), 2);
         assert_eq!(generic.value().constraints().len(), 1);
 
-        assert_eq!(expression_text(&compilation, generic.value().constraints()[0].expression()), "count > 0");
+        assert_eq!(
+            expression_text(&compilation, generic.value().constraints()[0].expression()),
+            "count > 0"
+        );
 
         let contract = resolved_query(
             &binding_context,
@@ -743,11 +773,15 @@ overload choose_any = {fast}
 
         let overload = source_id(symbols.callable_overloads(), |symbol| symbol.origin(), |symbol| symbol.id());
 
-        let first =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload));
+        let first = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload),
+        );
 
-        let second =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload));
+        let second = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableOverloadTemplateQuery>::new(overload),
+        );
 
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(first.value().arms().len(), 1);
@@ -884,8 +918,10 @@ overload choose_any = {fast}
             panic!("imported function must be a generic declaration owner");
         };
 
-        let generic =
-            resolved_query(&binding_context, SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner));
+        let generic = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(generic_owner),
+        );
 
         assert_eq!(generic.value().parameters().len(), 2);
         assert_eq!(generic.value().constraints().len(), 1);

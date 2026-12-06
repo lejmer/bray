@@ -48,7 +48,10 @@ pub(super) fn infer_box<C>(
         add_operand_expectation(request, Some(operand), Some(target), variables, inference);
     }
 
-    let Some(target) = expected.map(|(_, target)| target).or_else(|| inference.evidence(operand_variable)) else {
+    let Some(target) = expected
+        .map(|(_, target)| target)
+        .or_else(|| inference.evidence(operand_variable))
+    else {
         return;
     };
 

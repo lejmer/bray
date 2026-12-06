@@ -63,8 +63,10 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
         let expression = invocation.expression().expect("implicit result has its source owner");
 
-        let selection =
-            self.selections.expression(expression).expect("implicit invocation retains its selected protocol");
+        let selection = self
+            .selections
+            .expression(expression)
+            .expect("implicit invocation retains its selected protocol");
 
         if matches!(invocation, bray_bound_tree::BoundExecutionSite::ScopedEnter(_))
             && let SemanticSelection::ScopedUse(scoped) = selection
@@ -72,14 +74,21 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
             return self.scoped_values(scoped);
         }
 
-        let callable = self.selections.invoked_callable(invocation).expect("implicit invocation retains its callable");
+        let callable = self
+            .selections
+            .invoked_callable(invocation)
+            .expect("implicit invocation retains its callable");
 
-        let template = self.request.callable_result_dependencies(callable.definition().callable_symbol())?;
+        let template = self
+            .request
+            .callable_result_dependencies(callable.definition().callable_symbol())?;
 
         let template =
             crate::dependency::returned::resolved_result_template(self.request, Some(callable), template, None)?;
 
-        self.mapped_result_values(template.requirements(), |root| selection.invocation_input_site(invocation, root))
+        self.mapped_result_values(template.requirements(), |root| {
+            selection.invocation_input_site(invocation, root)
+        })
     }
 
     pub(super) fn scoped_values(
@@ -169,38 +178,41 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
         let inputs = crate::dependency::call::operation_inputs(self.request.view(), expression, operation);
 
-        Ok(crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
-            let Some((_, input)) = inputs.iter().find(|(root, _)| *root == subject.subject_root()) else {
-                return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
-            };
+        Ok(
+            crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
+                let Some((_, input)) = inputs.iter().find(|(root, _)| *root == subject.subject_root()) else {
+                    return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
+                };
 
-            match *input {
-                crate::dependency::call::OperationInput::Borrow(operand, _)
-                    if role == crate::dependency::witness::RequirementMappingRole::InputValue
-                        && kind == DependencyRequirementKind::ValueDependencies
-                        && subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver =>
-                {
-                    Ok(self.copied_values(operand, subject.projections())?.into_iter().collect())
+                match *input {
+                    crate::dependency::call::OperationInput::Borrow(operand, _)
+                        if role == crate::dependency::witness::RequirementMappingRole::InputValue
+                            && kind == DependencyRequirementKind::ValueDependencies
+                            && subject.subject_root() == bray_symbols::DependencySubjectRoot::Receiver =>
+                    {
+                        Ok(self.copied_values(operand, subject.projections())?.into_iter().collect())
+                    }
+                    crate::dependency::call::OperationInput::Borrow(operand, _)
+                        if kind == DependencyRequirementKind::ValueDependencies
+                            && !subject.projections().is_empty() =>
+                    {
+                        self.mapped_input_values(operand, subject.projections(), kind)
+                    }
+                    crate::dependency::call::OperationInput::Borrow(operand, _) => {
+                        Ok(self.borrowed_values(operand, subject.projections()).into_iter().collect())
+                    }
+                    crate::dependency::call::OperationInput::Value(operand) => {
+                        self.mapped_site_values(operand, subject.projections(), kind)
+                    }
+                    crate::dependency::call::OperationInput::Nullable(Some(operand)) => {
+                        self.mapped_input_values(operand, subject.projections(), kind)
+                    }
+                    crate::dependency::call::OperationInput::Nullable(None) => Ok(Vec::new()),
                 }
-                crate::dependency::call::OperationInput::Borrow(operand, _)
-                    if kind == DependencyRequirementKind::ValueDependencies && !subject.projections().is_empty() =>
-                {
-                    self.mapped_input_values(operand, subject.projections(), kind)
-                }
-                crate::dependency::call::OperationInput::Borrow(operand, _) => {
-                    Ok(self.borrowed_values(operand, subject.projections()).into_iter().collect())
-                }
-                crate::dependency::call::OperationInput::Value(operand) => {
-                    self.mapped_site_values(operand, subject.projections(), kind)
-                }
-                crate::dependency::call::OperationInput::Nullable(Some(operand)) => {
-                    self.mapped_input_values(operand, subject.projections(), kind)
-                }
-                crate::dependency::call::OperationInput::Nullable(None) => Ok(Vec::new()),
-            }
-        })?
-        .into_iter()
-        .collect())
+            })?
+            .into_iter()
+            .collect(),
+        )
     }
 
     pub(super) fn mapped_result_values(
@@ -208,22 +220,24 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         requirements: &[DependencyRequirement],
         argument: impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_bound_tree::BoundExecutionSite>,
     ) -> Result<BTreeSet<DependencyRequirement>, CheckerQueryError<C::UpstreamError>> {
-        Ok(crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
-            let Some(argument) = argument(subject.subject_root()) else {
-                return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
-            };
+        Ok(
+            crate::dependency::witness::map_requirements(requirements, &mut |subject, kind, role| {
+                let Some(argument) = argument(subject.subject_root()) else {
+                    return Ok(vec![DependencyRequirement::direct(subject.clone(), kind)]);
+                };
 
-            if role == crate::dependency::witness::RequirementMappingRole::InputValue
-                && kind == DependencyRequirementKind::ValueDependencies
-                && let Some(receiver) = self.borrowed_input_receiver(argument)
-            {
-                return Ok(self.copied_values(receiver, subject.projections())?.into_iter().collect());
-            }
+                if role == crate::dependency::witness::RequirementMappingRole::InputValue
+                    && kind == DependencyRequirementKind::ValueDependencies
+                    && let Some(receiver) = self.borrowed_input_receiver(argument)
+                {
+                    return Ok(self.copied_values(receiver, subject.projections())?.into_iter().collect());
+                }
 
-            self.mapped_site_values(argument, subject.projections(), kind)
-        })?
-        .into_iter()
-        .collect())
+                self.mapped_site_values(argument, subject.projections(), kind)
+            })?
+            .into_iter()
+            .collect(),
+        )
     }
     pub(super) fn mapped_input_values(
         &self,
@@ -240,7 +254,10 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         // especially when the containing value is consumed.
         if !matches!(kind, DependencyRequirementKind::BorrowCapabilityActive(_))
             && self.types.expression(argument).is_some_and(|ty| {
-                matches!(self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Borrow { .. })
+                matches!(
+                    self.request.semantic_values().type_data(ty.ty()),
+                    bray_symbols::TypeData::Borrow { .. }
+                )
             })
         {
             return Ok(self.projected_values(argument, path).into_iter().collect());

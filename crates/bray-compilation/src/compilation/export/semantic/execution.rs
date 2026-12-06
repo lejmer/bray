@@ -27,13 +27,25 @@ pub(super) fn callable_contracts(
         let key =
             CompilationFactKey::from(SymbolQueryKey::new(callable.into_any(), SymbolQueryKind::CallableContracts));
 
-        compilation.state.fact_runtime.check_request_cycle(&key).map_err(super::super::fact_query_export_error)?;
+        compilation
+            .state
+            .fact_runtime
+            .check_request_cycle(&key)
+            .map_err(super::super::fact_query_export_error)?;
 
-        compilation.state.cancellation.check().map_err(super::super::fact_query_export_error)?;
+        compilation
+            .state
+            .cancellation
+            .check()
+            .map_err(super::super::fact_query_export_error)?;
 
         let contract = resolved.get(&symbol).ok_or_else(|| super::templates::incomplete(symbol))?;
 
-        compilation.state.fact_runtime.record_completed_request(&key).map_err(super::super::fact_query_export_error)?;
+        compilation
+            .state
+            .fact_runtime
+            .record_completed_request(&key)
+            .map_err(super::super::fact_query_export_error)?;
 
         if contract.diagnostics().has_errors() {
             return Err(super::templates::incomplete(symbol));

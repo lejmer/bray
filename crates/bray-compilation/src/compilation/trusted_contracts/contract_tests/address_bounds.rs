@@ -151,7 +151,11 @@ fn independent_returned_address_does_not_inherit_unused_input_bounds() {
         "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:#?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:#?}",
+        application.check_diagnostics()
+    );
 }
 
 #[test]
@@ -343,8 +347,14 @@ fn awaited_address_guarantees_keep_their_original_storage_bounds() {
 #[test]
 fn indirect_owned_inputs_keep_address_bounds_through_callable_values() {
     for (body, valid) in [
-        ("let payload: u32 = 0; let pointer = trusted derive(produce(&payload)); observe(pointer);", true),
-        ("let pointer = { let payload: u32 = 0; yield trusted derive(produce(&payload)); }; observe(pointer);", false),
+        (
+            "let payload: u32 = 0; let pointer = trusted derive(produce(&payload)); observe(pointer);",
+            true,
+        ),
+        (
+            "let pointer = { let payload: u32 = 0; yield trusted derive(produce(&payload)); }; observe(pointer);",
+            false,
+        ),
     ] {
         let application = compilation(&format!(
             r#"
@@ -455,10 +465,22 @@ fn input_address_postconditions_preserve_independent_field_origins() {
     for (call, returned) in [
         ("set(&mut values, &expired, &retained);", false),
         ("values.set(&expired, &retained);", false),
-        ("let sources = produce(&expired, &retained); copy_owned(&mut values, sources);", false),
-        ("let sources = produce(&expired, &retained); copy_borrowed(&mut values, &sources);", false),
-        ("let sources = produce(&expired, &retained); derive_owned(&mut values, sources);", false),
-        ("let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);", false),
+        (
+            "let sources = produce(&expired, &retained); copy_owned(&mut values, sources);",
+            false,
+        ),
+        (
+            "let sources = produce(&expired, &retained); copy_borrowed(&mut values, &sources);",
+            false,
+        ),
+        (
+            "let sources = produce(&expired, &retained); derive_owned(&mut values, sources);",
+            false,
+        ),
+        (
+            "let sources = produce(&expired, &retained); derive_borrowed(&mut values, &sources);",
+            false,
+        ),
         ("let sources = produce(&expired, &retained); yield copy_from(&sources);", true),
     ] {
         for (field, valid) in [("left", false), ("right", true)] {

@@ -203,7 +203,10 @@ mod tests {
         let plan = archive_plan(
             &identity,
             target(TargetArchitecture::X86_64, ObjectFormat::Elf),
-            [(second.path(), LinkInputKind::Bitcode), (first.path(), LinkInputKind::RelocatableObject)],
+            [
+                (second.path(), LinkInputKind::Bitcode),
+                (first.path(), LinkInputKind::RelocatableObject),
+            ],
             output.path(),
         );
 
@@ -235,7 +238,10 @@ mod tests {
 
         assert_eq!(
             invocation.environment(),
-            [(OsString::from("A_VAR"), OsString::from("first")), (OsString::from("Z_VAR"), OsString::from("last")),]
+            [
+                (OsString::from("A_VAR"), OsString::from("first")),
+                (OsString::from("Z_VAR"), OsString::from("last")),
+            ]
         );
 
         assert_eq!(invocation.response_files().len(), 1);
@@ -480,7 +486,10 @@ mod tests {
             ))),
         );
 
-        assert_eq!(exhausted.link(&plan, &|| false).status(), &LinkStatus::Failed(LinkFailure::Invocation));
+        assert_eq!(
+            exhausted.link(&plan, &|| false).status(),
+            &LinkStatus::Failed(LinkFailure::Invocation)
+        );
 
         let tool_failure = driver(
             identity,
@@ -512,7 +521,10 @@ mod tests {
         LlvmArchiveDriver::try_new(
             identity,
             "toolchain/llvm-ar",
-            [(OsString::from("Z_VAR"), OsString::from("last")), (OsString::from("A_VAR"), OsString::from("first"))],
+            [
+                (OsString::from("Z_VAR"), OsString::from("last")),
+                (OsString::from("A_VAR"), OsString::from("first")),
+            ],
             None,
             host,
         )
@@ -566,7 +578,9 @@ mod tests {
 
         configure(&mut builder);
 
-        builder.finish().unwrap_or_else(|error| panic!("test archive plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test archive plan must be valid: {error:?}"))
     }
 
     fn archive_policy(

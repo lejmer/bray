@@ -55,7 +55,10 @@ fn format_english_implementation_family(family: &DiagnosticImplementationFamily)
         }
     };
 
-    format!("the {subject} family for {}", format_english_interface_symbol_identity(family.trait_definition()))
+    format!(
+        "the {subject} family for {}",
+        format_english_interface_symbol_identity(family.trait_definition())
+    )
 }
 
 pub(crate) fn format_english_callable_overload_problem(problem: &DiagnosticCallableOverloadProblem) -> String {
@@ -72,7 +75,10 @@ pub(crate) fn format_english_callable_overload_problem(problem: &DiagnosticCalla
             format_english_callable_overload_context(required),
         ),
         DiagnosticCallableOverloadProblem::DuplicateArm { arm } => {
-            format!("{} appears more than once in this overload family", format_english_callable_overload_arm(arm),)
+            format!(
+                "{} appears more than once in this overload family",
+                format_english_callable_overload_arm(arm),
+            )
         }
         DiagnosticCallableOverloadProblem::ConflictingFamilies { arm, first, second } => format!(
             "{} belongs to both {} and {}",
@@ -89,7 +95,12 @@ pub(crate) fn format_english_callable_overload_problem(problem: &DiagnosticCalla
 }
 
 fn format_english_callable_overload_arm(arm: &DiagnosticCallableOverloadArm) -> String {
-    let parameters = arm.parameter_types().iter().map(format_english_type).collect::<Vec<_>>().join(", ");
+    let parameters = arm
+        .parameter_types()
+        .iter()
+        .map(format_english_type)
+        .collect::<Vec<_>>()
+        .join(", ");
 
     let receiver = if arm.has_receiver() {
         "receiver, "

@@ -29,7 +29,9 @@ impl RuntimeThread {
     /// Observes a nonzero identity supplied by a resident native runtime.
     /// The view owns no attachment and grants no initialization authority.
     pub fn from_native_identity(identity: u64) -> Option<Self> {
-        NonZeroU64::new(identity).map(RuntimeThreadId).map(|id| Self { id, thread_bound: PhantomData })
+        NonZeroU64::new(identity)
+            .map(RuntimeThreadId)
+            .map(|id| Self { id, thread_bound: PhantomData })
     }
 
     /// Returns this initialized thread's process-local identity.
@@ -135,14 +137,20 @@ mod tests {
         })
         .expect("native thread must spawn");
 
-        assert!(matches!(worker.join().expect("native thread must join"), NativeThreadOutcome::Completed(42)));
+        assert!(matches!(
+            worker.join().expect("native thread must join"),
+            NativeThreadOutcome::Completed(42)
+        ));
     }
 
     #[test]
     fn native_thread_panics_do_not_cross_the_join_boundary() {
         let worker = NativeThread::spawn(None, || panic!("test panic")).expect("native thread must spawn");
 
-        assert!(matches!(worker.join().expect("native thread must join"), NativeThreadOutcome::Panicked));
+        assert!(matches!(
+            worker.join().expect("native thread must join"),
+            NativeThreadOutcome::Panicked
+        ));
     }
 
     #[test]

@@ -79,7 +79,9 @@ impl Lowerer<'_> {
 
             let cancellation = self.suspension_cleanup_edge(&source, body.into(), self.initial_frame_retention())?;
 
-            let resume = self.builder.push_block(Self::retained_source(&source), bray_ir::MirBlockKind::Ordinary)?;
+            let resume = self
+                .builder
+                .push_block(Self::retained_source(&source), bray_ir::MirBlockKind::Ordinary)?;
 
             self.branch_frame_cancellation(current, &source, MirEdge::new(resume, []), cancellation)?;
 
@@ -191,7 +193,10 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<LoweredExpression, LoweringError> {
         if binding.is_recovered() {
-            panic!("lowering contract violation: RecoveredBoundNode {value:?}", value = binding.pattern());
+            panic!(
+                "lowering contract violation: RecoveredBoundNode {value:?}",
+                value = binding.pattern()
+            );
         }
 
         let initializer = self.lower_expression(binding.initializer(), current)?;
@@ -205,12 +210,20 @@ impl Lowerer<'_> {
         }
 
         let Some(mut value) = initializer.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = binding.initializer());
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = binding.initializer()
+            );
         };
 
         let source = self.source(binding.origin());
 
-        if let Some(declared) = self.input.patterns().pattern(binding.pattern()).map(|pattern| pattern.input_type()) {
+        if let Some(declared) = self
+            .input
+            .patterns()
+            .pattern(binding.pattern())
+            .map(|pattern| pattern.input_type())
+        {
             let initializer_type = self.expression_type(binding.initializer());
 
             value = self

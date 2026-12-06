@@ -95,7 +95,8 @@ impl Comparison {
         if holds {
             Some((self.left, self.right, self.limit.clone()))
         } else {
-            self.integer.then(|| (self.right, self.left, Limit::new(-&self.limit.offset - 1)))
+            self.integer
+                .then(|| (self.right, self.left, Limit::new(-&self.limit.offset - 1)))
         }
     }
 }
@@ -217,7 +218,9 @@ impl Terms {
             return None;
         };
 
-        (*factor == BigInt::from(1) && *other == operator).then(|| operands.clone().try_into().ok()).flatten()
+        (*factor == BigInt::from(1) && *other == operator)
+            .then(|| operands.clone().try_into().ok())
+            .flatten()
     }
 
     pub(super) fn term(&mut self, value: &ExecutionCondition, types: &ValueTypes) -> Term {
@@ -339,8 +342,10 @@ impl Terms {
             let shifted = shifts
                 .iter()
                 .filter_map(|pairs| {
-                    let least =
-                        pairs.iter().filter_map(|(left, right)| limits.between(*left, *right).cloned()).min()?;
+                    let least = pairs
+                        .iter()
+                        .filter_map(|(left, right)| limits.between(*left, *right).cloned())
+                        .min()?;
 
                     Some((pairs, least))
                 })
@@ -383,7 +388,10 @@ impl Terms {
         for left in (0..sums.len()).filter(|id| !is_value(&sums[*id])) {
             for right in (0..sums.len()).filter(|right| *right < left || is_value(&sums[*right])) {
                 for (left, right) in [(left, right), (right, left)] {
-                    pairs.entry(difference(&sums[left], &sums[right])).or_default().push((left, right));
+                    pairs
+                        .entry(difference(&sums[left], &sums[right]))
+                        .or_default()
+                        .push((left, right));
                 }
             }
         }
@@ -392,7 +400,10 @@ impl Terms {
             let (positive, negative) = difference.iter().partition::<Vec<_>, _>(|(_, factor)| *factor > BigInt::ZERO);
 
             let [positive, negative] = [positive, negative].map(|parts| {
-                parts.into_iter().map(|(part, factor)| (*part, factor.magnitude().clone().into())).collect::<Sum>()
+                parts
+                    .into_iter()
+                    .map(|(part, factor)| (*part, factor.magnitude().clone().into()))
+                    .collect::<Sum>()
             });
 
             if is_value(&positive)
@@ -425,8 +436,10 @@ impl Terms {
         };
 
         for (part, factor) in sum {
-            let single =
-                self.sums.get(&vec![(*part, BigInt::from(1))]).expect("each part of a sum is a value of its own");
+            let single = self
+                .sums
+                .get(&vec![(*part, BigInt::from(1))])
+                .expect("each part of a sum is a value of its own");
 
             let mut part = limits.range(&Term { sum: single, constant: BigInt::ZERO });
 
@@ -547,12 +560,18 @@ impl Limits {
             .iter()
             .enumerate()
             .flat_map(|(from, edges)| {
-                edges.iter().filter(|(_, limit)| !limit.inclusive).map(move |(to, limit)| (from, *to, limit.clone()))
+                edges
+                    .iter()
+                    .filter(|(_, limit)| !limit.inclusive)
+                    .map(move |(to, limit)| (from, *to, limit.clone()))
             })
             .collect::<Vec<_>>();
 
         strict.into_iter().all(|(from, to, limit)| {
-            from != to && self.between(to, from).is_none_or(|back| &back.offset + limit.offset > BigInt::ZERO)
+            from != to
+                && self
+                    .between(to, from)
+                    .is_none_or(|back| &back.offset + limit.offset > BigInt::ZERO)
         })
     }
 
@@ -627,7 +646,10 @@ impl Limits {
 
         let difference = &right.constant - &left.constant;
 
-        self.between(left.sum, right.sum).is_some_and(|limit| limit.offset <= difference)
-            && self.between(right.sum, left.sum).is_some_and(|limit| limit.offset <= -difference)
+        self.between(left.sum, right.sum)
+            .is_some_and(|limit| limit.offset <= difference)
+            && self
+                .between(right.sum, left.sum)
+                .is_some_and(|limit| limit.offset <= -difference)
     }
 }

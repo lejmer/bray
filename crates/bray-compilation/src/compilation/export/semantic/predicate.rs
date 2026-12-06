@@ -43,9 +43,10 @@ pub(super) fn export_predicate_semantics(
         return Err(incomplete(symbol));
     }
 
-    semantics
-        .predicate_definitions
-        .push(InterfacePredicateDefinition::new(export.value(signature.value())?, export.value(&definition)?));
+    semantics.predicate_definitions.push(InterfacePredicateDefinition::new(
+        export.value(signature.value())?,
+        export.value(&definition)?,
+    ));
 
     let PredicateDefinitionState::Defined(meaning) = definition else {
         return Ok(());

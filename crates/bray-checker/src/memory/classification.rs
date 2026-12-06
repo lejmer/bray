@@ -60,8 +60,10 @@ fn classify_core_operation<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    if matches!(hook, ImplementationHook::CallableFromPointer | ImplementationHook::PointerFromCallable)
-        && !validate_callable_address_type(request, hook, types, expression, diagnostics)?
+    if matches!(
+        hook,
+        ImplementationHook::CallableFromPointer | ImplementationHook::PointerFromCallable
+    ) && !validate_callable_address_type(request, hook, types, expression, diagnostics)?
     {
         return Ok(None);
     }
@@ -761,7 +763,11 @@ mod tests {
             let mut diagnostics = DiagnosticBag::new();
 
             let cases = [
-                (ImplementationHook::UninitNew, vec![ty], CheckedMemoryOperationKind::UninitNew { element: ty }),
+                (
+                    ImplementationHook::UninitNew,
+                    vec![ty],
+                    CheckedMemoryOperationKind::UninitNew { element: ty },
+                ),
                 (
                     ImplementationHook::UninitPointer,
                     vec![ty],
@@ -772,13 +778,21 @@ mod tests {
                     vec![ty],
                     CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Mutable, element: ty },
                 ),
-                (ImplementationHook::UninitWrite, vec![ty], CheckedMemoryOperationKind::UninitWrite { element: ty }),
+                (
+                    ImplementationHook::UninitWrite,
+                    vec![ty],
+                    CheckedMemoryOperationKind::UninitWrite { element: ty },
+                ),
                 (
                     ImplementationHook::UninitAssumeInitialized,
                     vec![ty],
                     CheckedMemoryOperationKind::UninitAssumeInitialized { element: ty },
                 ),
-                (ImplementationHook::UninitMove, vec![ty], CheckedMemoryOperationKind::UninitMove { element: ty }),
+                (
+                    ImplementationHook::UninitMove,
+                    vec![ty],
+                    CheckedMemoryOperationKind::UninitMove { element: ty },
+                ),
                 (
                     ImplementationHook::BorrowFrom,
                     vec![ty, ty],
@@ -799,8 +813,16 @@ mod tests {
                     vec![ty],
                     CheckedMemoryOperationKind::Address { kind: MemoryAddressKind::Mutable, pointee: ty },
                 ),
-                (ImplementationHook::RawPointerNull, vec![ty], CheckedMemoryOperationKind::Null { pointee: ty }),
-                (ImplementationHook::RawPointerIsNull, vec![ty], CheckedMemoryOperationKind::IsNull { pointee: ty }),
+                (
+                    ImplementationHook::RawPointerNull,
+                    vec![ty],
+                    CheckedMemoryOperationKind::Null { pointee: ty },
+                ),
+                (
+                    ImplementationHook::RawPointerIsNull,
+                    vec![ty],
+                    CheckedMemoryOperationKind::IsNull { pointee: ty },
+                ),
                 (
                     ImplementationHook::RawPointerOffset,
                     vec![ty],
@@ -821,7 +843,11 @@ mod tests {
                     vec![ty],
                     CheckedMemoryOperationKind::Read { pointee: ty, kind: MemoryReadKind::Copy },
                 ),
-                (ImplementationHook::RawPointerWrite, vec![ty], CheckedMemoryOperationKind::Write { pointee: ty }),
+                (
+                    ImplementationHook::RawPointerWrite,
+                    vec![ty],
+                    CheckedMemoryOperationKind::Write { pointee: ty },
+                ),
                 (
                     ImplementationHook::MemoryCopy,
                     vec![ty],
@@ -853,7 +879,11 @@ mod tests {
                     CheckedMemoryOperationKind::LayoutQuery { ty, kind: MemoryLayoutQueryKind::Layout },
                 ),
                 (ImplementationHook::RawAllocate, vec![], CheckedMemoryOperationKind::RawAllocate),
-                (ImplementationHook::RawDeallocate, vec![], CheckedMemoryOperationKind::RawDeallocate),
+                (
+                    ImplementationHook::RawDeallocate,
+                    vec![],
+                    CheckedMemoryOperationKind::RawDeallocate,
+                ),
                 (ImplementationHook::Allocate, vec![], CheckedMemoryOperationKind::Allocate),
                 (ImplementationHook::Deallocate, vec![], CheckedMemoryOperationKind::Deallocate),
             ];
@@ -906,7 +936,10 @@ mod tests {
 
             assert_eq!(
                 copy,
-                Ok(Some(CheckedMemoryOperationKind::Read { pointee: copyable, kind: MemoryReadKind::Copy }))
+                Ok(Some(CheckedMemoryOperationKind::Read {
+                    pointee: copyable,
+                    kind: MemoryReadKind::Copy
+                }))
             );
 
             assert_eq!(moved, Ok(None));
@@ -926,8 +959,9 @@ mod tests {
     #[test]
     fn raw_buffer_prefix_operations_reject_dynamically_sized_elements() {
         with_request(|request| {
-            let element =
-                semantic_values().intern_type(TypeData::Slice(error_type())).expect("slice element type must intern");
+            let element = semantic_values()
+                .intern_type(TypeData::Slice(error_type()))
+                .expect("slice element type must intern");
 
             let expression = first_expression(request);
             let mut read_kinds = BTreeMap::new();
@@ -958,9 +992,14 @@ mod tests {
     #[test]
     fn native_code_addresses_cannot_construct_async_factories() {
         with_request(|request| {
-            let dependency = crate::test_support::empty_callable_phase_behaviors().dependency_contracts().invocation();
+            let dependency = crate::test_support::empty_callable_phase_behaviors()
+                .dependency_contracts()
+                .invocation();
 
-            for abi in [bray_symbols::CallableAbi::C, bray_symbols::CallableAbi::System] {
+            for abi in [
+                bray_symbols::CallableAbi::C,
+                bray_symbols::CallableAbi::System,
+            ] {
                 let callable = bray_symbols::CallableTypeData::new(
                     [],
                     error_type(),
@@ -970,10 +1009,14 @@ mod tests {
                     bray_symbols::CallableDependencyContracts::asynchronous(dependency, dependency),
                 );
 
-                let ty =
-                    semantic_values().intern_type(TypeData::Callable(callable)).expect("fixture type must be interned");
+                let ty = semantic_values()
+                    .intern_type(TypeData::Callable(callable))
+                    .expect("fixture type must be interned");
 
-                for hook in [ImplementationHook::CallableFromPointer, ImplementationHook::PointerFromCallable] {
+                for hook in [
+                    ImplementationHook::CallableFromPointer,
+                    ImplementationHook::PointerFromCallable,
+                ] {
                     let mut diagnostics = DiagnosticBag::new();
 
                     let operation = classify_operation(
@@ -1017,8 +1060,14 @@ mod tests {
                 .intern_constant_term(bray_symbols::ConstantTermData::Value(truth))
                 .expect("fixture Boolean term must be valid");
 
-            for property in [bray_symbols::ExecutionProperty::Pure, bray_symbols::ExecutionProperty::Total] {
-                for abi in [bray_symbols::CallableAbi::C, bray_symbols::CallableAbi::System] {
+            for property in [
+                bray_symbols::ExecutionProperty::Pure,
+                bray_symbols::ExecutionProperty::Total,
+            ] {
+                for abi in [
+                    bray_symbols::CallableAbi::C,
+                    bray_symbols::CallableAbi::System,
+                ] {
                     for guarded in [false, true] {
                         let phases = crate::test_support::empty_callable_phase_behaviors();
 
@@ -1135,15 +1184,24 @@ mod tests {
                 .intern_type(TypeData::TypeParameter(parameter))
                 .unwrap_or_else(|error| panic!("generic parameter type must intern: {error:?}"));
 
-            assert_eq!(crate::representation::type_supports_complete_fixed_layout(request.context(), ty), Ok(true));
+            assert_eq!(
+                crate::representation::type_supports_complete_fixed_layout(request.context(), ty),
+                Ok(true)
+            );
 
-            assert_eq!(crate::representation::type_supports_flexible_c_layout(request.context(), ty), Ok(true));
+            assert_eq!(
+                crate::representation::type_supports_flexible_c_layout(request.context(), ty),
+                Ok(true)
+            );
         });
     }
 
     fn with_request<T>(action: impl FnOnce(CheckerUnitView<'_, TestCheckerContext>) -> T) -> T {
         let (unit, _) = expression_unit(BoundUnitId::new(41), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let entry = callable_entry(unit.key());

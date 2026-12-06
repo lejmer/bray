@@ -79,7 +79,10 @@ impl Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::TraitImplementationConformance(implementation),
             cancellation,
-            || self.compute_trait_implementation_conformance(implementation, cancellation).map(Arc::new),
+            || {
+                self.compute_trait_implementation_conformance(implementation, cancellation)
+                    .map(Arc::new)
+            },
         )?;
 
         Ok(Arc::clone(result))
@@ -179,8 +182,10 @@ impl Compilation {
 
             let slot = member_slot(symbols, imported, requirement.symbol(), requirement_kind(requirement))?;
 
-            if !matches!(requirement, TraitMemberRequirementId::Finalizer(_) | TraitMemberRequirementId::Destructor(_))
-            {
+            if !matches!(
+                requirement,
+                TraitMemberRequirementId::Finalizer(_) | TraitMemberRequirementId::Destructor(_)
+            ) {
                 requirement_slots.insert(slot.clone());
             }
 
@@ -707,13 +712,49 @@ fn trait_requirements(trait_symbol: &bray_symbols::TraitSymbol) -> Vec<TraitMemb
         .iter()
         .copied()
         .map(TraitMemberRequirementId::Callable)
-        .chain(trait_symbol.constant_members().iter().copied().map(TraitMemberRequirementId::Constant))
+        .chain(
+            trait_symbol
+                .constant_members()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::Constant),
+        )
         .chain(trait_symbol.type_members().iter().copied().map(TraitMemberRequirementId::Type))
-        .chain(trait_symbol.predicate_members().iter().copied().map(TraitMemberRequirementId::Predicate))
-        .chain(trait_symbol.finalizer_requirements().iter().copied().map(TraitMemberRequirementId::Finalizer))
-        .chain(trait_symbol.destructor_requirements().iter().copied().map(TraitMemberRequirementId::Destructor))
-        .chain(trait_symbol.scope_enter_requirements().iter().copied().map(TraitMemberRequirementId::ScopeEnter))
-        .chain(trait_symbol.scope_exit_requirements().iter().copied().map(TraitMemberRequirementId::ScopeExit))
+        .chain(
+            trait_symbol
+                .predicate_members()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::Predicate),
+        )
+        .chain(
+            trait_symbol
+                .finalizer_requirements()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::Finalizer),
+        )
+        .chain(
+            trait_symbol
+                .destructor_requirements()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::Destructor),
+        )
+        .chain(
+            trait_symbol
+                .scope_enter_requirements()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::ScopeEnter),
+        )
+        .chain(
+            trait_symbol
+                .scope_exit_requirements()
+                .iter()
+                .copied()
+                .map(TraitMemberRequirementId::ScopeExit),
+        )
         .collect()
 }
 
@@ -737,20 +778,68 @@ fn implementation_fulfillments(
                 .iter()
                 .copied()
                 .map(TraitMemberFulfillmentId::Callable)
-                .chain(implementation.constant_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Constant))
-                .chain(implementation.type_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Type))
-                .chain(implementation.predicate_fulfillments().iter().copied().map(TraitMemberFulfillmentId::Predicate))
-                .chain(implementation.constructors().iter().copied().map(TraitMemberFulfillmentId::Constructor))
                 .chain(
-                    implementation.callable_overloads().iter().copied().map(TraitMemberFulfillmentId::CallableOverload),
-                )
-                .chain(implementation.finalizers().iter().copied().map(TraitMemberFulfillmentId::Finalizer))
-                .chain(implementation.destructors().iter().copied().map(TraitMemberFulfillmentId::Destructor))
-                .chain(
-                    implementation.scope_enter_fulfillments().iter().copied().map(TraitMemberFulfillmentId::ScopeEnter),
+                    implementation
+                        .constant_fulfillments()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Constant),
                 )
                 .chain(
-                    implementation.scope_exit_fulfillments().iter().copied().map(TraitMemberFulfillmentId::ScopeExit),
+                    implementation
+                        .type_fulfillments()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Type),
+                )
+                .chain(
+                    implementation
+                        .predicate_fulfillments()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Predicate),
+                )
+                .chain(
+                    implementation
+                        .constructors()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Constructor),
+                )
+                .chain(
+                    implementation
+                        .callable_overloads()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::CallableOverload),
+                )
+                .chain(
+                    implementation
+                        .finalizers()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Finalizer),
+                )
+                .chain(
+                    implementation
+                        .destructors()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::Destructor),
+                )
+                .chain(
+                    implementation
+                        .scope_enter_fulfillments()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::ScopeEnter),
+                )
+                .chain(
+                    implementation
+                        .scope_exit_fulfillments()
+                        .iter()
+                        .copied()
+                        .map(TraitMemberFulfillmentId::ScopeExit),
                 )
                 .collect()
         }};
@@ -787,7 +876,9 @@ fn sort_by_symbol_key<T>(
     for value in values.iter() {
         let symbol = symbol(value);
 
-        let key = symbols.symbol_key(symbol).or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol)));
+        let key = symbols
+            .symbol_key(symbol)
+            .or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol)));
 
         if key.is_none() {
             return Err(crate::compilation::SemanticQueryFailure::contract(
@@ -799,8 +890,9 @@ fn sort_by_symbol_key<T>(
     }
 
     values.sort_by(|left, right| {
-        let left =
-            symbols.symbol_key(symbol(left)).or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol(left))));
+        let left = symbols
+            .symbol_key(symbol(left))
+            .or_else(|| imported.and_then(|symbols| symbols.symbol_key(symbol(left))));
 
         let right = symbols
             .symbol_key(symbol(right))
@@ -1073,8 +1165,9 @@ mod tests {
             "}\n",
         ));
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let implementation = symbols
             .inherent_implementations()
@@ -1138,7 +1231,10 @@ mod tests {
 
         let implementation = source_implementation(&compilation);
 
-        assert_eq!(compilation.state.trait_implementation_conformance.is_published(&implementation), Ok(false));
+        assert_eq!(
+            compilation.state.trait_implementation_conformance.is_published(&implementation),
+            Ok(false)
+        );
 
         let first = compilation
             .trait_implementation_conformance(implementation)
@@ -1370,7 +1466,10 @@ mod tests {
 
         assert_eq!(diagnostic.related_locations().len(), 1);
 
-        assert_eq!(diagnostic.related_locations()[0].kind(), DiagnosticRelatedLocationKind::RequirementOrigin);
+        assert_eq!(
+            diagnostic.related_locations()[0].kind(),
+            DiagnosticRelatedLocationKind::RequirementOrigin
+        );
     }
 
     #[test]
@@ -1591,7 +1690,11 @@ mod tests {
 
         assert_valid_conformance(&compilation);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]
@@ -1645,7 +1748,10 @@ mod tests {
 
         assert_eq!(diagnostic.related_locations().len(), 1);
 
-        assert_eq!(diagnostic.related_locations()[0].kind(), DiagnosticRelatedLocationKind::FirstDeclaration);
+        assert_eq!(
+            diagnostic.related_locations()[0].kind(),
+            DiagnosticRelatedLocationKind::FirstDeclaration
+        );
     }
 
     #[test]
@@ -1705,8 +1811,9 @@ mod tests {
     }
 
     fn source_implementation(compilation: &crate::Compilation) -> ImplementationSymbolId {
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         symbols
             .unnamed_trait_implementations()

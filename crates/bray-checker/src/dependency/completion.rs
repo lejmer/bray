@@ -77,7 +77,11 @@ impl ValueInputs {
                             | bray_compiler_known::ImplementationHook::TaskCancel
                     )
                 ) {
-                    pending.push(call.receiver().expect("task operations retain their consumed receiver").expression());
+                    pending.push(
+                        call.receiver()
+                            .expect("task operations retain their consumed receiver")
+                            .expression(),
+                    );
 
                     continue;
                 }
@@ -91,8 +95,9 @@ impl ValueInputs {
                 } else {
                     sources.insert(value);
                 }
-            } else if let Some(initializer) =
-                self.projected_initializer(value).or_else(|| self.initializers.get(&value).copied())
+            } else if let Some(initializer) = self
+                .projected_initializer(value)
+                .or_else(|| self.initializers.get(&value).copied())
             {
                 pending.push(initializer);
             } else {

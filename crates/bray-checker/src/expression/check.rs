@@ -35,7 +35,11 @@ pub(crate) fn check_expression_semantics<C>(
     pattern_input: &PatternCheckInput,
     operation_input: &crate::ExpressionTypeInput,
 ) -> CheckerOutcome<
-    (bray_bound_tree::CheckedExpressionTypes, CheckedSemanticSelections, bray_bound_tree::CheckedLiteralValues),
+    (
+        bray_bound_tree::CheckedExpressionTypes,
+        CheckedSemanticSelections,
+        bray_bound_tree::CheckedLiteralValues,
+    ),
     C::UpstreamError,
 >
 where
@@ -47,7 +51,10 @@ where
         + CheckerSemanticQueryProvider<UnionPayloadFieldTypeQuery>
         + ?Sized,
 {
-    assert_unit_inputs(request, [("declared value types", (declared_types.unit(), declared_types.kind()))]);
+    assert_unit_inputs(
+        request,
+        [("declared value types", (declared_types.unit(), declared_types.kind()))],
+    );
 
     // Provisional checks need an owned enrichment while the caller retains its reusable input.
     let pattern_input = pattern_input.clone().with_declared_pattern_types(declared_types);
@@ -159,7 +166,11 @@ fn check_expression_semantics_once<C>(
     supplemental: PreparedPatternReferences,
     operation_input: &crate::ExpressionTypeInput,
 ) -> CheckerOutcome<
-    (bray_bound_tree::CheckedExpressionTypes, CheckedSemanticSelections, bray_bound_tree::CheckedLiteralValues),
+    (
+        bray_bound_tree::CheckedExpressionTypes,
+        CheckedSemanticSelections,
+        bray_bound_tree::CheckedLiteralValues,
+    ),
     C::UpstreamError,
 >
 where
@@ -210,8 +221,11 @@ where
         + CheckerSemanticQueryProvider<GenericTypeConstraintsQuery>
         + ?Sized,
 {
-    let supplemental_types =
-        nested_callables.iter().map(NestedCallableEvidence::value_type).cloned().collect::<Vec<_>>();
+    let supplemental_types = nested_callables
+        .iter()
+        .map(NestedCallableEvidence::value_type)
+        .cloned()
+        .collect::<Vec<_>>();
 
     let Some(declared) = prepare_declared_types(request, declared_types, &supplemental_types)?.into_value() else {
         return Ok(SessionProgress::Cancelled);
@@ -327,7 +341,11 @@ fn finish_expression_check<C>(
     iteration_sources: &[SelectedIterationSource],
     operation_selections: &[SemanticSelectionEntry],
 ) -> CheckerOutcome<
-    (bray_bound_tree::CheckedExpressionTypes, CheckedSemanticSelections, bray_bound_tree::CheckedLiteralValues),
+    (
+        bray_bound_tree::CheckedExpressionTypes,
+        CheckedSemanticSelections,
+        bray_bound_tree::CheckedLiteralValues,
+    ),
     C::UpstreamError,
 >
 where
@@ -364,7 +382,11 @@ where
     entries.append(&mut propagation_entries);
     entries.append(&mut supplemental_selections);
 
-    entries.retain(|entry| !operation_selections.iter().any(|operation| operation.expression() == entry.expression()));
+    entries.retain(|entry| {
+        !operation_selections
+            .iter()
+            .any(|operation| operation.expression() == entry.expression())
+    });
 
     entries.extend(operation_selections.iter().cloned());
 

@@ -414,7 +414,9 @@ where
 
                 diagnostics.extend(normalizer.take_diagnostics());
 
-                let condition = predicate.condition().expect("normalized static predicate retains its condition");
+                let condition = predicate
+                    .condition()
+                    .expect("normalized static predicate retains its condition");
 
                 if active.iter().any(|constraint| {
                     matches!(constraint,
@@ -449,8 +451,10 @@ where
             }
         };
 
-        let subject =
-            request.semantic_values().substitute_type(subject, obligation.substitution()).unwrap_or_else(|error| {
+        let subject = request
+            .semantic_values()
+            .substitute_type(subject, obligation.substitution())
+            .unwrap_or_else(|error| {
                 panic!("active_constraints_prove must satisfy its checked construction contract: {error:?}")
             });
 
@@ -536,7 +540,9 @@ where
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
-            let scope = request.context().generic_constraint_scope(request.semantic_context(), generic_owner)?;
+            let scope = request
+                .context()
+                .generic_constraint_scope(request.semantic_context(), generic_owner)?;
 
             diagnostics.extend(scope.diagnostics().iter().cloned());
 
@@ -936,8 +942,11 @@ where
 
     let mut diagnostics = DiagnosticBag::new();
 
-    for template in
-        prepared.generic_candidates.iter().filter(|_| member_template.is_none()).chain(member_template.iter())
+    for template in prepared
+        .generic_candidates
+        .iter()
+        .filter(|_| member_template.is_none())
+        .chain(member_template.iter())
     {
         let arguments = match template {
             CallableCandidateTemplate::Declaration(template) => template.generic_arguments(),
@@ -994,9 +1003,12 @@ where
             CallableCandidateTemplate::Declaration(template) => {
                 resolve_declaration_candidate_with_arguments(request, template, explicit, &mut diagnostics)?
             }
-            CallableCandidateTemplate::Predicate(template) => {
-                Some(resolve_predicate_candidate_with_arguments(request, template, explicit, &mut diagnostics)?)
-            }
+            CallableCandidateTemplate::Predicate(template) => Some(resolve_predicate_candidate_with_arguments(
+                request,
+                template,
+                explicit,
+                &mut diagnostics,
+            )?),
             CallableCandidateTemplate::Value(_) => {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in materialize_call_candidates"
@@ -1062,8 +1074,10 @@ where
             .unwrap_or(BoundCallableTarget::Indirect(callee_type.ty())),
     };
 
-    let witnesses =
-        member.into_iter().flat_map(bray_bound_tree::MemberTarget::witnesses).map(|witness| witness.witness());
+    let witnesses = member
+        .into_iter()
+        .flat_map(bray_bound_tree::MemberTarget::witnesses)
+        .map(|witness| witness.witness());
 
     let mut resolution = BoundResolvedCall::new(target, witnesses, result);
 
@@ -1089,7 +1103,10 @@ where
             )
             .with_declaration(
                 signature.clone(),
-                member.into_iter().flat_map(bray_bound_tree::MemberTarget::callable_defaults).copied(),
+                member
+                    .into_iter()
+                    .flat_map(bray_bound_tree::MemberTarget::callable_defaults)
+                    .copied(),
             ),
             None => CallableCandidate::value(
                 template.value(),
@@ -1101,12 +1118,15 @@ where
         };
 
         candidate.with_implementation_selections(
-            member.into_iter().flat_map(bray_bound_tree::MemberTarget::witnesses).map(|witness| {
-                crate::ImplementationSelectionEvidence::new(
-                    witness.requirement(),
-                    ImplementationSelection::Selected(witness.witness()),
-                )
-            }),
+            member
+                .into_iter()
+                .flat_map(bray_bound_tree::MemberTarget::witnesses)
+                .map(|witness| {
+                    crate::ImplementationSelectionEvidence::new(
+                        witness.requirement(),
+                        ImplementationSelection::Selected(witness.witness()),
+                    )
+                }),
         )
     }));
 
@@ -1240,7 +1260,10 @@ where
         );
     };
 
-    let Some(candidate) = candidates.iter().find(|candidate| candidate.resolution() == selection.resolution()) else {
+    let Some(candidate) = candidates
+        .iter()
+        .find(|candidate| candidate.resolution() == selection.resolution())
+    else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_selected_signature"
         );
@@ -1278,7 +1301,10 @@ where
                 );
             };
 
-            if signature.parameters().get(*ordinal as usize).is_none_or(|signature| signature.parameter() != *parameter)
+            if signature
+                .parameters()
+                .get(*ordinal as usize)
+                .is_none_or(|signature| signature.parameter() != *parameter)
             {
                 panic!(
                     "Semantic-selection inputs do not describe the requested bound unit or operation category. in apply_selected_signature"
@@ -1324,7 +1350,13 @@ where
 
         diagnostics.add_range(materialized.diagnostics);
 
-        match select_prepared_call(request, types, prepared_call, &prepared.member_targets, &materialized.candidates) {
+        match select_prepared_call(
+            request,
+            types,
+            prepared_call,
+            &prepared.member_targets,
+            &materialized.candidates,
+        ) {
             CheckerOutcome::Complete(result) => {
                 let (selection, selection_diagnostics) = result.into_parts();
 
@@ -1381,7 +1413,10 @@ where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
     let Some(BoundExpression::Call(call)) = request.view().expression(prepared.expression) else {
-        panic!("prepared callable selection {:?} must name a committed call", prepared.expression);
+        panic!(
+            "prepared callable selection {:?} must name a committed call",
+            prepared.expression
+        );
     };
 
     let member = member_targets.get(&call.callee()).cloned();
@@ -1397,7 +1432,9 @@ where
     let receiver = receiver
         .filter(|receiver| {
             !request.view().is_compile_time_qualifier(*receiver, None)
-                && !member_targets.get(receiver).is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
+                && !member_targets
+                    .get(receiver)
+                    .is_some_and(bray_bound_tree::MemberTarget::is_type_qualifier)
         })
         .map(|receiver| {
             receiver_capability(request, types, member_targets, receiver)
@@ -1531,7 +1568,10 @@ where
         diagnostics.extend(selection.diagnostics().iter().cloned());
 
         if matches!(selection.value(), ImplementationSelection::Selected(_)) {
-            selections.push(crate::ImplementationSelectionEvidence::new(requirement, selection.value().clone()));
+            selections.push(crate::ImplementationSelectionEvidence::new(
+                requirement,
+                selection.value().clone(),
+            ));
         }
     }
 
@@ -1571,7 +1611,10 @@ where
             })
         }
         BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(parameter)) => {
-            let receiver = request.symbols().receiver_parameter(parameter).ok_or_else(invalid_selection_input)?;
+            let receiver = request
+                .symbols()
+                .receiver_parameter(parameter)
+                .ok_or_else(invalid_selection_input)?;
 
             let signature =
                 request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(receiver.owner()))?;
@@ -1586,7 +1629,10 @@ where
             Ok(receiver_mode_capability(mode))
         }
         BoundReferenceTarget::Surface(AnySymbolId::CallableParameter(parameter)) => {
-            let parameter = request.symbols().callable_parameter(parameter).ok_or_else(invalid_selection_input)?;
+            let parameter = request
+                .symbols()
+                .callable_parameter(parameter)
+                .ok_or_else(invalid_selection_input)?;
 
             let signature =
                 request.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))?;
@@ -1598,9 +1644,10 @@ where
             });
 
             let mode = match signature.value().callable_type() {
-                TypeExpressionTemplate::Callable(callable) => {
-                    callable.parameters().get(index).map(bray_symbols::CallableParameterTypeTemplate::mode)
-                }
+                TypeExpressionTemplate::Callable(callable) => callable
+                    .parameters()
+                    .get(index)
+                    .map(bray_symbols::CallableParameterTypeTemplate::mode),
                 TypeExpressionTemplate::Resolved(ty) => {
                     let data = request.semantic_values().type_data(*ty);
 
@@ -1658,9 +1705,15 @@ mod tests {
     fn borrow_receivers_retain_ownership_of_the_borrow_value() {
         assert_eq!(borrow_receiver_capability(BorrowKind::Shared, true), ReceiverCapability::Owned);
 
-        assert_eq!(borrow_receiver_capability(BorrowKind::Mutable, true), ReceiverCapability::OwnedMutable);
+        assert_eq!(
+            borrow_receiver_capability(BorrowKind::Mutable, true),
+            ReceiverCapability::OwnedMutable
+        );
 
-        assert_eq!(borrow_receiver_capability(BorrowKind::Mutable, false), ReceiverCapability::Owned);
+        assert_eq!(
+            borrow_receiver_capability(BorrowKind::Mutable, false),
+            ReceiverCapability::Owned
+        );
     }
 
     #[test]
@@ -1674,7 +1727,11 @@ mod tests {
     fn candidate_preparation_observes_cancellation_between_expression_sets() {
         let (unit, expressions) = integer_expression_unit(BoundUnitId::new(93), 32);
 
-        let candidates = expressions.iter().copied().map(ExpressionCandidateSet::NotApplicable).collect::<Vec<_>>();
+        let candidates = expressions
+            .iter()
+            .copied()
+            .map(ExpressionCandidateSet::NotApplicable)
+            .collect::<Vec<_>>();
 
         let context = TestCheckerContext::cancelling_after(8);
         let semantic_context = callable_entry(unit.key());

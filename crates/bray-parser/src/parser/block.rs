@@ -14,11 +14,18 @@ const LOCAL_BINDING_PATTERN_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const LOCAL_BINDING_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::EqualsToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const LOCAL_BINDING_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::EqualsToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const BLOCK_ITEM_END_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const BLOCK_ITEM_END_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_block_expression_until(
@@ -205,7 +212,8 @@ mod tests {
         let declarations = block
             .block_items()
             .map(|item| {
-                item.local_binding_declaration().expect("fixture `local_binding_declaration` call must succeed")
+                item.local_binding_declaration()
+                    .expect("fixture `local_binding_declaration` call must succeed")
             })
             .collect::<Vec<_>>();
 
@@ -256,7 +264,12 @@ mod tests {
 
     #[test]
     fn only_exact_discard_assignment_is_shorthand() {
-        for text in ["{ _ += 1; }", "{ _: Value = value; }", "{ (_) = value; }", "{ _ == value; }"] {
+        for text in [
+            "{ _ += 1; }",
+            "{ _: Value = value; }",
+            "{ (_) = value; }",
+            "{ _ == value; }",
+        ] {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
@@ -333,7 +346,10 @@ mod tests {
         assert_eq!(block.full_text(), source_text);
         assert!(local.type_annotation().is_some());
 
-        assert_eq!(local.expression().map(|expression| expression.full_text()), Some(String::from("1")));
+        assert_eq!(
+            local.expression().map(|expression| expression.full_text()),
+            Some(String::from("1"))
+        );
 
         assert!(constant_item.constant_declaration().is_some());
 
@@ -369,12 +385,29 @@ mod tests {
         let diagnostics = parser.finish();
         let items = block.block_items().collect::<Vec<_>>();
 
-        let [block_item, conditional, match_item, while_item, for_item, loop_item, with_item, tail] = items.as_slice()
+        let [
+            block_item,
+            conditional,
+            match_item,
+            while_item,
+            for_item,
+            loop_item,
+            with_item,
+            tail,
+        ] = items.as_slice()
         else {
             panic!("expected seven block-shaped items and one sequence: {items:?}");
         };
 
-        for item in [block_item, conditional, match_item, while_item, for_item, loop_item, with_item] {
+        for item in [
+            block_item,
+            conditional,
+            match_item,
+            while_item,
+            for_item,
+            loop_item,
+            with_item,
+        ] {
             let Some(expression) = item.block_shaped_expression() else {
                 panic!("expected unterminated block-shaped expression: {item:?}");
             };
@@ -453,7 +486,11 @@ mod tests {
             assert!(following_item.local_binding_declaration().is_some());
             assert_eq!(block.full_text(), source_text);
 
-            assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken], "{expression_text}");
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{expression_text}"
+            );
         }
     }
 
@@ -563,13 +600,19 @@ mod tests {
             let diagnostics = parser.finish();
             let items = block.block_items().collect::<Vec<_>>();
 
-            assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken], "{source_text}");
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{source_text}"
+            );
 
             let [_, following] = items.as_slice() else {
                 panic!("expected both statements of {source_text}: {items:?}");
             };
 
-            let following = following.sequenced_expression().expect("following statement must be an expression");
+            let following = following
+                .sequenced_expression()
+                .expect("following statement must be an expression");
 
             assert_eq!(following.full_text(), "second(); ");
         }
@@ -577,14 +620,22 @@ mod tests {
 
     #[test]
     fn skipped_block_text_is_reported() {
-        for source_text in ["{ *target = value; }", "{ = value; }", "{ if ready ready {} }", "{ while ready ready {} }"]
-        {
+        for source_text in [
+            "{ *target = value; }",
+            "{ = value; }",
+            "{ if ready ready {} }",
+            "{ while ready ready {} }",
+        ] {
             let sources = source_store([source_text]);
             let mut parser = Parser::new(source(&sources, 0));
 
             parser.parse_block_expression_until(&mut |parser| parser.at(SyntaxKind::EndOfFileToken));
 
-            assert_eq!(diagnostic_kinds(&parser.finish()), [DiagnosticKind::SyntaxUnexpectedToken], "{source_text}");
+            assert_eq!(
+                diagnostic_kinds(&parser.finish()),
+                [DiagnosticKind::SyntaxUnexpectedToken],
+                "{source_text}"
+            );
         }
     }
 }

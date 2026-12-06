@@ -155,7 +155,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             && task_path.is_some_and(|path| memory.unexposed_storage(std::slice::from_ref(path), []).next().is_some());
 
         let frames = if broadcasts {
-            task_path.into_iter().flat_map(|path| self.unexposed_deferred_paths(memory, execution, path)).collect()
+            task_path
+                .into_iter()
+                .flat_map(|path| self.unexposed_deferred_paths(memory, execution, path))
+                .collect()
         } else {
             Vec::new()
         };
@@ -183,8 +186,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 &execution.ordinary_proof(),
             ))),
             CleanupMutation::Lifecycle(_) => {
-                let (outcomes, prefixes) =
-                    operands.lifecycle_effects.as_ref().expect("lifecycle outcomes share one admitted receiver");
+                let (outcomes, prefixes) = operands
+                    .lifecycle_effects
+                    .as_ref()
+                    .expect("lifecycle outcomes share one admitted receiver");
 
                 let effects = match identity {
                     StorageMutation::CleanupFailure { kind, row, .. } => row

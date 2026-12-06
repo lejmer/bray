@@ -167,9 +167,9 @@ impl ScheduledCleanup<'_> {
             CleanupOperation::Access { access, .. } => {
                 lowerer.input.storage_flow().cleanup_owner_can_fail(point, *access, kind)
             }
-            CleanupOperation::Conditional { selected, .. } => {
-                selected.iter().any(|access| lowerer.input.storage_flow().cleanup_owner_can_fail(point, *access, kind))
-            }
+            CleanupOperation::Conditional { selected, .. } => selected
+                .iter()
+                .any(|access| lowerer.input.storage_flow().cleanup_owner_can_fail(point, *access, kind)),
             CleanupOperation::ScopedExit { expression, .. } => {
                 lowerer.input.cleanup_may_fail(point.scope(), point.exit(), kind)
                     || lowerer.input.cleanup_may_fail(
@@ -273,17 +273,25 @@ impl Lowerer<'_> {
         let mut steps = Vec::new();
 
         if let Some(place) = abandoned {
-            let occurrence =
-                plans.last().map(|plan| BoundExecutionSite::Cleanup(plan.exit())).or(self.cleanup_occurrence);
+            let occurrence = plans
+                .last()
+                .map(|plan| BoundExecutionSite::Cleanup(plan.exit()))
+                .or(self.cleanup_occurrence);
 
             steps.push(CleanupStep::abandonment(place, occurrence, source));
         }
 
-        self.visit_cleanup_steps(phase, plans, temporaries, super::ParameterScopeCleanup::Whole, |_, _, _, step| {
-            steps.push(step.into_owned());
+        self.visit_cleanup_steps(
+            phase,
+            plans,
+            temporaries,
+            super::ParameterScopeCleanup::Whole,
+            |_, _, _, step| {
+                steps.push(step.into_owned());
 
-            Ok(())
-        })?;
+                Ok(())
+            },
+        )?;
 
         Ok(steps)
     }
@@ -311,9 +319,14 @@ impl Lowerer<'_> {
             let depth = if let Some(plan) = plan {
                 occurrence = Some(BoundExecutionSite::Cleanup(plan.exit()));
 
-                let depth = self.active_scopes.iter().position(|scope| *scope == plan.scope()).unwrap_or_else(|| {
-                    panic!("lowering contract violation: MissingBoundNode {value:?}", value = plan.scope())
-                }) + 1;
+                let depth = self
+                    .active_scopes
+                    .iter()
+                    .position(|scope| *scope == plan.scope())
+                    .unwrap_or_else(|| {
+                        panic!("lowering contract violation: MissingBoundNode {value:?}", value = plan.scope())
+                    })
+                    + 1;
 
                 if phase == MirCleanupPhase::LifecycleResolution
                     && let Some(expression) = plan.scoped_exit()
@@ -338,8 +351,10 @@ impl Lowerer<'_> {
                 if temporary.planned_access.is_none() && temporary.requires_cleanup(phase) {
                     let owned_depth = temporary.scope_depth;
 
-                    let owned_scope =
-                        owned_depth.checked_sub(1).and_then(|index| self.active_scopes.get(index)).copied();
+                    let owned_scope = owned_depth
+                        .checked_sub(1)
+                        .and_then(|index| self.active_scopes.get(index))
+                        .copied();
 
                     visit(
                         self,
@@ -442,28 +457,28 @@ impl Lowerer<'_> {
         let previous = std::mem::replace(&mut self.cleanup_occurrence, step.occurrence);
 
         let result = match step.operation {
-            CleanupOperation::ScopedExit { expression, discharge_only: true } => {
-                self.discharge_scoped_exit(entry, source, expression, None).map(|(block, _)| block)
-            }
+            CleanupOperation::ScopedExit { expression, discharge_only: true } => self
+                .discharge_scoped_exit(entry, source, expression, None)
+                .map(|(block, _)| block),
             CleanupOperation::ScopedExit { expression, discharge_only: false } => {
                 let (exit, pending) = pending_exit.map_or((None, None), |(exit, pending)| (Some(exit), pending));
 
                 self.push_scope_exit(entry, source, expression, exit, pending)
             }
-            CleanupOperation::Place { place, source } => {
-                self.push_guarded_cleanup(entry, &source, phase, place, None, None, false, None).map(|(block, _)| block)
-            }
+            CleanupOperation::Place { place, source } => self
+                .push_guarded_cleanup(entry, &source, phase, place, None, None, false, None)
+                .map(|(block, _)| block),
             CleanupOperation::Destroy { place, source } => {
                 assert_eq!(phase, MirCleanupPhase::LifecycleResolution);
 
                 self.destroy_finalized_owner(entry, &source, place, None)
             }
-            CleanupOperation::Access { access, place, completed } => {
-                self.push_cleanup_place(entry, source, phase, access, place, completed, None).map(|(block, _)| block)
-            }
-            CleanupOperation::Parts { cursor, source } => {
-                self.push_part_cleanup(entry, &source, phase, cursor, None, None).map(|(block, _)| block)
-            }
+            CleanupOperation::Access { access, place, completed } => self
+                .push_cleanup_place(entry, source, phase, access, place, completed, None)
+                .map(|(block, _)| block),
+            CleanupOperation::Parts { cursor, source } => self
+                .push_part_cleanup(entry, &source, phase, cursor, None, None)
+                .map(|(block, _)| block),
             CleanupOperation::Conditional { exit, schedule, selected } => {
                 self.push_conditional_lifecycle(entry, source, exit, &schedule, &selected)
             }

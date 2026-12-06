@@ -54,7 +54,10 @@ fn cancellation_requested_by_a_running_callback_survives_dispatch_release() {
 
     let task = start_with_resume(request);
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::SUCCESS
+    );
 
     assert_eq!(fixtures::snapshot(&task).phase, 1);
     assert!(task.cancellation().is_requested());
@@ -73,7 +76,10 @@ fn nested_native_shields_preserve_requests_until_the_outer_leave() {
 
     let task = start();
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::SUCCESS
+    );
 
     let outer = task.cancellation().shield();
     let inner = task.cancellation().shield();
@@ -83,12 +89,18 @@ fn nested_native_shields_preserve_requests_until_the_outer_leave() {
     assert!(!task.cancellation().is_requested());
     assert_eq!(fixtures::snapshot(&task).phase, 1);
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::PENDING
+    );
 
     drop(inner);
     assert!(!task.cancellation().is_requested());
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::PENDING
+    );
 
     drop(outer);
     assert!(task.cancellation().is_requested());
@@ -133,15 +145,24 @@ fn terminal_delivery_between_registration_and_suspension_retains_the_wake() {
     let parent = start_with_resume(register_then_resolve);
 
     for _ in 0..2 {
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
     }
 
     assert_eq!(fixtures::snapshot(&parent).phase, 1);
     assert!(!parent.cancellation().is_requested());
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::SUCCESS
+    );
 
-    assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::PENDING);
+    assert_eq!(
+        implementation::bray_runtime_main_thread_lane_drive(),
+        NativeRuntimeStatus::PENDING
+    );
 
     finish(&parent);
     drop(parent);
@@ -190,7 +211,10 @@ fn committed_delivery_prevents_an_unpopped_waiter_from_withdrawing() {
     let parents = [start(), start()];
 
     for _ in 0..3 {
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
     }
 
     for parent in &parents {
@@ -226,7 +250,10 @@ fn unobserved_retirement_does_not_claim_the_parents_wait_link() {
     let parent = start();
 
     for _ in 0..2 {
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
     }
 
     assert_eq!(
@@ -258,7 +285,10 @@ fn resumption_withdraws_head_middle_and_tail_links_before_reusing_the_owner() {
     let parents = [start(), start(), start(), start()];
 
     for _ in 0..6 {
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
     }
 
     for parent in &parents {
@@ -271,9 +301,15 @@ fn resumption_withdraws_head_middle_and_tail_links_before_reusing_the_owner() {
     // Remove a middle link, the tail and the head. Every released owner can
     // immediately wait on a different child, while the remaining link delivers.
     for index in [2, 0, 3] {
-        assert_eq!(implementation::bray_runtime_wake(parents[index].reference().task()), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_wake(parents[index].reference().task()),
+            NativeRuntimeStatus::SUCCESS
+        );
 
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
 
         assert_eq!(
             report_provider::bray_runtime_task_control_wait(second.reference(), parents[index].reference(), 0),
@@ -307,8 +343,9 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
         finish(&task);
         drop(task);
 
-        let replacement =
-            implementation::bray_runtime_task_allocation().task().expect("callback can admit another task");
+        let replacement = implementation::bray_runtime_task_allocation()
+            .task()
+            .expect("callback can admit another task");
 
         // A task handle is its stable cell address. The committed delivery still
         // retains the waiter's cell, so this admission must use other storage.
@@ -324,7 +361,10 @@ fn committed_delivery_retains_the_cell_after_reentrant_source_resolution() {
     let parent_handle = parent.reference().task();
 
     for _ in 0..2 {
-        assert_eq!(implementation::bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            implementation::bray_runtime_main_thread_lane_drive(),
+            NativeRuntimeStatus::SUCCESS
+        );
     }
 
     assert_eq!(
@@ -381,7 +421,11 @@ fn dispatch(
 
         let records = std::mem::take(unused);
 
-        drop(crate::outgoing::OutgoingRecords::from_parts(records.head, records.tail, records.count));
+        drop(crate::outgoing::OutgoingRecords::from_parts(
+            records.head,
+            records.tail,
+            records.count,
+        ));
     }
 
     extern "C" fn deliver(reference: &bray_runtime_abi::NativeTaskReference, _: u32) -> u32 {
@@ -441,7 +485,10 @@ fn drive_with_wake(task: &Arc<Resources>, wake: extern "C" fn(u64)) {
 }
 
 fn startup() {
-    assert_eq!(fixtures::startup(NativeRuntimeConfiguration::new(8, 1)), NativeRuntimeStatus::SUCCESS);
+    assert_eq!(
+        fixtures::startup(NativeRuntimeConfiguration::new(8, 1)),
+        NativeRuntimeStatus::SUCCESS
+    );
 }
 
 fn start() -> Arc<Resources> {
@@ -468,7 +515,9 @@ fn start_with_resume(resume: extern "C-unwind" fn(&mut NativeFrameProgress, usiz
         },
     );
 
-    let handle = implementation::bray_runtime_task_allocation().task().expect("fixture task admission succeeds");
+    let handle = implementation::bray_runtime_task_allocation()
+        .task()
+        .expect("fixture task admission succeeds");
 
     let mut outcome = bray_runtime_abi::NativeRunOutcome::new(NativeRunState::PENDING, 0);
 

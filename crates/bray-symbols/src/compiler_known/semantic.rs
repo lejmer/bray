@@ -77,7 +77,10 @@ mod tests {
 
         assert_eq!(semantics.descriptor().key(), &key);
 
-        assert_eq!(semantics.descriptor().implementation_hook(), Some(ImplementationHook::MemoryCopy));
+        assert_eq!(
+            semantics.descriptor().implementation_hook(),
+            Some(ImplementationHook::MemoryCopy)
+        );
 
         assert_eq!(semantics.surface().kind(), semantics.descriptor().kind());
         assert!(!semantics.surface().elements().is_empty());

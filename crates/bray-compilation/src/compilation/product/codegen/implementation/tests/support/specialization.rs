@@ -30,7 +30,11 @@ pub(in super::super) const CONCRETE_GENERIC_SOURCE: &str = concat!(
 pub(in super::super) fn concrete_generic_specializations(
     compilation: &crate::Compilation,
 ) -> BTreeSet<CodegenSpecialization> {
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     product_codegen_reachability(compilation, CodegenOptions::default())
         .unwrap_or_else(|error| panic!("generic reachability must close: {error:?}"))

@@ -65,7 +65,12 @@ impl LlvmTargetMachine {
             return Err(CodegenFailure::UnsupportedTarget);
         }
 
-        if target.data_layout().scalars().iter().any(|layout| !scalar_layout_matches(&data, context, *layout)) {
+        if target
+            .data_layout()
+            .scalars()
+            .iter()
+            .any(|layout| !scalar_layout_matches(&data, context, *layout))
+        {
             return Err(CodegenFailure::UnsupportedTarget);
         }
 
@@ -94,7 +99,9 @@ impl LlvmTargetMachine {
     pub(crate) fn run_passes(&self, module: &Module<'_>, pipeline: &str) -> Result<(), CodegenFailure> {
         let options = inkwell::passes::PassBuilderOptions::create();
 
-        module.run_passes(pipeline, &self.machine, options).map_err(CodegenFailure::backend_library)
+        module
+            .run_passes(pipeline, &self.machine, options)
+            .map_err(CodegenFailure::backend_library)
     }
 
     pub(crate) fn serialize(&self, module: &Module<'_>, file_type: FileType) -> Result<Vec<u8>, CodegenFailure> {
@@ -233,7 +240,10 @@ mod tests {
 
         machine.configure_module(&module);
 
-        assert_eq!(module.get_triple().as_str(), inkwell::targets::TargetTriple::create(target.triple()).as_str());
+        assert_eq!(
+            module.get_triple().as_str(),
+            inkwell::targets::TargetTriple::create(target.triple()).as_str()
+        );
 
         assert!(!module.get_data_layout().as_str().is_empty());
     }

@@ -8,7 +8,11 @@ use crate::{ManagedCache, ManagedOperation, StorageCategory, StoragePolicy, Stor
 
 #[test]
 fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
-    let states = [EntryState::Live, EntryState::Retiring, EntryState::RemovingFiles];
+    let states = [
+        EntryState::Live,
+        EntryState::Retiring,
+        EntryState::RemovingFiles,
+    ];
 
     for (kind, state) in [EntryKind::Product, EntryKind::Cache, EntryKind::Operation]
         .into_iter()
@@ -29,8 +33,12 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
         assert_eq!(error.path(), blocker);
         assert_eq!(error.kind(), &crate::StorageErrorKind::UnsafePath);
 
-        store.index.entries.get_mut(&key).expect("failed formation must retain its ownership reservation").state =
-            state;
+        store
+            .index
+            .entries
+            .get_mut(&key)
+            .expect("failed formation must retain its ownership reservation")
+            .state = state;
 
         store.save().expect("fixture retirement state must persist");
         drop(store);
@@ -52,7 +60,13 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
 
         assert_eq!(preview, rows);
 
-        assert!(ManagedStore::open(root.path()).expect("fixture store must reopen").index.entries.contains_key(&key));
+        assert!(
+            ManagedStore::open(root.path())
+                .expect("fixture store must reopen")
+                .index
+                .entries
+                .contains_key(&key)
+        );
 
         let cleaned = crate::clean_storage(root.path(), &selection, false, &|| false)
             .expect("cleanup must retire an unformed reservation");
@@ -75,14 +89,20 @@ fn failed_directory_formation_can_be_inspected_cleaned_and_retried() {
 
 #[test]
 fn missing_product_maintenance_releases_claims_and_preserves_unproven_public_files() {
-    for state in [EntryState::Live, EntryState::Retiring, EntryState::RemovingFiles] {
+    for state in [
+        EntryState::Live,
+        EntryState::Retiring,
+        EntryState::RemovingFiles,
+    ] {
         let root = bray_testing::temporary_directory();
         let plan = managed_library_plan(root.path(), "example.missing");
         let key = format!("products/{}", "a".repeat(64));
         let relative = Path::new(".bray").join(&key);
         let mut store = ManagedStore::open(root.path()).expect("fixture store must open");
 
-        let lease = store.register_product(&relative, &plan, &|| false).expect("fixture product must register");
+        let lease = store
+            .register_product(&relative, &plan, &|| false)
+            .expect("fixture product must register");
 
         let public = root.path().join("application.brayi");
         let private = root.path().join(&relative);
@@ -103,7 +123,12 @@ fn missing_product_maintenance_releases_claims_and_preserves_unproven_public_fil
         assert_eq!(error.path(), private);
         assert_eq!(error.kind(), &crate::StorageErrorKind::Unavailable);
 
-        store.index.entries.get_mut(&key).expect("fixture product must remain indexed").state = state;
+        store
+            .index
+            .entries
+            .get_mut(&key)
+            .expect("fixture product must remain indexed")
+            .state = state;
 
         store.save().expect("fixture retirement state must persist");
 
@@ -134,7 +159,9 @@ fn missing_backing_rejects_unsafe_source_and_retired_directory_chains() {
         let relative = Path::new(".bray").join(&key);
         let mut store = ManagedStore::open(root.path()).expect("fixture store must open");
 
-        let lease = store.register_product(&relative, &plan, &|| false).expect("fixture product must register");
+        let lease = store
+            .register_product(&relative, &plan, &|| false)
+            .expect("fixture product must register");
 
         drop(lease);
         std::fs::remove_dir_all(root.path().join(&relative)).expect("fixture backing must be removed");
@@ -193,12 +220,20 @@ fn cache_budget_evicts_the_least_recently_used_entry() {
     }
 
     store
-        .maintain_at(StoragePolicy { cache_max_bytes: 3, ..StoragePolicy::default() }, now, 16, &|| false)
+        .maintain_at(
+            StoragePolicy { cache_max_bytes: 3, ..StoragePolicy::default() },
+            now,
+            16,
+            &|| false,
+        )
         .expect("fixture `maintain_at` call must succeed");
 
     assert!(!old_path.exists());
 
-    assert_eq!(std::fs::read(new_path.join("cache")).expect("fixture contents must be readable"), b"new");
+    assert_eq!(
+        std::fs::read(new_path.join("cache")).expect("fixture contents must be readable"),
+        b"new"
+    );
 }
 
 #[test]
@@ -251,12 +286,16 @@ fn storage_report_marks_the_least_recently_used_cache_over_budget() {
     assert_eq!(rows.len(), 2);
 
     assert_eq!(
-        rows.iter().find(|row| row.toolchain.as_deref() == Some("older")).map(|row| row.category),
+        rows.iter()
+            .find(|row| row.toolchain.as_deref() == Some("older"))
+            .map(|row| row.category),
         Some(StorageCategory::Reclaimable)
     );
 
     assert_eq!(
-        rows.iter().find(|row| row.toolchain.as_deref() == Some("newer")).map(|row| row.category),
+        rows.iter()
+            .find(|row| row.toolchain.as_deref() == Some("newer"))
+            .map(|row| row.category),
         Some(StorageCategory::ReusableCache)
     );
 }
@@ -273,8 +312,9 @@ fn public_path_claims_prevent_cross_product_ownership() {
 
     let mut store = ManagedStore::open(root.path()).expect("fixture file must open");
 
-    let first_lease =
-        store.register_product(first_store, &first, &|| false).expect("fixture `register_product` call must succeed");
+    let first_lease = store
+        .register_product(first_store, &first, &|| false)
+        .expect("fixture `register_product` call must succeed");
 
     drop(first_lease);
 
@@ -296,8 +336,9 @@ fn public_path_claims_prevent_cross_product_ownership() {
         .reconcile_product_public_paths("products/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", [])
         .expect("fixture `reconcile_product_public_paths` call must succeed");
 
-    let second_lease =
-        store.register_product(second_store, &second, &|| false).expect("fixture `register_product` call must succeed");
+    let second_lease = store
+        .register_product(second_store, &second, &|| false)
+        .expect("fixture `register_product` call must succeed");
 
     drop(second_lease);
 
@@ -312,14 +353,23 @@ fn public_path_claims_prevent_cross_product_ownership() {
         .expect("fixture path must contain UTF-8")
         .replace('\\', "/");
 
-    store.index.entries.get_mut(&first_key).expect("fixture lookup must contain its requested mutable entry").state =
-        super::record::EntryState::Retiring;
+    store
+        .index
+        .entries
+        .get_mut(&first_key)
+        .expect("fixture lookup must contain its requested mutable entry")
+        .state = super::record::EntryState::Retiring;
 
     store.save().expect("fixture `save` call must succeed");
 
-    store.finish_retirement(&first_key, &|| false).expect("fixture `finish_retirement` call must succeed");
+    store
+        .finish_retirement(&first_key, &|| false)
+        .expect("fixture `finish_retirement` call must succeed");
 
-    assert_eq!(std::fs::read(public).expect("fixture contents must be readable"), b"second product");
+    assert_eq!(
+        std::fs::read(public).expect("fixture contents must be readable"),
+        b"second product"
+    );
 }
 
 #[test]
@@ -331,8 +381,9 @@ fn expired_product_cannot_be_pinned_and_renewed_before_maintenance() {
 
     let mut store = ManagedStore::open(root.path()).expect("fixture file must open");
 
-    let lease =
-        store.register_product(relative_store, &plan, &|| false).expect("fixture `register_product` call must succeed");
+    let lease = store
+        .register_product(relative_store, &plan, &|| false)
+        .expect("fixture `register_product` call must succeed");
 
     drop(lease);
 
@@ -345,8 +396,12 @@ fn expired_product_cannot_be_pinned_and_renewed_before_maintenance() {
 
     let expired_at = SystemTime::now() - Duration::from_secs(2);
 
-    store.index.entries.get_mut(&key).expect("fixture lookup must contain its requested mutable entry").last_used =
-        expired_at;
+    store
+        .index
+        .entries
+        .get_mut(&key)
+        .expect("fixture lookup must contain its requested mutable entry")
+        .last_used = expired_at;
 
     store.save().expect("fixture `save` call must succeed");
 
@@ -383,15 +438,22 @@ fn cache_age_and_budget_never_evict_an_active_linker() {
         ..StoragePolicy::default()
     };
 
-    store.maintain_at(policy, SystemTime::now(), 16, &|| false).expect("fixture `maintain_at` call must succeed");
+    store
+        .maintain_at(policy, SystemTime::now(), 16, &|| false)
+        .expect("fixture `maintain_at` call must succeed");
 
-    assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"active cache");
+    assert_eq!(
+        std::fs::read(&path).expect("fixture contents must be readable"),
+        b"active cache"
+    );
 
     drop(cache);
 
     wait_for_lease_release(&path.parent().expect("fixture cache must have a directory").join("entry.lock"));
 
-    store.maintain_at(policy, SystemTime::now(), 16, &|| false).expect("fixture `maintain_at` call must succeed");
+    store
+        .maintain_at(policy, SystemTime::now(), 16, &|| false)
+        .expect("fixture `maintain_at` call must succeed");
 
     assert!(!path.exists());
     assert!(store.index.entries.is_empty());
@@ -427,7 +489,10 @@ fn repeated_operations_reclaim_completed_intermediates_and_keep_live_work() {
     let rows = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
         .expect("fixture storage must be inspectable");
 
-    assert_eq!(std::fs::read(&active_path).expect("fixture contents must be readable"), b"live input");
+    assert_eq!(
+        std::fs::read(&active_path).expect("fixture contents must be readable"),
+        b"live input"
+    );
 
     assert_eq!(rows.len(), 2);
 
@@ -442,7 +507,11 @@ fn a_process_exit_releases_ownership_and_allows_abandoned_work_to_be_reclaimed()
 
     let mut child =
         std::process::Command::new(std::env::current_exe().expect("fixture `std::env::current_exe` call must succeed"))
-            .args(["--exact", "storage::tests::abandoned_operation_child", "--nocapture"])
+            .args([
+                "--exact",
+                "storage::tests::abandoned_operation_child",
+                "--nocapture",
+            ])
             .env("BRAY_TEST_ABANDONED_STORAGE_ROOT", root.path())
             .stdout(std::process::Stdio::null())
             .spawn()
@@ -474,7 +543,10 @@ fn a_process_exit_releases_ownership_and_allows_abandoned_work_to_be_reclaimed()
     let rows = inspect_storage(root.path(), &StorageSelection::default(), StoragePolicy::default(), &|| false)
         .expect("fixture storage must be inspectable");
 
-    assert!(rows.iter().all(|row| !row.active && row.category == StorageCategory::Reclaimable));
+    assert!(
+        rows.iter()
+            .all(|row| !row.active && row.category == StorageCategory::Reclaimable)
+    );
 
     let next = ManagedOperation::begin(root.path(), &product_identity(), &target_identity(), &|| false)
         .expect("fixture operation must begin successfully");
@@ -556,7 +628,10 @@ fn storage_metadata_rejects_invalid_owners_and_non_directory_managed_roots() {
 
     assert_eq!(error.kind(), &crate::StorageErrorKind::UnsafePath);
 
-    assert_eq!(std::fs::read(root.path().join(".bray")).expect("fixture contents must be readable"), b"unmanaged file");
+    assert_eq!(
+        std::fs::read(root.path().join(".bray")).expect("fixture contents must be readable"),
+        b"unmanaged file"
+    );
 }
 
 #[cfg(unix)]
@@ -599,7 +674,10 @@ fn managed_library_plan(root: &std::path::Path, package: &str) -> crate::Emissio
         None,
         target_identity(),
         crate::RequestedArtifactDestination::FilesystemDirectory(root.into()),
-        [crate::RequestedArtifact::new(crate::ArtifactKind::PackageInterface, crate::ArtifactRequirement::Required)],
+        [crate::RequestedArtifact::new(
+            crate::ArtifactKind::PackageInterface,
+            crate::ArtifactRequirement::Required,
+        )],
         crate::ReplacementPolicy::RequireAbsent,
     )
     .expect("fixture emission request must be valid");

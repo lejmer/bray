@@ -94,7 +94,10 @@ impl StorageContext {
         product: Option<&StorageProduct>,
     ) -> Result<(), super::error::StorageError> {
         if product.is_some_and(|product| product.identity().is_none())
-            || self.target.as_deref().is_some_and(|target| bray_target::TargetIdentity::try_new(target).is_none())
+            || self
+                .target
+                .as_deref()
+                .is_some_and(|target| bray_target::TargetIdentity::try_new(target).is_none())
         {
             return Err(super::error::StorageError::new(
                 path,

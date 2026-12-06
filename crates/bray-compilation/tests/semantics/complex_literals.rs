@@ -27,7 +27,9 @@ fn source_function_body_key(compilation: &Compilation, name: &str) -> BoundUnitK
         .iter()
         .find(|function| {
             function.origin() == SymbolOrigin::Source
-                && graph.member_name(function.id().into()).is_some_and(|value| value.as_str() == name)
+                && graph
+                    .member_name(function.id().into())
+                    .is_some_and(|value| value.as_str() == name)
         })
         .expect("test source has the selected function");
 
@@ -49,7 +51,12 @@ fn assert_expression_representation(
 
     let values = compilation.semantic_value_store().expect("semantic values publish");
 
-    assert_eq!(compilation.available_compiler_known_symbols().type_representation(values, ty.ty()), Some(expected));
+    assert_eq!(
+        compilation
+            .available_compiler_known_symbols()
+            .type_representation(values, ty.ty()),
+        Some(expected)
+    );
 }
 
 #[test]
@@ -85,15 +92,23 @@ fn complex_literals_preserve_component_types_through_selection_and_lowering() {
             "{role:?} must be available in the extended scalar profile"
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "sample");
 
         let bound = compilation.bound_unit(key.clone()).expect("complex literal source binds");
 
-        let types = compilation.expression_types(key.clone()).expect("complex literal types publish");
+        let types = compilation
+            .expression_types(key.clone())
+            .expect("complex literal types publish");
 
-        let selections = compilation.semantic_selections(key.clone()).expect("complex literal selections publish");
+        let selections = compilation
+            .semantic_selections(key.clone())
+            .expect("complex literal selections publish");
 
         assert!(types.diagnostics().is_empty(), "{:?}", types.diagnostics());
 
@@ -125,7 +140,10 @@ fn complex_literals_preserve_component_types_through_selection_and_lowering() {
                 panic!("complex literal retains its selected built-in operation");
             };
 
-            assert_eq!(*result_type, types.value().expression(expression).expect("literal result has a type").ty());
+            assert_eq!(
+                *result_type,
+                types.value().expression(expression).expect("literal result has a type").ty()
+            );
         }
 
         assert_eq!(literals, 4);
@@ -150,22 +168,34 @@ fn complex_literal_constants_preserve_addition_and_subtraction_bits() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let graph = compilation.symbol_graph().expect("complex constants have symbols");
 
-    let values = compilation.semantic_value_store().expect("complex constants have semantic values");
+    let values = compilation
+        .semantic_value_store()
+        .expect("complex constants have semantic values");
 
     let mut constants = 0;
 
-    for symbol in graph.constants().iter().filter(|symbol| symbol.origin() == bray_symbols::SymbolOrigin::Source) {
+    for symbol in graph
+        .constants()
+        .iter()
+        .filter(|symbol| symbol.origin() == bray_symbols::SymbolOrigin::Source)
+    {
         let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
 
         let owner = GenericOwnerId::try_new(definition.into_any()).expect("constant owns its substitution");
 
         let substitution = GenericSubstitutionData::try_new(owner, [], []).expect("constant is non-generic");
 
-        let substitution = values.intern_generic_substitution(substitution).expect("empty substitution interns");
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .expect("empty substitution interns");
 
         let constant = compilation
             .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
@@ -175,22 +205,25 @@ fn complex_literal_constants_preserve_addition_and_subtraction_bits() {
 
         let value = values.constant_value_data(constant.value().value());
 
-        let expected =
-            match graph.member_name(symbol.id().into()).expect("source constant has its declared name").as_str() {
-                "positive" => ConstantValueKind::Complex {
-                    real: bray_symbols::RealConstantBits::Binary32(0x3f800000),
-                    imaginary: bray_symbols::RealConstantBits::Binary32(0x40000000),
-                },
-                "negative" => ConstantValueKind::Complex {
-                    real: bray_symbols::RealConstantBits::Binary64(0x3ff0000000000000),
-                    imaginary: bray_symbols::RealConstantBits::Binary64(0xc000000000000000),
-                },
-                "signed_zero" => ConstantValueKind::Complex {
-                    real: bray_symbols::RealConstantBits::Binary64(0x8000000000000000),
-                    imaginary: bray_symbols::RealConstantBits::Binary64(0x8000000000000000),
-                },
-                name => panic!("unexpected source constant {name}"),
-            };
+        let expected = match graph
+            .member_name(symbol.id().into())
+            .expect("source constant has its declared name")
+            .as_str()
+        {
+            "positive" => ConstantValueKind::Complex {
+                real: bray_symbols::RealConstantBits::Binary32(0x3f800000),
+                imaginary: bray_symbols::RealConstantBits::Binary32(0x40000000),
+            },
+            "negative" => ConstantValueKind::Complex {
+                real: bray_symbols::RealConstantBits::Binary64(0x3ff0000000000000),
+                imaginary: bray_symbols::RealConstantBits::Binary64(0xc000000000000000),
+            },
+            "signed_zero" => ConstantValueKind::Complex {
+                real: bray_symbols::RealConstantBits::Binary64(0x8000000000000000),
+                imaginary: bray_symbols::RealConstantBits::Binary64(0x8000000000000000),
+            },
+            name => panic!("unexpected source constant {name}"),
+        };
 
         assert_eq!(value.kind(), &expected);
         constants += 1;
@@ -201,9 +234,14 @@ fn complex_literal_constants_preserve_addition_and_subtraction_bits() {
 
 #[test]
 fn typed_real_operands_still_require_explicit_complex_construction() {
-    for expression in
-        ["real + 2.0i", "real - 2.0i", "real + imaginary", "real - imaginary", "-real + 2.0i", "-real - 2.0i"]
-    {
+    for expression in [
+        "real + 2.0i",
+        "real - 2.0i",
+        "real + imaginary",
+        "real - imaginary",
+        "-real + 2.0i",
+        "-real - 2.0i",
+    ] {
         let source = format!(
             r#"
             module app;
@@ -218,10 +256,14 @@ fn typed_real_operands_still_require_explicit_complex_construction() {
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "sample");
 
-        let types = compilation.expression_types(key.clone()).expect("invalid source reports type errors");
+        let types = compilation
+            .expression_types(key.clone())
+            .expect("invalid source reports type errors");
 
-        let errors =
-            types.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).collect::<Vec<_>>();
+        let errors = types
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+            .collect::<Vec<_>>();
 
         assert!(!errors.is_empty(), "{:?}", types.diagnostics());
 
@@ -229,7 +271,13 @@ fn typed_real_operands_still_require_explicit_complex_construction() {
             bray_testing::assert_goal_state_diagnostic(diagnostic);
         }
 
-        assert!(compilation.lowered_unit(key).expect("invalid source remains checkable").value().is_none());
+        assert!(
+            compilation
+                .lowered_unit(key)
+                .expect("invalid source remains checkable")
+                .value()
+                .is_none()
+        );
     }
 
     let compilation = compilation(
@@ -274,7 +322,11 @@ fn complex_literal_context_flows_from_calls_and_returns() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["make", "sample"] {
         let key = source_function_body_key(&compilation, name);
@@ -286,7 +338,11 @@ fn complex_literal_context_flows_from_calls_and_returns() {
             .tree()
             .expressions()
             .filter_map(|(expression, _)| {
-                bound.value().view().complex_literal_components(expression).map(|parts| (expression, parts))
+                bound
+                    .value()
+                    .view()
+                    .complex_literal_components(expression)
+                    .map(|parts| (expression, parts))
             })
             .collect::<Vec<_>>();
 
@@ -337,7 +393,11 @@ fn complex_arithmetic_constants_cover_every_advertised_operation() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let graph = compilation.symbol_graph().expect("arithmetic constants have symbols");
 
@@ -367,7 +427,11 @@ fn complex_arithmetic_constants_cover_every_advertised_operation() {
 
     let mut count = 0;
 
-    for symbol in graph.constants().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source) {
+    for symbol in graph
+        .constants()
+        .iter()
+        .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+    {
         let name = graph.member_name(symbol.id().into()).expect("source constant has a name");
 
         let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
@@ -376,7 +440,9 @@ fn complex_arithmetic_constants_cover_every_advertised_operation() {
 
         let substitution = GenericSubstitutionData::try_new(owner, [], []).expect("constant is non-generic");
 
-        let substitution = values.intern_generic_substitution(substitution).expect("empty substitution interns");
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .expect("empty substitution interns");
 
         let constant = compilation
             .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
@@ -449,7 +515,11 @@ fn complex_runtime_operations_keep_selected_representations_and_numeric_helpers(
             "{role:?} must be available in the extended scalar profile"
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "sample");
 

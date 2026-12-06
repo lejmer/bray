@@ -78,7 +78,11 @@ fn static_roots_exclude_unused_trivial_aggregate_storage() {
         ProductKind::Executable,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let roots = product_roots(&compilation).expect("trivial aggregates must not become roots");
 
@@ -138,8 +142,10 @@ fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
 
     let (_, executable) = runtime_native_plan(&format!("{source}\nfunc main() -> i32 {{ return RESOURCE.state; }}\n"));
 
-    let requirements =
-        executable.executable_host().expect("fixture `executable_host` call must succeed").requirements();
+    let requirements = executable
+        .executable_host()
+        .expect("fixture `executable_host` call must succeed")
+        .requirements();
 
     // Only the main-thread lane startup retains the main-thread identity that
     // this cleanup requires after the synchronous root.
@@ -160,7 +166,9 @@ fn library_preserves_main_thread_cleanup_without_selecting_a_runtime() {
 
     assert!(matches!(
         host.mir().operations().first().map(bray_ir::MirOperation::kind),
-        Some(bray_ir::MirOperationKind::Host(bray_ir::MirHostOperation::InitializeRuntime { .. }))
+        Some(bray_ir::MirOperationKind::Host(
+            bray_ir::MirHostOperation::InitializeRuntime { .. }
+        ))
     ));
 
     let operations = host.mir().operations();
@@ -217,28 +225,49 @@ fn shared_libraries_own_hosts_while_archives_contribute_storage() {
     let runtime = runtime_artifact(&compilation, archive.path());
     let linker = test_linker();
 
-    let plans =
-        [bray_linker::LinkedProductKind::StaticLibrary, bray_linker::LinkedProductKind::SharedLibrary].map(|kind| {
-            compilation
-                .native_product_plan(
-                    test_product_identity(),
-                    crate::BuildConfiguration::Development,
-                    Some(runtime.clone()),
-                    [],
-                    Some((&linker, kind)),
-                )
-                .expect("library output must prepare with its host ownership")
-        });
+    let plans = [
+        bray_linker::LinkedProductKind::StaticLibrary,
+        bray_linker::LinkedProductKind::SharedLibrary,
+    ]
+    .map(|kind| {
+        compilation
+            .native_product_plan(
+                test_product_identity(),
+                crate::BuildConfiguration::Development,
+                Some(runtime.clone()),
+                [],
+                Some((&linker, kind)),
+            )
+            .expect("library output must prepare with its host ownership")
+    });
 
     assert!(!Arc::ptr_eq(&plans[0], &plans[1]));
 
-    assert!(!plans[0].product_host().expect("fixture shared library must own an executable host").is_final_image());
+    assert!(
+        !plans[0]
+            .product_host()
+            .expect("fixture shared library must own an executable host")
+            .is_final_image()
+    );
 
-    assert!(plans[1].product_host().expect("fixture `product_host` call must succeed").is_final_image());
+    assert!(
+        plans[1]
+            .product_host()
+            .expect("fixture `product_host` call must succeed")
+            .is_final_image()
+    );
 
-    assert!(plans[0].preservation_roots().all(|symbol| symbol.as_str() != bray_codegen::LINKED_PRODUCT_HOST_SYMBOL));
+    assert!(
+        plans[0]
+            .preservation_roots()
+            .all(|symbol| symbol.as_str() != bray_codegen::LINKED_PRODUCT_HOST_SYMBOL)
+    );
 
-    assert!(plans[1].preservation_roots().any(|symbol| symbol.as_str() == bray_codegen::LINKED_PRODUCT_HOST_SYMBOL));
+    assert!(
+        plans[1]
+            .preservation_roots()
+            .any(|symbol| symbol.as_str() == bray_codegen::LINKED_PRODUCT_HOST_SYMBOL)
+    );
 }
 
 #[test]
@@ -374,7 +403,11 @@ fn public_library_static_contributes_a_linked_host_table_entry() {
         )
         .unwrap_or_else(|error| panic!("static library plan must resolve: {error:?}"));
 
-    let mappings = plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::static_storages).collect::<Vec<_>>();
+    let mappings = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .collect::<Vec<_>>();
 
     assert_eq!(mappings.len(), 1);
 
@@ -382,7 +415,10 @@ fn public_library_static_contributes_a_linked_host_table_entry() {
 
     assert_eq!(plan.static_instances(), [mappings[0].instance().clone()]);
 
-    assert!(!plan.native_statics()[0].requires_host(), "plain exported storage needs no executable host");
+    assert!(
+        !plan.native_statics()[0].requires_host(),
+        "plain exported storage needs no executable host"
+    );
 
     let marker = b"bray.static.host.";
 
@@ -417,7 +453,11 @@ fn private_lifecycle_static_is_a_retained_product_root() {
 
     let compilation = crate::test_support::compilation_with_product(source, ProductKind::Executable);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
 
@@ -427,8 +467,9 @@ fn private_lifecycle_static_is_a_retained_product_root() {
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
-    let semantic =
-        compilation.product_semantics().unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
+    let semantic = compilation
+        .product_semantics()
+        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
@@ -465,7 +506,11 @@ fn private_lifecycle_static_is_a_retained_product_root() {
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .expect("template consumer must preserve the library lifecycle contract");
 
-    assert_eq!(roots.len(), 1, "publication roots must not materialize unused private library statics");
+    assert_eq!(
+        roots.len(),
+        1,
+        "publication roots must not materialize unused private library statics"
+    );
 }
 
 #[test]
@@ -544,7 +589,11 @@ fn static_mapping_retains_selected_lifecycle_helpers() {
 
     assert!(!lifecycle_symbols.is_empty());
 
-    assert!(lifecycle_symbols.iter().any(|symbol| symbol.linkage() == CodegenLinkage::LinkOnce));
+    assert!(
+        lifecycle_symbols
+            .iter()
+            .any(|symbol| symbol.linkage() == CodegenLinkage::LinkOnce)
+    );
 
     assert!(
         lifecycle_symbols
@@ -610,7 +659,11 @@ fn uninit_static_payloads_preserve_relocations_without_cleanup_admission() {
         "#,
     );
 
-    let mappings = plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::static_storages).collect::<Vec<_>>();
+    let mappings = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .collect::<Vec<_>>();
 
     assert!(mappings.iter().any(|mapping| !mapping.relocations().is_empty()));
 
@@ -659,14 +712,18 @@ fn static_host_orders_dependencies_reached_only_by_finalization() {
 
         let (_, plan) = runtime_native_plan(&format!("{source}\n{finalizer}"));
 
-        let host =
-            plan.product_host().unwrap_or_else(|| panic!("lifecycle-bearing statics must retain a product host"));
+        let host = plan
+            .product_host()
+            .unwrap_or_else(|| panic!("lifecycle-bearing statics must retain a product host"));
 
         let owner = plan
             .mappings()
             .iter()
             .find(|mapping| {
-                mapping.static_storages().iter().any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
+                mapping
+                    .static_storages()
+                    .iter()
+                    .any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
             })
             .map(bray_codegen::CodegenMappings::unit)
             .unwrap_or_else(|| panic!("lifecycle-bearing statics must define storage"));
@@ -772,7 +829,11 @@ fn static_mapping_retains_asynchronous_fallible_finalizer() {
     };
 
     for requirement in asynchronous {
-        assert_eq!(requirement.completion(), ty, "reserve the completion, not the lazy Future handle");
+        assert_eq!(
+            requirement.completion(),
+            ty,
+            "reserve the completion, not the lazy Future handle"
+        );
 
         assert!(
             plan.mappings()
@@ -872,12 +933,20 @@ fn generic_static_failure_uses_its_selected_overaligned_requirement() {
         assert!(layout.size() >= alignment);
         assert_eq!(layout.alignment().get(), alignment);
 
-        let roles = plan.executable_host().expect("fixture `executable_host` call must succeed").requirements().roles();
+        let roles = plan
+            .executable_host()
+            .expect("fixture `executable_host` call must succeed")
+            .requirements()
+            .roles();
 
         assert!(roles.contains(&RuntimeAbiRole::CleanupStorageClaim));
         assert!(roles.contains(&RuntimeAbiRole::CleanupStorageRelease));
 
-        assert!(generated_artifacts_of_kind(&backend, &plan, artifact).iter().all(|artifact| !artifact.is_empty()));
+        assert!(
+            generated_artifacts_of_kind(&backend, &plan, artifact)
+                .iter()
+                .all(|artifact| !artifact.is_empty())
+        );
     }
 }
 
@@ -925,13 +994,19 @@ fn static_incident_destroyer_initializes_both_outcomes_before_calling_cleanup() 
             let ir = String::from_utf8_lossy(artifact);
 
             for name in [".incident.destroy", "__bray_incident_report_identity"] {
-                let definitions = ir.lines().filter(|line| line.starts_with("define ") && line.contains(name)).count();
+                let definitions = ir
+                    .lines()
+                    .filter(|line| line.starts_with("define ") && line.contains(name))
+                    .count();
 
                 assert!(definitions <= 1, "owners with the same cleanup share {name}: {ir}");
             }
         }
 
-        let ir = artifacts.iter().map(|artifact| String::from_utf8_lossy(artifact)).collect::<String>();
+        let ir = artifacts
+            .iter()
+            .map(|artifact| String::from_utf8_lossy(artifact))
+            .collect::<String>();
 
         assert!(!ir.contains("@bray_runtime_provider_reference_release"), "{ir}");
 
@@ -945,8 +1020,9 @@ fn static_incident_destroyer_initializes_both_outcomes_before_calling_cleanup() 
 
         let (_, body) = callback.split_once("{\n").expect("LLVM callback has a body");
 
-        let (before_cleanup, _) =
-            body.split_once("@bray_lifecycle_").expect("incident destructor invokes the selected cleanup");
+        let (before_cleanup, _) = body
+            .split_once("@bray_lifecycle_")
+            .expect("incident destructor invokes the selected cleanup");
 
         let outcome_size = std::mem::size_of::<bray_runtime_abi::NativeRunOutcome>();
 

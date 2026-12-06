@@ -160,7 +160,10 @@ fn external_invocation(
 }
 
 fn external_arguments(plan: &LinkPlan, flavor: LldFlavor) -> Result<Vec<OsString>, LldPlanError> {
-    let mut arguments = vec![OsString::from("-flavor"), OsString::from(flavor.external_selector())];
+    let mut arguments = vec![
+        OsString::from("-flavor"),
+        OsString::from(flavor.external_selector()),
+    ];
 
     arguments.extend(arguments_for(plan, flavor)?);
 
@@ -261,8 +264,10 @@ mod tests {
 
         assert!(matches!(outcome.status(), LinkStatus::Complete(_)));
 
-        let calls =
-            host.calls.lock().unwrap_or_else(|error| panic!("test embedded-host lock must be available: {error:?}"));
+        let calls = host
+            .calls
+            .lock()
+            .unwrap_or_else(|error| panic!("test embedded-host lock must be available: {error:?}"));
 
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].0, LldFlavor::Elf);
@@ -355,7 +360,9 @@ mod tests {
 
         builder.set_entry_point(executable_host_contract().native_entry().clone());
 
-        builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
     }
 
     fn target(triple: &str, architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {

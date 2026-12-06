@@ -48,7 +48,9 @@ pub(crate) fn parameter_root<C: CheckerRequestContext + ?Sized>(
 }
 
 pub(crate) fn opaque_result(call: &SelectedCall) -> bool {
-    call.implementation_hook().and_then(super::implementation_dependency_source).is_none()
+    call.implementation_hook()
+        .and_then(super::implementation_dependency_source)
+        .is_none()
         && call.resolution().declaration_source().is_none()
         && !matches!(call.target(), BoundCallableTarget::Anonymous(_))
 }
@@ -67,7 +69,9 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         .map(|dispatch| request.context().dispatch_requirement(dispatch))
         .transpose()?;
 
-    let relation = call.implementation_hook().and_then(super::implementation::implementation_borrow);
+    let relation = call
+        .implementation_hook()
+        .and_then(super::implementation::implementation_borrow);
 
     let template = if let Some((source, authority)) =
         call.implementation_hook().and_then(super::implementation_dependency_source)
@@ -99,7 +103,9 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
     } else if matches!(call.target(), BoundCallableTarget::Predicate(_)) {
         // Predicate evaluation is checked in an effect-free context. It cannot retain
         // an owned cleanup incident or return a value with input dependencies.
-        store.empty_dependency_contract_template().expect("predicate outputs have no retained ownership")
+        store
+            .empty_dependency_contract_template()
+            .expect("predicate outputs have no retained ownership")
     } else if let Some(requirement) = requirement {
         match super::witness::selected_callable(request, call, requirement)? {
             // A statically selected member, including a trait default, supplies its checked
@@ -124,7 +130,10 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         }
     } else if let BoundCallableTarget::Anonymous(_) = call.target() {
         request.anonymous_result_dependencies(
-            call.resolution().anonymous_body().expect("selected anonymous callable retains its body key").0,
+            call.resolution()
+                .anonymous_body()
+                .expect("selected anonymous callable retains its body key")
+                .0,
         )?
     } else if let Some(instance) = call.resolution().declaration_source() {
         declaration(instance.definition().callable_symbol())?
@@ -132,7 +141,10 @@ pub(crate) fn callee_result_template<C: CheckerRequestContext + ?Sized>(
         // An opaque target can retain any input value contract, including its receiver.
         let requirements = input_requirements(call).collect::<Vec<_>>();
 
-        let body = call.phase_behaviors().deferred_execution().unwrap_or(call.phase_behaviors().invocation());
+        let body = call
+            .phase_behaviors()
+            .deferred_execution()
+            .unwrap_or(call.phase_behaviors().invocation());
 
         // Callable values have no hidden environment. Only explicit inputs and
         // externally reachable storage can participate in their body effects.
@@ -484,8 +496,9 @@ impl super::ValueInputs {
 
             let borrowed_result = matches!(data, bray_symbols::TypeData::Borrow { .. });
 
-            let representation =
-                request.available_compiler_known_symbols().type_representation(request.semantic_values(), ty.ty());
+            let representation = request
+                .available_compiler_known_symbols()
+                .type_representation(request.semantic_values(), ty.ty());
 
             if representation.is_some_and(|role| {
                 role.numeric_kind().is_some()
@@ -524,7 +537,9 @@ impl super::ValueInputs {
 
             let template = call_result_template(
                 request,
-                selections.expression(expression).expect("selected call has its owning selection"),
+                selections
+                    .expression(expression)
+                    .expect("selected call has its owning selection"),
                 &mut declaration,
             )?;
 
@@ -559,8 +574,10 @@ impl super::ValueInputs {
                     continue;
                 };
 
-                let mut entry_ty =
-                    types.expression(argument).expect("returned borrow origin retains its checked argument").ty();
+                let mut entry_ty = types
+                    .expression(argument)
+                    .expect("returned borrow origin retains its checked argument")
+                    .ty();
 
                 for projection in projections {
                     entry_ty = crate::storage::projected_value_type(request, entry_ty, *projection)?
@@ -579,7 +596,11 @@ impl super::ValueInputs {
                 if borrowed_result && relation.exit().projections().is_empty() {
                     sources.insert((
                         argument,
-                        projections.iter().chain(relation.target_projections()).copied().collect::<Vec<_>>(),
+                        projections
+                            .iter()
+                            .chain(relation.target_projections())
+                            .copied()
+                            .collect::<Vec<_>>(),
                     ));
                 }
 
@@ -614,7 +635,10 @@ impl super::ValueInputs {
                     continue;
                 }
 
-                self.projections.entry(expression).or_default().insert(*projection, (argument, None));
+                self.projections
+                    .entry(expression)
+                    .or_default()
+                    .insert(*projection, (argument, None));
             }
 
             if !sources.is_empty() {

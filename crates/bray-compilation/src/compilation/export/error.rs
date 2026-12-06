@@ -67,7 +67,9 @@ pub(in crate::compilation::export) fn capacity_export_error(
 ) -> PackageInterfaceExportError {
     PackageInterfaceExportError::InvalidCompilationCause(PackageInterfaceInvalidCompilationCause::Capacity {
         field,
-        actual: actual.try_into().unwrap_or_else(|_| panic!("export capacity values fit in u128")),
+        actual: actual
+            .try_into()
+            .unwrap_or_else(|_| panic!("export capacity values fit in u128")),
     })
 }
 
@@ -108,12 +110,13 @@ pub enum PackageInterfaceExportError {
 pub(in crate::compilation::export) fn source_diagnostic_export_error(
     diagnostics: &bray_diagnostics::DiagnosticBag,
 ) -> Option<PackageInterfaceExportError> {
-    diagnostics.iter().find(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error).map(
-        |diagnostic| {
+    diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.severity() == bray_diagnostics::SeverityKind::Error)
+        .map(|diagnostic| {
             // The failure owns the diagnostic after the query snapshot is released.
             PackageInterfaceExportError::SourceDiagnostic(Box::new(diagnostic.clone()))
-        },
-    )
+        })
 }
 
 pub(in crate::compilation::export) fn constant_callable_evaluation_export_error(
@@ -270,7 +273,10 @@ mod tests {
         let runtime =
             FactQueryError::from(FactRuntimeFailure::UnitSourceCapacityExhausted { source_count: usize::MAX });
 
-        assert_eq!(fact_query_export_error(runtime.clone()), PackageInterfaceExportError::Query(runtime));
+        assert_eq!(
+            fact_query_export_error(runtime.clone()),
+            PackageInterfaceExportError::Query(runtime)
+        );
 
         let cycle = FactQueryError::Cycle(FactCycle::new([
             CompilationFactKey::SyntaxTree,
@@ -278,9 +284,15 @@ mod tests {
             CompilationFactKey::SyntaxTree,
         ]));
 
-        assert_eq!(fact_query_export_error(cycle.clone()), PackageInterfaceExportError::Query(cycle));
+        assert_eq!(
+            fact_query_export_error(cycle.clone()),
+            PackageInterfaceExportError::Query(cycle)
+        );
 
-        assert_eq!(fact_query_export_error(FactQueryError::Cancelled), PackageInterfaceExportError::Cancelled);
+        assert_eq!(
+            fact_query_export_error(FactQueryError::Cancelled),
+            PackageInterfaceExportError::Cancelled
+        );
 
         assert_eq!(
             binding_query_export_error(bray_binder::BindingQueryError::<std::convert::Infallible>::Cancelled,),

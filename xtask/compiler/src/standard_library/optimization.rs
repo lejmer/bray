@@ -36,8 +36,10 @@ fn prepare_units(
     mut modules: Vec<Vec<u8>>,
     target: NativeTarget,
 ) -> Result<Vec<Vec<u8>>, BuildError> {
-    let staging =
-        tempfile::Builder::new().prefix("bray-thin-lto-").tempdir_in(work).map_err(BuildError::TemporaryDirectory)?;
+    let staging = tempfile::Builder::new()
+        .prefix("bray-thin-lto-")
+        .tempdir_in(work)
+        .map_err(BuildError::TemporaryDirectory)?;
 
     let mut contract = None;
 
@@ -87,7 +89,11 @@ fn summarize_module(root: &Path, input: &Path, output: &Path, target_triple: &st
     let canonical = canonicalize_module(root, input)?;
     let mut summarize = Command::new(bray_llvm_toolchain::tool_path(root, "opt"));
 
-    summarize.args(["-module-summary", "-module-hash"]).arg(canonical).arg("-o").arg(output);
+    summarize
+        .args(["-module-summary", "-module-hash"])
+        .arg(canonical)
+        .arg("-o")
+        .arg(output);
 
     summarize.arg(format!("-mtriple={target_triple}"));
 
@@ -112,12 +118,16 @@ fn canonicalize_module(checkout_root: &Path, input: &Path) -> Result<PathBuf, Bu
     let llvm_ir_text = remap_checkout_path(&module.print_to_string().to_string(), checkout_root);
 
     if contains_checkout_path(&llvm_ir_text, checkout_root) {
-        return Err(BuildError::NativeArchive("optimization module retains the checkout path".to_owned()));
+        return Err(BuildError::NativeArchive(
+            "optimization module retains the checkout path".to_owned(),
+        ));
     }
 
     let buffer = MemoryBuffer::create_from_memory_range_copy(llvm_ir_text.as_bytes(), "canonical module");
 
-    let module = context.create_module_from_ir(buffer).map_err(|error| BuildError::NativeArchive(error.to_string()))?;
+    let module = context
+        .create_module_from_ir(buffer)
+        .map_err(|error| BuildError::NativeArchive(error.to_string()))?;
 
     fs::write(&canonical, bray_codegen_llvm::bitcode_bytes(&module))
         .map_err(|error| BuildError::write(&canonical, error))?;
@@ -131,9 +141,14 @@ fn remap_checkout_path(llvm_ir: &str, root: &Path) -> String {
     let escaped = native.replace('\\', "\\\\");
     let llvm_escaped = native.replace('\\', "\\5C");
 
-    [escaped.as_str(), llvm_escaped.as_str(), slash.as_str(), native.as_ref()]
-        .into_iter()
-        .fold(llvm_ir.to_owned(), |normalized, spelling| normalized.replace(spelling, "."))
+    [
+        escaped.as_str(),
+        llvm_escaped.as_str(),
+        slash.as_str(),
+        native.as_ref(),
+    ]
+    .into_iter()
+    .fold(llvm_ir.to_owned(), |normalized, spelling| normalized.replace(spelling, "."))
 }
 
 fn contains_checkout_path(llvm_ir: &str, root: &Path) -> bool {
@@ -142,7 +157,9 @@ fn contains_checkout_path(llvm_ir: &str, root: &Path) -> bool {
     let escaped = native.replace('\\', "\\\\");
     let llvm_escaped = native.replace('\\', "\\5C");
 
-    [native.as_ref(), &slash, &escaped, &llvm_escaped].into_iter().any(|spelling| llvm_ir.contains(spelling))
+    [native.as_ref(), &slash, &escaped, &llvm_escaped]
+        .into_iter()
+        .any(|spelling| llvm_ir.contains(spelling))
 }
 
 fn inspect_module_contract(
@@ -227,7 +244,9 @@ pub(super) fn verify_relocated_native_modules(
     }
 
     if modules.windows(2).any(|pair| pair[0] != pair[1]) {
-        return Err(BuildError::NativeArchive("optimization module identity depends on the checkout path".to_owned()));
+        return Err(BuildError::NativeArchive(
+            "optimization module identity depends on the checkout path".to_owned(),
+        ));
     }
 
     Ok(())
@@ -285,7 +304,10 @@ mod tests {
     fn checkout_path_detection_covers_native_and_llvm_escaped_paths() {
         let root = std::path::Path::new("C:\\workspace\\bray");
 
-        assert!(contains_checkout_path("source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"", root,));
+        assert!(contains_checkout_path(
+            "source_filename = \"C:\\\\workspace\\\\bray\\\\source.cpp\"",
+            root,
+        ));
 
         assert!(contains_checkout_path(
             "!DIFile(filename: \"source.cpp\", directory: \"C:\\5Cworkspace\\5Cbray\")",

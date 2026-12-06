@@ -117,7 +117,11 @@ fn execute(
 
     let deadline = Instant::now() + timeout;
 
-    let child = command.stdin(Redirection::Null).stdout(Redirection::Pipe).stderr(Redirection::Pipe).start();
+    let child = command
+        .stdin(Redirection::Null)
+        .stdout(Redirection::Pipe)
+        .stderr(Redirection::Pipe)
+        .start();
 
     let mut child = match child {
         Ok(child) => child,
@@ -316,7 +320,12 @@ mod tests {
 
     fn fixture(mode: &str) -> Exec {
         Exec::cmd(std::env::current_exe().expect("test executable must be available"))
-            .args(["--exact", "validation_process::tests::child_fixture", "--ignored", "--nocapture"])
+            .args([
+                "--exact",
+                "validation_process::tests::child_fixture",
+                "--ignored",
+                "--nocapture",
+            ])
             .env("BRAY_VALIDATION_PROCESS_FIXTURE", mode)
     }
 
@@ -388,10 +397,16 @@ mod tests {
         {
             let stdout = String::from_utf8_lossy(&failure.stdout.bytes);
 
-            let pid =
-                stdout.split("pid=").nth(1).and_then(|tail| tail.lines().next()).expect("fixture must report its PID");
+            let pid = stdout
+                .split("pid=")
+                .nth(1)
+                .and_then(|tail| tail.lines().next())
+                .expect("fixture must report its PID");
 
-            assert!(!std::path::Path::new("/proc").join(pid).exists(), "child remains alive or a zombie");
+            assert!(
+                !std::path::Path::new("/proc").join(pid).exists(),
+                "child remains alive or a zombie"
+            );
         }
     }
 
@@ -448,8 +463,11 @@ mod tests {
     fn deadline_also_bounds_a_child_that_closes_its_streams_before_hanging() {
         let start = Instant::now();
 
-        let failure = output(Exec::cmd("sh").args(["-c", "exec 1>&- 2>&-; exec sleep 30"]), Duration::from_millis(100))
-            .expect_err("EOF must not turn the exit wait into an unbounded wait");
+        let failure = output(
+            Exec::cmd("sh").args(["-c", "exec 1>&- 2>&-; exec sleep 30"]),
+            Duration::from_millis(100),
+        )
+        .expect_err("EOF must not turn the exit wait into an unbounded wait");
 
         assert!(matches!(failure.cause, Cause::Timeout(_)));
         assert!(failure.status.is_some());
@@ -470,13 +488,20 @@ mod tests {
 
         let _cleanup = Cleanup;
 
-        match std::env::var("BRAY_VALIDATION_PROCESS_FIXTURE").expect("parent sets fixture mode").as_str() {
+        match std::env::var("BRAY_VALIDATION_PROCESS_FIXTURE")
+            .expect("parent sets fixture mode")
+            .as_str()
+        {
             "noisy" => {
                 let stderr = std::thread::spawn(|| {
-                    std::io::stderr().write_all(&vec![0x5a; 256 * 1024]).expect("fixture stderr must write");
+                    std::io::stderr()
+                        .write_all(&vec![0x5a; 256 * 1024])
+                        .expect("fixture stderr must write");
                 });
 
-                std::io::stdout().write_all(&vec![0xa5; 256 * 1024]).expect("fixture stdout must write");
+                std::io::stdout()
+                    .write_all(&vec![0xa5; 256 * 1024])
+                    .expect("fixture stdout must write");
 
                 stderr.join().expect("fixture writer must finish");
             }
@@ -501,7 +526,9 @@ mod tests {
                 std::process::exit(17);
             }
             "excessive" => {
-                std::io::stdout().write_all(&vec![0xa5; 2 * CAPTURE_LIMIT]).expect("fixture stdout must drain");
+                std::io::stdout()
+                    .write_all(&vec![0xa5; 2 * CAPTURE_LIMIT])
+                    .expect("fixture stdout must drain");
             }
             mode => panic!("unexpected child fixture mode {mode}"),
         }

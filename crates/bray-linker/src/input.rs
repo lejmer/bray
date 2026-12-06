@@ -57,7 +57,10 @@ impl LinkInputKind {
                 matches!(source, LinkInputSource::File(_))
             }
             Self::NativeLibrary => {
-                matches!(source, LinkInputSource::NativeLibrary(_) | LinkInputSource::StaticNativeLibrary(_))
+                matches!(
+                    source,
+                    LinkInputSource::NativeLibrary(_) | LinkInputSource::StaticNativeLibrary(_)
+                )
             }
             Self::Framework => matches!(source, LinkInputSource::Framework(_)),
         }

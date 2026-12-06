@@ -126,7 +126,11 @@ impl ReverseCleanupLoop {
         source: &MirSourceAnchor,
         pending: Option<MirOperand>,
     ) -> Result<(), MirCapacityError> {
-        builder.set_terminator(block, source.clone(), MirTerminatorKind::Goto(MirEdge::new(self.condition, pending)));
+        builder.set_terminator(
+            block,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(self.condition, pending)),
+        );
 
         Ok(())
     }
@@ -141,7 +145,9 @@ fn push_value(
 ) -> Result<MirOperand, MirCapacityError> {
     let operation = builder.push_operation(block, source.clone(), kind, Some(ty))?;
 
-    Ok(MirOperand::Value(operation.result().expect("value-producing MIR operation must publish a result")))
+    Ok(MirOperand::Value(
+        operation.result().expect("value-producing MIR operation must publish a result"),
+    ))
 }
 
 #[cfg(test)]
@@ -240,8 +246,10 @@ mod tests {
         loop {
             let current = unit.block(block).expect("fixture MIR block must exist");
 
-            for operation in
-                current.operations().iter().map(|id| unit.operation(*id).expect("fixture MIR operation must exist"))
+            for operation in current
+                .operations()
+                .iter()
+                .map(|id| unit.operation(*id).expect("fixture MIR operation must exist"))
             {
                 match operation.kind() {
                     MirOperationKind::Store { destination, value, .. } => {
@@ -286,13 +294,20 @@ mod tests {
                 other => panic!("unexpected loop terminator: {other:?}"),
             };
 
-            let arguments =
-                edge.arguments().iter().map(|value| operand(value, &temporaries, &stored)).collect::<Vec<_>>();
+            let arguments = edge
+                .arguments()
+                .iter()
+                .map(|value| operand(value, &temporaries, &stored))
+                .collect::<Vec<_>>();
 
             block = edge.target();
 
-            for (parameter, value) in
-                unit.block(block).expect("fixture MIR block must exist").parameters().iter().zip(arguments)
+            for (parameter, value) in unit
+                .block(block)
+                .expect("fixture MIR block must exist")
+                .parameters()
+                .iter()
+                .zip(arguments)
             {
                 temporaries.insert(*parameter, value);
             }

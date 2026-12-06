@@ -50,8 +50,10 @@ pub(in crate::compilation) fn lexical_type_equalities(
         return Ok(DiagnosticResult::new(equalities, diagnostics));
     }
 
-    let mut owner =
-        context.symbols().symbol_for_key(key.declared_owner()).expect("bound checking context retains its declaration");
+    let mut owner = context
+        .symbols()
+        .symbol_for_key(key.declared_owner())
+        .expect("bound checking context retains its declaration");
 
     loop {
         if let Some(generic_owner) = GenericOwnerId::try_new(owner) {
@@ -149,5 +151,8 @@ pub(in crate::compilation) fn generic_constraint_scope(
         .map_err(binding_query_error)?;
 
     // The scope result retains the immutable diagnostics of its declaration template.
-    Ok(DiagnosticResult::new(constraint_scope(template.value(), key), template.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        constraint_scope(template.value(), key),
+        template.diagnostics().clone(),
+    ))
 }

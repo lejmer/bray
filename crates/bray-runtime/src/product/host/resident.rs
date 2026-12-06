@@ -53,8 +53,14 @@ mod tests {
     #[test]
     fn transport_failures_preserve_specific_admission_causes() {
         for (native, expected) in [
-            (NativeRuntimeStatus::IDENTITY_EXHAUSTED, NativeProductHostStatus::IDENTITY_EXHAUSTED),
-            (NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE, NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE),
+            (
+                NativeRuntimeStatus::IDENTITY_EXHAUSTED,
+                NativeProductHostStatus::IDENTITY_EXHAUSTED,
+            ),
+            (
+                NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE,
+                NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE,
+            ),
             (NativeRuntimeStatus::RUNTIME_FAILURE, NativeProductHostStatus::RUNTIME_FAILURE),
         ] {
             assert_eq!(super::host_failure(native).status(), expected);

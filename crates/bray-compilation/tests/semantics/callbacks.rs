@@ -94,7 +94,10 @@ trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_mem
 
     assert!(valid.diagnostics().is_empty(), "{valid:#?}");
 
-    assert!(matches!(valid.value().operations()[0].kind(), CheckedMemoryOperationKind::CallbackState { .. }));
+    assert!(matches!(
+        valid.value().operations()[0].kind(),
+        CheckedMemoryOperationKind::CallbackState { .. }
+    ));
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "valid_callback"))
@@ -102,13 +105,21 @@ trusted func bray_abi_context(pos context: DataPointer<i32>) -> i32 uses(raw_mem
 
     assert!(lowered.diagnostics().is_empty(), "{lowered:#?}");
 
-    for name in ["unexported_callback", "misplaced_context", "bray_abi_context"] {
+    for name in [
+        "unexported_callback",
+        "misplaced_context",
+        "bray_abi_context",
+    ] {
         let invalid = compilation
             .memory_operations(source_function_body_key(&compilation, name))
             .unwrap_or_else(|error| panic!("invalid callback memory analysis must publish: {error:?}"));
 
         assert!(
-            invalid.diagnostics().by_kind(DiagnosticKind::CheckingInvalidCallbackStateContext).next().is_some(),
+            invalid
+                .diagnostics()
+                .by_kind(DiagnosticKind::CheckingInvalidCallbackStateContext)
+                .next()
+                .is_some(),
             "{name}: {invalid:#?}"
         );
 

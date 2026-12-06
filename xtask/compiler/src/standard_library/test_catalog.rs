@@ -56,7 +56,11 @@ pub(super) struct VerifiedTestCatalog {
 impl SourceTestInventory {
     pub(super) fn load(workspace: &Path, product: &ProjectProduct, target: NativeTarget) -> Result<Self, BuildError> {
         if !product.targets().contains(&target.identity()) {
-            return Err(failure(format!("{} is unavailable for {}", product.identity().name(), target.as_str(),)));
+            return Err(failure(format!(
+                "{} is unavailable for {}",
+                product.identity().name(),
+                target.as_str(),
+            )));
         }
 
         let request = bray_tooling::compilation_request_from_file_arguments(
@@ -95,7 +99,10 @@ impl SourceTestInventory {
         let table = compilation.declaration_table();
 
         if compilation.declaration_diagnostics().has_errors() {
-            return Err(failure(format!("invalid source declarations: {:?}", compilation.declaration_diagnostics(),)));
+            return Err(failure(format!(
+                "invalid source declarations: {:?}",
+                compilation.declaration_diagnostics(),
+            )));
         }
 
         let mut tests = BTreeMap::new();
@@ -194,7 +201,11 @@ impl SourceTestInventory {
                     .native_target()
                     .expect("test inventory selects a native target")
                     .as_str(),
-                excluded.iter().map(|(identity, _)| identity.to_string()).collect::<Vec<_>>().join(", ")
+                excluded
+                    .iter()
+                    .map(|(identity, _)| identity.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             )));
         }
 
@@ -263,7 +274,10 @@ fn source_test_constraint(compilation: &Compilation, anchor: SyntaxAnchor) -> Te
 
     // The checked catalog owns directive validation. Its only nonempty valid
     // argument list is (serial), independent of whitespace and comments.
-    if directive.directive_argument_list().is_some_and(|arguments| arguments.directive_arguments().next().is_some()) {
+    if directive
+        .directive_argument_list()
+        .is_some_and(|arguments| arguments.directive_arguments().next().is_some())
+    {
         TestExecutionConstraint::Serial
     } else {
         TestExecutionConstraint::Parallel
@@ -294,7 +308,10 @@ impl VerifiedTestCatalog {
 
         let actual = selected.iter().copied().collect::<BTreeSet<_>>();
 
-        let missing = expected.iter().filter(|identity| !actual.contains(identity.as_str())).collect::<Vec<_>>();
+        let missing = expected
+            .iter()
+            .filter(|identity| !actual.contains(identity.as_str()))
+            .collect::<Vec<_>>();
 
         if !missing.is_empty() {
             return Err(failure(format!("focused plan names absent tests: {missing:?}")));
@@ -376,7 +393,11 @@ impl VerifiedTestCatalog {
             )));
         }
 
-        let passed = product.tests.iter().filter(|test| matches!(test.outcome, NativeOutcome::Passed)).count();
+        let passed = product
+            .tests
+            .iter()
+            .filter(|test| matches!(test.outcome, NativeOutcome::Passed))
+            .count();
 
         if report.summary.passed != passed || report.summary.failed != selected.len() - passed {
             return Err(failure(format!(
@@ -475,7 +496,11 @@ mod tests {
 
         let linux = inventory(&sources, NativeTarget::X86_64LinuxGnu);
 
-        let names = linux.tests.keys().map(|identity| identity.declaration().name().as_str()).collect::<Vec<_>>();
+        let names = linux
+            .tests
+            .keys()
+            .map(|identity| identity.declaration().name().as_str())
+            .collect::<Vec<_>>();
 
         assert_eq!(names, ["first", "second"]);
         assert_eq!(linux.excluded.len(), 1);
@@ -488,7 +513,12 @@ mod tests {
 
         assert!(windows.excluded.is_empty());
 
-        assert!(windows.tests.keys().any(|identity| identity.declaration().name().as_str() == "windows"));
+        assert!(
+            windows
+                .tests
+                .keys()
+                .any(|identity| identity.declaration().name().as_str() == "windows")
+        );
     }
 
     #[test]
@@ -517,7 +547,10 @@ mod tests {
     #[test]
     fn omitted_source_module_cannot_hide_behind_matching_catalog_and_report_totals() {
         let source = inventory(
-            &["module first; @test func one() {}", "module second; @test func two() {}"],
+            &[
+                "module first; @test func one() {}",
+                "module second; @test func two() {}",
+            ],
             NativeTarget::X86_64LinuxGnu,
         );
 
@@ -535,13 +568,21 @@ mod tests {
 
     #[test]
     fn a_declared_test_addition_needs_no_fixed_total() {
-        let source =
-            inventory(&["module checks; @test func original() {} @test func added() {}"], NativeTarget::X86_64LinuxGnu);
+        let source = inventory(
+            &["module checks; @test func original() {} @test func added() {}"],
+            NativeTarget::X86_64LinuxGnu,
+        );
 
         let bytes = catalog(&source, entries(&source));
         let verified = source.verify(&bytes).expect("both declared tests verified");
 
-        assert_eq!(verified.identities(), ["fixture/tests::checks.added", "fixture/tests::checks.original"]);
+        assert_eq!(
+            verified.identities(),
+            [
+                "fixture/tests::checks.added",
+                "fixture/tests::checks.original"
+            ]
+        );
     }
 
     #[test]
@@ -656,12 +697,17 @@ mod tests {
 
     #[test]
     fn duplicate_encoded_catalog_identity_is_rejected_by_the_protocol_owner() {
-        let source =
-            inventory(&["module checks; @test func one() {} @test func two() {}"], NativeTarget::X86_64LinuxGnu);
+        let source = inventory(
+            &["module checks; @test func one() {} @test func two() {}"],
+            NativeTarget::X86_64LinuxGnu,
+        );
 
         let mut bytes = catalog(&source, entries(&source));
 
-        let index = bytes.windows(3).position(|window| window == b"two").expect("encoded second name");
+        let index = bytes
+            .windows(3)
+            .position(|window| window == b"two")
+            .expect("encoded second name");
 
         bytes[index..index + 3].copy_from_slice(b"one");
 
@@ -673,7 +719,10 @@ mod tests {
     #[test]
     fn zero_catalog_and_wrong_source_or_serial_metadata_are_rejected() {
         for change in ["empty", "source", "constraint", "execution"] {
-            let source = inventory(&["module checks; @test(serial) func expected() {}"], NativeTarget::X86_64LinuxGnu);
+            let source = inventory(
+                &["module checks; @test(serial) func expected() {}"],
+                NativeTarget::X86_64LinuxGnu,
+            );
 
             let original = entries(&source).pop().expect("one entry");
 
@@ -720,7 +769,11 @@ mod tests {
 
         let selected = catalog.focused(&["checks.expected"]).expect("focused selection");
 
-        assert!(catalog.require_report("focused", &report(&catalog, &selected), &selected).is_ok());
+        assert!(
+            catalog
+                .require_report("focused", &report(&catalog, &selected), &selected)
+                .is_ok()
+        );
 
         for change in ["product", "digest", "substitution", "unexecuted"] {
             let mut report = report(&catalog, &selected);
@@ -796,14 +849,20 @@ mod tests {
         assert!(error.contains("no applicable declared tests"));
 
         let error = try_inventory(
-            &["module checks; @test func repeated() {}", "module checks; @test func repeated() {}"],
+            &[
+                "module checks; @test func repeated() {}",
+                "module checks; @test func repeated() {}",
+            ],
             NativeTarget::X86_64LinuxGnu,
         )
         .err()
         .expect("duplicate source test fails")
         .to_string();
 
-        assert!(error.contains("duplicate source test fixture/tests::checks.repeated"), "{error}");
+        assert!(
+            error.contains("duplicate source test fixture/tests::checks.repeated"),
+            "{error}"
+        );
     }
     #[test]
     fn raw_source_expectations_match_actual_checked_catalog_metadata() {
@@ -821,7 +880,9 @@ mod tests {
 
         assert!(discovery.diagnostics().is_empty(), "{:?}", discovery.diagnostics());
 
-        let bytes = encode_test_catalog(discovery.value().catalog()).expect("checked catalog encoding").0;
+        let bytes = encode_test_catalog(discovery.value().catalog())
+            .expect("checked catalog encoding")
+            .0;
 
         assert!(source.verify(&bytes).is_ok());
     }

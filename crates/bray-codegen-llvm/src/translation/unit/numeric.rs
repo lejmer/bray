@@ -55,7 +55,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let low = llvm(self.builder.build_int_z_extend(low, wide, "numeric.low"))?;
             let high = llvm(self.builder.build_int_z_extend(high, wide, "numeric.high"))?;
 
-            let high = llvm(self.builder.build_left_shift(high, wide.const_int(64, false), "numeric.high.bits"))?;
+            let high = llvm(
+                self.builder
+                    .build_left_shift(high, wide.const_int(64, false), "numeric.high.bits"),
+            )?;
 
             let bits = llvm(self.builder.build_or(low, high, "numeric.bits"))?;
 
@@ -92,11 +95,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let width =
                 std::num::NonZeroU32::new(component.get_type().get_bit_width()).expect("component width is nonzero");
 
-            let bits = llvm(self.builder.build_bit_cast(
-                component,
-                context.custom_width_int_type(width).expect("IEEE bit width is a valid LLVM integer type"),
-                "numeric.input.bits",
-            ))?
+            let bits = llvm(
+                self.builder.build_bit_cast(
+                    component,
+                    context
+                        .custom_width_int_type(width)
+                        .expect("IEEE bit width is a valid LLVM integer type"),
+                    "numeric.input.bits",
+                ),
+            )?
             .into_int_value();
 
             let bits = llvm(self.builder.build_int_z_extend_or_bit_cast(bits, wide, "numeric.input.wide"))?;

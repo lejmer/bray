@@ -62,7 +62,11 @@ where
             BoundExpression::Unary(expression) => self.plan_operator(id, expression.operands())?,
             BoundExpression::Binary(expression) => self.plan_operator(id, expression.operands())?,
             BoundExpression::MemberAccess(member) => {
-                if self.request.view().is_compile_time_qualifier(member.receiver(), Some(self.selections)) {
+                if self
+                    .request
+                    .view()
+                    .is_compile_time_qualifier(member.receiver(), Some(self.selections))
+                {
                     self.temporary_access(id)?
                 } else {
                     let receiver = self.plan_expression(member.receiver(), None)?;
@@ -85,7 +89,11 @@ where
                 }
             }
             BoundExpression::TraitQualifiedMember(member) => {
-                if self.request.view().is_compile_time_qualifier(member.receiver(), Some(self.selections)) {
+                if self
+                    .request
+                    .view()
+                    .is_compile_time_qualifier(member.receiver(), Some(self.selections))
+                {
                     self.temporary_access(id)?
                 } else {
                     let receiver = self.plan_expression(member.receiver(), None)?;
@@ -217,11 +225,18 @@ where
         let subject = self.plan_expression(expression.subject(), None)?;
 
         let mode = expression.arms().first().map(|arm| {
-            self.request.view().pattern(arm.pattern()).unwrap_or_else(|| missing_node(arm.pattern())).mode()
+            self.request
+                .view()
+                .pattern(arm.pattern())
+                .unwrap_or_else(|| missing_node(arm.pattern()))
+                .mode()
         });
 
         assert!(
-            matches!(mode, None | Some(BoundPatternMode::MatchConsume | BoundPatternMode::MatchObserve)),
+            matches!(
+                mode,
+                None | Some(BoundPatternMode::MatchConsume | BoundPatternMode::MatchObserve)
+            ),
             "checked match arms retain their consume or observe mode"
         );
 
@@ -381,8 +396,10 @@ where
             return Ok(access);
         }
 
-        if matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break)
-            && let Some(target) = transfer.target().and_then(|anchor| self.transfer_targets.get(&anchor)).copied()
+        if matches!(
+            transfer.kind(),
+            BoundControlTransferKind::Yield | BoundControlTransferKind::Break
+        ) && let Some(target) = transfer.target().and_then(|anchor| self.transfer_targets.get(&anchor)).copied()
             && let Some(destination) = self.builder().value_slot(target)
         {
             let result = self.expression_type(target);
@@ -790,7 +807,11 @@ where
                 "Storage-planning inputs or constructed records violate the requested unit contract. in selected_index_target"
             ),
             None => {
-                let bound = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+                let bound = self
+                    .request
+                    .view()
+                    .expression(expression)
+                    .unwrap_or_else(|| missing_node(expression));
 
                 let BoundExpression::Structured(structured) = bound else {
                     panic!(

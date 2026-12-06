@@ -104,7 +104,8 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
     ) -> Result<crate::ImplementationRequirementKey, Self::Error> {
         Ok(crate::ImplementationRequirementKey::new(
             self.store.substitute_type_data(id.subject(), self.substitution)?,
-            self.store.substitute_trait_application_data(id.trait_application(), self.substitution)?,
+            self.store
+                .substitute_trait_application_data(id.trait_application(), self.substitution)?,
         ))
     }
 
@@ -113,7 +114,9 @@ impl crate::IdMap<crate::SymbolIds, crate::SymbolIds> for SubstitutionMap<'_> {
     }
 
     fn static_reference(&mut self, id: &crate::StaticReferenceId) -> Result<crate::StaticReferenceId, Self::Error> {
-        let selection = self.store.substitute_static_reference(&self.store.static_reference(*id), self.substitution)?;
+        let selection = self
+            .store
+            .substitute_static_reference(&self.store.static_reference(*id), self.substitution)?;
 
         self.store.intern_static_reference(selection)
     }

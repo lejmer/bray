@@ -24,10 +24,15 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             Some(call)
         });
 
-        let direct =
-            selection.is_some_and(|call| {
-                matches!(call.target(), BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. })
-            }) || matches!(semantic_selection, Some(SemanticSelection::Operation(SelectedOperation::Construction(_))));
+        let direct = selection.is_some_and(|call| {
+            matches!(
+                call.target(),
+                BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. }
+            )
+        }) || matches!(
+            semantic_selection,
+            Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
+        );
 
         let observational = matches!(semantic_selection, Some(SemanticSelection::Predicate(_)))
             || selection.is_some_and(|call| matches!(call.target(), BoundCallableTarget::Predicate(_)));
@@ -61,10 +66,13 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         }
 
         let mut reborrows =
-            selection.into_iter().flat_map(|call| call.arguments()).filter_map(|argument| match argument {
-                bray_bound_tree::SelectedArgument::Explicit { reborrow, .. } => Some(*reborrow),
-                bray_bound_tree::SelectedArgument::Default { .. } => None,
-            });
+            selection
+                .into_iter()
+                .flat_map(|call| call.arguments())
+                .filter_map(|argument| match argument {
+                    bray_bound_tree::SelectedArgument::Explicit { reborrow, .. } => Some(*reborrow),
+                    bray_bound_tree::SelectedArgument::Default { .. } => None,
+                });
 
         for argument in arguments {
             let purpose = if observational {
@@ -118,7 +126,10 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         {
             // Invocation borrows reach the referent through existing borrows,
             // rather than retaining the local slot containing the reference.
-            let target = self.request.semantic_values().unborrowed_type(self.expression_type(expression).ty());
+            let target = self
+                .request
+                .semantic_values()
+                .unborrowed_type(self.expression_type(expression).ty());
 
             let source = self.access_with_reached_type(expression, source, target)?;
 
@@ -256,8 +267,11 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
                 panic!("The storage-plan builder rejected one exact relationship. in plan_scoped_use: {error:?}")
             });
 
-        let bray_bound_tree::StorageAccessRoot::Storage(root) =
-            self.builder().access(capability).expect("scoped entry retains its produced access").root()
+        let bray_bound_tree::StorageAccessRoot::Storage(root) = self
+            .builder()
+            .access(capability)
+            .expect("scoped entry retains its produced access")
+            .root()
         else {
             unreachable!("scoped entry produces an owned capability slot");
         };

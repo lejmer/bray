@@ -125,7 +125,9 @@ impl TableBuilder {
             child_container: Some(module_container),
         });
 
-        self.container_mut(self.root_container_id()).declarations.push(module_declaration);
+        self.container_mut(self.root_container_id())
+            .declarations
+            .push(module_declaration);
 
         let mut part_declarations = Vec::with_capacity(part.declarations.len());
 
@@ -223,7 +225,8 @@ impl TableBuilder {
 
         let container_id = self.next_container_id();
 
-        self.containers.push(ContainerBuilder::new(container_id, container_kind, Some(parent), None));
+        self.containers
+            .push(ContainerBuilder::new(container_id, container_kind, Some(parent), None));
 
         Some(container_id)
     }
@@ -259,7 +262,11 @@ impl TableBuilder {
         DeclarationTable::new(
             self.root_container_id(),
             self.declarations.into_boxed_slice(),
-            self.containers.into_iter().map(ContainerBuilder::finish).collect::<Vec<_>>().into_boxed_slice(),
+            self.containers
+                .into_iter()
+                .map(ContainerBuilder::finish)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
             self.module_parts.into_boxed_slice(),
             self.module_index,
         )
@@ -314,8 +321,10 @@ mod tests {
 
     #[test]
     fn merge_combines_multiple_source_units_that_contribute_to_one_module() {
-        let sources =
-            source_store(["module core.io;\nfunc read() {}\n", "module core.io {\nconst Size: Int = 1;\n}\n"]);
+        let sources = source_store([
+            "module core.io;\nfunc read() {}\n",
+            "module core.io {\nconst Size: Int = 1;\n}\n",
+        ]);
 
         let first = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
@@ -336,21 +345,35 @@ mod tests {
         assert_eq!(forward.module_containers().count(), 1);
         assert_eq!(module.module_parts().len(), 2);
 
-        let declaration_kinds =
-            module.declarations().iter().map(|id| declaration_kind(&forward, *id)).collect::<Vec<_>>();
+        let declaration_kinds = module
+            .declarations()
+            .iter()
+            .map(|id| declaration_kind(&forward, *id))
+            .collect::<Vec<_>>();
 
         assert_eq!(declaration_kinds, [DeclarationKind::Function, DeclarationKind::Constant]);
 
-        let part_source_ids =
-            module.module_parts().iter().map(|id| module_part_source_id(&forward, *id)).collect::<Vec<_>>();
+        let part_source_ids = module
+            .module_parts()
+            .iter()
+            .map(|id| module_part_source_id(&forward, *id))
+            .collect::<Vec<_>>();
 
-        assert_eq!(part_source_ids, [source(&sources, 0).source_id(), source(&sources, 1).source_id()]);
+        assert_eq!(
+            part_source_ids,
+            [
+                source(&sources, 0).source_id(),
+                source(&sources, 1).source_id()
+            ]
+        );
     }
 
     #[test]
     fn selected_merge_retains_only_enabled_module_contributions() {
-        let sources =
-            source_store(["module app.enabled;\nfunc present() {}\n", "module app.disabled;\nfunc absent() {}\n"]);
+        let sources = source_store([
+            "module app.enabled;\nfunc present() {}\n",
+            "module app.disabled;\nfunc absent() {}\n",
+        ]);
 
         let enabled = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));
 
@@ -392,7 +415,11 @@ mod tests {
         let result = merge_selected_declaration_chunks([&chunk], |_| true, |_| true);
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [DiagnosticKind::DeclarationDuplicateName]
         );
     }
@@ -413,7 +440,10 @@ mod tests {
             None => panic!("expected core module container"),
         };
 
-        assert_eq!(module.module_parts(), [crate::ModulePartId::new(0), crate::ModulePartId::new(1)]);
+        assert_eq!(
+            module.module_parts(),
+            [crate::ModulePartId::new(0), crate::ModulePartId::new(1)]
+        );
 
         assert_eq!(
             module
@@ -421,12 +451,22 @@ mod tests {
                 .iter()
                 .map(|id| table.module_part(*id).map(|part| part.syntax_kind()))
                 .collect::<Vec<_>>(),
-            [Some(SyntaxKind::BlockModuleDeclaration), Some(SyntaxKind::BlockModuleDeclaration)]
+            [
+                Some(SyntaxKind::BlockModuleDeclaration),
+                Some(SyntaxKind::BlockModuleDeclaration)
+            ]
         );
 
         assert_eq!(
-            module.declarations().iter().map(|id| declaration_kind(&table, *id)).collect::<Vec<_>>(),
-            [DeclarationKind::Struct, DeclarationKind::InherentImplementation]
+            module
+                .declarations()
+                .iter()
+                .map(|id| declaration_kind(&table, *id))
+                .collect::<Vec<_>>(),
+            [
+                DeclarationKind::Struct,
+                DeclarationKind::InherentImplementation
+            ]
         );
     }
 
@@ -467,7 +507,10 @@ mod tests {
 
         assert_eq!(child_container_kind(&forward, *variant_id), Some(ContainerKind::Variant));
 
-        assert_eq!(child_declaration_kinds(&forward, *variant_id), [DeclarationKind::UnionPayloadField]);
+        assert_eq!(
+            child_declaration_kinds(&forward, *variant_id),
+            [DeclarationKind::UnionPayloadField]
+        );
     }
 
     #[test]
@@ -509,7 +552,11 @@ mod tests {
                 .containers()
                 .iter()
                 .map(|container| {
-                    (container.id().raw(), container.kind(), container.parent().map(crate::ContainerId::raw))
+                    (
+                        container.id().raw(),
+                        container.kind(),
+                        container.parent().map(crate::ContainerId::raw),
+                    )
                 })
                 .collect::<Vec<_>>(),
             [
@@ -527,7 +574,10 @@ mod tests {
                 .iter()
                 .map(|part| { (part.id().raw(), part.syntax_kind(), part.module_container().raw(),) })
                 .collect::<Vec<_>>(),
-            [(0, SyntaxKind::SourceUnitModuleDeclaration, 1), (1, SyntaxKind::BlockModuleDeclaration, 1),]
+            [
+                (0, SyntaxKind::SourceUnitModuleDeclaration, 1),
+                (1, SyntaxKind::BlockModuleDeclaration, 1),
+            ]
         );
     }
 
@@ -547,7 +597,10 @@ mod tests {
         };
 
         let [struct_id, using_id] = module.declarations() else {
-            panic!("expected recovered struct and following using declaration: {:?}", module.declarations());
+            panic!(
+                "expected recovered struct and following using declaration: {:?}",
+                module.declarations()
+            );
         };
 
         let struct_declaration = match table.declaration(*struct_id) {
@@ -560,7 +613,10 @@ mod tests {
             None => panic!("using declaration ID should exist"),
         };
 
-        assert_eq!(struct_declaration.name().and_then(crate::DeclarationName::as_identifier), Some("Point"));
+        assert_eq!(
+            struct_declaration.name().and_then(crate::DeclarationName::as_identifier),
+            Some("Point")
+        );
 
         assert_eq!(
             struct_declaration.syntax_anchor().full_range(),
@@ -603,8 +659,17 @@ mod tests {
         };
 
         assert_eq!(
-            module.declarations().iter().filter_map(|id| child_container_kind(&table, *id)).collect::<Vec<_>>(),
-            [ContainerKind::Type, ContainerKind::Type, ContainerKind::Trait, ContainerKind::Implementation]
+            module
+                .declarations()
+                .iter()
+                .filter_map(|id| child_container_kind(&table, *id))
+                .collect::<Vec<_>>(),
+            [
+                ContainerKind::Type,
+                ContainerKind::Type,
+                ContainerKind::Trait,
+                ContainerKind::Implementation
+            ]
         );
 
         let [struct_id, union_id, trait_id, implementation_id] = module.declarations() else {
@@ -613,7 +678,11 @@ mod tests {
 
         assert_eq!(
             child_declaration_kinds(&table, *struct_id),
-            [DeclarationKind::StructField, DeclarationKind::TypeConstructorMember, DeclarationKind::TypeCallableMember,]
+            [
+                DeclarationKind::StructField,
+                DeclarationKind::TypeConstructorMember,
+                DeclarationKind::TypeCallableMember,
+            ]
         );
 
         assert_eq!(
@@ -676,7 +745,10 @@ mod tests {
 
         assert_eq!(child_declaration_kinds(&table, *struct_id), [DeclarationKind::StructField]);
 
-        assert_eq!(child_declaration_kinds(&table, *implementation_id), [DeclarationKind::TypeCallableMember]);
+        assert_eq!(
+            child_declaration_kinds(&table, *implementation_id),
+            [DeclarationKind::TypeCallableMember]
+        );
     }
 
     #[test]
@@ -735,7 +807,10 @@ mod tests {
 
         assert_eq!(
             child_declaration_kinds(&table, *variant_id),
-            [DeclarationKind::UnionPayloadField, DeclarationKind::UnionPayloadField]
+            [
+                DeclarationKind::UnionPayloadField,
+                DeclarationKind::UnionPayloadField
+            ]
         );
 
         assert_eq!(child_identifier_names(&table, *variant_id), ["value", "fallback"]);
@@ -773,7 +848,10 @@ mod tests {
 
         assert_eq!(module_part.syntax_anchor().source_id(), snapshot.source_id());
 
-        assert_eq!(module_part.syntax_anchor().syntax_kind(), SyntaxKind::SourceUnitModuleDeclaration);
+        assert_eq!(
+            module_part.syntax_anchor().syntax_kind(),
+            SyntaxKind::SourceUnitModuleDeclaration
+        );
 
         assert_eq!(module_declaration.syntax_anchor(), module_part.syntax_anchor());
 
@@ -796,7 +874,10 @@ mod tests {
 
         assert_eq!(struct_declaration.surface().visibility(), Some(SyntaxKind::PublicKeyword));
 
-        assert_eq!(anchor_kinds(struct_declaration.surface().directives()), [SyntaxKind::CopyDirective]);
+        assert_eq!(
+            anchor_kinds(struct_declaration.surface().directives()),
+            [SyntaxKind::CopyDirective]
+        );
 
         let [field_id] = child_declaration_ids(&table, *struct_id) else {
             panic!("expected one struct field");
@@ -847,7 +928,10 @@ mod tests {
         table: &crate::DeclarationTable,
         declaration_id: crate::DeclarationId,
     ) -> Vec<DeclarationKind> {
-        child_declaration_ids(table, declaration_id).iter().map(|id| declaration_kind(table, *id)).collect()
+        child_declaration_ids(table, declaration_id)
+            .iter()
+            .map(|id| declaration_kind(table, *id))
+            .collect()
     }
 
     fn child_identifier_names(table: &crate::DeclarationTable, declaration_id: crate::DeclarationId) -> Vec<&str> {

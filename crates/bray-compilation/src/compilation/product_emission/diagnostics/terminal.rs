@@ -189,9 +189,11 @@ fn package_interface_export_failure_diagnostic(
         }
         PackageInterfaceExportError::FragmentCoordination(error) => {
             let cycle: Box<[&'static str]> = match error {
-                FactQueryError::Cycle(cycle) => {
-                    cycle.facts().iter().map(|fact| crate::profile::ProfileQueryKind::from_key(fact).name()).collect()
-                }
+                FactQueryError::Cycle(cycle) => cycle
+                    .facts()
+                    .iter()
+                    .map(|fact| crate::profile::ProfileQueryKind::from_key(fact).name())
+                    .collect(),
                 _ => Box::new([]),
             };
 
@@ -243,16 +245,22 @@ fn package_interface_invalid_compilation_cause(
             },
             match cause {
                 bray_runtime_interface::RuntimeRequirementsMergeError::FrameAbiMismatch(operation) => {
-                    vec![DiagnosticFailureField::new("operation", DiagnosticFailureValue::Key(operation.as_str()))]
-                        .into_boxed_slice()
+                    vec![DiagnosticFailureField::new(
+                        "operation",
+                        DiagnosticFailureValue::Key(operation.as_str()),
+                    )]
+                    .into_boxed_slice()
                 }
                 _ => Vec::new().into_boxed_slice(),
             },
         ),
         Cause::ExportRequestMismatch => (
             "invalid_compilation_export_contract",
-            vec![DiagnosticFailureField::new("contract", DiagnosticFailureValue::Key("request_mismatch"))]
-                .into_boxed_slice(),
+            vec![DiagnosticFailureField::new(
+                "contract",
+                DiagnosticFailureValue::Key("request_mismatch"),
+            )]
+            .into_boxed_slice(),
         ),
     };
 

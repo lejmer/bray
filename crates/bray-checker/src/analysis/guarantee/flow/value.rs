@@ -47,7 +47,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 state.assign(destination, payload);
             }
             ScopedResultDestination::Region { slot, displaced } => {
-                let region = transfer.invocation.expression().expect("scoped result retains its region expression");
+                let region = transfer
+                    .invocation
+                    .expression()
+                    .expect("scoped result retains its region expression");
+
                 let mut identity = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(region));
 
                 if let Some(displaced) = displaced {
@@ -146,7 +150,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         result: &ExecutionCondition,
     ) -> ExecutionCondition {
         condition
-            .substitute(&|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown), result)
+            .substitute(
+                &|input| state.current.entry_value(input).unwrap_or_else(ExecutionCondition::unknown),
+                result,
+            )
             .with_reference_origins(self.request.semantic_values(), self.dependencies, &state.assumptions)
     }
 
@@ -191,7 +198,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         };
 
-        let ty = self.semantics.types().expression(expression).expect("a produced union retains its checked type").ty();
+        let ty = self
+            .semantics
+            .types()
+            .expression(expression)
+            .expect("a produced union retains its checked type")
+            .ty();
 
         let Some(variants) = self.union_variants.get(&ty) else {
             return;
@@ -202,7 +214,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // Record every inactive case while the constructor owns this knowledge.
         // Pairwise joins can then preserve exclusions across arbitrarily nested choices.
         for variant in variants.iter().copied() {
-            owner.clone().matches_variant(variant).assume(variant == active, &mut state.assumptions);
+            owner
+                .clone()
+                .matches_variant(variant)
+                .assume(variant == active, &mut state.assumptions);
         }
     }
 
@@ -265,9 +280,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return value;
         }
 
-        let ty = self.storage.access(plan.access()).expect("checked copy retains its reached type").reached_type();
+        let ty = self
+            .storage
+            .access(plan.access())
+            .expect("checked copy retains its reached type")
+            .reached_type();
 
-        if matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
+        if matches!(
+            self.request.semantic_values().type_data(ty),
+            bray_symbols::TypeData::Borrow { .. }
+        ) {
             return value.borrowed();
         }
 
@@ -300,9 +322,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let access = self.storage.invocation_result(expression.into())?;
         let path = self.storage.logical_path(access)?;
 
-        matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::InvocationResult(_)))
-            .then(|| self.storage_place(path))
-            .flatten()
+        matches!(
+            self.storage.identity(path.root),
+            Some(bray_bound_tree::StorageIdentity::InvocationResult(_))
+        )
+        .then(|| self.storage_place(path))
+        .flatten()
     }
 
     pub(in crate::analysis::guarantee) fn invocation_result_place(
@@ -340,8 +365,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .and_then(|place| state.current.live_value(&place))
                 .unwrap_or_else(|| self.value(state, expression)),
             bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal } => {
-                let access =
-                    self.storage.invocation_input(expression, ordinal).expect("input value has its planned slot");
+                let access = self
+                    .storage
+                    .invocation_input(expression, ordinal)
+                    .expect("input value has its planned slot");
 
                 let place = self
                     .storage
@@ -372,7 +399,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(in crate::analysis::guarantee) fn unsigned_value(&self, value: &ExecutionCondition) -> bool {
-        self.value_types.range(value).is_some_and(|range| range.minimum == Some(num_bigint::BigInt::ZERO))
+        self.value_types
+            .range(value)
+            .is_some_and(|range| range.minimum == Some(num_bigint::BigInt::ZERO))
     }
 
     pub(in crate::analysis::guarantee) fn storage_identity_value(
@@ -405,7 +434,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         path.projections
             .iter()
-            .fold(self.storage_identity_value(state, path.root), |value, projection| value.project(*projection))
+            .fold(self.storage_identity_value(state, path.root), |value, projection| {
+                value.project(*projection)
+            })
     }
 
     /// Reads an actual retained logical value, excluding unrepresented physical backing.
@@ -543,7 +574,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 },
             )
         } else {
-            self.value(state, call.receiver().expect("selected receiver operation retains its receiver").expression())
+            self.value(
+                state,
+                call.receiver()
+                    .expect("selected receiver operation retains its receiver")
+                    .expression(),
+            )
         }
     }
 

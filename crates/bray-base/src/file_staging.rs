@@ -65,7 +65,12 @@ impl StagedFile {
         replacement: FileReplacementMode,
         default_permissions: Option<Permissions>,
     ) -> io::Result<Self> {
-        Self::create_in(destination_directory(destination), destination, replacement, default_permissions)
+        Self::create_in(
+            destination_directory(destination),
+            destination,
+            replacement,
+            default_permissions,
+        )
     }
 
     /// Creates private staging in `staging_directory` for `destination`.
@@ -182,7 +187,10 @@ fn promote_replacing(path: TempPath, destination: &Path) -> io::Result<()> {
 }
 
 fn destination_directory(destination: &Path) -> &Path {
-    destination.parent().filter(|directory| !directory.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."))
+    destination
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."))
 }
 
 fn replacement_permissions(destination: &Path, replacement: FileReplacementMode) -> io::Result<Option<Permissions>> {
@@ -221,7 +229,9 @@ mod tests {
 
         let mut original = Vec::new();
 
-        reader.read_to_end(&mut original).expect("fixture contents must be read completely");
+        reader
+            .read_to_end(&mut original)
+            .expect("fixture contents must be read completely");
 
         assert_eq!(original, b"original");
         assert_eq!(file_bytes(&destination), b"replacement");
@@ -317,9 +327,10 @@ mod tests {
 
         assert!(staging_directory.as_os_str().len() > 260);
 
-        for (name, replacement) in
-            [("exclusive", FileReplacementMode::RequireAbsent), ("replacing", FileReplacementMode::ReplaceExisting)]
-        {
+        for (name, replacement) in [
+            ("exclusive", FileReplacementMode::RequireAbsent),
+            ("replacing", FileReplacementMode::ReplaceExisting),
+        ] {
             let destination = directory.path().join(name);
 
             if replacement == FileReplacementMode::ReplaceExisting {

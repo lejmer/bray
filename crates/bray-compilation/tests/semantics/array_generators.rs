@@ -32,7 +32,12 @@ fn fixed_array_generators_require_a_statically_known_source_count() {
             let generated: [i32; 2] = [each item in 0..count { yield item; }];
         }
     "#,
-        |problem| matches!(problem, DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { .. }),
+        |problem| {
+            matches!(
+                problem,
+                DiagnosticArrayGeneratorCardinalityProblem::SourceCountUnavailable { .. }
+            )
+        },
     );
 }
 
@@ -86,7 +91,10 @@ fn assert_generator_problem(source: &str, expected: impl Fn(&DiagnosticArrayGene
         "{error:#?}"
     );
 
-    let range = error.primary_span().expect("generator diagnostic attributes the expression").range();
+    let range = error
+        .primary_span()
+        .expect("generator diagnostic attributes the expression")
+        .range();
 
     assert!(range.slice_str(source).is_some_and(|text| text.starts_with("[each")));
 }

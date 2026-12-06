@@ -111,8 +111,10 @@ impl Compilation {
 
         let mut fields = std::collections::BTreeMap::new();
 
-        let staged =
-            construction.inputs().iter().any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
+        let staged = construction
+            .inputs()
+            .iter()
+            .any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
 
         for input in construction.inputs() {
             if let SelectedConstructionInput::Explicit {
@@ -191,13 +193,13 @@ impl Compilation {
 
             let substitution = storage_contract_substitution(&context, symbol.into(), generic)?;
 
-            Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Trusted(std::sync::Arc::new(
-                ExecutionCondition::new(bray_checker::ExecutionConditionKind::Predicate(
+            Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Trusted(
+                std::sync::Arc::new(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Predicate(
                     symbol.into(),
                     substitution,
                     arguments.into(),
-                )),
-            ))))
+                ))),
+            )))
         };
 
         if allocation {
@@ -268,7 +270,9 @@ impl Compilation {
             if matches!(condition.kind(), bray_checker::ExecutionConditionKind::Trusted(_)) {
                 contract.guarantees.push(condition.clone());
 
-                contract.witness_subjects.push((condition.clone(), ExecutionCondition::result()));
+                contract
+                    .witness_subjects
+                    .push((condition.clone(), ExecutionCondition::result()));
             } else {
                 contract.postconditions.push(condition.clone());
             }
@@ -302,7 +306,10 @@ fn storage_contract_substitution(
     let substitution = bray_symbols::GenericSubstitutionData::try_new(owner, parameters, arguments.iter().copied())
         .expect("closed storage contract has its declared generic arity");
 
-    context.semantic_values().intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
+    context
+        .semantic_values()
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn recognized_declaration(
@@ -321,8 +328,10 @@ pub(super) fn recognized_declaration(
         unreachable!("recognized declaration belongs directly to its standard-library scope");
     };
 
-    let path =
-        COMPILER_KNOWN_CATALOG.recognized_standard_library_scope(scope).expect("recognized owner has a scope").path();
+    let path = COMPILER_KNOWN_CATALOG
+        .recognized_standard_library_scope(scope)
+        .expect("recognized owner has a scope")
+        .path();
 
     let Some(symbol_key) = context.symbol_key(symbol).map_err(binding_query_error)? else {
         return Ok(false);
@@ -331,7 +340,10 @@ pub(super) fn recognized_declaration(
     Ok(match symbol_key.data() {
         bray_symbols::SymbolKeyData::SourceDeclaration { owner, .. } => {
             context.compilation().package_source_authority().is_standard_library()
-                && context.member_name(symbol).map_err(binding_query_error)?.map(bray_symbols::SymbolName::as_str)
+                && context
+                    .member_name(symbol)
+                    .map_err(binding_query_error)?
+                    .map(bray_symbols::SymbolName::as_str)
                     == descriptor.identity().name()
                 && matches!(owner.data(), bray_symbols::SymbolKeyData::Module { owner: bray_symbols::SymbolRootKey::Package(package), path: module } if package.as_str() == bray_standard_library::PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY && module.segments().eq(path.segments()))
         }

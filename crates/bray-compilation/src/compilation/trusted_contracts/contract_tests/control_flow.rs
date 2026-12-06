@@ -49,9 +49,10 @@ fn published_boolean_selects_the_initialized_extent() {
 
     let compilation = compilation(source);
 
-    for (name, expected) in
-        [("initialized", None), ("uninitialized", Some(DiagnosticKind::CheckingTrustedObligationNotProven))]
-    {
+    for (name, expected) in [
+        ("initialized", None),
+        ("uninitialized", Some(DiagnosticKind::CheckingTrustedObligationNotProven)),
+    ] {
         let key = crate::test_support::source_function_body_key(&compilation, name);
         let checked = compilation.storage_flow(key).expect("callers reach storage checking");
 
@@ -67,7 +68,10 @@ fn borrowed_invariants_survive_loops_only_when_every_back_edge_preserves_them() 
         ("if choose { trusted advance(&mut owner); } else { owner.value += 1; }", false),
         ("owner.value += 1;", false),
         ("trusted advance(&mut owner); owner.value += 1;", false),
-        ("if choose { trusted advance(&mut owner); } else { trusted advance(&mut owner); } owner.value += 1;", false),
+        (
+            "if choose { trusted advance(&mut owner); } else { trusted advance(&mut owner); } owner.value += 1;",
+            false,
+        ),
     ] {
         let compilation = compilation(&format!(
             r#"
@@ -183,7 +187,15 @@ fn cursor_witness_survives_observation_and_independent_loop_counters() {
         }
     }
 
-    assert_eq!(results, vec![(false, false, true), (false, true, true), (true, false, true), (true, true, true)]);
+    assert_eq!(
+        results,
+        vec![
+            (false, false, true),
+            (false, true, true),
+            (true, false, true),
+            (true, true, true)
+        ]
+    );
 }
 
 #[test]
@@ -247,9 +259,21 @@ fn yielded_owners_preserve_only_common_witnesses() {
         ),
         ("{ yield if flag { yield produce(1); } else { yield produce(2); }; }", "", true),
         ("loop { if flag { break produce(1); } break produce(2); }", "", true),
-        ("match flag { case true { yield produce(1); } case false { yield produce(2); } }", "", true),
-        ("if flag { yield produce(1); } else { yield (Owner { value = 2 }, 0); }", "", false),
-        ("if flag { yield produce(1); } else { yield produce(2); }", "owner.value = 3;", false),
+        (
+            "match flag { case true { yield produce(1); } case false { yield produce(2); } }",
+            "",
+            true,
+        ),
+        (
+            "if flag { yield produce(1); } else { yield (Owner { value = 2 }, 0); }",
+            "",
+            false,
+        ),
+        (
+            "if flag { yield produce(1); } else { yield produce(2); }",
+            "owner.value = 3;",
+            false,
+        ),
         (
             "if flag { yield produce(1); } else { yield produce(2); }",
             "let forged = Owner { value = owner.value }; observe(&forged);",
@@ -300,7 +324,10 @@ fn yielded_owners_preserve_only_common_witnesses() {
 fn yielded_pairs_do_not_combine_unrelated_owner_authority() {
     for (alternative, valid) in [
         ("yield produce(2);", true),
-        ("let (left, _) = produce(2); let (_, right) = produce(3); yield (left, right);", false),
+        (
+            "let (left, _) = produce(2); let (_, right) = produce(3); yield (left, right);",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -386,9 +413,11 @@ fn yielded_generic_ownership_does_not_destroy_the_returned_value() {
 
 #[test]
 fn construction_inputs_preserve_authority_without_forgery_or_repairing_pairs() {
-    for (left, right, valid) in
-        [("left", "right", true), ("Owner { value = left.value }", "right", false), ("left", "other_right", false)]
-    {
+    for (left, right, valid) in [
+        ("left", "right", true),
+        ("Owner { value = left.value }", "right", false),
+        ("left", "other_right", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;

@@ -37,9 +37,11 @@ impl Lowerer<'_> {
             initialized.extend(outcome.collection().places().map(|place| place.storage()));
         }
 
-        Ok(bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements(), initialized)
-            .with_affinity(self.frame_affinity())
-            .with_completion_cleanup(self.completion_cleanup.is_some()))
+        Ok(
+            bray_ir::MirFrameRetention::new(broadcast, self.execution_lane_requirements(), initialized)
+                .with_affinity(self.frame_affinity())
+                .with_completion_cleanup(self.completion_cleanup.is_some()),
+        )
     }
 
     pub(in crate::lowering) fn cleanup_suspension(&self) -> Option<BoundExecutionSite> {
@@ -57,7 +59,8 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        self.frame_retention(source, occurrence).map(|retention| Some(std::sync::Arc::new(retention)))
+        self.frame_retention(source, occurrence)
+            .map(|retention| Some(std::sync::Arc::new(retention)))
     }
 
     pub(in crate::lowering) fn lifecycle_retention(
@@ -89,7 +92,10 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        assert!(self.input_temporaries.is_empty(), "completed source frame has no outstanding input temporaries");
+        assert!(
+            self.input_temporaries.is_empty(),
+            "completed source frame has no outstanding input temporaries"
+        );
 
         let storage = self.builder.push_storage(
             Self::retained_source(source),
@@ -104,7 +110,9 @@ impl Lowerer<'_> {
         let occurrence = BoundExecutionSite::Cleanup(self.input.unit().root().into());
         let previous_occurrence = self.cleanup_occurrence.replace(occurrence);
 
-        let entry = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let entry = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         let cancelled = self.terminal_state_block(source, super::control::TerminalState::Cancelled)?;
 
@@ -142,7 +150,9 @@ impl Lowerer<'_> {
         occurrence: BoundExecutionSite,
         initial: bool,
     ) -> Result<MirBlockId, LoweringError> {
-        let entry = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let entry = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         let plans = if initial {
             self.cleanup_plans(0, occurrence.node())
@@ -186,7 +196,10 @@ impl Lowerer<'_> {
         let completion = self
             .completion_cleanup
             .as_ref()
-            .filter(|place| self.input_cleanup_phases(place.ty()).is_some_and(|phases| phases.includes_cancellation()))
+            .filter(|place| {
+                self.input_cleanup_phases(place.ty())
+                    .is_some_and(|phases| phases.includes_cancellation())
+            })
             .map(Self::retained_place);
 
         if owners.peek().is_none() && temporaries.peek().is_none() && completion.is_none() {
@@ -237,11 +250,16 @@ impl Lowerer<'_> {
                 )?
                 .0
             } else {
-                self.push_cleanup_access(block, source, MirCleanupPhase::TaskCancellation, access, false, None)?.0
+                self.push_cleanup_access(block, source, MirCleanupPhase::TaskCancellation, access, false, None)?
+                    .0
             };
         }
 
-        self.set_terminator(block, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(finish, [])))?;
+        self.set_terminator(
+            block,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(finish, [])),
+        )?;
 
         self.cleanup_outcome = previous;
         self.ordinary_cleanup_failure = failures;
@@ -274,7 +292,9 @@ impl Lowerer<'_> {
             bray_ir::MirStorageKind::BroadcastLocal,
         )?;
 
-        let finish = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let finish = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         let panicked = self.broadcast_terminal(source, CleanupDestination::PropagatePanic, Some(outcome.report()))?;
 
@@ -301,7 +321,9 @@ impl Lowerer<'_> {
         destination: CleanupDestination,
         value: Option<MirOperand>,
     ) -> Result<MirBlockId, LoweringError> {
-        let block = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let block = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         self.set_destination(block, source, destination, value)?;
 

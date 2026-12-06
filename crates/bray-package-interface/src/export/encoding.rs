@@ -51,8 +51,9 @@ mod tests {
             .decode_identity_surface()
             .unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
 
-        let semantics =
-            validated.decode_semantics(&surface).unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
+        let semantics = validated
+            .decode_semantics(&surface)
+            .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
         let decoded = PackageInterfaceExportBundle::try_new(
             surface,

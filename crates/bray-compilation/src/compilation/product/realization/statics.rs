@@ -40,7 +40,9 @@ impl ConcreteStaticRealization {
         let has_lifecycle = !self.outgoing_calls.is_empty() || self.finalization.is_some() || self.destroy.is_some();
 
         has_lifecycle.then(|| {
-            self.finalization.as_ref().map_or(CallableExecution::Synchronous, |finalization| finalization.execution)
+            self.finalization
+                .as_ref()
+                .map_or(CallableExecution::Synchronous, |finalization| finalization.execution)
         })
     }
 }
@@ -55,8 +57,10 @@ pub(super) struct ConcreteStaticFinalization {
     selected: Option<bray_codegen::CodegenInstanceKey>,
 }
 
-type StaticInitializerReferences =
-    (Vec<CodegenStaticRelocation>, Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>);
+type StaticInitializerReferences = (
+    Vec<CodegenStaticRelocation>,
+    Vec<(ConcreteCodegenInstance, TypeId, CallableExecution)>,
+);
 
 impl Compilation {
     fn static_finalizer_result(
@@ -249,7 +253,10 @@ impl Compilation {
 
         for pair in dependencies.windows(2) {
             if pair[0].key() == pair[1].key() && pair[0].instance() != pair[1].instance() {
-                panic!("product ConflictingConcreteInstance construction failed: key={:?}", pair[0].key());
+                panic!(
+                    "product ConflictingConcreteInstance construction failed: key={:?}",
+                    pair[0].key()
+                );
             }
         }
 
@@ -359,7 +366,11 @@ impl Compilation {
                 .map(bray_codegen::CodegenCleanupRequirement::completion),
         );
 
-        demanded.extend(native_storages.iter().map(bray_codegen::CodegenNativeStaticMapping::pointee_type));
+        demanded.extend(
+            native_storages
+                .iter()
+                .map(bray_codegen::CodegenNativeStaticMapping::pointee_type),
+        );
 
         for symbol in &symbols {
             demanded.extend(signature_types(symbol.signature()));
@@ -518,7 +529,9 @@ impl Compilation {
         let key = CodegenStaticInstanceKey::new(
             self.static_cleanup_order_key(instance, cancellation)?,
             owner.key().target().clone(),
-            self.static_instance_template(instance.template().declaration())?.value().duration(),
+            self.static_instance_template(instance.template().declaration())?
+                .value()
+                .duration(),
         );
 
         let symbol = match self.optional_native_static_contract(reference, cancellation)? {

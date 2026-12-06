@@ -23,19 +23,27 @@ pub(super) fn decode_directory_entry(
     let provisional_context = InterfaceValidationContext::ImplementationEntry { index, raw_kind: 0 };
 
     let owner = InterfaceSymbolId::new(
-        reader.read_u32().map_err(wire_error(provisional_context, InterfaceValidationField::Owner))?,
+        reader
+            .read_u32()
+            .map_err(wire_error(provisional_context, InterfaceValidationField::Owner))?,
     );
 
-    let raw_kind = reader.read_u8().map_err(wire_error(provisional_context, InterfaceValidationField::EntryKind))?;
+    let raw_kind = reader
+        .read_u8()
+        .map_err(wire_error(provisional_context, InterfaceValidationField::EntryKind))?;
 
     let context = InterfaceValidationContext::ImplementationEntry { index, raw_kind };
 
     let compatibility = crate::InterfaceSectionCompatibility::from_wire_value(
-        reader.read_u8().map_err(wire_error(context, InterfaceValidationField::SectionCompatibility))?,
+        reader
+            .read_u8()
+            .map_err(wire_error(context, InterfaceValidationField::SectionCompatibility))?,
     )
     .ok_or_else(|| invalid_value(context, InterfaceValidationField::SectionCompatibility))?;
 
-    let raw_encoding = reader.read_u8().map_err(wire_error(context, InterfaceValidationField::EntryEncoding))?;
+    let raw_encoding = reader
+        .read_u8()
+        .map_err(wire_error(context, InterfaceValidationField::EntryEncoding))?;
 
     let reserved = reader.read_u8().map_err(wire_error(context, InterfaceValidationField::Value))?;
 
@@ -44,19 +52,26 @@ pub(super) fn decode_directory_entry(
     }
 
     let section_revision = crate::InterfaceSectionRevision::new(
-        reader.read_u16().map_err(wire_error(context, InterfaceValidationField::SectionRevision))?,
+        reader
+            .read_u16()
+            .map_err(wire_error(context, InterfaceValidationField::SectionRevision))?,
     );
 
-    let reserved = reader.read_u16().map_err(wire_error(context, InterfaceValidationField::Value))?;
+    let reserved = reader
+        .read_u16()
+        .map_err(wire_error(context, InterfaceValidationField::Value))?;
 
     if reserved != 0 {
         return Err(value_mismatch(context, InterfaceValidationField::Value, 0, u64::from(reserved)));
     }
 
-    let discriminator =
-        reader.read_array::<32>().map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
+    let discriminator = reader
+        .read_array::<32>()
+        .map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
 
-    let family_size = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
+    let family_size = reader
+        .read_u32()
+        .map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
 
     let platform_service = match reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Role))? {
         0 => None,
@@ -66,17 +81,29 @@ pub(super) fn decode_directory_entry(
         ),
     };
 
-    let offset = reader.read_u64().map_err(wire_error(context, InterfaceValidationField::EntryOffset))?;
+    let offset = reader
+        .read_u64()
+        .map_err(wire_error(context, InterfaceValidationField::EntryOffset))?;
 
-    let encoded_length = reader.read_u64().map_err(wire_error(context, InterfaceValidationField::EncodedLength))?;
+    let encoded_length = reader
+        .read_u64()
+        .map_err(wire_error(context, InterfaceValidationField::EncodedLength))?;
 
-    let decoded_length = reader.read_u64().map_err(wire_error(context, InterfaceValidationField::DecodedLength))?;
+    let decoded_length = reader
+        .read_u64()
+        .map_err(wire_error(context, InterfaceValidationField::DecodedLength))?;
 
-    let record_count = reader.read_u64().map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
+    let record_count = reader
+        .read_u64()
+        .map_err(wire_error(context, InterfaceValidationField::RecordCount))?;
 
-    let checksum = reader.read_array::<32>().map_err(wire_error(context, InterfaceValidationField::Hash))?;
+    let checksum = reader
+        .read_array::<32>()
+        .map_err(wire_error(context, InterfaceValidationField::Hash))?;
 
-    let content_hash = reader.read_array::<32>().map_err(wire_error(context, InterfaceValidationField::ContentHash))?;
+    let content_hash = reader
+        .read_array::<32>()
+        .map_err(wire_error(context, InterfaceValidationField::ContentHash))?;
 
     let (payload_limits, payload_limit) = match ImplementationPayloadKind::from_raw(raw_kind) {
         Some(ImplementationPayloadKind::NativeIndex) => (
@@ -291,7 +318,12 @@ fn validate_payload_address(
         Some(ImplementationPayloadKind::ExecutableTemplate) => {
             limits.check(InterfaceLimit::RecordCount, u64::from(family_size))?;
 
-            let raw = u32::from_le_bytes([discriminator[0], discriminator[1], discriminator[2], discriminator[3]]);
+            let raw = u32::from_le_bytes([
+                discriminator[0],
+                discriminator[1],
+                discriminator[2],
+                discriminator[3],
+            ]);
 
             if family_size == 0 || raw >= family_size || discriminator[4..].iter().any(|byte| *byte != 0) {
                 return Err(crate::implementation::invalid_value(InterfaceValidationField::Value));

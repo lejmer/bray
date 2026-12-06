@@ -150,7 +150,10 @@ impl std::fmt::Display for CompilerKnownCatalogAuditError {
                 write!(formatter, "compiler-known declaration {declaration:?} is inconsistent")
             }
             Self::InvalidOwner(declaration) => {
-                write!(formatter, "compiler-known declaration {declaration:?} has the wrong semantic owner")
+                write!(
+                    formatter,
+                    "compiler-known declaration {declaration:?} has the wrong semantic owner"
+                )
             }
             Self::InvalidRepresentationRole(role) => {
                 write!(formatter, "compiler-known representation role {role:?} is inconsistent")
@@ -171,16 +174,28 @@ impl std::fmt::Display for CompilerKnownCatalogAuditError {
                 write!(formatter, "compiler implementation hook {hook:?} is missing")
             }
             Self::InvalidTargetDeclaration { profile, declaration } => {
-                write!(formatter, "target profile {profile:?} exposes the wrong state for declaration {declaration:?}")
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong state for declaration {declaration:?}"
+                )
             }
             Self::InvalidTargetValue { profile, value } => {
-                write!(formatter, "target profile {profile:?} exposes the wrong state for value {value:?}")
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong state for value {value:?}"
+                )
             }
             Self::InvalidTargetRepresentationRole { profile, role } => {
-                write!(formatter, "target profile {profile:?} exposes the wrong representation target for {role:?}")
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong representation target for {role:?}"
+                )
             }
             Self::InvalidTargetImplementationRole { profile, hook } => {
-                write!(formatter, "target profile {profile:?} exposes the wrong implementation set for {hook:?}")
+                write!(
+                    formatter,
+                    "target profile {profile:?} exposes the wrong implementation set for {hook:?}"
+                )
             }
             Self::IncompleteCompletion => {
                 formatter.write_str("compiler-known completion does not reach every declaration")

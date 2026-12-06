@@ -90,7 +90,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         if matches!(
             selections.expression(expression),
-            Some(SemanticSelection::Propagation(bray_bound_tree::SelectedPropagation::CurrentRun { .. }))
+            Some(SemanticSelection::Propagation(
+                bray_bound_tree::SelectedPropagation::CurrentRun { .. }
+            ))
         ) {
             return ExpressionEligibility::Forbidden;
         }
@@ -225,7 +227,9 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
     flow: &bray_bound_tree::StorageFlow,
     plan: bray_bound_tree::StorageAccessPlan,
 ) -> bool {
-    let access = storage.access(plan.access()).expect("static-initializer occurrence retains its planned access");
+    let access = storage
+        .access(plan.access())
+        .expect("static-initializer occurrence retains its planned access");
 
     if access.is_recovered() {
         return false;
@@ -249,8 +253,9 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
         return true;
     }
 
-    let projections =
-        storage.resolved_projections(plan.access()).expect("checked static access retains its projections");
+    let projections = storage
+        .resolved_projections(plan.access())
+        .expect("checked static access retains its projections");
 
     if !projections.is_empty() {
         return false;
@@ -267,7 +272,10 @@ fn static_storage_is_address_only<C: CheckerRequestContext + ?Sized>(
         return true;
     }
 
-    matches!(plan.purpose(), StorageAccessPurpose::Borrow(BorrowKind::Shared) | StorageAccessPurpose::Projection)
+    matches!(
+        plan.purpose(),
+        StorageAccessPurpose::Borrow(BorrowKind::Shared) | StorageAccessPurpose::Projection
+    )
 }
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
@@ -321,8 +329,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return true;
         }
 
-        let selection =
-            self.semantics.selections().expression(expression).expect("checked invocation retains its input selection");
+        let selection = self
+            .semantics
+            .selections()
+            .expression(expression)
+            .expect("checked invocation retains its input selection");
 
         selection.inputs().all(|input| {
             let ty = input.ty(self.request.semantic_values());
@@ -334,7 +345,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 self.fits_type(state, &self.current_input(state, site), ty)
             } else {
-                input.expression().is_some_and(|expression| self.fits_type(state, &self.operand(state, expression), ty))
+                input
+                    .expression()
+                    .is_some_and(|expression| self.fits_type(state, &self.operand(state, expression), ty))
             }
         })
     }
@@ -433,7 +446,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn valid_denominator(&self, state: &ExecutionState, expression: BoundExpressionId) -> bool {
-        let ty = self.semantics.types().expression(expression).expect("checked denominator type").ty();
+        let ty = self
+            .semantics
+            .types()
+            .expression(expression)
+            .expect("checked denominator type")
+            .ty();
 
         let Some(role) = crate::representation::type_representation(self.request, ty) else {
             return false;
@@ -476,6 +494,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let value = self.value(state, expression);
 
-        state.ordinary_proof().proves(&ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero]))
+        state
+            .ordinary_proof()
+            .proves(&ExecutionCondition::operation(BoundOperator::NotEqual, vec![value, zero]))
     }
 }

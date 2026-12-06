@@ -57,7 +57,9 @@ impl BoundTree {
 
     /// Returns the direct expression parent of one expression, when it has one.
     pub fn expression_parent(&self, id: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.entry(id.unit(), id.to_index(), &self.expression_parents).copied().flatten()
+        self.entry(id.unit(), id.to_index(), &self.expression_parents)
+            .copied()
+            .flatten()
     }
 
     /// Returns the pattern identified within this tree, when present.
@@ -260,6 +262,13 @@ mod tests {
     }
 
     fn error_pattern(origin: BoundNodeOrigin) -> BoundPattern {
-        BoundPattern::new(origin, error_type(), BoundPatternMode::Declaration, BoundPatternKind::Error, [], [])
+        BoundPattern::new(
+            origin,
+            error_type(),
+            BoundPatternMode::Declaration,
+            BoundPatternKind::Error,
+            [],
+            [],
+        )
     }
 }

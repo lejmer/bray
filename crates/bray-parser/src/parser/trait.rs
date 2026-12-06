@@ -6,11 +6,17 @@ use super::contract::BRACED_DECLARATION_CONSTRAINT_BOUNDARY_KINDS;
 use super::module::MODULE_ITEM_START_KINDS;
 use super::state::Parser;
 
-const TRAIT_DECLARATION_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::TraitKeyword];
+const TRAIT_DECLARATION_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::PublicKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::TraitKeyword,
+];
 
-const TRAIT_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const TRAIT_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_trait_declaration(&mut self) -> TraitDeclarationSyntax {
@@ -302,7 +308,10 @@ mod tests {
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
+            [
+                DiagnosticKind::SyntaxExpectedToken,
+                DiagnosticKind::SyntaxExpectedToken
+            ]
         );
     }
 

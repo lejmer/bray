@@ -116,8 +116,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let body = frame.and_then(|frame| frame.effects(&proof));
             let scheduled = body.as_ref().map_or(&[Effect::Unknown][..], EffectOutcomes::possible);
 
-            let abandoned =
-                frame.and_then(|frame| frame.cleanup_effects(false, &proof)).unwrap_or_else(|| vec![Effect::Unknown]);
+            let abandoned = frame
+                .and_then(|frame| frame.cleanup_effects(false, &proof))
+                .unwrap_or_else(|| vec![Effect::Unknown]);
 
             let failed = bray_base::sorted_unique_shared_slice(abandoned.into_iter().chain([Effect::Ambient]));
 
@@ -232,7 +233,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         proof: &crate::execution_guarantees::ExecutionProof<'_>,
         depth: usize,
     ) {
-        let mut result = self.expression_result_storage(expression).expect("await retains its checked result storage");
+        let mut result = self
+            .expression_result_storage(expression)
+            .expect("await retains its checked result storage");
 
         if depth > 0 {
             result.projections = result
@@ -288,9 +291,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         let resolved = match outcome {
-            StorageTaskOutcome::Completed { .. } => {
-                body.as_ref().and_then(|(_, _, frame)| frame.effects(&proof).map(|effects| effects.normal().to_vec()))
-            }
+            StorageTaskOutcome::Completed { .. } => body
+                .as_ref()
+                .and_then(|(_, _, frame)| frame.effects(&proof).map(|effects| effects.normal().to_vec())),
             StorageTaskOutcome::Abnormal { depth, kind, row } => self
                 .execution
                 .observed_task_at(execution, expression, depth)
@@ -352,7 +355,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         if completed_depth.is_some() || !widened_panics.is_empty() {
             let root = Target::storage(
-                self.expression_result_storage(expression).expect("task observation retains its checked output"),
+                self.expression_result_storage(expression)
+                    .expect("task observation retains its checked output"),
             );
 
             let representation = self
@@ -372,13 +376,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 let mut selected = root.clone();
 
                 for _ in 0..depth {
-                    state.memory.stage_no_payload_alternative(occurrence, selected.project(&[panic_payload]));
+                    state
+                        .memory
+                        .stage_no_payload_alternative(occurrence, selected.project(&[panic_payload]));
+
                     selected = selected.project(&[completed]);
                 }
 
                 match outcome {
                     StorageTaskOutcome::Abnormal { kind: DependencyFailureKind::Cancellation, .. } => {
-                        state.memory.stage_no_payload_alternative(occurrence, selected.project(&[panic_payload]));
+                        state
+                            .memory
+                            .stage_no_payload_alternative(occurrence, selected.project(&[panic_payload]));
                     }
                     StorageTaskOutcome::Abnormal { kind: DependencyFailureKind::Panic, .. } => {
                         if let Some(report) = &panic_report {
@@ -445,11 +454,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         plan: bray_bound_tree::StorageAccessPlan,
         execution: &crate::analysis::guarantee::ExecutionState,
     ) -> DependencyMutationKind {
-        let ty = self.storage.access(plan.access()).expect("assignment retains its checked access").reached_type();
+        let ty = self
+            .storage
+            .access(plan.access())
+            .expect("assignment retains its checked access")
+            .reached_type();
 
         if matches!(operation, AnalysisOperationKind::AssignmentInstall(_))
             && matches!(self.request.semantic_values().type_data(ty), TypeData::Nullable(_))
-            && self.execution.invocation_value(execution, operation.occurrence()).known_presence() == Some(false)
+            && self
+                .execution
+                .invocation_value(execution, operation.occurrence())
+                .known_presence()
+                == Some(false)
         {
             return DependencyMutationKind::Clear;
         }

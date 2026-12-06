@@ -357,7 +357,10 @@ mod tests {
 
         assert_eq!(SourceOriginKind::Generated.as_str(), "generated");
 
-        assert_eq!(SourceOrigin::lsp_document("file:///main.bray").kind(), SourceOriginKind::LspDocument);
+        assert_eq!(
+            SourceOrigin::lsp_document("file:///main.bray").kind(),
+            SourceOriginKind::LspDocument
+        );
 
         assert_eq!(SourceOriginKind::LspDocument.as_str(), "lsp_document");
 
@@ -401,9 +404,15 @@ mod tests {
 
     #[test]
     fn source_origins_do_not_make_relative_file_paths_into_document_uris() {
-        assert_eq!(SourceOrigin::file_uri_from_path(Path::new("src/main.bray")), Err(SourceUriError::RelativeFilePath));
+        assert_eq!(
+            SourceOrigin::file_uri_from_path(Path::new("src/main.bray")),
+            Err(SourceUriError::RelativeFilePath)
+        );
 
-        assert_eq!(SourceOrigin::file("src/main.bray").document_uri(), Err(SourceUriError::RelativeFilePath));
+        assert_eq!(
+            SourceOrigin::file("src/main.bray").document_uri(),
+            Err(SourceUriError::RelativeFilePath)
+        );
     }
 
     #[test]
@@ -416,7 +425,10 @@ mod tests {
 
         assert_eq!(path, PathBuf::from("src/main bray.bray"));
 
-        assert_eq!(SourceOrigin::lsp_document("file:src/main%20bray.bray").document_file_path(), Ok(Some(path)));
+        assert_eq!(
+            SourceOrigin::lsp_document("file:src/main%20bray.bray").document_file_path(),
+            Ok(Some(path))
+        );
     }
 
     #[test]

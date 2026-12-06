@@ -531,7 +531,10 @@ impl SelectedConversion {
         let mut invokes = false;
 
         self.visit_targets(|target| {
-            invokes |= matches!(target, ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. });
+            invokes |= matches!(
+                target,
+                ConversionTarget::Trait { .. } | ConversionTarget::TraitConstraint { .. }
+            );
         });
 
         invokes

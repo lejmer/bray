@@ -59,7 +59,10 @@ mod tests {
 
         let nested = direct_nested_units(
             &fixture.key,
-            &[BinderDependency::Unit(first.clone()), BinderDependency::Unit(second.clone())],
+            &[
+                BinderDependency::Unit(first.clone()),
+                BinderDependency::Unit(second.clone()),
+            ],
         );
 
         assert_eq!(nested, [first, second]);

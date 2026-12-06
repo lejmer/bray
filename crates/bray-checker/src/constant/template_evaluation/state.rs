@@ -42,7 +42,9 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
 
         let operation = self.template().nodes()[template_index(component.raw())].operation().clone();
 
-        let parent = operation.inline_projection_subject().expect("checked update contains only inline projections");
+        let parent = operation
+            .inline_projection_subject()
+            .expect("checked update contains only inline projections");
 
         // Walk each component once. Destination indices retain their earlier snapshots.
         let child = self.current_component(subject, parent, *component)?;
@@ -57,7 +59,9 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             _ => unreachable!("checked inline update has aggregate storage"),
         };
 
-        self.budget.try_charge_elements(elements).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_elements(elements)
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let kind = match (operation, data.kind()) {
             (CheckedTemplateOperation::Project { member, .. }, ConstantValueKind::Product(fields)) => {
@@ -141,7 +145,9 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         let ty = node.ty();
         let operation = node.operation().clone();
 
-        let parent = operation.inline_projection_subject().expect("checked update retains an inline parent");
+        let parent = operation
+            .inline_projection_subject()
+            .expect("checked update retains an inline parent");
 
         let value = self.current_component(subject, base, parent)?;
 

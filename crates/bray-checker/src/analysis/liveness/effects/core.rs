@@ -23,7 +23,10 @@ pub(in crate::analysis::liveness) struct OperationEffect {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct OperationEffects {
     pub(super) boundary_uses: BTreeMap<
-        (bray_bound_tree::BoundExecutionSite, bray_bound_tree::StorageValueConsumptionPhase),
+        (
+            bray_bound_tree::BoundExecutionSite,
+            bray_bound_tree::StorageValueConsumptionPhase,
+        ),
         BTreeSet<BoundDependencySubject>,
     >,
     pub(super) by_occurrence: BTreeMap<bray_bound_tree::BoundExecutionSite, OperationEffect>,
@@ -102,7 +105,10 @@ impl OperationEffects {
                         .expect("installation consumes the selected operator's private result");
 
                     effect.uses.insert(BoundDependencySubject::Storage(slot));
-                    effect.definitions.extend(storage.value_slot(expression).map(BoundDependencySubject::Storage));
+
+                    effect
+                        .definitions
+                        .extend(storage.value_slot(expression).map(BoundDependencySubject::Storage));
 
                     effect.uses.extend(
                         operation
@@ -131,13 +137,17 @@ impl OperationEffects {
                 .or_default()
                 .extend(completed.requirements().iter().cloned());
 
-            effects.owner_dependencies.entry(expression.into()).or_default().extend(dependency_subjects(
-                request,
-                completed.requirements(),
-                storage,
-                &effects.value_inputs,
-                selections,
-            ));
+            effects
+                .owner_dependencies
+                .entry(expression.into())
+                .or_default()
+                .extend(dependency_subjects(
+                    request,
+                    completed.requirements(),
+                    storage,
+                    &effects.value_inputs,
+                    selections,
+                ));
         }
 
         effects.retain_report_dependencies(request, graph, selections, storage, dependencies, cleanup);
@@ -264,16 +274,22 @@ impl OperationEffects {
             effects.by_occurrence.entry(occurrence).or_default().definitions.insert(subject);
 
             if occurrence.expression().is_some() {
-                effects.operation_result_definitions.entry(occurrence).or_default().insert(subject);
+                effects
+                    .operation_result_definitions
+                    .entry(occurrence)
+                    .or_default()
+                    .insert(subject);
             }
         }
 
-        effects.private_results.extend(storage.value_slots().filter_map(|(expression, slot)| {
-            let node = unit.tree().expression(expression)?;
+        effects
+            .private_results
+            .extend(storage.value_slots().filter_map(|(expression, slot)| {
+                let node = unit.tree().expression(expression)?;
 
-            (node.has_result_region() || node.accumulates_generator_result())
-                .then_some((expression.into(), BoundDependencySubject::Storage(slot)))
-        }));
+                (node.has_result_region() || node.accumulates_generator_result())
+                    .then_some((expression.into(), BoundDependencySubject::Storage(slot)))
+            }));
 
         for (occurrence, phase, path) in storage.value_consumption_entries() {
             let subject = BoundDependencySubject::Storage(path.root);
@@ -293,7 +309,11 @@ impl OperationEffects {
             effects.universe.insert(subject);
 
             if storage.access_is_produced_at(plan.access(), plan.occurrence()) {
-                effects.operation_result_definitions.entry(plan.occurrence()).or_default().insert(subject);
+                effects
+                    .operation_result_definitions
+                    .entry(plan.occurrence())
+                    .or_default()
+                    .insert(subject);
             }
 
             let access = storage.access(plan.access()).expect("liveness access plan retains its access");
@@ -332,7 +352,9 @@ impl OperationEffects {
 
             effect.uses.insert(BoundDependencySubject::StorageAccess(planned.access()));
 
-            let access = storage.access(planned.access()).expect("liveness borrow retains its planned access");
+            let access = storage
+                .access(planned.access())
+                .expect("liveness borrow retains its planned access");
 
             effect.uses.extend(access_root_subjects(storage, access.root()));
 
@@ -346,7 +368,11 @@ impl OperationEffects {
             effect.uses.remove(&subject);
 
             if storage.access_is_produced_at(planned.access(), occurrence) {
-                effects.operation_result_definitions.entry(occurrence).or_default().insert(subject);
+                effects
+                    .operation_result_definitions
+                    .entry(occurrence)
+                    .or_default()
+                    .insert(subject);
             }
         }
 
@@ -517,7 +543,10 @@ impl OperationEffects {
                 };
 
                 value.map(|operand| {
-                    (expression, retained_subtree_subjects(&self.value_inputs, operand, &self.owner_dependencies))
+                    (
+                        expression,
+                        retained_subtree_subjects(&self.value_inputs, operand, &self.owner_dependencies),
+                    )
                 })
             })
             .collect::<Vec<_>>();
@@ -525,7 +554,10 @@ impl OperationEffects {
         for (exit, value, projection) in self.value_inputs.propagated_errors() {
             let (value, _) = self.value_inputs.project(value, &[projection]);
 
-            transfers.push((exit, retained_subtree_subjects(&self.value_inputs, value, &self.owner_dependencies)));
+            transfers.push((
+                exit,
+                retained_subtree_subjects(&self.value_inputs, value, &self.owner_dependencies),
+            ));
         }
 
         for (expression, subjects) in transfers {
@@ -556,7 +588,11 @@ impl OperationEffects {
             bray_bound_tree::BoundWalkControl::Continue
         });
 
-        assert_eq!(walked, bray_bound_tree::BoundWalkOutcome::Completed, "liveness retains its complete bound subtree");
+        assert_eq!(
+            walked,
+            bray_bound_tree::BoundWalkOutcome::Completed,
+            "liveness retains its complete bound subtree"
+        );
 
         subjects
     }
@@ -617,8 +653,9 @@ impl OperationEffects {
         let effect = self.by_occurrence.get(&occurrence)?;
         let result_definitions = self.operation_result_definitions.get(&occurrence);
 
-        let boundary_uses =
-            kind.value_consumption_phase().and_then(|phase| self.boundary_uses.get(&(occurrence, phase)));
+        let boundary_uses = kind
+            .value_consumption_phase()
+            .and_then(|phase| self.boundary_uses.get(&(occurrence, phase)));
 
         let result_phase = match kind {
             AnalysisOperationKind::Result { phase, .. } => Some(phase),
@@ -710,7 +747,9 @@ fn forwarded_implicit_loan(
             relation.exit().subject_root() == DependencySubjectRoot::Result
                 && relation.kind() == DependencyReferenceKind::Borrow
                 && relation.is_exact()
-                && relation.entry().is_some_and(|entry| entry.subject_root() == root && entry.projections().is_empty())
+                && relation
+                    .entry()
+                    .is_some_and(|entry| entry.subject_root() == root && entry.projections().is_empty())
                 && relation.dereferences() == 0
                 && relation.target_projections().is_empty()
                 && reference.addressed_type().is_none()
@@ -740,7 +779,10 @@ impl<'a> OperationEffectView<'a> {
                     && (self.recovered || !self.effect.definitions.contains(subject))
             })
             .chain(self.boundary_uses.into_iter().flatten())
-            .chain(self.private_result.filter(|_| self.result_phase == Some(AnalysisResultPhase::Completion)))
+            .chain(
+                self.private_result
+                    .filter(|_| self.result_phase == Some(AnalysisResultPhase::Completion)),
+            )
     }
 
     pub(in crate::analysis::liveness) fn definitions(
@@ -767,11 +809,17 @@ impl<'a> OperationEffectView<'a> {
     }
 
     fn lifetime_subjects(self) -> impl Iterator<Item = &'a BoundDependencySubject> + Clone + 'a {
-        self.effect.uses.iter().chain(&self.effect.definitions).chain(self.boundary_uses.into_iter().flatten()).filter(
-            |subject| {
-                matches!(subject, BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_))
-            },
-        )
+        self.effect
+            .uses
+            .iter()
+            .chain(&self.effect.definitions)
+            .chain(self.boundary_uses.into_iter().flatten())
+            .filter(|subject| {
+                matches!(
+                    subject,
+                    BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_)
+                )
+            })
     }
 
     pub(in crate::analysis::liveness) fn retirement_subjects(

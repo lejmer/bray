@@ -653,12 +653,18 @@ mod tests {
             Err(error) => panic!("test symbol graph must build: {error:?}"),
         };
 
-        let Some(function) = graph.functions().iter().find(|function| function.origin() == SymbolOrigin::Source) else {
+        let Some(function) = graph
+            .functions()
+            .iter()
+            .find(|function| function.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare one function");
         };
 
-        let Some(parameter) =
-            graph.callable_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(parameter) = graph
+            .callable_parameters()
+            .iter()
+            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare one callable parameter");
         };
@@ -667,8 +673,10 @@ mod tests {
             panic!("test source must produce one source module");
         };
 
-        let Some(compiler_known_module) =
-            graph.modules().iter().find(|module| module.origin() == SymbolOrigin::CompilerKnown)
+        let Some(compiler_known_module) = graph
+            .modules()
+            .iter()
+            .find(|module| module.origin() == SymbolOrigin::CompilerKnown)
         else {
             panic!("generated catalog must produce a compiler-known module");
         };
@@ -685,7 +693,10 @@ mod tests {
 
         assert_eq!(graph.symbol_for_key(function.key()), Some(function.id().into()));
 
-        assert_eq!(graph.containing_symbol(source_module.id().into()), Some(source_module.owner().into_any()));
+        assert_eq!(
+            graph.containing_symbol(source_module.id().into()),
+            Some(source_module.owner().into_any())
+        );
 
         assert_eq!(
             graph.containing_symbol(compiler_known_module.id().into()),

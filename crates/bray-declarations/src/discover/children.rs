@@ -260,7 +260,11 @@ fn generic_parameter_children(
     let mut children = generic_parameter_list
         .generic_type_parameters()
         .map(generic_type_parameter_declaration)
-        .chain(generic_parameter_list.generic_const_parameters().map(generic_const_parameter_declaration))
+        .chain(
+            generic_parameter_list
+                .generic_const_parameters()
+                .map(generic_const_parameter_declaration),
+        )
         .collect::<Vec<_>>();
 
     children.sort_by_key(DiscoveredDeclaration::range);
@@ -273,7 +277,10 @@ fn callable_parameter_children(parameter_list: ParameterListSyntax) -> Vec<Disco
 }
 
 fn predicate_parameter_children(parameter_list: PredicateParameterListSyntax) -> Vec<DiscoveredDeclaration> {
-    parameter_list.predicate_parameters().map(predicate_parameter_declaration).collect()
+    parameter_list
+        .predicate_parameters()
+        .map(predicate_parameter_declaration)
+        .collect()
 }
 
 fn union_variant_children(declaration: UnionVariantDeclarationSyntax) -> Vec<DiscoveredDeclaration> {

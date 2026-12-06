@@ -134,7 +134,9 @@ impl<I: SemanticIds> CallablePhaseBehavior<I> {
 
     /// Whether invocation may need ordinary caller-side predicate evaluation.
     pub fn has_runtime_requirements(&self) -> bool {
-        self.predicate_requirements.iter().any(|predicate| predicate.requires_runtime_check())
+        self.predicate_requirements
+            .iter()
+            .any(|predicate| predicate.requires_runtime_check())
     }
 
     /// Returns guarantees established by normal completion of this phase.
@@ -362,7 +364,10 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
     /// Returns the cancellation that a selected signature establishes before its body is checked.
     /// Only a total Bray invocation, or a foreign one, excludes current-run cancellation.
     pub fn with_signature_cancellation(self, abi: crate::CallableAbi) -> Self {
-        let total = self.invocation.execution_properties().contains(&crate::ExecutionProperty::Total);
+        let total = self
+            .invocation
+            .execution_properties()
+            .contains(&crate::ExecutionProperty::Total);
 
         let cancellation = if abi == crate::CallableAbi::Bray && !total {
             CurrentRunCancellation::MayEnter
@@ -385,7 +390,8 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
 
     /// Whether any phase declares an execution property, with or without conditions.
     pub fn promises_execution(&self) -> bool {
-        self.phases().any(|phase| !phase.execution_properties.is_empty() || !phase.execution_promises.is_empty())
+        self.phases()
+            .any(|phase| !phase.execution_properties.is_empty() || !phase.execution_promises.is_empty())
     }
 
     /// Replaces implicit receiver cleanup on the phase that executes the callable body.
@@ -424,9 +430,9 @@ impl<I: SemanticIds> CallablePhaseBehaviors<I> {
                 self.invocation().clone().with_dependency_contract(dependencies.invocation()),
                 deferred.clone().with_dependency_contract(dependency),
             )),
-            (None, None) => {
-                Some(Self::synchronous(self.invocation().clone().with_dependency_contract(dependencies.invocation())))
-            }
+            (None, None) => Some(Self::synchronous(
+                self.invocation().clone().with_dependency_contract(dependencies.invocation()),
+            )),
             (Some(_), None) | (None, Some(_)) => None,
         }
     }

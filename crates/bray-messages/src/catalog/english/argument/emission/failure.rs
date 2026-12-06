@@ -77,16 +77,28 @@ fn format_english_emission_planning_failure(failure: &bray_diagnostics::Diagnost
             format!("the native-code generator does not support target {target}")
         }
         Failure::UnsupportedBackendArtifact(artifact) => {
-            format!("the native-code generator cannot produce {} output", format_english_artifact_kind(*artifact),)
+            format!(
+                "the native-code generator cannot produce {} output",
+                format_english_artifact_kind(*artifact),
+            )
         }
         Failure::UnsupportedDebugInformation(mode) => {
-            format!("the native-code generator does not support {}", format_english_debug_information_mode(*mode),)
+            format!(
+                "the native-code generator does not support {}",
+                format_english_debug_information_mode(*mode),
+            )
         }
         Failure::UnsupportedDebugOutput(mode) => {
-            format!("the native-code generator does not support {}", format_english_debug_output_mode(*mode),)
+            format!(
+                "the native-code generator does not support {}",
+                format_english_debug_output_mode(*mode),
+            )
         }
         Failure::UnsupportedAssemblySyntax(syntax) => {
-            format!("the native-code generator does not support {}", format_english_assembly_syntax(*syntax),)
+            format!(
+                "the native-code generator does not support {}",
+                format_english_assembly_syntax(*syntax),
+            )
         }
         Failure::InvalidDebugOutput { information, output } => format!(
             "{} is incompatible with {}",
@@ -103,7 +115,10 @@ fn format_english_emission_planning_failure(failure: &bray_diagnostics::Diagnost
             format_english_artifact_kind(*artifact),
         ),
         Failure::MissingOutputName(artifact) => {
-            format!("the target has no output name for {} artifacts", format_english_artifact_kind(*artifact),)
+            format!(
+                "the target has no output name for {} artifacts",
+                format_english_artifact_kind(*artifact),
+            )
         }
         Failure::InvalidProductName => "the product name is not a valid host filename component".to_owned(),
         Failure::InvalidGeneratedFileName(artifact) => format!(
@@ -116,16 +131,25 @@ fn format_english_emission_planning_failure(failure: &bray_diagnostics::Diagnost
         Failure::MissingExplicitFileName => "the explicit filesystem output has no filename".to_owned(),
         Failure::InvalidExplicitFileName => "the explicit filesystem output has an invalid host filename".to_owned(),
         Failure::ExplicitOutputSuffixMismatch(artifact) => {
-            format!("the explicit filename suffix does not match {} output", format_english_artifact_kind(*artifact),)
+            format!(
+                "the explicit filename suffix does not match {} output",
+                format_english_artifact_kind(*artifact),
+            )
         }
         Failure::ManagedProductDestinationRequired => {
             "product and companion artifacts require managed product publication".to_owned()
         }
         Failure::ArtifactOrdinalOverflow(artifact) => {
-            format!("{} output exceeds its stable ordinal range", format_english_artifact_kind(*artifact),)
+            format!(
+                "{} output exceeds its stable ordinal range",
+                format_english_artifact_kind(*artifact),
+            )
         }
         Failure::OutputCollision(sink) => {
-            format!("multiple artifacts resolve to output destination {}", format_english_output_sink(sink),)
+            format!(
+                "multiple artifacts resolve to output destination {}",
+                format_english_output_sink(sink),
+            )
         }
     }
 }
@@ -296,13 +320,22 @@ fn format_english_emission_link_plan_failure(failure: &bray_diagnostics::Diagnos
             format_english_linked_artifact_kind(*actual),
         ),
         Failure::InvalidStartupInputKind(kind) => {
-            format!("startup input has incompatible category {}", format_english_link_input_kind(*kind),)
+            format!(
+                "startup input has incompatible category {}",
+                format_english_link_input_kind(*kind),
+            )
         }
         Failure::InvalidNativeInputKind(kind) => {
-            format!("resolved native input has incompatible category {}", format_english_link_input_kind(*kind),)
+            format!(
+                "resolved native input has incompatible category {}",
+                format_english_link_input_kind(*kind),
+            )
         }
         Failure::InvalidTerminationInputKind(kind) => {
-            format!("termination input has incompatible category {}", format_english_link_input_kind(*kind),)
+            format!(
+                "termination input has incompatible category {}",
+                format_english_link_input_kind(*kind),
+            )
         }
         Failure::InputOrdinalOverflow => "the native input count exceeds the identity range".to_owned(),
         Failure::OutputOrdinalOverflow => "the linked output count exceeds the staging identity range".to_owned(),

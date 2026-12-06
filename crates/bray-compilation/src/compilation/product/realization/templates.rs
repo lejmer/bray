@@ -91,8 +91,9 @@ impl Compilation {
             return self.codegen_heap_method_mir(instance, unit, cancellation);
         };
 
-        let callable =
-            instance.callable_instance().expect("compiler-provided callable body retains its selected instance");
+        let callable = instance
+            .callable_instance()
+            .expect("compiler-provided callable body retains its selected instance");
 
         let signature = self.codegen_instance_signature(instance, cancellation)?;
 
@@ -266,7 +267,14 @@ extern func invalid_read(pos value: i32) -> i32;
 
     #[test]
     fn source_names_cannot_select_compiler_provided_heap_bodies() {
-        for name in ["HeapStorageCreate", "create", "borrow", "borrow_mut", "destroy", "release"] {
+        for name in [
+            "HeapStorageCreate",
+            "create",
+            "borrow",
+            "borrow_mut",
+            "destroy",
+            "release",
+        ] {
             let compilation = compilation(&format!("module app; func {name}() {{}}"));
 
             let definition = CallableDefinitionId::try_new(source_function(&compilation, name).into())

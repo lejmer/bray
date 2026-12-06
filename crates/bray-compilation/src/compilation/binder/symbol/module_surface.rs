@@ -123,7 +123,9 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
             .filter_map(|declaration| context.declarations().declaration(declaration))
             .filter(|declaration| declaration.kind() == DeclarationKind::Using)
         {
-            let Some(syntax) = declaration.syntax_anchor().find_descendant::<UsingDeclarationSyntax>(context.syntax())
+            let Some(syntax) = declaration
+                .syntax_anchor()
+                .find_descendant::<UsingDeclarationSyntax>(context.syntax())
             else {
                 continue;
             };
@@ -147,7 +149,11 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
                     internal_paths.insert(path);
                 }
 
-                usings.push(ModuleUsing::new(declaration.id(), target, matches!(access, NameAccess::Internal)));
+                usings.push(ModuleUsing::new(
+                    declaration.id(),
+                    target,
+                    matches!(access, NameAccess::Internal),
+                ));
             }
         }
 
@@ -171,7 +177,9 @@ impl<'binding_context, 'compilation> ModuleSurfaceResolver<'binding_context, 'co
             .filter_map(|declaration| context.declarations().declaration(declaration))
             .filter(|declaration| declaration.kind() == DeclarationKind::Export)
         {
-            let Some(syntax) = declaration.syntax_anchor().find_descendant::<ExportDeclarationSyntax>(context.syntax())
+            let Some(syntax) = declaration
+                .syntax_anchor()
+                .find_descendant::<ExportDeclarationSyntax>(context.syntax())
             else {
                 continue;
             };
@@ -387,7 +395,9 @@ fn path_components(path: &PathSyntax) -> Option<Box<[String]>> {
     }
 
     // The resolver owns canonical path text because typed syntax handles are short-lived views.
-    path.identifier_tokens().map(|token| token.text(path.source().text()).map(str::to_owned)).collect()
+    path.identifier_tokens()
+        .map(|token| token.text(path.source().text()).map(str::to_owned))
+        .collect()
 }
 
 fn path_has_acknowledged_prefix(path: &[String], acknowledged: &BTreeSet<Box<[String]>>) -> bool {
@@ -460,7 +470,10 @@ fn key_is_compiler_known(key: &SymbolKey) -> bool {
 fn path_diagnostic(path: &PathSyntax, kind: DiagnosticKind) -> Diagnostic {
     let token = path.identifier_tokens().last();
 
-    let range = token.as_ref().map(bray_syntax::SyntaxToken::range).unwrap_or_else(|| path.range());
+    let range = token
+        .as_ref()
+        .map(bray_syntax::SyntaxToken::range)
+        .unwrap_or_else(|| path.range());
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(range.start().bytes()), kind, SeverityKind::Error)
         .with_primary_span(SourceSpan::new(path.source().source_id(), range))
@@ -609,7 +622,10 @@ export b.run;
 
         assert!(surface.diagnostics().is_empty());
 
-        assert!(matches!(surface.value().lookup_public("run"), MemberLookupResult::Inaccessible(_)));
+        assert!(matches!(
+            surface.value().lookup_public("run"),
+            MemberLookupResult::Inaccessible(_)
+        ));
 
         let unacknowledged = compilation([INTERNAL_RUN_MODULE, USING_A_EXPORTING_RUN_MODULE]);
 
@@ -618,7 +634,10 @@ export b.run;
         let cancellation = CancellationToken::new();
         let unacknowledged_binding_context = binding_context(&unacknowledged, &cancellation);
 
-        let surface = resolved_query(&unacknowledged_binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(b));
+        let surface = resolved_query(
+            &unacknowledged_binding_context,
+            SymbolQueryRequest::<ModuleSurfaceQuery>::new(b),
+        );
 
         assert_eq!(
             crate::test_support::diagnostic_kinds(surface.diagnostics()),
@@ -649,8 +668,10 @@ export b.run;
         let cancellation = CancellationToken::new();
         let non_propagating_binding_context = binding_context(&non_propagating, &cancellation);
 
-        let surface =
-            resolved_query(&non_propagating_binding_context, SymbolQueryRequest::<ModuleSurfaceQuery>::new(c));
+        let surface = resolved_query(
+            &non_propagating_binding_context,
+            SymbolQueryRequest::<ModuleSurfaceQuery>::new(c),
+        );
 
         assert!(surface.value().re_exports().is_empty());
 
@@ -684,7 +705,10 @@ export b.run;
 
         assert!(surface.diagnostics().is_empty());
 
-        assert!(matches!(surface.value().lookup_public("Buffer"), MemberLookupResult::Inaccessible(_)));
+        assert!(matches!(
+            surface.value().lookup_public("Buffer"),
+            MemberLookupResult::Inaccessible(_)
+        ));
     }
 
     #[test]
@@ -717,7 +741,10 @@ export a.run;
             panic!("conflicting export must retain its prior declaration");
         };
 
-        assert_eq!(prior.kind(), bray_diagnostics::DiagnosticRelatedLocationKind::ConflictingDeclaration);
+        assert_eq!(
+            prior.kind(),
+            bray_diagnostics::DiagnosticRelatedLocationKind::ConflictingDeclaration
+        );
 
         let child_module_conflict = compilation([
             r#"module root;
@@ -792,7 +819,13 @@ export b.run;
             using missing.item;
         "#]);
 
-        assert!(compilation.check_diagnostics().by_kind(DiagnosticKind::BindingUnresolvedName).next().is_some());
+        assert!(
+            compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::BindingUnresolvedName)
+                .next()
+                .is_some()
+        );
     }
 
     fn assert_surface_diagnostic(

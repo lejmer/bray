@@ -180,10 +180,12 @@ const LINKER_UNSUPPORTED_OPTIMIZATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("selected linker does not support optimization requirement "),
     MessageTemplatePart::Arg(DiagnosticArgName::LinkRequirement),
 ];
-const LINKER_DRIVER_UNAVAILABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("no configured native linker can satisfy this target and product")];
-const LINKER_DRIVER_INCOMPATIBLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the selected native linker is incompatible with the validated link plan")];
+const LINKER_DRIVER_UNAVAILABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "no configured native linker can satisfy this target and product",
+)];
+const LINKER_DRIVER_INCOMPATIBLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the selected native linker is incompatible with the validated link plan",
+)];
 const LINKER_INPUT_MISSING: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native link input "),
     MessageTemplatePart::Arg(DiagnosticArgName::InputIndex),
@@ -199,8 +201,9 @@ const LINKER_RESPONSE_FILE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(": "),
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
-const LINKER_INVOCATION_FAILED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the native linker process did not complete successfully")];
+const LINKER_INVOCATION_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the native linker process did not complete successfully",
+)];
 const LINKER_EXTERNAL_TOOL_IO_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("could not "),
     MessageTemplatePart::Arg(DiagnosticArgName::ExternalToolOperation),
@@ -234,8 +237,9 @@ const LINKER_OUTPUT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
     MessageTemplatePart::Text(" does not satisfy its staging contract"),
 ];
-const LINKER_RESOURCE_EXHAUSTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the native linker could not acquire an external-process slot")];
+const LINKER_RESOURCE_EXHAUSTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the native linker could not acquire an external-process slot",
+)];
 const LINKER_OPTIMIZATION_REPORT_INVALID: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the native linker optimization report for product "),
     MessageTemplatePart::Arg(DiagnosticArgName::ActualProductIdentity),
@@ -258,11 +262,13 @@ const SOURCE_TEXT_TOO_LARGE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" bytes"),
 ];
 
-const INSPECTION_REPORT_WRITE_FAILED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::ProjectCommandFailure)];
+const INSPECTION_REPORT_WRITE_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::ProjectCommandFailure,
+)];
 
-const COMPILER_PROFILE_WRITE_FAILED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::ProjectCommandFailure)];
+const COMPILER_PROFILE_WRITE_FAILED: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::ProjectCommandFailure,
+)];
 
 const RUNTIME_ARTIFACT_METADATA_READ_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("could not read runtime artifact metadata "),
@@ -544,11 +550,14 @@ const PROJECT_INITIALIZATION_WRITE_FAILED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::IoErrorKind),
 ];
 
-const PROJECT_INITIALIZATION_TARGET_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("cannot initialize a Bray project for the current host target")];
+const PROJECT_INITIALIZATION_TARGET_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "cannot initialize a Bray project for the current host target",
+)];
 
-const FORMATTER_SOURCE_NOT_FORMATTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source needs formatting: "), MessageTemplatePart::Arg(DiagnosticArgName::FilePath)];
+const FORMATTER_SOURCE_NOT_FORMATTED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("source needs formatting: "),
+    MessageTemplatePart::Arg(DiagnosticArgName::FilePath),
+];
 
 const FORMATTER_SOURCE_INVALID_UTF8: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("formatter source contains invalid UTF-8: "),
@@ -810,12 +819,15 @@ const CHECKING_STATIC_DEPENDENCY_OUTLIVES_OWNER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("product-static storage requires a product-rooted dependency, found "),
     MessageTemplatePart::Arg(DiagnosticArgName::DependencySubjectKind),
 ];
-const CHECKING_STATIC_LIFECYCLE_CYCLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("static initialization and cleanup dependencies must form an ordered graph")];
-const CHECKING_STATIC_SPECIALIZATION_DIVERGENCE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("generic static recursion must converge on an already selected specialization")];
-const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("static generic arguments must satisfy every declared constraint")];
+const CHECKING_STATIC_LIFECYCLE_CYCLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "static initialization and cleanup dependencies must form an ordered graph",
+)];
+const CHECKING_STATIC_SPECIALIZATION_DIVERGENCE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "generic static recursion must converge on an already selected specialization",
+)];
+const CHECKING_STATIC_CONSTRAINT_UNSATISFIED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "static generic arguments must satisfy every declared constraint",
+)];
 
 const CHECKING_INVALID_TARGET_CONTROL_CONTRACT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("the "),
@@ -829,8 +841,9 @@ const CHECKING_INVALID_ATOMIC_MEMORY_ORDER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
 ];
 
-const CHECKING_INVALID_CALLBACK_STATE_CONTEXT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::CallbackStateProblem)];
+const CHECKING_INVALID_CALLBACK_STATE_CONTEXT: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::CallbackStateProblem,
+)];
 
 const CHECKING_MISSING_TRUSTED_MEMORY_GUARANTEES: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MemoryOperation),
@@ -924,11 +937,13 @@ const BINDING_NAMED_PANIC_ARGUMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
 ];
 
-const NOTE_PANIC_REQUIRES_ONE_MESSAGE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("provide exactly one message expression compatible with string")];
+const NOTE_PANIC_REQUIRES_ONE_MESSAGE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "provide exactly one message expression compatible with string",
+)];
 
-const NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("pass the message as a positional argument")];
+const NOTE_PANIC_MESSAGE_REQUIRES_POSITIONAL_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "pass the message as a positional argument",
+)];
 
 const BINDING_GENERIC_APPLICATION_REQUIRES_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("generic arguments cannot be applied to "),
@@ -936,8 +951,9 @@ const BINDING_GENERIC_APPLICATION_REQUIRES_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" because it is not a declaration name"),
 ];
 
-const NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("apply generic arguments directly to a generic type or trait name")];
+const NOTE_GENERIC_APPLICATION_REQUIRES_DECLARED_NAME: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "apply generic arguments directly to a generic type or trait name",
+)];
 
 const BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("generic argument "),
@@ -945,20 +961,25 @@ const BINDING_GENERIC_ARGUMENT_MUST_BE_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" must be a type"),
 ];
 
-const NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("supply one generic argument for each declared generic parameter")];
+const NOTE_GENERIC_ARGUMENT_COUNT_MUST_MATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "supply one generic argument for each declared generic parameter",
+)];
 
-const NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("replace this argument with a type, such as bool or a declared type name")];
+const NOTE_GENERIC_ARGUMENT_REQUIRES_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "replace this argument with a type, such as bool or a declared type name",
+)];
 
 const BINDING_MALFORMED_DIRECTIVE_ARGUMENT: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("directive argument is malformed")];
 
-const CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("duplicate "), MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind)];
+const CHECKING_DUPLICATE_MODULE_CONTRIBUTION_DIRECTIVE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("duplicate "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+];
 
-const CHECKING_INVALID_STORED_TYPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::StoredTypeProblem)];
+const CHECKING_INVALID_STORED_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::StoredTypeProblem,
+)];
 
 const CHECKING_RECURSIVE_TYPE_REPRESENTATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("declared type has an inline recursive representation through "),
@@ -993,14 +1014,16 @@ const CHECKING_CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
 const CHECKING_INVALID_LAYOUT_DIRECTIVE: &[MessageTemplatePart] =
     &[MessageTemplatePart::Arg(DiagnosticArgName::LayoutProblem)];
 
-const CHECKING_INVALID_COPY_CONTRACT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::CopyContractProblem)];
+const CHECKING_INVALID_COPY_CONTRACT: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::CopyContractProblem,
+)];
 
 const CHECKING_INVALID_UNION_TAG: &[MessageTemplatePart] =
     &[MessageTemplatePart::Arg(DiagnosticArgName::UnionTagProblem)];
 
-const CHECKING_REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::RefinementCapacity)];
+const CHECKING_REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::RefinementCapacity,
+)];
 
 const CHECKING_INCOMPLETE_LIFECYCLE_STORAGE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("ownership cannot end for a partially moved value of type "),
@@ -1033,8 +1056,9 @@ const CHECKING_INACTIVE_UNION_PAYLOAD: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" reaches a variant that may not be active"),
 ];
 
-const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("a value leaving this scope depends on storage owned by the scope")];
+const CHECKING_ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a value leaving this scope depends on storage owned by the scope",
+)];
 
 const CHECKING_MISSING_TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("trait implementation does not fulfill "),
@@ -1148,15 +1172,17 @@ const CHECKING_VARIADIC_CALLABLE_CONTRACT_UNSUPPORTED: &[MessageTemplatePart] = 
     "variadic calls require one or more fixed parameters and a synchronous foreign ABI contract",
 )];
 
-const CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("callable address operations require an ABI-qualified callable type")];
+const CHECKING_CALLABLE_ADDRESS_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "callable address operations require an ABI-qualified callable type",
+)];
 
 const CHECKING_EXTERN_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "extern static declarations use trusted concrete storage with a type and no initializer",
 )];
 
-const CHECKING_EXPORTED_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("exported static declarations use one concrete Bray-owned storage definition")];
+const CHECKING_EXPORTED_STATIC_SURFACE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "exported static declarations use one concrete Bray-owned storage definition",
+)];
 
 const CHECKING_NATIVE_STATIC_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "native static storage uses a complete foreign data representation or an incomplete pointee type",
@@ -1187,14 +1213,17 @@ const CHECKING_FOREIGN_ABI_TYPE_UNSUPPORTED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" ABI boundary"),
 ];
 
-const CHECKING_PLATFORM_SERVICE_SIGNATURE_MISMATCH: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::PlatformServiceSignatureProblem)];
+const CHECKING_PLATFORM_SERVICE_SIGNATURE_MISMATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::PlatformServiceSignatureProblem,
+)];
 
-const CHECKING_INVALID_NATIVE_LINK_DIRECTIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::NativeLinkDirectiveProblem)];
+const CHECKING_INVALID_NATIVE_LINK_DIRECTIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::NativeLinkDirectiveProblem,
+)];
 
-const CHECKING_INVALID_NATIVE_SYMBOL_DIRECTIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::NativeSymbolDirectiveProblem)];
+const CHECKING_INVALID_NATIVE_SYMBOL_DIRECTIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::NativeSymbolDirectiveProblem,
+)];
 
 const CHECKING_DUPLICATE_NATIVE_SYMBOL: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("native symbol is declared more than once: "),
@@ -1221,11 +1250,13 @@ const CHECKING_TRUSTED_CAPABILITY_REQUIRES_TRUSTED_CALLABLE: &[MessageTemplatePa
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
 ];
 
-const CHECKING_AWAIT_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("await is used in a synchronous callable body")];
+const CHECKING_AWAIT_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "await is used in a synchronous callable body",
+)];
 
-const CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("a future is started in a synchronous callable body")];
+const CHECKING_TASK_START_OUTSIDE_ASYNC_CALLABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a future is started in a synchronous callable body",
+)];
 
 const CHECKING_UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("await requires "),
@@ -1246,8 +1277,9 @@ const CHECKING_ENTRYPOINT_NOT_ALLOWED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualProductKind),
 ];
 
-const CHECKING_MISSING_ENTRYPOINT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("executable product requires an entry point")];
+const CHECKING_MISSING_ENTRYPOINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "executable product requires an entry point",
+)];
 
 const CHECKING_DUPLICATE_ENTRYPOINT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("executable product has "),
@@ -1296,11 +1328,13 @@ const CHECKING_DUPLICATE_TEST_IDENTITY: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
 ];
 
-const CHECKING_ENTRY_CANNOT_BE_CONSTANT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("product entry function cannot be constant")];
+const CHECKING_ENTRY_CANNOT_BE_CONSTANT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "product entry function cannot be constant",
+)];
 
-const CHECKING_ENTRY_CANNOT_REQUIRE_TRUST: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("product entry function requires a trusted caller")];
+const CHECKING_ENTRY_CANNOT_REQUIRE_TRUST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "product entry function requires a trusted caller",
+)];
 
 const CHECKING_EXPORT_DEPENDS_ON_INTERNAL_DECLARATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("public declaration exposes internal declaration "),
@@ -1422,11 +1456,14 @@ const EMISSION_ARTIFACT_LENGTH_MISMATCH: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" bytes"),
 ];
 
-const LEXICAL_INVALID_CHARACTER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid character "), MessageTemplatePart::Arg(DiagnosticArgName::Character)];
+const LEXICAL_INVALID_CHARACTER: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid character "),
+    MessageTemplatePart::Arg(DiagnosticArgName::Character),
+];
 
-const LEXICAL_MISPLACED_BOM: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("byte order mark is not at the start of the source")];
+const LEXICAL_MISPLACED_BOM: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "byte order mark is not at the start of the source",
+)];
 
 const LEXICAL_LONE_CARRIAGE_RETURN: &[MessageTemplatePart] = &[MessageTemplatePart::Text("lone carriage return")];
 
@@ -1435,8 +1472,10 @@ const LEXICAL_NON_ASCII_IDENTIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::Character),
 ];
 
-const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid identifier "), MessageTemplatePart::Arg(DiagnosticArgName::TokenText)];
+const LEXICAL_INVALID_IDENTIFIER: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid identifier "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
 const LEXICAL_INVALID_OPERATOR_OR_PUNCTUATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("invalid operator or punctuation "),
@@ -1462,8 +1501,10 @@ const LEXICAL_UNTERMINATED_STRING_LITERAL: &[MessageTemplatePart] =
 
 const LEXICAL_UNKNOWN_ESCAPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("unknown escape sequence")];
 
-const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid Unicode escape "), MessageTemplatePart::Arg(DiagnosticArgName::TokenText)];
+const LEXICAL_INVALID_UNICODE_ESCAPE: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid Unicode escape "),
+    MessageTemplatePart::Arg(DiagnosticArgName::TokenText),
+];
 
 const LEXICAL_UNTERMINATED_BLOCK_COMMENT: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("unterminated block comment")];
@@ -1475,11 +1516,15 @@ const SYNTAX_EXPECTED_TOKEN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
 ];
 
-const SYNTAX_EXPECTED_EXPRESSION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("expected "), MessageTemplatePart::Arg(DiagnosticArgName::ExpectedSyntaxKind)];
+const SYNTAX_EXPECTED_EXPRESSION: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("expected "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ExpectedSyntaxKind),
+];
 
-const SYNTAX_UNEXPECTED_TOKEN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("unexpected "), MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind)];
+const SYNTAX_UNEXPECTED_TOKEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("unexpected "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+];
 
 const SYNTAX_UNEXPECTED_EOF: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("unexpected end of file while expecting "),
@@ -1527,11 +1572,15 @@ const DECLARATION_INVALID_MODIFIER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" modifier is not valid on this declaration"),
 ];
 
-const DECLARATION_BODY_REQUIRED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind), MessageTemplatePart::Text(" requires a body")];
+const DECLARATION_BODY_REQUIRED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+    MessageTemplatePart::Text(" requires a body"),
+];
 
-const DECLARATION_BODY_NOT_ALLOWED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind), MessageTemplatePart::Text(" cannot have a body")];
+const DECLARATION_BODY_NOT_ALLOWED: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+    MessageTemplatePart::Text(" cannot have a body"),
+];
 
 const DECLARATION_DUPLICATE_DIRECTIVE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("duplicate "),
@@ -1556,27 +1605,32 @@ const SYNTAX_INVALID_DIRECTIVE_TARGET: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" directive is not valid before this syntax form"),
 ];
 
-const DECLARATION_INVALID_PARAMETER_ORDER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("positional parameters must precede named-only parameters")];
+const DECLARATION_INVALID_PARAMETER_ORDER: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "positional parameters must precede named-only parameters",
+)];
 
 const DECLARATION_INVALID_MEMBER_PLACEMENT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
     MessageTemplatePart::Text(" is not valid in this container"),
 ];
 
-const DECLARATION_DUPLICATE_LIFECYCLE_SLOT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("lifecycle declaration conflicts with an earlier declaration")];
+const DECLARATION_DUPLICATE_LIFECYCLE_SLOT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "lifecycle declaration conflicts with an earlier declaration",
+)];
 
-const BINDING_UNRESOLVED_NAME: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("could not resolve "), MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName)];
+const BINDING_UNRESOLVED_NAME: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("could not resolve "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+];
 
 const BINDING_NAME_ALREADY_DEFINED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("name is already defined: "),
     MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
 ];
 
-const BINDING_INCOHERENT_ALTERNATIVE_PATTERN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("alternative patterns must bind the same names")];
+const BINDING_INCOHERENT_ALTERNATIVE_PATTERN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "alternative patterns must bind the same names",
+)];
 
 const CHECKING_INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("expected "),
@@ -1595,8 +1649,9 @@ const CHECKING_REFUTABLE_PATTERN: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
-const CHECKING_BINDING_IN_PATTERN_TEST: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("a `matches` pattern cannot introduce a binding")];
+const CHECKING_BINDING_IN_PATTERN_TEST: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a `matches` pattern cannot introduce a binding",
+)];
 
 const NOTE_PATTERN_TEST_MUST_NOT_BIND: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "replace the binding with `_`, or use `if let` or `while let` to use the matched value",
@@ -1627,8 +1682,9 @@ const CHECKING_RANGE_ELEMENT_TYPE_MUST_BE_INTEGER: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::ActualType),
 ];
 
-const CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::PropagationProblem)];
+const CHECKING_NO_COMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::PropagationProblem,
+)];
 
 const CHECKING_INVALID_CONSTANT_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("this "),
@@ -1648,8 +1704,9 @@ const CHECKING_INVALID_CONSTANT_OPERATION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" is not defined for these operands"),
 ];
 
-const CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Arg(DiagnosticArgName::ArrayGeneratorCardinalityProblem)];
+const CHECKING_ARRAY_GENERATOR_CARDINALITY_NOT_PROVABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Arg(
+    DiagnosticArgName::ArrayGeneratorCardinalityProblem,
+)];
 
 const CHECKING_CONSTANT_LITERAL_NOT_REPRESENTABLE: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("literal value cannot be represented by "),
@@ -1693,8 +1750,9 @@ const CHECKING_CONSTANT_INTEGER_SIZE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[
     MessageTemplatePart::Arg(DiagnosticArgName::MaximumCount),
 ];
 
-const CHECKING_CYCLIC_CONSTANT_DEFINITION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("constant definition depends on itself through a cycle")];
+const CHECKING_CYCLIC_CONSTANT_DEFINITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "constant definition depends on itself through a cycle",
+)];
 
 const CHECKING_CONSTANT_DIVISION_BY_ZERO: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("compile-time "),
@@ -1729,8 +1787,9 @@ const BINDING_UNUSED_USING: &[MessageTemplatePart] = &[
 
 const NOTE_REMOVE_UNUSED_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text("remove this using declaration")];
 
-const NOTE_MODULE_DEPENDENCY_REQUIRES_USING: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("declare the referenced package, module or declaration with using in this module")];
+const NOTE_MODULE_DEPENDENCY_REQUIRES_USING: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "declare the referenced package, module or declaration with using in this module",
+)];
 
 const BINDING_INACCESSIBLE_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text("name "),
@@ -1751,29 +1810,37 @@ const BINDING_MALFORMED_NAME: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" refers to a malformed declaration"),
 ];
 
-const NOTE_SOURCE_FILE_MUST_BE_READABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source files must be readable before compilation")];
+const NOTE_SOURCE_FILE_MUST_BE_READABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source files must be readable before compilation",
+)];
 
-const NOTE_SOURCE_MUST_BE_UTF8: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source inputs must be valid UTF-8")];
+const NOTE_SOURCE_MUST_BE_UTF8: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source inputs must be valid UTF-8",
+)];
 
-const NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("format checks require the source to match `bray fmt` output")];
+const NOTE_SOURCE_MUST_MATCH_FORMATTER_OUTPUT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "format checks require the source to match `bray fmt` output",
+)];
 
-const NOTE_SOURCE_IDS_ARE_COMPACT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source IDs use compact 32-bit storage")];
+const NOTE_SOURCE_IDS_ARE_COMPACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source IDs use compact 32-bit storage",
+)];
 
-const NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source byte offsets use compact 32-bit storage")];
+const NOTE_SOURCE_TEXT_OFFSETS_ARE_COMPACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source byte offsets use compact 32-bit storage",
+)];
 
-const NOTE_SOURCE_INPUT_REQUIRED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("provide at least one source input")];
+const NOTE_SOURCE_INPUT_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "provide at least one source input",
+)];
 
-const NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("source input order must fit in a stable source identity")];
+const NOTE_SOURCE_INPUT_NEEDS_STABLE_IDENTITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "source input order must fit in a stable source identity",
+)];
 
-const NOTE_WORKER_BUDGET_MUST_BE_POSITIVE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("use a worker count greater than zero")];
+const NOTE_WORKER_BUDGET_MUST_BE_POSITIVE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use a worker count greater than zero",
+)];
 
 const NOTE_PACKAGE_IDENTITY_MUST_BE_VALID: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use a non-reserved lowercase name or dot-separated names, starting each name with a letter and using only letters, digits, underscores, or hyphens",
@@ -1783,36 +1850,44 @@ const NOTE_PACKAGE_VERSION_MUST_BE_VALID: &[MessageTemplatePart] = &[MessageTemp
     "declare a Semantic Versioning value such as 1.2.3, or inherit a version declared by the workspace",
 )];
 
-const NOTE_CHARACTER_NOT_ACCEPTED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("remove this character or replace it with valid Bray syntax")];
+const NOTE_CHARACTER_NOT_ACCEPTED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove this character or replace it with valid Bray syntax",
+)];
 
-const NOTE_BOM_ONLY_ALLOWED_AT_START: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("a UTF-8 byte order mark is accepted only at the beginning of a source unit")];
+const NOTE_BOM_ONLY_ALLOWED_AT_START: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "a UTF-8 byte order mark is accepted only at the beginning of a source unit",
+)];
 
-const NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("line breaks must be LF or CRLF outside block comments")];
+const NOTE_LINE_BREAKS_MUST_BE_LF_OR_CRLF: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "line breaks must be LF or CRLF outside block comments",
+)];
 
-const NOTE_IDENTIFIERS_MUST_BE_ASCII: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("identifiers use ASCII characters")];
+const NOTE_IDENTIFIERS_MUST_BE_ASCII: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "identifiers use ASCII characters",
+)];
 
 const NOTE_IDENTIFIER_SPELLING_MUST_BE_VALID: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "identifiers must start with an ASCII letter and continue with ASCII letters, digits, or underscores",
 )];
 
-const NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("numeric suffixes are not supported except imaginary i")];
+const NOTE_ONLY_IMAGINARY_NUMERIC_SUFFIX: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "numeric suffixes are not supported except imaginary i",
+)];
 
-const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("character literals must contain exactly one Unicode scalar value")];
+const NOTE_CHARACTER_LITERAL_MUST_CONTAIN_ONE_SCALAR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "character literals must contain exactly one Unicode scalar value",
+)];
 
-const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("character literals must be closed")];
+const NOTE_CHARACTER_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "character literals must be closed",
+)];
 
 const NOTE_STRING_LITERAL_NEEDS_TERMINATOR: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("string literals must be closed")];
 
-const NOTE_ESCAPE_MUST_BE_KNOWN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("use one of the supported escape sequences")];
+const NOTE_ESCAPE_MUST_BE_KNOWN: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use one of the supported escape sequences",
+)];
 
 const NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "Unicode escapes must have one to six hexadecimal digits and denote a Unicode scalar value",
@@ -1821,8 +1896,9 @@ const NOTE_UNICODE_ESCAPE_MUST_BE_SCALAR: &[MessageTemplatePart] = &[MessageTemp
 const NOTE_BLOCK_COMMENT_NEEDS_TERMINATOR: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("block comments must be closed")];
 
-const NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("callable ABI directives accept exactly one positional ABI name: c or system")];
+const NOTE_CALLABLE_ABI_DIRECTIVE_MUST_NAME_SUPPORTED_ABI: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "callable ABI directives accept exactly one positional ABI name: c or system",
+)];
 
 const NOTE_DIRECTIVE_ARGUMENT_MUST_HAVE_COMPLETE_FORM: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "directive arguments must be a complete positional expression or name = expression pair",
@@ -1844,8 +1920,9 @@ const NOTE_LINK_PLAN_CONTEXT: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" with driver "),
     MessageTemplatePart::Arg(DiagnosticArgName::LinkerDriverIdentity),
 ];
-const NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("select a readable runtime artifact built for the selected target and runtime ABI")];
+const NOTE_RUNTIME_ARTIFACT_MUST_BE_USABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "select a readable runtime artifact built for the selected target and runtime ABI",
+)];
 const NOTE_STANDARD_LIBRARY_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "configure a standard-library bundle for the selected target, or supply its compiled 'std' dependency",
 )];
@@ -1862,40 +1939,49 @@ const NOTE_ASYNCHRONOUS_CALLABLE_REQUIRED: &[MessageTemplatePart] = &[MessageTem
     "make the enclosing callable asynchronous or perform this operation from an asynchronous callable",
 )];
 
-const NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("declare one valid module-level main function or mark one function with @entrypoint")];
+const NOTE_EXECUTABLE_ENTRYPOINT_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "declare one valid module-level main function or mark one function with @entrypoint",
+)];
 
-const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("remove @entrypoint or declare this package product as an executable")];
+const NOTE_ENTRYPOINT_DIRECTIVE_REQUIRES_EXECUTABLE_PRODUCT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "remove @entrypoint or declare this package product as an executable",
+)];
 
 const NOTE_PRODUCT_ENTRY_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use a non-generic, non-constant function without parameters or trusted caller requirements and with a supported result type",
 )];
 
-const NOTE_TEST_DIRECTIVE_REQUIREMENTS: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("use @test without arguments, or use @test(serial) on a function")];
+const NOTE_TEST_DIRECTIVE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use @test without arguments, or use @test(serial) on a function",
+)];
 
-const NOTE_UNIQUE_TEST_IDENTITY_REQUIRED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("rename one test so every test has a unique module-qualified declaration path")];
+const NOTE_UNIQUE_TEST_IDENTITY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "rename one test so every test has a unique module-qualified declaration path",
+)];
 
 const NOTE_PUBLIC_DEPENDENCY_REQUIRED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "make the exposed declaration public or remove it from the public declaration's signature or contract",
 )];
 
-const NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("correct the errors reported by the native linker, then build again")];
+const NOTE_EXTERNAL_TOOL_EXIT_REQUIRES_CORRECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "correct the errors reported by the native linker, then build again",
+)];
 
-const NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("provide a type annotation or use the expression where an expected type is known")];
+const NOTE_TYPE_INFERENCE_NEEDS_CONSTRAINT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "provide a type annotation or use the expression where an expected type is known",
+)];
 
-const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("use only operations and values that can be evaluated at compile time")];
+const NOTE_CONSTANT_EXPRESSION_MUST_BE_EVALUABLE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use only operations and values that can be evaluated at compile time",
+)];
 
-const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("reduce the compile-time work or select larger constant-evaluation limits")];
+const NOTE_CONSTANT_EVALUATION_MUST_FIT_LIMITS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "reduce the compile-time work or select larger constant-evaluation limits",
+)];
 
-const NOTE_SIMPLIFY_RECURSIVE_CLEANUP: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("reduce recursive generic nesting in these types or calls")];
+const NOTE_SIMPLIFY_RECURSIVE_CLEANUP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "reduce recursive generic nesting in these types or calls",
+)];
 
 const NOTE_TYPE_LAYOUT_DIRECTIVE_FORMS: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "select stable, C-compatible, or transparent layout and use only compatible align, pack, and tag options",
@@ -1909,13 +1995,16 @@ const NOTE_COPY_CONTRACT_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTemplat
     "a copy contract takes no arguments and requires every stored member to be copyable without lifecycle behavior",
 )];
 
-const NOTE_STORED_TYPE_REQUIRES_INDIRECTION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("store this value behind an owned or borrowed indirection")];
-const NOTE_SELECTION_MUST_BE_DISAMBIGUATED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("qualify the intended declaration or make the supplied types select one candidate")];
+const NOTE_STORED_TYPE_REQUIRES_INDIRECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "store this value behind an owned or borrowed indirection",
+)];
+const NOTE_SELECTION_MUST_BE_DISAMBIGUATED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "qualify the intended declaration or make the supplied types select one candidate",
+)];
 
-const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("return or yield a compatible nullable or result type at an enclosing boundary")];
+const NOTE_PROPAGATION_BOUNDARY_MUST_MATCH: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "return or yield a compatible nullable or result type at an enclosing boundary",
+)];
 
 const NOTE_ARRAY_GENERATOR_MUST_YIELD_ONCE_PER_ELEMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
     "use a source with an exact count and yield exactly once on every continuing iteration path",
@@ -1925,8 +2014,9 @@ const NOTE_CALLBACK_STATE_REQUIREMENTS: &[MessageTemplatePart] = &[MessageTempla
     "use the first context parameter of a trusted C or system ABI callable with a native symbol directive",
 )];
 
-const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("use this pattern in a match or another conditional pattern context")];
+const NOTE_REFUTABLE_PATTERN_REQUIRES_CONDITIONAL_CONTEXT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "use this pattern in a match or another conditional pattern context",
+)];
 
 pub(crate) const fn severity_label(severity: SeverityKind) -> &'static str {
     match severity {
@@ -2535,9 +2625,9 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
             "cannot represent this contract condition in a package interface",
         )]),
-        DiagnosticKind::CheckingPostconditionNotProven => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("cannot verify this postcondition")])
-        }
+        DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "cannot verify this postcondition",
+        )]),
         DiagnosticKind::CheckingCircularPostcondition => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this postcondition depends on its own unverified completion",
         )]),

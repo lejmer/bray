@@ -45,7 +45,13 @@ trusted func main() uses(manual_alloc)
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(kinds, [&CheckedMemoryOperationKind::RawAllocate, &CheckedMemoryOperationKind::RawDeallocate,]);
+    assert_eq!(
+        kinds,
+        [
+            &CheckedMemoryOperationKind::RawAllocate,
+            &CheckedMemoryOperationKind::RawDeallocate,
+        ]
+    );
 }
 
 #[test]
@@ -56,7 +62,11 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         include_str!("../../../../../../xtask/fixtures/native-execution/standard-text-cursor.bray"),
     ]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["exercise_text_operations", "exercise_character_operations"] {
         assert!(implementation_hooks(&compilation, name).is_empty(), "{name}");
@@ -78,7 +88,11 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
 
     assert_eq!(string_operator_targets.len(), 2);
 
-    assert!(string_operator_targets.iter().all(|target| matches!(target, OperatorTarget::BuiltIn(_))));
+    assert!(
+        string_operator_targets
+            .iter()
+            .all(|target| matches!(target, OperatorTarget::BuiltIn(_)))
+    );
 
     let text_operations = compilation
         .lowered_unit(source_function_body_key(&compilation, "exercise_text_operations"))
@@ -122,7 +136,13 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
         source_type_callable_member_body_key(&compilation, "encode_utf8"),
     );
 
-    assert_eq!(encode_utf8_hooks, [ImplementationHook::CharacterUtf8Length, ImplementationHook::CharacterUtf8Byte,]);
+    assert_eq!(
+        encode_utf8_hooks,
+        [
+            ImplementationHook::CharacterUtf8Length,
+            ImplementationHook::CharacterUtf8Byte,
+        ]
+    );
 
     let equals_hooks = implementation_hooks_for_key(
         &compilation,
@@ -181,8 +201,16 @@ fn standard_text_sources_bind_primitive_hooks_and_cursor_bodies() {
     assert!(implementation_hooks_for_key(&compilation, "next", next_key).is_empty());
 
     for (name, key, expected) in [
-        ("length", source_type_callable_member_body_key(&compilation, "length"), MirTextOperationKind::ScalarCount),
-        ("get", source_type_callable_member_body_key(&compilation, "get"), MirTextOperationKind::ScalarAt),
+        (
+            "length",
+            source_type_callable_member_body_key(&compilation, "length"),
+            MirTextOperationKind::ScalarCount,
+        ),
+        (
+            "get",
+            source_type_callable_member_body_key(&compilation, "get"),
+            MirTextOperationKind::ScalarAt,
+        ),
     ] {
         let lowered = compilation
             .lowered_unit(key)
@@ -214,12 +242,17 @@ fn standard_numeric_truncation_lowers_explicitly_with_an_inferred_source_type() 
         "}\n",
     )]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "truncate");
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("numeric truncation must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("numeric truncation must lower: {error:?}"));
 
     assert!(lowered_mir(&lowered).operations().iter().any(|operation| {
         matches!(
@@ -238,7 +271,11 @@ fn trait_qualified_standard_text_calls_lower_to_direct_calls() {
         "../../../../../../xtask/fixtures/native-execution/standard-text-cursor.bray"
     )]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "main"))
@@ -279,7 +316,11 @@ fn direct_compiler_known_trait_calls_retain_builtin_intrinsics() {
         "}\n",
     )]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "generic_equal"))
@@ -317,7 +358,11 @@ fn standard_run_utilities_lower_to_current_run_operations() {
         "#,
     ]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     assert_eq!(
         implementation_hooks(&compilation, "cancellation_requested"),
@@ -326,7 +371,10 @@ fn standard_run_utilities_lower_to_current_run_operations() {
 
     assert_eq!(
         implementation_hooks(&compilation, "checkpoint"),
-        [ImplementationHook::CurrentRunCancellationObservation, ImplementationHook::CurrentRunCancellationPropagation,]
+        [
+            ImplementationHook::CurrentRunCancellationObservation,
+            ImplementationHook::CurrentRunCancellationPropagation,
+        ]
     );
 
     let observation = compilation
@@ -386,9 +434,16 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
         "#,
     ]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-    assert_eq!(implementation_hooks(&compilation, "exercise"), [ImplementationHook::TestingFail]);
+    assert_eq!(
+        implementation_hooks(&compilation, "exercise"),
+        [ImplementationHook::TestingFail]
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "exercise"))
@@ -397,11 +452,17 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
     assert!(lowered.diagnostics().is_empty());
 
     assert!(lowered_mir(&lowered).operations().iter().any(|operation| {
-        matches!(operation.kind(), MirOperationKind::PanicReport(MirPanicCause::ExplicitTestFailure(_)))
+        matches!(
+            operation.kind(),
+            MirOperationKind::PanicReport(MirPanicCause::ExplicitTestFailure(_))
+        )
     }));
 
     assert!(lowered_mir(&lowered).blocks().iter().any(|block| {
-        matches!(block.terminator().kind(), MirTerminatorKind::BeginCleanup(_) | MirTerminatorKind::Panic { .. })
+        matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::BeginCleanup(_) | MirTerminatorKind::Panic { .. }
+        )
     }));
 
     let caught = compilation
@@ -424,7 +485,12 @@ fn standard_testing_failure_lowers_to_structured_failure_control() {
             .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Return { value: Some(_), .. }))
     );
 
-    assert!(caught.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Panic { .. })));
+    assert!(
+        caught
+            .blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Panic { .. }))
+    );
 }
 
 #[test]
@@ -434,7 +500,11 @@ fn standard_task_yield_is_an_asynchronous_computation() {
         include_str!("../../../../../../standard-library/std/src/task.bray"),
     ]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "yield_now"))
@@ -442,12 +512,18 @@ fn standard_task_yield_is_an_asynchronous_computation() {
 
     assert!(lowered.diagnostics().is_empty());
 
-    assert!(matches!(lowered_mir(&lowered).kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
+    assert!(matches!(
+        lowered_mir(&lowered).kind(),
+        bray_ir::MirUnitKind::ProtectedAsyncFrame(_)
+    ));
 
     assert_eq!(implementation_hooks(&compilation, "yield_now"), [ImplementationHook::TaskYield]);
 
     assert!(lowered_mir(&lowered).blocks().iter().any(|block| {
-        matches!(block.terminator().kind(), MirTerminatorKind::Suspend { kind: bray_ir::MirSuspensionKind::Yield, .. })
+        matches!(
+            block.terminator().kind(),
+            MirTerminatorKind::Suspend { kind: bray_ir::MirSuspensionKind::Yield, .. }
+        )
     }));
 
     assert!(
@@ -466,7 +542,11 @@ fn standard_task_events_lower_creation_and_waiting() {
         include_str!("../../../../../../standard-library/std/src/task.bray"),
     ]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let creation_key = source_function_body_key(&compilation, "event");
 
@@ -488,7 +568,10 @@ fn standard_task_events_lower_creation_and_waiting() {
 
     assert!(wait.diagnostics().is_empty());
 
-    assert!(matches!(lowered_mir(&wait).kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
+    assert!(matches!(
+        lowered_mir(&wait).kind(),
+        bray_ir::MirUnitKind::ProtectedAsyncFrame(_)
+    ));
 
     assert!(lowered_mir(&wait).blocks().iter().any(|block| {
         matches!(

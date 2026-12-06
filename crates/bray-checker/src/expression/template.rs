@@ -157,9 +157,12 @@ where
         .iter()
         .copied()
         .map(|parameter| {
-            request.semantic_values().intern_generic_parameter_argument(parameter).unwrap_or_else(|error| {
-                panic!("open_generic_arguments must satisfy its checked construction contract: {error:?}")
-            })
+            request
+                .semantic_values()
+                .intern_generic_parameter_argument(parameter)
+                .unwrap_or_else(|error| {
+                    panic!("open_generic_arguments must satisfy its checked construction contract: {error:?}")
+                })
         })
         .collect()
 }

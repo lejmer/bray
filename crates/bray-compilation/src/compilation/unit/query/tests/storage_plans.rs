@@ -36,29 +36,78 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
         Err(error) => panic!("storage planning must publish: {error:?}"),
     };
 
-    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Parameter(_)) }));
-
-    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::LocalOwned(_)) }));
-
-    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Result(_)) }));
-
-    assert!(first.value().identities().iter().any(|identity| { matches!(identity, StorageIdentity::Temporary(_)) }));
-
     assert!(
-        first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Parameter(_)) })
+        first
+            .value()
+            .identities()
+            .iter()
+            .any(|identity| { matches!(identity, StorageIdentity::Parameter(_)) })
     );
 
-    assert!(first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Local(_)) }));
+    assert!(
+        first
+            .value()
+            .identities()
+            .iter()
+            .any(|identity| { matches!(identity, StorageIdentity::LocalOwned(_)) })
+    );
 
-    assert!(first.value().bindings().iter().any(|(target, _)| { matches!(target, StorageBindingTarget::Result) }));
+    assert!(
+        first
+            .value()
+            .identities()
+            .iter()
+            .any(|identity| { matches!(identity, StorageIdentity::Result(_)) })
+    );
+
+    assert!(
+        first
+            .value()
+            .identities()
+            .iter()
+            .any(|identity| { matches!(identity, StorageIdentity::Temporary(_)) })
+    );
+
+    assert!(
+        first
+            .value()
+            .bindings()
+            .iter()
+            .any(|(target, _)| { matches!(target, StorageBindingTarget::Parameter(_)) })
+    );
+
+    assert!(
+        first
+            .value()
+            .bindings()
+            .iter()
+            .any(|(target, _)| { matches!(target, StorageBindingTarget::Local(_)) })
+    );
+
+    assert!(
+        first
+            .value()
+            .bindings()
+            .iter()
+            .any(|(target, _)| { matches!(target, StorageBindingTarget::Result) })
+    );
 
     assert!(first.value().accesses().iter().any(|access| {
-        access.projections().iter().any(|projection| matches!(projection, StorageProjection::ProductField(_)))
+        access
+            .projections()
+            .iter()
+            .any(|projection| matches!(projection, StorageProjection::ProductField(_)))
     }));
 
     assert!(!first.value().borrow_capabilities().is_empty());
 
-    assert!(first.value().accesses().iter().any(|access| { matches!(access.root(), StorageAccessRoot::Borrow(_)) }));
+    assert!(
+        first
+            .value()
+            .accesses()
+            .iter()
+            .any(|access| { matches!(access.root(), StorageAccessRoot::Borrow(_)) })
+    );
 
     for purpose in [
         StorageAccessPurpose::Read,
@@ -86,12 +135,15 @@ fn storage_plans_publish_unit_local_identities_accesses_and_dependencies() {
 
     assert!(Arc::ptr_eq(&first, &second));
 
-    let dependencies =
-        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::StoragePlan(key.clone())) {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("published storage plans must retain dependencies"),
-            Err(error) => panic!("storage-plan dependencies must be readable: {error:?}"),
-        };
+    let dependencies = match compilation
+        .state
+        .fact_runtime
+        .dependencies(&crate::fact::CompilationFactKey::StoragePlan(key.clone()))
+    {
+        Ok(Some(dependencies)) => dependencies,
+        Ok(None) => panic!("published storage plans must retain dependencies"),
+        Err(error) => panic!("storage-plan dependencies must be readable: {error:?}"),
+    };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::BoundUnit(key.clone())));
 
@@ -130,7 +182,12 @@ fn storage_plans_cover_receiver_predicate_and_anonymous_parameters() {
         .iter()
         .filter(|key| key.kind() == BoundUnitKind::CallableBody)
         .filter_map(|key| compilation.storage_plan(key.clone()).ok())
-        .find(|plan| plan.value().identities().iter().any(|identity| matches!(identity, StorageIdentity::Receiver(_))))
+        .find(|plan| {
+            plan.value()
+                .identities()
+                .iter()
+                .any(|identity| matches!(identity, StorageIdentity::Receiver(_)))
+        })
         .unwrap_or_else(|| panic!("type callable storage must retain its receiver"));
 
     assert!(receiver.diagnostics().is_empty());

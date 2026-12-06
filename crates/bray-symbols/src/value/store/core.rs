@@ -159,9 +159,9 @@ impl SemanticValueStore {
             GenericParameterSymbolId::Type(parameter) => {
                 self.intern_type(TypeData::TypeParameter(parameter)).map(GenericArgument::Type)
             }
-            GenericParameterSymbolId::Const(parameter) => {
-                self.intern_constant_term(ConstantTermData::Parameter(parameter)).map(GenericArgument::Constant)
-            }
+            GenericParameterSymbolId::Const(parameter) => self
+                .intern_constant_term(ConstantTermData::Parameter(parameter))
+                .map(GenericArgument::Constant),
         }
     }
 
@@ -647,7 +647,10 @@ mod tests {
 
         let application = TraitApplicationData::new(trait_definition, trait_substitution);
 
-        assert_eq!(store.intern_trait_application(application), store.intern_trait_application(application));
+        assert_eq!(
+            store.intern_trait_application(application),
+            store.intern_trait_application(application)
+        );
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(12));
 
@@ -659,7 +662,10 @@ mod tests {
         let callable_substitution = empty_substitution(&store, function.into());
         let callable = CallableInstanceData::new(callable, callable_substitution);
 
-        assert_eq!(store.intern_callable_instance(callable), store.intern_callable_instance(callable));
+        assert_eq!(
+            store.intern_callable_instance(callable),
+            store.intern_callable_instance(callable)
+        );
 
         let implementation = InherentImplementationSymbolId::from_symbol_id(SymbolId::new(13));
         let implementation_substitution = empty_substitution(&store, implementation.into());
@@ -701,7 +707,10 @@ mod tests {
 
         let concrete_data = GenericSubstitutionData::try_new(
             owner,
-            [GenericParameterSymbolId::from(type_parameter), GenericParameterSymbolId::from(const_parameter)],
+            [
+                GenericParameterSymbolId::from(type_parameter),
+                GenericParameterSymbolId::from(const_parameter),
+            ],
             [GenericArgument::Type(ty), GenericArgument::Constant(term)],
         );
 
@@ -742,7 +751,9 @@ mod tests {
 
         // A surrounding concrete aggregate does not close an unresolved argument.
         for (element, expected) in [(ty, true), (open_type, false)] {
-            let nested = store.intern_type(TypeData::tuple([element])).expect("fixture type must be interned");
+            let nested = store
+                .intern_type(TypeData::tuple([element]))
+                .expect("fixture type must be interned");
 
             let data = GenericSubstitutionData::try_new(
                 owner,
@@ -751,8 +762,9 @@ mod tests {
             )
             .expect("fixture generic substitution data must be valid");
 
-            let substitution =
-                store.intern_generic_substitution(data).expect("fixture generic substitution must be interned");
+            let substitution = store
+                .intern_generic_substitution(data)
+                .expect("fixture generic substitution must be interned");
 
             assert_eq!(store.substitution_is_concrete(substitution), expected);
         }
@@ -763,8 +775,9 @@ mod tests {
         let store = store();
         let unit = concrete_named_type(&store, 91);
 
-        let dependency =
-            store.empty_dependency_contract_template().expect("fixture dependency contract must be interned");
+        let dependency = store
+            .empty_dependency_contract_template()
+            .expect("fixture dependency contract must be interned");
 
         let parameter = ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(92)));
 
@@ -772,7 +785,9 @@ mod tests {
         let argument = ConstantTermData::CallableArgument(SymbolOrdinal::new(0));
 
         for (condition, concrete) in [(argument, true), (parameter, false)] {
-            let condition = store.intern_constant_term(condition).expect("fixture constant term must be interned");
+            let condition = store
+                .intern_constant_term(condition)
+                .expect("fixture constant term must be interned");
 
             let predicate =
                 PredicateSemanticSummary::new(dependency).with_condition(Some(condition), PredicateDomain::Value);
@@ -790,7 +805,9 @@ mod tests {
             )
             .with_phase_behaviors(CallablePhaseBehaviors::empty(dependencies).with_predicates([predicate], []));
 
-            let ty = store.intern_type(TypeData::Callable(callable)).expect("fixture type must be interned");
+            let ty = store
+                .intern_type(TypeData::Callable(callable))
+                .expect("fixture type must be interned");
 
             assert_eq!(store.type_is_concrete(ty), concrete);
         }
@@ -802,11 +819,15 @@ mod tests {
         let ty = concrete_named_type(&store, 91);
 
         let value = store
-            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(1))))
+            .intern_constant_value(ConstantValueData::new(
+                ty,
+                ConstantValueKind::Integer(IntegerConstant::from_u64(1)),
+            ))
             .expect("fixture constant value must be interned");
 
-        let value =
-            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
+        let value = store
+            .intern_constant_term(ConstantTermData::Value(value))
+            .expect("fixture constant term must be interned");
 
         let parameter = store
             .intern_constant_term(ConstantTermData::Parameter(GenericConstParameterSymbolId::from_symbol_id(
@@ -844,11 +865,15 @@ mod tests {
         let parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(95));
 
         let value = store
-            .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(1))))
+            .intern_constant_value(ConstantValueData::new(
+                ty,
+                ConstantValueKind::Integer(IntegerConstant::from_u64(1)),
+            ))
             .expect("fixture constant value must be interned");
 
-        let value =
-            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
+        let value = store
+            .intern_constant_term(ConstantTermData::Value(value))
+            .expect("fixture constant term must be interned");
 
         let open = store
             .intern_constant_term(ConstantTermData::Parameter(parameter))
@@ -904,7 +929,9 @@ mod tests {
         let const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(72));
         let concrete = concrete_named_type(&store, 73);
 
-        let open = store.intern_type(TypeData::TypeParameter(type_parameter)).expect("fixture type must be interned");
+        let open = store
+            .intern_type(TypeData::TypeParameter(type_parameter))
+            .expect("fixture type must be interned");
 
         let literal = store
             .intern_constant_term(ConstantTermData::IntegerLiteral {
@@ -932,15 +959,17 @@ mod tests {
             ))
             .expect("fixture constant value must be interned");
 
-        let materialized =
-            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
+        let materialized = store
+            .intern_constant_term(ConstantTermData::Value(value))
+            .expect("fixture constant term must be interned");
 
         let typed_materialized = store
             .intern_constant_term(ConstantTermData::Typed { term: materialized, ty: concrete })
             .expect("fixture constant term must be interned");
 
-        let error_value =
-            store.intern_error_constant_value(concrete).expect("fixture error constant value must be interned");
+        let error_value = store
+            .intern_error_constant_value(concrete)
+            .expect("fixture error constant value must be interned");
 
         let error = store
             .intern_constant_term(ConstantTermData::Value(error_value))
@@ -960,8 +989,16 @@ mod tests {
                 .expect("fixture type must be interned");
 
             for (parameter, argument, expected) in [
-                (GenericParameterSymbolId::from(type_parameter), GenericArgument::Type(array), array_concrete),
-                (GenericParameterSymbolId::from(const_parameter), GenericArgument::Constant(term), const_concrete),
+                (
+                    GenericParameterSymbolId::from(type_parameter),
+                    GenericArgument::Type(array),
+                    array_concrete,
+                ),
+                (
+                    GenericParameterSymbolId::from(const_parameter),
+                    GenericArgument::Constant(term),
+                    const_concrete,
+                ),
             ] {
                 let substitution = store
                     .intern_generic_substitution(
@@ -1049,7 +1086,10 @@ mod tests {
 
         let right = DependencyContractTemplateData::new([second, first]);
 
-        assert_eq!(store.intern_dependency_contract_template(left), store.intern_dependency_contract_template(right));
+        assert_eq!(
+            store.intern_dependency_contract_template(left),
+            store.intern_dependency_contract_template(right)
+        );
     }
 
     #[test]
@@ -1104,7 +1144,9 @@ mod tests {
             .intern_type(TypeData::Borrow { kind: crate::BorrowKind::Mutable, target: shared })
             .expect("fixture type must be interned");
 
-        let nullable = values.intern_type(TypeData::Nullable(shared)).expect("fixture type must be interned");
+        let nullable = values
+            .intern_type(TypeData::Nullable(shared))
+            .expect("fixture type must be interned");
 
         for ty in [unit, shared, mutable] {
             assert_eq!(values.unborrowed_type(ty), unit);

@@ -27,7 +27,10 @@ fn unresolved_async_inputs_retain_name_resolution_diagnostics() {
     );
 
     assert!(
-        checked.check_diagnostics().iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnresolvedName),
+        checked
+            .check_diagnostics()
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnresolvedName),
         "{:?}",
         checked.check_diagnostics()
     );
@@ -48,10 +51,20 @@ fn async_analysis_reports_awaits_in_synchronous_callables() {
 
     assert_goal_state_diagnostic_kind(analysis.diagnostics(), DiagnosticKind::CheckingAwaitOutsideAsyncCallable);
 
-    assert!(analysis.diagnostics().by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable).next().is_some());
+    assert!(
+        analysis
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
+            .next()
+            .is_some()
+    );
 
     assert!(
-        compilation.semantic_diagnostics().by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable).next().is_some()
+        compilation
+            .semantic_diagnostics()
+            .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
+            .next()
+            .is_some()
     );
 }
 
@@ -77,7 +90,9 @@ fn async_analysis_respects_anonymous_callable_execution_modes() {
 
         let main = source_callable_body_key(&compilation);
 
-        let bound = compilation.bound_unit(main).unwrap_or_else(|error| panic!("source callable must bind: {error:?}"));
+        let bound = compilation
+            .bound_unit(main)
+            .unwrap_or_else(|error| panic!("source callable must bind: {error:?}"));
 
         let [anonymous] = bound.value().nested_units() else {
             panic!("source callable must contain one anonymous callable");
@@ -87,8 +102,11 @@ fn async_analysis_respects_anonymous_callable_execution_modes() {
             .async_analysis(anonymous.clone())
             .unwrap_or_else(|error| panic!("anonymous async analysis must publish: {error:?}"));
 
-        let has_diagnostic =
-            analysis.diagnostics().by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable).next().is_some();
+        let has_diagnostic = analysis
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
+            .next()
+            .is_some();
 
         assert_eq!(has_diagnostic, expected_diagnostic, "{modifier:?}");
     }
@@ -113,8 +131,9 @@ fn a_future_parameter_can_suspend_without_a_local_producer() {
 
     let key = source_callable_body_key(&compilation);
 
-    let analysis =
-        compilation.async_analysis(key).unwrap_or_else(|error| panic!("async analysis must publish: {error:?}"));
+    let analysis = compilation
+        .async_analysis(key)
+        .unwrap_or_else(|error| panic!("async analysis must publish: {error:?}"));
 
     let awaits = analysis
         .value()
@@ -244,7 +263,11 @@ fn await_result_owns_cleanup_until_the_local_binding_commits() {
     let mut completed = false;
 
     for exit in flow.value().exits().iter().filter(|exit| exit.exit() == awaits[0].into()) {
-        assert!(!exit.initialization().is_live(local), "uncommitted local cannot own cleanup: {exit:?}");
+        assert!(
+            !exit.initialization().is_live(local),
+            "uncommitted local cannot own cleanup: {exit:?}"
+        );
+
         completed |= exit.initialization().is_live(result);
     }
 
@@ -275,26 +298,40 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
 
         let key = crate::test_support::source_function_body_key(&application, "main");
 
-        let storage = application.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+        let storage = application
+            .storage_plan(key.clone())
+            .expect("fixture callable must have a storage plan");
 
-        let flow = application.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
+        let flow = application
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage-flow analysis");
 
-        let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+        let analysis = application
+            .async_analysis(key)
+            .expect("fixture callable must complete async analysis");
 
         assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
-        let suspension = analysis.value().suspensions().last().expect("pause suspends after any explicit consumption");
+        let suspension = analysis
+            .value()
+            .suspensions()
+            .last()
+            .expect("pause suspends after any explicit consumption");
 
-        let snapshot =
-            flow.value().suspension(suspension.occurrence()).expect("fixture `suspension` call must succeed");
+        let snapshot = flow
+            .value()
+            .suspension(suspension.occurrence())
+            .expect("fixture `suspension` call must succeed");
 
         let cleanup_owners = analysis
             .value()
             .storage_requirements()
             .iter()
             .filter(|requirement| {
-                matches!(requirement.cleanup(), bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_))
-                    && snapshot.initialization().is_initialized(requirement.identity())
+                matches!(
+                    requirement.cleanup(),
+                    bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_)
+                ) && snapshot.initialization().is_initialized(requirement.identity())
                     && matches!(
                         storage.value().identity(requirement.identity()),
                         Some(bray_bound_tree::StorageIdentity::LocalOwned(_))
@@ -303,7 +340,11 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
             .map(|requirement| bray_bound_tree::BoundDependencySubject::Storage(requirement.identity()))
             .collect::<Vec<_>>();
 
-        assert_eq!(!cleanup_owners.is_empty(), pending, "only an unresolved task still owns cleanup");
+        assert_eq!(
+            !cleanup_owners.is_empty(),
+            pending,
+            "only an unresolved task still owns cleanup"
+        );
 
         for subject in cleanup_owners {
             assert!(
@@ -321,7 +362,12 @@ fn suspension_retains_unused_cleanup_owners_and_their_dependencies() {
             "cleanup keeps the loan until consumption, even without an ordinary read"
         );
 
-        assert!(snapshot.cleanup_retention().iter().all(|subject| suspension.retained_subjects().contains(subject)));
+        assert!(
+            snapshot
+                .cleanup_retention()
+                .iter()
+                .all(|subject| suspension.retained_subjects().contains(subject))
+        );
     }
 }
 
@@ -352,7 +398,9 @@ fn implicit_cleanup_retains_the_pending_return_dependency() {
 
     let liveness = application.liveness(key.clone()).expect("fixture `liveness` call must succeed");
 
-    let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+    let analysis = application
+        .async_analysis(key)
+        .expect("fixture callable must complete async analysis");
 
     assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
@@ -373,7 +421,10 @@ fn implicit_cleanup_retains_the_pending_return_dependency() {
     assert!(!retained.is_empty());
 
     for entry in retained {
-        assert!(point.retained_subjects().contains(&entry.subject()), "{point:?} misses {entry:?}");
+        assert!(
+            point.retained_subjects().contains(&entry.subject()),
+            "{point:?} misses {entry:?}"
+        );
     }
 }
 
@@ -400,7 +451,11 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
         "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
@@ -444,12 +499,22 @@ fn iteration_cleanup_retains_the_pending_expression_result() {
     );
 
     for entry in retained {
-        assert!(point.retained_subjects().contains(&entry.subject()), "{point:?} misses {entry:?}");
+        assert!(
+            point.retained_subjects().contains(&entry.subject()),
+            "{point:?} misses {entry:?}"
+        );
     }
 
     let lowered = application.lowered_unit(key).expect("pending iteration result lowers");
 
-    assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some_and(|mir| mir.is_valid()), "{lowered:?}");
+    assert!(
+        lowered
+            .value()
+            .as_ref()
+            .and_then(|unit| unit.mir())
+            .is_some_and(|mir| mir.is_valid()),
+        "{lowered:?}"
+    );
 }
 
 #[test]
@@ -477,7 +542,9 @@ fn moving_the_finalizer_owner_out_does_not_schedule_cleanup() {
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
-    let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+    let analysis = application
+        .async_analysis(key)
+        .expect("fixture callable must complete async analysis");
 
     assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
@@ -508,17 +575,31 @@ fn replacement_cleanup_retains_the_old_and_incoming_dependencies() {
     "#,
     );
 
-    assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+    assert!(
+        !application.check_diagnostics().has_errors(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let key = crate::test_support::source_function_body_key(&application, "main");
 
-    let storage = application.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+    let storage = application
+        .storage_plan(key.clone())
+        .expect("fixture callable must have a storage plan");
 
-    let flow = application.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
+    let flow = application
+        .storage_flow(key.clone())
+        .expect("fixture callable must complete storage-flow analysis");
 
-    let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+    let analysis = application
+        .async_analysis(key)
+        .expect("fixture callable must complete async analysis");
 
-    let replacement = flow.value().replacements().first().expect("fixture replaces an initialized owner");
+    let replacement = flow
+        .value()
+        .replacements()
+        .first()
+        .expect("fixture replaces an initialized owner");
 
     let occurrence = bray_bound_tree::BoundExecutionSite::Cleanup(replacement.expression().into());
 
@@ -529,7 +610,10 @@ fn replacement_cleanup_retains_the_old_and_incoming_dependencies() {
         .find(|point| point.occurrence() == occurrence)
         .expect("fixture lookup must find its expected value");
 
-    let state = flow.value().suspension(occurrence).expect("fixture `suspension` call must succeed");
+    let state = flow
+        .value()
+        .suspension(occurrence)
+        .expect("fixture `suspension` call must succeed");
 
     assert!(
         state.initialization().is_initialized(
@@ -559,7 +643,12 @@ fn replacement_cleanup_retains_the_old_and_incoming_dependencies() {
         "old and incoming owners both retain their loans during replacement: {point:?}"
     );
 
-    assert!(state.cleanup_retention().iter().all(|subject| point.retained_subjects().contains(subject)));
+    assert!(
+        state
+            .cleanup_retention()
+            .iter()
+            .all(|subject| point.retained_subjects().contains(subject))
+    );
 }
 
 #[test]
@@ -582,11 +671,17 @@ fn input_cleanup_retains_borrowed_dependencies_before_acceptance() {
 
         let application = compilation(&source);
 
-        assert!(!application.check_diagnostics().has_errors(), "{:?}", application.check_diagnostics());
+        assert!(
+            !application.check_diagnostics().has_errors(),
+            "{:?}",
+            application.check_diagnostics()
+        );
 
         let key = crate::test_support::source_function_body_key(&application, "main");
 
-        let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+        let analysis = application
+            .async_analysis(key)
+            .expect("fixture callable must complete async analysis");
 
         assert!(
             analysis.value().suspensions().iter().any(|point| {

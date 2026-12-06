@@ -111,8 +111,11 @@ impl TargetOutputDescription {
     pub fn for_native(target: NativeTarget, kinds: impl IntoIterator<Item = TargetOutputKind>) -> Self {
         let format = target.object_format();
 
-        Self::try_new(target.profile(), kinds.into_iter().map(|kind| TargetOutputName::for_native(format, kind)))
-            .unwrap_or_else(|error| panic!("native output description must be valid: {error:?}"))
+        Self::try_new(
+            target.profile(),
+            kinds.into_iter().map(|kind| TargetOutputName::for_native(format, kind)),
+        )
+        .unwrap_or_else(|error| panic!("native output description must be valid: {error:?}"))
     }
 
     /// Creates target output properties with at most one naming rule per artifact category.
@@ -157,7 +160,10 @@ impl TargetOutputDescription {
 
     /// Returns the naming rule for one artifact category.
     pub fn name(&self, kind: TargetOutputKind) -> Option<&TargetOutputName> {
-        self.names.binary_search_by_key(&kind, TargetOutputName::kind).ok().map(|index| &self.names[index])
+        self.names
+            .binary_search_by_key(&kind, TargetOutputName::kind)
+            .ok()
+            .map(|index| &self.names[index])
     }
 }
 
@@ -279,27 +285,57 @@ mod tests {
         assert_eq!(description.names(), &[object.clone(), executable.clone()]);
 
         assert_eq!(
-            description.name(TargetOutputKind::RelocatableObject).and_then(|name| name.file_name("application")),
+            description
+                .name(TargetOutputKind::RelocatableObject)
+                .and_then(|name| name.file_name("application")),
             Some(String::from("application.o"))
         );
 
         assert_eq!(
-            description.name(TargetOutputKind::Executable).and_then(|name| name.file_name("../application")),
+            description
+                .name(TargetOutputKind::Executable)
+                .and_then(|name| name.file_name("../application")),
             None
         );
 
         assert_eq!(
             TargetOutputDescription::try_new(test_target_profile(), [object.clone(), object]),
-            Err(TargetOutputDescriptionBuildError::DuplicateKind(TargetOutputKind::RelocatableObject))
+            Err(TargetOutputDescriptionBuildError::DuplicateKind(
+                TargetOutputKind::RelocatableObject
+            ))
         );
     }
 
     #[test]
     fn native_output_names_follow_each_object_platform() {
         let cases = [
-            (ObjectFormat::Coff, ["application.obj", "application.exe", "application.lib", "application.dll"]),
-            (ObjectFormat::Elf, ["application.o", "application", "libapplication.a", "libapplication.so"]),
-            (ObjectFormat::MachO, ["application.o", "application", "libapplication.a", "libapplication.dylib"]),
+            (
+                ObjectFormat::Coff,
+                [
+                    "application.obj",
+                    "application.exe",
+                    "application.lib",
+                    "application.dll",
+                ],
+            ),
+            (
+                ObjectFormat::Elf,
+                [
+                    "application.o",
+                    "application",
+                    "libapplication.a",
+                    "libapplication.so",
+                ],
+            ),
+            (
+                ObjectFormat::MachO,
+                [
+                    "application.o",
+                    "application",
+                    "libapplication.a",
+                    "libapplication.dylib",
+                ],
+            ),
         ];
 
         for (format, expected) in cases {
@@ -339,7 +375,10 @@ mod tests {
         for target in NativeTarget::ALL {
             let description = TargetOutputDescription::for_native(
                 target,
-                [TargetOutputKind::RelocatableObject, TargetOutputKind::Executable],
+                [
+                    TargetOutputKind::RelocatableObject,
+                    TargetOutputKind::Executable,
+                ],
             );
 
             assert_eq!(description.identity().as_str(), target.as_str());

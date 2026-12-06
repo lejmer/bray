@@ -17,7 +17,10 @@ impl StorageFlowInput {
         types: &CheckedExpressionTypes,
     ) -> crate::CheckerQueryResult<(), C::UpstreamError> {
         let Some(operation) = operations.operations().iter().find(|operation| {
-            matches!(operation.kind(), CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::Deallocate,)
+            matches!(
+                operation.kind(),
+                CheckedMemoryOperationKind::Allocate | CheckedMemoryOperationKind::Deallocate,
+            )
         }) else {
             return Ok(());
         };
@@ -29,7 +32,10 @@ impl StorageFlowInput {
         };
 
         let ty = request.semantic_values().unborrowed_type(
-            types.expression(expression).expect("checked allocation operation retains its record type").ty(),
+            types
+                .expression(expression)
+                .expect("checked allocation operation retains its record type")
+                .ty(),
         );
 
         let TypeData::Named {
@@ -44,8 +50,12 @@ impl StorageFlowInput {
         let pointer_type =
             crate::storage::projected_value_type(request, ty, DependencyProjection::ProductField(pointer))?;
 
-        self.allocation_pointer =
-            Some((pointer, pointer_type.value().expect("recognized allocation pointer has its checked type")));
+        self.allocation_pointer = Some((
+            pointer,
+            pointer_type
+                .value()
+                .expect("recognized allocation pointer has its checked type"),
+        ));
 
         Ok(())
     }

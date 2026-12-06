@@ -13,8 +13,9 @@ pub(crate) fn format_english_native_link_directive_problem(
             format!("link kind {provided} is not supported")
         }
         Problem::AmbiguousInput { name, kind, matches } => {
-            let kind =
-                kind.map_or_else(String::new, |kind| format!(" with kind {}", format_english_native_link_kind(kind)));
+            let kind = kind.map_or_else(String::new, |kind| {
+                format!(" with kind {}", format_english_native_link_kind(kind))
+            });
 
             format!("native input {name}{kind} matches {matches} configured inputs")
         }
@@ -84,7 +85,10 @@ pub(crate) fn format_english_platform_service_signature_problem(
             format_english_callable_execution(*actual)
         ),
         Problem::ParameterCount { role, expected, actual } => {
-            format!("{} has {actual} parameters but requires {expected}", format_english_platform_service_role(*role))
+            format!(
+                "{} has {actual} parameters but requires {expected}",
+                format_english_platform_service_role(*role)
+            )
         }
         Problem::ParameterType { role, ordinal, expected, actual } => format!(
             "{} parameter {} has type {} but requires {}",

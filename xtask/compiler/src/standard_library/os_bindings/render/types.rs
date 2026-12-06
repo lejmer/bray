@@ -130,7 +130,10 @@ fn render_abi_type_contract(source: &mut String, target: &TargetDescription, con
         return;
     }
 
-    if let Some(contract) = bray.strip_prefix("FunctionPointer<").and_then(|contract| contract.strip_suffix('>')) {
+    if let Some(contract) = bray
+        .strip_prefix("FunctionPointer<")
+        .and_then(|contract| contract.strip_suffix('>'))
+    {
         let canonical = declared_native_type(target, contract)
             .expect("validated function pointer contract has a native callback declaration");
 
@@ -144,8 +147,11 @@ fn render_abi_type_contract(source: &mut String, target: &TargetDescription, con
     }
 
     if let Some((size, signed)) = abi_integer_representation(bray) {
-        writeln!(source, "_Static_assert(sizeof({native}) == {size}, \"{context} Bray integer size\");")
-            .expect("writing to a string must succeed");
+        writeln!(
+            source,
+            "_Static_assert(sizeof({native}) == {size}, \"{context} Bray integer size\");"
+        )
+        .expect("writing to a string must succeed");
 
         if !(bray == "u8" && native == "char") {
             writeln!(

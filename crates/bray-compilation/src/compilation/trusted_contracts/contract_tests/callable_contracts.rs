@@ -51,9 +51,10 @@ fn callable_fields_borrow_their_owning_context_in_contracts() {
         }
     }
 
-    for (body, valid) in
-        [("let retire = owner.retire; retire(owner);", true), ("let retire = owner.retire; retire(other);", false)]
-    {
+    for (body, valid) in [
+        ("let retire = owner.retire; retire(owner);", true),
+        ("let retire = owner.retire; retire(other);", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -119,7 +120,10 @@ fn invoking_a_callable_does_not_publish_its_code_address() {
         "capture-free invocation must not publish its code address: {template:#?}"
     );
 
-    assert!(!template.preserves_storage_on_normal_return(), "foreign invocation still has opaque effects");
+    assert!(
+        !template.preserves_storage_on_normal_return(),
+        "foreign invocation still has opaque effects"
+    );
 }
 
 #[test]
@@ -214,7 +218,11 @@ fn conditional_callable_types_preserve_trusted_guarantees() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -377,7 +385,11 @@ fn anonymous_bodies_receive_their_declared_trusted_requirements() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -459,9 +471,13 @@ fn default_mutation_retires_authority_before_the_selected_call_entry() {
 #[test]
 #[ignore = "tier:proof"]
 fn callback_reconstruction_requires_the_actual_callable_address_evidence() {
-    for (requirement, valid) in
-        [("requires(trusted core.memory.callable_address_valid<Callback>(pointer = pointer))", true), ("", false)]
-    {
+    for (requirement, valid) in [
+        (
+            "requires(trusted core.memory.callable_address_valid<Callback>(pointer = pointer))",
+            true,
+        ),
+        ("", false),
+    ] {
         let source = format!(
             r#"trusted internal module bray.runtime.bootstrap.host;
 
@@ -483,14 +499,16 @@ trusted func production_probe(pos pointer: FunctionPointer<Callback>) -> Callbac
         let compilation = production_host_compilation(&source);
         let key = source_function_body_key(&compilation, "production_probe");
 
-        let checked =
-            compilation.lowered_unit(key.clone()).expect("callback reconstruction must retain its checked result");
+        let checked = compilation
+            .lowered_unit(key.clone())
+            .expect("callback reconstruction must retain its checked result");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{requirement}: {checked:#?}");
 
         if valid {
-            let properties =
-                compilation.execution_properties(key).expect("valid callback projection must certify its guarantees");
+            let properties = compilation
+                .execution_properties(key)
+                .expect("valid callback projection must certify its guarantees");
 
             assert!(!properties.diagnostics().has_errors(), "{properties:#?}");
         } else {

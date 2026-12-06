@@ -282,7 +282,10 @@ mod tests {
         let expression = parser.parse_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        assert_eq!(expression.full_text(), "target.call(1, named = value)[0][start..end]? as Result");
+        assert_eq!(
+            expression.full_text(),
+            "target.call(1, named = value)[0][start..end]? as Result"
+        );
 
         assert_eq!(count_call_operations(&expression), 1);
         assert_eq!(count_element_index_operations(&expression), 1);
@@ -483,7 +486,10 @@ mod tests {
             panic!("expected equality expression operands: {operands:?}");
         };
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::EqualsEqualsToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::EqualsEqualsToken)
+        );
 
         assert_eq!(left.generic_argument_lists().count(), 1);
         assert!(diagnostics.is_empty());
@@ -507,7 +513,10 @@ mod tests {
 
         assert_eq!(expression.full_text(), "radix < 2 || radix > 36");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PipePipeToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::PipePipeToken)
+        );
 
         assert_eq!(left.operator_token().map(|token| token.kind()), Some(SyntaxKind::LessToken));
 
@@ -551,26 +560,41 @@ mod tests {
 
     fn count_call_operations(expression: &ExpressionSyntax) -> usize {
         expression.call_operations().count()
-            + expression.expressions().map(|child| count_call_operations(&child)).sum::<usize>()
+            + expression
+                .expressions()
+                .map(|child| count_call_operations(&child))
+                .sum::<usize>()
     }
 
     fn count_element_index_operations(expression: &ExpressionSyntax) -> usize {
         expression.element_index_operations().count()
-            + expression.expressions().map(|child| count_element_index_operations(&child)).sum::<usize>()
+            + expression
+                .expressions()
+                .map(|child| count_element_index_operations(&child))
+                .sum::<usize>()
     }
 
     fn count_slice_index_operations(expression: &ExpressionSyntax) -> usize {
         expression.slice_index_operations().count()
-            + expression.expressions().map(|child| count_slice_index_operations(&child)).sum::<usize>()
+            + expression
+                .expressions()
+                .map(|child| count_slice_index_operations(&child))
+                .sum::<usize>()
     }
 
     fn count_nullable_propagation_operations(expression: &ExpressionSyntax) -> usize {
         expression.nullable_propagation_operations().count()
-            + expression.expressions().map(|child| count_nullable_propagation_operations(&child)).sum::<usize>()
+            + expression
+                .expressions()
+                .map(|child| count_nullable_propagation_operations(&child))
+                .sum::<usize>()
     }
 
     fn count_conversion_operations(expression: &ExpressionSyntax) -> usize {
         expression.conversion_operations().count()
-            + expression.expressions().map(|child| count_conversion_operations(&child)).sum::<usize>()
+            + expression
+                .expressions()
+                .map(|child| count_conversion_operations(&child))
+                .sum::<usize>()
     }
 }

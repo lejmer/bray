@@ -89,19 +89,27 @@ pub(super) fn audit(
 
     let product = ProductIdentity::try_new(package.clone(), "platform-provider").ok_or(BuildError::InvalidIdentity)?;
 
-    let options =
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, SelectedTarget::for_native(target))
-            .with_native_link_inputs([NativeLinkRequirement::new(
-                NonEmptySharedStr::try_new(library_name).ok_or(BuildError::InvalidIdentity)?,
-                NativeLinkKind::Static,
-            )]);
+    let options = CompilationOptions::new(
+        WorkerBudget::default(),
+        ProductKind::Executable,
+        SelectedTarget::for_native(target),
+    )
+    .with_native_link_inputs([NativeLinkRequirement::new(
+        NonEmptySharedStr::try_new(library_name).ok_or(BuildError::InvalidIdentity)?,
+        NativeLinkKind::Static,
+    )]);
 
     let root = StandardLibraryRoot::try_new(toolchain.join("lib/bray/standard-library"))
         .ok_or_else(|| BuildError::conformance(CHECK, "invalid standard-library root"))?;
 
     let request = CompilationRequest::with_options(
         package,
-        vec![SourceInput::virtual_text(SourceIdentity::new(1), "platform-provider-override.bray", 1, source)],
+        vec![SourceInput::virtual_text(
+            SourceIdentity::new(1),
+            "platform-provider-override.bray",
+            1,
+            source,
+        )],
         options,
     )
     .with_standard_library_root(root);
@@ -119,8 +127,10 @@ pub(super) fn audit(
         target,
         &runtime,
         &native_output,
-        [LinkSearchPath::try_new(LinkSearchPathKind::Library, &output)
-            .map_err(|error| BuildError::conformance(CHECK, format!("provider search path: {error:?}")))?],
+        [
+            LinkSearchPath::try_new(LinkSearchPathKind::Library, &output)
+                .map_err(|error| BuildError::conformance(CHECK, format!("provider search path: {error:?}")))?,
+        ],
         None,
     )
     .map_err(|error| BuildError::conformance(CHECK, error))?;
@@ -145,7 +155,9 @@ fn runtime_with_provider(
     object: &Path,
     target: NativeTarget,
 ) -> Result<PathBuf, BuildError> {
-    let source = runtime.parent().ok_or_else(|| BuildError::conformance(CHECK, "runtime has no parent"))?;
+    let source = runtime
+        .parent()
+        .ok_or_else(|| BuildError::conformance(CHECK, "runtime has no parent"))?;
 
     let bytes = fs::read(runtime).map_err(|error| BuildError::read(runtime, error))?;
 
@@ -241,8 +253,12 @@ fn runtime_with_provider(
             {
                 found = true;
 
-                let services =
-                    component.platform_services().iter().copied().chain(OVERRIDES.iter().copied()).collect::<Vec<_>>();
+                let services = component
+                    .platform_services()
+                    .iter()
+                    .copied()
+                    .chain(OVERRIDES.iter().copied())
+                    .collect::<Vec<_>>();
 
                 component.with_platform_services(services)
             } else {

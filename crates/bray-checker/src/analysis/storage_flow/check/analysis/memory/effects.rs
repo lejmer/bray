@@ -35,7 +35,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => return None,
         };
 
-        operation.arguments().get(index).copied().map(|argument| (argument, element, purpose))
+        operation
+            .arguments()
+            .get(index)
+            .copied()
+            .map(|argument| (argument, element, purpose))
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn memory_effects(
@@ -188,7 +192,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         };
 
         Some(match targets {
-            Some(targets) => targets.into_iter().map(|target| Effect::through(target, kind, access_type)).collect(),
+            Some(targets) => targets
+                .into_iter()
+                .map(|target| Effect::through(target, kind, access_type))
+                .collect(),
             None => vec![Effect::unbounded(kind, access_type, false)],
         })
     }

@@ -85,7 +85,10 @@ impl CleanupProgress {
             return None;
         };
 
-        let head = resume.as_ref().filter(|head| point.is_some() && head.remainder.point == point)?;
+        let head = resume
+            .as_ref()
+            .filter(|head| point.is_some() && head.remainder.point == point)?;
+
         let result = head.remainder.clone();
 
         *resume = head.outer.clone();
@@ -112,8 +115,11 @@ impl CleanupProgress {
         remainder: StorageCleanupRemainder,
     ) -> Self {
         if remainder.point.is_none() {
-            let expression =
-                remainder.after.occurrence.expression().expect("replacement cleanup retains its assignment");
+            let expression = remainder
+                .after
+                .occurrence
+                .expression()
+                .expect("replacement cleanup retains its assignment");
 
             let kind = match active {
                 None => failure,
@@ -236,7 +242,11 @@ pub(super) fn continue_cleanup<S: OutcomeState + Eq>(
                 continue;
             };
 
-            let position = (std::cmp::Reverse(remainder.accesses.len()), remainder.after.part, remainder.after.kind);
+            let position = (
+                std::cmp::Reverse(remainder.accesses.len()),
+                remainder.after.part,
+                remainder.after.kind,
+            );
 
             match waiting.entry((path, position, progress.clone())) {
                 Entry::Vacant(entry) => {
@@ -353,8 +363,10 @@ pub(super) fn catch_path(edge: &AnalysisEdge, path: Option<&OutcomePath>) -> Opt
     // Code after a caught panic does not depend on which operation failed.
     let steps = path.map(|path| path.as_ref()).unwrap_or_default();
 
-    let failure =
-        steps.iter().position(|step| matches!(step, OutcomeStep::InvocationFailure(..))).unwrap_or(steps.len());
+    let failure = steps
+        .iter()
+        .position(|step| matches!(step, OutcomeStep::InvocationFailure(..)))
+        .unwrap_or(steps.len());
 
     Some(extend_path(
         Some(&Arc::from(&steps[..failure])),
@@ -469,7 +481,9 @@ impl<State: OutcomeState> FlowOutcomes<State> {
         let ordinary = std::mem::take(&mut self.entries);
         let cleanup = std::mem::take(&mut self.cleanup);
 
-        std::iter::once(ordinary).chain(cleanup.into_values()).map(|lane| (Self::MAX_ALTERNATIVES - lane.len(), lane))
+        std::iter::once(ordinary)
+            .chain(cleanup.into_values())
+            .map(|lane| (Self::MAX_ALTERNATIVES - lane.len(), lane))
     }
 
     pub(super) fn merge(

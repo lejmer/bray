@@ -97,8 +97,9 @@ pub(super) fn checked_constraint_expression(
 ) -> Result<CheckedConstantExpression, PackageInterfaceExportError> {
     let cancellation = &compilation.state.cancellation;
 
-    let key =
-        compilation.constraint_unit_key(expression.owner(), unit).map_err(super::super::fact_query_export_error)?;
+    let key = compilation
+        .constraint_unit_key(expression.owner(), unit)
+        .map_err(super::super::fact_query_export_error)?;
 
     let bound = compilation
         .bound_unit_with_cancellation(key.clone(), cancellation)
@@ -108,8 +109,9 @@ pub(super) fn checked_constraint_expression(
         .expression_semantics_with_cancellation(key.clone(), cancellation)
         .map_err(super::super::fact_query_export_error)?;
 
-    let patterns =
-        compilation.patterns_with_cancellation(key, cancellation).map_err(super::super::fact_query_export_error)?;
+    let patterns = compilation
+        .patterns_with_cancellation(key, cancellation)
+        .map_err(super::super::fact_query_export_error)?;
 
     let diagnostics = DiagnosticBag::merged_all([
         bound.result().diagnostics(),
@@ -127,7 +129,9 @@ pub(super) fn checked_constraint_expression(
         .declaration_expression(expression.syntax())
         .ok_or_else(|| incomplete(expression.owner()))?;
 
-    let values = compilation.semantic_value_store().map_err(super::super::fact_query_export_error)?;
+    let values = compilation
+        .semantic_value_store()
+        .map_err(super::super::fact_query_export_error)?;
 
     let substitution =
         crate::compilation::substitution::identity_substitution(values, generic.owner(), generic.parameters())
@@ -171,11 +175,20 @@ pub(super) fn checked_constraint_expression(
         return Err(incomplete(expression.owner()));
     }
 
-    let ty = semantics.result().value().types().expression(root).ok_or_else(|| incomplete(expression.owner()))?.ty();
+    let ty = semantics
+        .result()
+        .value()
+        .types()
+        .expression(root)
+        .ok_or_else(|| incomplete(expression.owner()))?
+        .ty();
 
     Ok(CheckedConstantExpression { term: *checked.value(), ty })
 }
 
 pub(super) fn incomplete(symbol: AnySymbolId) -> PackageInterfaceExportError {
-    panic!("export IncompletePublicDeclarationSemantics contract failed: declaration={:?}", symbol.kind())
+    panic!(
+        "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
+        symbol.kind()
+    )
 }

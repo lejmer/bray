@@ -29,7 +29,11 @@ const FINISHED_PRODUCT_FIELDS: &[ProgressField] = &[
     ProgressField::Duration,
 ];
 
-const INSPECTION_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject, ProgressField::Path];
+const INSPECTION_FIELDS: &[ProgressField] = &[
+    ProgressField::Operation,
+    ProgressField::Subject,
+    ProgressField::Path,
+];
 
 pub(crate) const fn fields(kind: BuildProgressLineKind) -> &'static [ProgressField] {
     match kind {

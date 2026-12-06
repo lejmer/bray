@@ -25,9 +25,14 @@ fn witness_transfer_failures_name_the_operation_and_owning_guarantee() {
             kind,
             carrier: DiagnosticCondition::Source(crate::test_support::snippet("owner")),
             guarantee: DiagnosticCondition::Application {
-                path: vec![crate::test_support::name("app"), crate::test_support::name("live")],
+                path: vec![
+                    crate::test_support::name("app"),
+                    crate::test_support::name("live"),
+                ],
                 types: vec![],
-                arguments: vec![DiagnosticCondition::Source(crate::test_support::snippet("owner.token"))],
+                arguments: vec![DiagnosticCondition::Source(crate::test_support::snippet(
+                    "owner.token",
+                ))],
             },
         };
 
@@ -47,7 +52,11 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (kind, name, expected) in [
-        (DiagnosticKind::CheckingUnknownExecutionProperty, Some("constant"), "unknown execution property 'constant'"),
+        (
+            DiagnosticKind::CheckingUnknownExecutionProperty,
+            Some("constant"),
+            "unknown execution property 'constant'",
+        ),
         (
             DiagnosticKind::CheckingExecutionGuaranteeNotProven,
             Some("pure"),
@@ -58,7 +67,11 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
             None,
             "this callable's execution guarantee depends on a recursive call or cleanup cycle",
         ),
-        (DiagnosticKind::CheckingPostconditionNotProven, None, "cannot verify this postcondition"),
+        (
+            DiagnosticKind::CheckingPostconditionNotProven,
+            None,
+            "cannot verify this postcondition",
+        ),
         (
             DiagnosticKind::CheckingCircularPostcondition,
             None,
@@ -86,11 +99,14 @@ fn execution_proof_failures_identify_the_promised_behavior_and_cause() {
 
 #[test]
 fn proof_budget_failures_report_the_limit_and_observed_depth() {
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingExecutionProofDepthExceeded, SeverityKind::Error)
-            .with_arg(DiagnosticArg::execution_proof_failure(
-                bray_diagnostics::DiagnosticExecutionProofFailure::DepthLimit { depth: 129, limit: 128 },
-            ));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingExecutionProofDepthExceeded,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::execution_proof_failure(
+        bray_diagnostics::DiagnosticExecutionProofFailure::DepthLimit { depth: 129, limit: 128 },
+    ));
 
     assert_eq!(
         DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -129,9 +145,12 @@ fn execution_failure_labels_render_source_level_causes() {
 
 #[test]
 fn pattern_conditions_binding_diagnostic_explains_the_available_forms() {
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(7), DiagnosticKind::CheckingBindingInPatternTest, SeverityKind::Error)
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(7),
+        DiagnosticKind::CheckingBindingInPatternTest,
+        SeverityKind::Error,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::PatternTestMustNotBind));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
@@ -143,7 +162,10 @@ fn pattern_conditions_binding_diagnostic_explains_the_available_forms() {
 
     assert_eq!(note.rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
-    assert_eq!(note.message(), "replace the binding with `_`, or use `if let` or `while let` to use the matched value");
+    assert_eq!(
+        note.message(),
+        "replace the binding with `_`, or use `if let` or `while let` to use the matched value"
+    );
 }
 
 #[test]
@@ -167,7 +189,10 @@ fn destructor_ownership_rejections_identify_the_operation_and_obligation() {
     ] {
         let diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DestructorOwnershipOperation, span))
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::DestructorOwnershipOperation,
+                span,
+            ))
             .with_arg(DiagnosticArg::actual_type(owner.clone()));
 
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
@@ -192,14 +217,21 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_arg(DiagnosticArg::expression_category(bray_diagnostics::DiagnosticExpressionCategory::Call))
-    .with_note(DiagnosticNote::new(DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements));
+    .with_arg(DiagnosticArg::expression_category(
+        bray_diagnostics::DiagnosticExpressionCategory::Call,
+    ))
+    .with_note(DiagnosticNote::new(
+        DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements,
+    ));
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
     assert_eq!(rendered.primary_span(), Some(span));
 
-    assert_eq!(rendered.message(), "this call has constant arguments that do not establish its requires clauses");
+    assert_eq!(
+        rendered.message(),
+        "this call has constant arguments that do not establish its requires clauses"
+    );
 
     let [note] = rendered.notes() else {
         panic!("constant-call requirement retains its correction");
@@ -207,7 +239,10 @@ fn constant_call_requirements_identify_the_call_and_required_correction() {
 
     assert_eq!(note.rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
-    assert_eq!(note.message(), "supply constant arguments that satisfy the selected callable's requires(...) clauses");
+    assert_eq!(
+        note.message(),
+        "supply constant arguments that satisfy the selected callable's requires(...) clauses"
+    );
 }
 
 #[test]
@@ -221,7 +256,9 @@ fn constant_call_postconditions_identify_the_call_and_the_entry() {
         SeverityKind::Error,
     )
     .with_primary_span(call)
-    .with_arg(DiagnosticArg::expression_category(bray_diagnostics::DiagnosticExpressionCategory::Call))
+    .with_arg(DiagnosticArg::expression_category(
+        bray_diagnostics::DiagnosticExpressionCategory::Call,
+    ))
     .with_related_location(bray_diagnostics::DiagnosticRelatedLocation::new(
         bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
         entry,
@@ -231,7 +268,10 @@ fn constant_call_postconditions_identify_the_call_and_the_entry() {
 
     assert_eq!(rendered.primary_span(), Some(call));
 
-    assert_eq!(rendered.message(), "this call completes with a result that falsifies an asserted ensures clause");
+    assert_eq!(
+        rendered.message(),
+        "this call completes with a result that falsifies an asserted ensures clause"
+    );
 
     let [origin] = rendered.related_locations() else {
         panic!("the failure points at the asserted entry");
@@ -285,8 +325,14 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
     let span = SourceSpan::new(SourceId::new(0), TextRange::empty(TextSize::ZERO));
 
     for (kind, expected) in [
-        (bray_syntax::SyntaxKind::BlockExpression, "predicate expressions cannot contain a block expression"),
-        (bray_syntax::SyntaxKind::MatchExpression, "predicate expressions cannot contain a match expression"),
+        (
+            bray_syntax::SyntaxKind::BlockExpression,
+            "predicate expressions cannot contain a block expression",
+        ),
+        (
+            bray_syntax::SyntaxKind::MatchExpression,
+            "predicate expressions cannot contain a match expression",
+        ),
     ] {
         let diagnostic = Diagnostic::new(
             DiagnosticId::new(0),
@@ -301,7 +347,11 @@ fn forbidden_predicate_blocks_name_the_syntax_and_const_helper_remedy() {
         let rendered = DiagnosticRenderer::english().render(&diagnostic);
 
         assert_eq!(rendered.message(), expected);
-        assert_eq!(rendered.labels()[0].message(), "this expression introduces a block in a predicate context");
+
+        assert_eq!(
+            rendered.labels()[0].message(),
+            "this expression introduces a block in a predicate context"
+        );
 
         assert_eq!(
             rendered.notes()[0].message(),
@@ -401,15 +451,18 @@ fn unproven_contract_labels_name_the_actual_condition() {
         },
     };
 
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingPostconditionNotProven, SeverityKind::Error)
-            .with_label(
-                DiagnosticLabel::secondary(DiagnosticLabelKind::UnprovenContractCondition, span)
-                    .with_arg(DiagnosticArg::contract_obligation(obligation))
-                    .with_arg(DiagnosticArg::execution_proof_failure(
-                        bray_diagnostics::DiagnosticExecutionProofFailure::Unproven,
-                    )),
-            );
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingPostconditionNotProven,
+        SeverityKind::Error,
+    )
+    .with_label(
+        DiagnosticLabel::secondary(DiagnosticLabelKind::UnprovenContractCondition, span)
+            .with_arg(DiagnosticArg::contract_obligation(obligation))
+            .with_arg(DiagnosticArg::execution_proof_failure(
+                bray_diagnostics::DiagnosticExecutionProofFailure::Unproven,
+            )),
+    );
 
     let rendered = DiagnosticRenderer::english().render(&diagnostic);
 

@@ -246,7 +246,11 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
         &comparison.application_compilation,
     );
 
-    compilation_changes(&mut html, "Matched source-library compilation changes", &comparison.library_compilation);
+    compilation_changes(
+        &mut html,
+        "Matched source-library compilation changes",
+        &comparison.library_compilation,
+    );
 
     html.push_str(
         "<section><h2>Changes</h2><p>Negative duration and size changes are improvements. \
@@ -257,11 +261,20 @@ fn render_comparison(comparison: &ComparisonReport) -> Result<String, String> {
     );
 
     for workload in &comparison.workloads {
-        let executable = workload.artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable);
+        let executable = workload
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.kind == ArtifactKind::Executable);
 
         let retained = executable.map_or_else(
             || "Unavailable".to_owned(),
-            |artifact| format!("+{} and -{}", artifact.added_static_inputs.len(), artifact.removed_static_inputs.len()),
+            |artifact| {
+                format!(
+                    "+{} and -{}",
+                    artifact.added_static_inputs.len(),
+                    artifact.removed_static_inputs.len()
+                )
+            },
         );
 
         let _ = write!(
@@ -320,7 +333,13 @@ fn comparison_row(
 
     let retained = executable.map_or_else(
         || "Unavailable".to_owned(),
-        |artifact| format!("+{} and -{}", artifact.added_static_inputs.len(), artifact.removed_static_inputs.len()),
+        |artifact| {
+            format!(
+                "+{} and -{}",
+                artifact.added_static_inputs.len(),
+                artifact.removed_static_inputs.len()
+            )
+        },
     );
 
     let _ = write!(
@@ -332,8 +351,10 @@ fn comparison_row(
         comparison_metric(compiler_work, MetricUnit::Duration),
         comparison_metric(controlled, MetricUnit::PicosecondsDuration),
         comparison_metric(process, MetricUnit::PicosecondsDuration),
-        executable
-            .map_or_else(|| "Unavailable".to_owned(), |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)),
+        executable.map_or_else(
+            || "Unavailable".to_owned(),
+            |artifact| comparison_metric(artifact.bytes, MetricUnit::Bytes)
+        ),
         retained,
     );
 }
@@ -345,8 +366,12 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
         html.push_str("<h3>Compiler operations</h3><dl>");
 
         for (name, metric) in &workload.compiler_operations {
-            let _ =
-                write!(html, "<dt>{}</dt><dd>{}</dd>", escape(name), comparison_metric(*metric, MetricUnit::Duration));
+            let _ = write!(
+                html,
+                "<dt>{}</dt><dd>{}</dd>",
+                escape(name),
+                comparison_metric(*metric, MetricUnit::Duration)
+            );
         }
 
         html.push_str("</dl>");
@@ -381,7 +406,12 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
 
     observation_comparison_detail(html, "Allocations", &workload.observations.allocation_count, MetricUnit::Count);
 
-    observation_comparison_detail(html, "Allocated bytes", &workload.observations.allocated_bytes, MetricUnit::Bytes);
+    observation_comparison_detail(
+        html,
+        "Allocated bytes",
+        &workload.observations.allocated_bytes,
+        MetricUnit::Bytes,
+    );
 
     observation_comparison_detail(html, "Copied bytes", &workload.observations.copied_bytes, MetricUnit::Bytes);
 
@@ -398,7 +428,11 @@ fn comparison_details(html: &mut BoundedHtml, workload: &super::model::WorkloadC
 
 fn artifact_comparison_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactComparison]) {
     for artifact in artifacts {
-        let _ = write!(html, "<details><summary>{:?} changes</summary><h4>Sections</h4><dl>", artifact.kind);
+        let _ = write!(
+            html,
+            "<details><summary>{:?} changes</summary><h4>Sections</h4><dl>",
+            artifact.kind
+        );
 
         for (name, metric) in &artifact.sections {
             let _ = write!(
@@ -501,7 +535,11 @@ fn workload_details(html: &mut BoundedHtml, workload: &super::model::WorkloadRep
     super::presentation::workload_compilation_details(html, "Bray", &workload.compilation);
     super::presentation::batching_detail(html, &workload.batching);
 
-    let _ = write!(html, "<p><strong>Shared comparison contract:</strong> {}</p>", escape(&workload.peer_contract),);
+    let _ = write!(
+        html,
+        "<p><strong>Shared comparison contract:</strong> {}</p>",
+        escape(&workload.peer_contract),
+    );
 
     html.push_str("<h3>Observed work</h3><dl>");
     observation_detail(html, "Allocations", &workload.observations.allocation_count);
@@ -570,10 +608,10 @@ fn measurement_detail(html: &mut BoundedHtml, language: &str, execution: &super:
 
 fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactReport]) {
     for artifact in artifacts {
-        let (logical_provenance_count, omitted_logical_provenance) = artifact
-            .linker_map
-            .as_ref()
-            .map_or((0, 0), |map| (map.logical_provenance.entries.len(), map.logical_provenance.omitted_count));
+        let (logical_provenance_count, omitted_logical_provenance) =
+            artifact.linker_map.as_ref().map_or((0, 0), |map| {
+                (map.logical_provenance.entries.len(), map.logical_provenance.omitted_count)
+            });
 
         let _ = write!(
             html,
@@ -620,7 +658,12 @@ fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactR
         html.push_str("</ul><h4>Sections</h4><ul>");
 
         for section in &artifact.sections.entries {
-            let _ = write!(html, "<li><code>{}</code>, {}</li>", escape(&section.name), kibibytes(section.bytes));
+            let _ = write!(
+                html,
+                "<li><code>{}</code>, {}</li>",
+                escape(&section.name),
+                kibibytes(section.bytes)
+            );
         }
 
         html.push_str("</ul></details>");
@@ -630,11 +673,21 @@ fn artifact_details(html: &mut BoundedHtml, artifacts: &[super::model::ArtifactR
 fn observation_detail(html: &mut BoundedHtml, label: &str, observation: &Observation) {
     match observation {
         Observation::Measured { value, scope } => {
-            let _ =
-                write!(html, "<dt>{}</dt><dd>{}, measured in {}</dd>", escape(label), grouped(*value), escape(scope));
+            let _ = write!(
+                html,
+                "<dt>{}</dt><dd>{}, measured in {}</dd>",
+                escape(label),
+                grouped(*value),
+                escape(scope)
+            );
         }
         Observation::Unavailable { reason } => {
-            let _ = write!(html, "<dt>{}</dt><dd>Unavailable because {}</dd>", escape(label), escape(reason));
+            let _ = write!(
+                html,
+                "<dt>{}</dt><dd>Unavailable because {}</dd>",
+                escape(label),
+                escape(reason)
+            );
         }
     }
 }
@@ -745,12 +798,18 @@ mod tests {
 
         workload.bray_execution.median_units_per_second = 20;
 
-        let rust = workload.peers.get_mut(&PeerLanguage::Rust).unwrap_or_else(|| panic!("Rust peer must exist"));
+        let rust = workload
+            .peers
+            .get_mut(&PeerLanguage::Rust)
+            .unwrap_or_else(|| panic!("Rust peer must exist"));
 
         rust.controlled_execution.median_picoseconds = 1_500_000_000;
         rust.controlled_execution.median_units_per_second = 30;
 
-        let cpp = workload.peers.get_mut(&PeerLanguage::Cpp).unwrap_or_else(|| panic!("C++ peer must exist"));
+        let cpp = workload
+            .peers
+            .get_mut(&PeerLanguage::Cpp)
+            .unwrap_or_else(|| panic!("C++ peer must exist"));
 
         cpp.controlled_execution.median_picoseconds = 3_500_000_000;
         cpp.controlled_execution.median_units_per_second = 10;

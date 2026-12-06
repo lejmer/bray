@@ -46,7 +46,10 @@ pub(super) fn validate(root: &Path) -> Result<(), String> {
                 ));
             }
 
-            implementations.entry(name).or_insert_with(Vec::new).push((path.clone(), function.sig));
+            implementations
+                .entry(name)
+                .or_insert_with(Vec::new)
+                .push((path.clone(), function.sig));
         }
     }
 
@@ -83,7 +86,10 @@ fn validate_signature(role: RuntimeAbiRole, signature: &syn::Signature) -> Resul
     }
 
     if signature.asyncness.is_some() || !signature.generics.params.is_empty() {
-        return Err(format!("runtime role {} requires a synchronous non-generic adapter", role.as_str()));
+        return Err(format!(
+            "runtime role {} requires a synchronous non-generic adapter",
+            role.as_str()
+        ));
     }
 
     let parameters = signature
@@ -244,7 +250,11 @@ mod tests {
         ] {
             let ty = syn::parse_str::<syn::Type>(source).expect("type parses");
 
-            assert_eq!(native_type(&ty), Ok(bray_runtime_interface::RuntimeAbiType::PanicReportPointer), "{source}",);
+            assert_eq!(
+                native_type(&ty),
+                Ok(bray_runtime_interface::RuntimeAbiType::PanicReportPointer),
+                "{source}",
+            );
         }
 
         let ty = syn::parse_str::<syn::Type>("&mut std::mem::MaybeUninit<u32>").expect("type parses");
@@ -269,7 +279,10 @@ mod tests {
         let error =
             validate_signature(RuntimeAbiRole::TaskEventCreation, &signature).expect_err("wrong result kind must fail");
 
-        assert_eq!(error, "runtime role task_event_creation has signature [] -> U32, expected [] -> Usize");
+        assert_eq!(
+            error,
+            "runtime role task_event_creation has signature [] -> U32, expected [] -> Usize"
+        );
     }
 
     #[test]

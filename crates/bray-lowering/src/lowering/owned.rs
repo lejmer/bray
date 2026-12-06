@@ -11,7 +11,11 @@ use super::lowerer::Lowerer;
 impl Lowerer<'_> {
     /// Retains the owning path when a protocol returns a pointer into separately allocated storage.
     pub(super) fn ownership_place(&self, place: &MirPlace) -> MirPlace {
-        if place.projections().first().is_none_or(|projection| projection.kind() != &MirProjectionKind::Dereference) {
+        if place
+            .projections()
+            .first()
+            .is_none_or(|projection| projection.kind() != &MirProjectionKind::Dereference)
+        {
             return Self::retained_place(place);
         }
 
@@ -21,7 +25,11 @@ impl Lowerer<'_> {
 
         MirPlace::new(
             owner.storage(),
-            owner.projections().iter().cloned().chain(place.projections().iter().skip(1).cloned()),
+            owner
+                .projections()
+                .iter()
+                .cloned()
+                .chain(place.projections().iter().skip(1).cloned()),
             place.ty(),
         )
     }
@@ -41,7 +49,8 @@ impl Lowerer<'_> {
         let value = self.push_storage_protocol_call(block, source, owner, call, false)?;
 
         let storage =
-            self.builder.push_storage(Self::retained_source(source), MirStorageKind::Temporary, call.result())?;
+            self.builder
+                .push_storage(Self::retained_source(source), MirStorageKind::Temporary, call.result())?;
 
         let pointer = MirPlace::new(storage, [], call.result());
 
@@ -70,7 +79,15 @@ impl Lowerer<'_> {
 
         self.owned_targets.insert(storage, logical);
 
-        Ok(MirPlace::new(storage, [MirProjection::new(MirProjectionKind::Dereference, call.result(), target)], target))
+        Ok(MirPlace::new(
+            storage,
+            [MirProjection::new(
+                MirProjectionKind::Dereference,
+                call.result(),
+                target,
+            )],
+            target,
+        ))
     }
 
     pub(super) fn push_storage_protocol_call(
@@ -122,7 +139,12 @@ impl Lowerer<'_> {
             BoundCallResult::Immediate(call.result()),
             cleanup,
             None,
-            std::sync::Arc::new(signature.phase_behaviors().clone().with_signature_cancellation(CallableAbi::Bray)),
+            std::sync::Arc::new(
+                signature
+                    .phase_behaviors()
+                    .clone()
+                    .with_signature_cancellation(CallableAbi::Bray),
+            ),
             |operation, result| self.push_operation(block, Self::retained_source(source), operation, result),
         )?;
 

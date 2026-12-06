@@ -156,8 +156,10 @@ pub(crate) fn lookup_surface_name(
 ) -> NameLookupResult<ResolvedName> {
     symbols
         .lookup_member_with_access(owner, name, |member, visibility| {
-            access.allows(visibility, symbols.symbol_origin(member).expect("lookup candidate has a symbol origin"))
-                && can_access_symbol(Some(symbols), None, member, access)
+            access.allows(
+                visibility,
+                symbols.symbol_origin(member).expect("lookup candidate has a symbol origin"),
+            ) && can_access_symbol(Some(symbols), None, member, access)
         })
         .map(ResolvedName::Surface, ResolvedName::Surface)
 }
@@ -168,7 +170,9 @@ pub(super) fn lookup_member_index(
     name: &str,
     is_accessible: impl FnMut(AnySymbolId, bray_symbols::MemberVisibility) -> bool,
 ) -> NameLookupResult<ResolvedName> {
-    index.lookup_with_access(name, is_accessible).map(ResolvedName::Surface, ResolvedName::Surface)
+    index
+        .lookup_with_access(name, is_accessible)
+        .map(ResolvedName::Surface, ResolvedName::Surface)
 }
 
 pub(crate) fn combine_name_lookups(

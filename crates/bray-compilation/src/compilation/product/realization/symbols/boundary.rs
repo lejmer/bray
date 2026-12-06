@@ -147,7 +147,10 @@ impl Compilation {
             MirUnitKind::ExecutableHost(_) => CodegenLinkage::Export,
             MirUnitKind::Synchronous | MirUnitKind::ProtectedAsyncFrame(_) => self
                 .codegen_native_boundary(realization, &BTreeSet::new(), cancellation)?
-                .map_or_else(|| default_instance_linkage(instance, roots), |boundary| boundary.definition_linkage()),
+                .map_or_else(
+                    || default_instance_linkage(instance, roots),
+                    |boundary| boundary.definition_linkage(),
+                ),
         };
 
         let visibility = match linkage {
@@ -217,11 +220,13 @@ impl Compilation {
                 panic!("anonymous callable realization must retain its callable type");
             };
 
-            return Ok((callable.abi() != CallableAbi::Bray).then_some(NativeBoundaryMapping::Callback {
-                name: None,
-                linkage: CodegenLinkage::LinkOnce,
-                kind: self.source_callback_entry_kind(realization, None)?,
-            }));
+            return Ok(
+                (callable.abi() != CallableAbi::Bray).then_some(NativeBoundaryMapping::Callback {
+                    name: None,
+                    linkage: CodegenLinkage::LinkOnce,
+                    kind: self.source_callback_entry_kind(realization, None)?,
+                }),
+            );
         }
 
         let instance = realization.key();
@@ -259,8 +264,9 @@ impl Compilation {
         if let MirUnitKey::Bound(_) = instance.template()
             && let Some(role) = crate::compilation::foreign::runtime::runtime_role(self, function)?
         {
-            let symbol =
-                role.native_symbol().unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
+            let symbol = role
+                .native_symbol()
+                .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
 
             let name = BinarySymbolName::try_new(symbol)
                 .unwrap_or_else(|| panic!("checked native InvalidSymbolName contract failed"));
@@ -348,12 +354,14 @@ impl Compilation {
             _ => panic!("callable signature must retain a callable type"),
         };
 
-        Ok((signature.value().invocation() == bray_symbols::CallableInvocation::Bray && abi != CallableAbi::Bray)
-            .then_some(NativeBoundaryMapping::Callback {
-                name: None,
-                linkage: CodegenLinkage::LinkOnce,
-                kind: self.source_callback_entry_kind(realization, Some(function))?,
-            }))
+        Ok(
+            (signature.value().invocation() == bray_symbols::CallableInvocation::Bray && abi != CallableAbi::Bray)
+                .then_some(NativeBoundaryMapping::Callback {
+                    name: None,
+                    linkage: CodegenLinkage::LinkOnce,
+                    kind: self.source_callback_entry_kind(realization, Some(function))?,
+                }),
+        )
     }
 
     /// Selects the native entry of a source callback.
@@ -424,8 +432,9 @@ mod tests {
     fn portable_predicate_definitions_use_link_once_even_as_roots() {
         let compilation = crate::test_support::compilation("module app;");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let boolean = compilation
             .codegen_representation_type(bray_compiler_known::RepresentationRole::ScalarBool)

@@ -142,9 +142,9 @@ where
             reason: SelectionInaccessibility::NotVisibleFromRequestingContext,
         }))),
         _ if has_recovered => Ok(Some(CandidateSelection::Failed(SelectionFailure::Recovered))),
-        _ if !rejected.is_empty() => {
-            Ok(Some(CandidateSelection::Failed(SelectionFailure::Incompatible(rejected.into()))))
-        }
+        _ if !rejected.is_empty() => Ok(Some(CandidateSelection::Failed(SelectionFailure::Incompatible(
+            rejected.into(),
+        )))),
         _ => Ok(Some(CandidateSelection::Failed(SelectionFailure::Unavailable))),
     }
 }
@@ -191,7 +191,10 @@ where
             return None;
         }
 
-        if !matches!(candidate.state(), CallableCandidateState::Available | CallableCandidateState::Inaccessible) {
+        if !matches!(
+            candidate.state(),
+            CallableCandidateState::Available | CallableCandidateState::Inaccessible
+        ) {
             continue;
         }
 
@@ -386,15 +389,20 @@ where
         ReceiverApplicability::Applicable(receiver) => on_receiver(receiver),
     }
 
-    let recovered =
-        match map_arguments(request, input.types, input.mode, input.arguments, callable_type, candidate, on_argument) {
-            ArgumentMapping::Mapped { recovered } => recovered,
-            ArgumentMapping::Rejected(reason) => {
-                return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::CallableArgument(
-                    reason,
-                ));
-            }
-        };
+    let recovered = match map_arguments(
+        request,
+        input.types,
+        input.mode,
+        input.arguments,
+        callable_type,
+        candidate,
+        on_argument,
+    ) {
+        ArgumentMapping::Mapped { recovered } => recovered,
+        ArgumentMapping::Rejected(reason) => {
+            return CandidateApplicability::Incompatible(SelectionCandidateRejectionReason::CallableArgument(reason));
+        }
+    };
 
     if recovered {
         return CandidateApplicability::Recovered;
@@ -425,12 +433,16 @@ where
     }
 
     let expected_count = match target {
-        BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => {
-            request.semantic_values().generic_substitution_data(callable.substitution()).bindings().len()
-        }
-        BoundCallableTarget::Predicate(predicate) => {
-            request.semantic_values().generic_substitution_data(predicate.substitution()).bindings().len()
-        }
+        BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => request
+            .semantic_values()
+            .generic_substitution_data(callable.substitution())
+            .bindings()
+            .len(),
+        BoundCallableTarget::Predicate(predicate) => request
+            .semantic_values()
+            .generic_substitution_data(predicate.substitution())
+            .bindings()
+            .len(),
         BoundCallableTarget::Anonymous(_) | BoundCallableTarget::Indirect(_) => 0,
     };
 
@@ -752,7 +764,10 @@ fn map_arguments(
             });
         }
 
-        let Some((_, provider)) = defaults.iter().find(|(parameter, _)| *parameter == signature.parameter()).copied()
+        let Some((_, provider)) = defaults
+            .iter()
+            .find(|(parameter, _)| *parameter == signature.parameter())
+            .copied()
         else {
             let ordinal = super::capacity::selection_ordinal_u64(index);
 
@@ -797,7 +812,9 @@ fn map_argument_parameter_indices_for_diagnostic(
             Some(name) => {
                 saw_named = true;
 
-                let Some(index) = parameters.iter().position(|parameter| parameter.name().as_str() == name.as_str())
+                let Some(index) = parameters
+                    .iter()
+                    .position(|parameter| parameter.name().as_str() == name.as_str())
                 else {
                     return Err(SelectionCallableArgumentRejection::UnknownName {
                         provided: bray_diagnostics::DiagnosticName::of(name),
@@ -863,7 +880,10 @@ pub(crate) fn map_argument_parameter_indices(
             Some(name) => {
                 saw_named = true;
 
-                parameters.iter().position(|parameter| parameter.name().as_str() == name.as_str()).map(Some)
+                parameters
+                    .iter()
+                    .position(|parameter| parameter.name().as_str() == name.as_str())
+                    .map(Some)
             }
             None if saw_named => return None,
             None => {
@@ -915,7 +935,9 @@ fn expression_type(
     types: &CheckedExpressionTypes,
     expression: bray_bound_tree::BoundExpressionId,
 ) -> ExpressionTypeResult {
-    types.expression(expression).unwrap_or_else(|| panic!("call selection requires a checked type for {expression:?}"))
+    types
+        .expression(expression)
+        .unwrap_or_else(|| panic!("call selection requires a checked type for {expression:?}"))
 }
 
 fn callable_selection_mode<C>(
@@ -929,7 +951,10 @@ where
         panic!("callable selection {:?} must name a committed call", input.expression());
     };
 
-    let callee = request.view().expression(call.callee()).expect("committed call must have a callee");
+    let callee = request
+        .view()
+        .expression(call.callee())
+        .expect("committed call must have a callee");
 
     let is_overload = match callee {
         bray_bound_tree::BoundExpression::MemberAccess(member) => {
@@ -961,7 +986,11 @@ fn member_selection_is_overload(
     receiver: bray_bound_tree::BoundExpressionId,
 ) -> bool {
     let Some(member) = input.callee_member() else {
-        assert!(input.receiver().is_none(), "unselected member call {:?} cannot carry a receiver", input.expression());
+        assert!(
+            input.receiver().is_none(),
+            "unselected member call {:?} cannot carry a receiver",
+            input.expression()
+        );
 
         return false;
     };
@@ -1085,7 +1114,10 @@ mod tests {
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+        ));
     }
 
     #[test]
@@ -1107,7 +1139,10 @@ mod tests {
         let input = named_request(&fixture, [first, second]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Ambiguous(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Ambiguous(_))
+        ));
     }
 
     #[test]
@@ -1126,7 +1161,10 @@ mod tests {
 
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+        ));
     }
 
     #[test]
@@ -1146,7 +1184,10 @@ mod tests {
             super::Compatibility::Yes
         ));
 
-        assert!(matches!(super::generic_arguments_are_compatible(request, &[], target), super::Compatibility::Yes));
+        assert!(matches!(
+            super::generic_arguments_are_compatible(request, &[], target),
+            super::Compatibility::Yes
+        ));
     }
 
     #[test]
@@ -1213,7 +1254,10 @@ mod tests {
         let input = named_request(&fixture, [applicable]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })
+        ));
 
         let incompatible_type = tuple_type([fixture.value_type]);
 
@@ -1228,7 +1272,10 @@ mod tests {
         let input = named_request(&fixture, [incompatible]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+        ));
     }
 
     #[test]
@@ -1240,7 +1287,10 @@ mod tests {
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Unavailable)));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Unavailable)
+        ));
     }
 
     #[test]
@@ -1252,7 +1302,10 @@ mod tests {
         let input = named_request(&fixture, [candidate]);
         let result = select(&fixture.unit, &fixture.types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Recovered)));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Recovered)
+        ));
 
         assert!(result.diagnostics().is_empty());
     }
@@ -1295,7 +1348,11 @@ mod tests {
             None,
             None,
             [],
-            [BoundArgument::new(fixture.argument, Some(symbol_name("second")), false)],
+            [BoundArgument::new(
+                fixture.argument,
+                Some(symbol_name("second")),
+                false,
+            )],
             candidates,
         )
     }
@@ -1366,8 +1423,10 @@ mod tests {
                 )),
             );
 
-            let call =
-                push_expression(tree, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
+            let call = push_expression(
+                tree,
+                BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
+            );
 
             vec![receiver, unrelated_receiver, callee, call]
         });
@@ -1424,7 +1483,11 @@ mod tests {
 
         let signature = CallableSignature::new(
             callable_type,
-            Some(ReceiverParameterSignature::new(receiver_parameter(), value_type, ReceiverMode::Shared)),
+            Some(ReceiverParameterSignature::new(
+                receiver_parameter(),
+                value_type,
+                ReceiverMode::Shared,
+            )),
             [],
             value_type,
         );
@@ -1466,7 +1529,11 @@ mod tests {
                 parameter_data("second", CallablePosition::NamedOnly, parameter_type),
             ]
         } else {
-            vec![parameter_data("first", CallablePosition::NamedOnly, parameter_type)]
+            vec![parameter_data(
+                "first",
+                CallablePosition::NamedOnly,
+                parameter_type,
+            )]
         };
 
         let dependency =
@@ -1495,7 +1562,10 @@ mod tests {
                 CallableParameterSignature::new(parameter(2), parameter_type),
             ]
         } else {
-            vec![CallableParameterSignature::new(parameter(1), parameter_type)]
+            vec![CallableParameterSignature::new(
+                parameter(1),
+                parameter_type,
+            )]
         };
 
         let signature = CallableSignature::new(callable_type, None, signatures, result_type);

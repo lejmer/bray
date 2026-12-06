@@ -90,7 +90,9 @@ fn read_input(input: &Path) -> Result<(Description, String), String> {
         let relative = Path::new(name);
 
         if relative.extension().and_then(|extension| extension.to_str()) != Some("json")
-            || relative.components().any(|component| !matches!(component, Component::Normal(_)))
+            || relative
+                .components()
+                .any(|component| !matches!(component, Component::Normal(_)))
         {
             return Err(format!("OS binding source path {name} must be a relative JSON path"));
         }
@@ -154,7 +156,11 @@ impl LoadedDescription {
     pub(super) fn probe(&self, target: &str) -> Option<ProbeFile<'_>> {
         let rendered = self.rendered.iter().find(|rendered| rendered.target == target)?;
 
-        let target = self.description.targets.iter().find(|description| description.target == target)?;
+        let target = self
+            .description
+            .targets
+            .iter()
+            .find(|description| description.target == target)?;
 
         Some(ProbeFile {
             source: self.root.join(PROBE_OUTPUT_ROOT).join(format!("{}.c", rendered.file_stem)),
@@ -216,7 +222,10 @@ fn check_files(files: &[GeneratedFile]) -> Result<(), String> {
 
 fn synchronize_files(files: &[GeneratedFile]) -> Result<(), String> {
     for file in files {
-        let parent = file.path.parent().ok_or_else(|| format!("{} has no parent", file.path.display()))?;
+        let parent = file
+            .path
+            .parent()
+            .ok_or_else(|| format!("{} has no parent", file.path.display()))?;
 
         std::fs::create_dir_all(parent).map_err(|error| workspace::io_error("create", parent, error))?;
 

@@ -169,7 +169,11 @@ mod tests {
 
         assert!(!platform_signature_matches(symbol, &parameters[..2], Type::Status));
 
-        assert!(!platform_signature_matches(symbol, &[Type::PointerU8, Type::U32, Type::PointerU64], Type::Status));
+        assert!(!platform_signature_matches(
+            symbol,
+            &[Type::PointerU8, Type::U32, Type::PointerU64],
+            Type::Status
+        ));
 
         assert!(!platform_signature_matches(symbol, &parameters, Type::U32));
 
@@ -178,8 +182,14 @@ mod tests {
 
     #[test]
     fn pointer_authority_preserves_the_native_pointer_kind() {
-        assert_eq!(<*const u8 as PlatformAbiValue>::ABI_TYPE, <*mut u8 as PlatformAbiValue>::ABI_TYPE);
+        assert_eq!(
+            <*const u8 as PlatformAbiValue>::ABI_TYPE,
+            <*mut u8 as PlatformAbiValue>::ABI_TYPE
+        );
 
-        assert_ne!(<*mut u8 as PlatformAbiValue>::ABI_TYPE, <*mut u64 as PlatformAbiValue>::ABI_TYPE);
+        assert_ne!(
+            <*mut u8 as PlatformAbiValue>::ABI_TYPE,
+            <*mut u64 as PlatformAbiValue>::ABI_TYPE
+        );
     }
 }

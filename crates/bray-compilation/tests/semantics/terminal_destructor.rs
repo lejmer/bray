@@ -107,14 +107,22 @@ fn terminal_destructor_allows_scalar_teardown_through_helper() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
 fn terminal_destructor_allows_destruction_only_replacement() {
     let compilation = compilation_replacing_child_owner("destruct() {}");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -186,7 +194,11 @@ fn terminal_destructor_keeps_ordinary_local_cleanup() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -405,7 +417,11 @@ fn terminal_destructor_keeps_builtin_operations_and_explicit_construction_effect
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 /// Asserts that checking rejects the destructor's alias as an ownership introduction or an unproved effect.

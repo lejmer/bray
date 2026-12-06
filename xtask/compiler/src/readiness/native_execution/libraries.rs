@@ -115,8 +115,9 @@ fn require_selected_archive_static(output: &Path, executable: &Path) -> Result<(
         }
     }
 
-    let bytes =
-        fs::metadata(executable).map_err(|error| xtask::workspace::io_error("inspect", executable, error))?.len();
+    let bytes = fs::metadata(executable)
+        .map_err(|error| xtask::workspace::io_error("inspect", executable, error))?
+        .len();
 
     eprintln!(
         "native archive selection: used static retained and finalized, unused static omitted, {bytes} executable bytes"
@@ -159,14 +160,18 @@ fn require_native_reuse(
     let profile: bray_profile::CompilationProfileReport =
         serde_json::from_slice(&bytes).map_err(|error| format!("{}: {error}", profile_path.display()))?;
 
-    let plan = profile.native_codegen.ok_or_else(|| format!("{} has no native plan", profile_path.display()))?;
+    let plan = profile
+        .native_codegen
+        .ok_or_else(|| format!("{} has no native plan", profile_path.display()))?;
 
     if !plan
         .instances
         .iter()
         .any(|instance| instance.external && instance.symbol.as_ref().is_some_and(|symbol| symbols.contains(symbol)))
     {
-        return Err(format!("fixture.{consumer}/{product} did not reuse a native binding from fixture.{provider}"));
+        return Err(format!(
+            "fixture.{consumer}/{product} did not reuse a native binding from fixture.{provider}"
+        ));
     }
 
     Ok(())

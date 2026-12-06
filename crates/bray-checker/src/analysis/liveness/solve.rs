@@ -43,7 +43,15 @@ where
         }
     };
 
-    let liveness = collect_liveness(graph, reachability, effects, domain.universe(), &result, &domain, storage.kind());
+    let liveness = collect_liveness(
+        graph,
+        reachability,
+        effects,
+        domain.universe(),
+        &result,
+        &domain,
+        storage.kind(),
+    );
 
     match liveness {
         Ok((liveness, future_accesses)) => {
@@ -68,7 +76,11 @@ fn storage_domain<'a>(
 ) -> SetLiveness<'a, BoundDependencySubject> {
     SetLiveness::new(
         Some(reachability),
-        graph.blocks().iter().map(|block| block_transfer(graph, block, effects)).collect(),
+        graph
+            .blocks()
+            .iter()
+            .map(|block| block_transfer(graph, block, effects))
+            .collect(),
         // Recovery needs the full immutable subject universe independently of effect preparation.
         effects.universe.clone(),
     )
@@ -160,7 +172,10 @@ fn collect_liveness(
                 ..
             } = operation.kind()
             {
-                let retained = state.iter().copied().chain(effects.retained_at_exit(block, exit, preserves_exit_value));
+                let retained = state
+                    .iter()
+                    .copied()
+                    .chain(effects.retained_at_exit(block, exit, preserves_exit_value));
 
                 for subject in retained {
                     live_across_scopes.push(LiveAcrossScope::new(block, exit, subject));
@@ -246,12 +261,21 @@ fn collect_liveness(
         live_across_scopes,
         live_across_suspensions,
         effects.owner_dependencies.iter().flat_map(|(expression, subjects)| {
-            subjects.iter().copied().map(|subject| bray_bound_tree::OwnerRetention::new(*expression, subject))
+            subjects
+                .iter()
+                .copied()
+                .map(|subject| bray_bound_tree::OwnerRetention::new(*expression, subject))
         }),
         is_recovered,
     )?;
 
-    Ok((liveness, future_accesses.into_iter().map(|(site, accesses)| (site, accesses.into_iter().collect())).collect()))
+    Ok((
+        liveness,
+        future_accesses
+            .into_iter()
+            .map(|(site, accesses)| (site, accesses.into_iter().collect()))
+            .collect(),
+    ))
 }
 
 fn collect_edge_lifetime_ends(
@@ -282,7 +306,9 @@ fn collect_edge_lifetime_ends(
                 continue;
             }
 
-            let source_live_out = result.state(edge.source()).expect("solved predecessor must have a liveness state");
+            let source_live_out = result
+                .state(edge.source())
+                .expect("solved predecessor must have a liveness state");
 
             use crate::analysis::model::AnalysisRefinement;
 
@@ -307,8 +333,10 @@ fn collect_edge_lifetime_ends(
                 .iter()
                 .chain(failed_call_uses)
                 .filter(|subject| {
-                    matches!(subject, BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_))
-                        && !live_in.contains(subject)
+                    matches!(
+                        subject,
+                        BoundDependencySubject::Storage(_) | BoundDependencySubject::BorrowCapability(_)
+                    ) && !live_in.contains(subject)
                 })
                 .copied()
                 .collect::<Vec<_>>();
@@ -365,14 +393,22 @@ mod tests {
             panic!("test storage identity must be valid");
         };
 
-        let access =
-            StorageAccess::new(StorageAccessRoot::Storage(storage), [], error_type(), origin.source_anchor(), false);
+        let access = StorageAccess::new(
+            StorageAccessRoot::Storage(storage),
+            [],
+            error_type(),
+            origin.source_anchor(),
+            false,
+        );
 
         let Ok(access) = builder.push_access(access) else {
             panic!("test storage access must be valid");
         };
 
-        if builder.plan_access(expression.into(), expression, StorageAccessPurpose::Read, access).is_err() {
+        if builder
+            .plan_access(expression.into(), expression, StorageAccessPurpose::Read, access)
+            .is_err()
+        {
             panic!("test access plan must be valid");
         }
 
@@ -386,12 +422,18 @@ mod tests {
 
         assert_eq!(
             effect.uses,
-            BTreeSet::from([BoundDependencySubject::Storage(storage), BoundDependencySubject::StorageAccess(access),])
+            BTreeSet::from([
+                BoundDependencySubject::Storage(storage),
+                BoundDependencySubject::StorageAccess(access),
+            ])
         );
 
         assert_eq!(
             effect.definitions,
-            BTreeSet::from([BoundDependencySubject::Storage(storage), BoundDependencySubject::StorageAccess(access),])
+            BTreeSet::from([
+                BoundDependencySubject::Storage(storage),
+                BoundDependencySubject::StorageAccess(access),
+            ])
         );
     }
 
@@ -478,10 +520,15 @@ mod tests {
             let mut previous = entry;
 
             for expression in &expressions {
-                let origin = unit.tree().expression(*expression).expect("test expression must exist").origin();
+                let origin = unit
+                    .tree()
+                    .expression(*expression)
+                    .expect("test expression must exist")
+                    .origin();
 
-                let identity =
-                    storage.push_identity(StorageIdentity::Temporary(*expression)).expect("test identity must build");
+                let identity = storage
+                    .push_identity(StorageIdentity::Temporary(*expression))
+                    .expect("test identity must build");
 
                 let access = storage
                     .push_access(StorageAccess::new(
@@ -565,14 +612,22 @@ mod tests {
             panic!("test storage identity must be valid");
         };
 
-        let access =
-            StorageAccess::new(StorageAccessRoot::Storage(storage), [], error_type(), origin.source_anchor(), true);
+        let access = StorageAccess::new(
+            StorageAccessRoot::Storage(storage),
+            [],
+            error_type(),
+            origin.source_anchor(),
+            true,
+        );
 
         let Ok(access) = builder.push_access(access) else {
             panic!("test storage access must be valid");
         };
 
-        if builder.plan_access(expression.into(), expression, StorageAccessPurpose::Read, access).is_err() {
+        if builder
+            .plan_access(expression.into(), expression, StorageAccessPurpose::Read, access)
+            .is_err()
+        {
             panic!("test access plan must be valid");
         }
 
@@ -592,7 +647,10 @@ mod tests {
 
         assert_eq!(
             state,
-            BTreeSet::from([BoundDependencySubject::Storage(storage), BoundDependencySubject::StorageAccess(access),])
+            BTreeSet::from([
+                BoundDependencySubject::Storage(storage),
+                BoundDependencySubject::StorageAccess(access),
+            ])
         );
     }
 
@@ -608,7 +666,10 @@ mod tests {
 
         assert_eq!(identity.definition_node(), None);
 
-        assert_eq!(StorageIdentity::Temporary(expression).definition_node(), Some(expression.into()));
+        assert_eq!(
+            StorageIdentity::Temporary(expression).definition_node(),
+            Some(expression.into())
+        );
     }
 
     #[test]
@@ -681,8 +742,9 @@ mod tests {
 
             let completion = operation(crate::analysis::model::AnalysisCallPhase::Completion);
 
-            let completed =
-                effects.operation_effect(&completion).expect("fixture `operation_effect` call must succeed");
+            let completed = effects
+                .operation_effect(&completion)
+                .expect("fixture `operation_effect` call must succeed");
 
             assert!(completed.definitions().next().is_none());
             assert!(view.retirement_subjects().next().is_none());
@@ -705,7 +767,10 @@ mod tests {
             );
 
             assert_eq!(
-                storage.borrow_capability(loan).expect("fixture `borrow_capability` call must succeed").occurrence(),
+                storage
+                    .borrow_capability(loan)
+                    .expect("fixture `borrow_capability` call must succeed")
+                    .occurrence(),
                 Some(site)
             );
         }
@@ -715,7 +780,10 @@ mod tests {
         assert!(source.definitions.contains(&BoundDependencySubject::Storage(identity)));
 
         assert!(
-            source.definitions.iter().all(|subject| !matches!(subject, BoundDependencySubject::BorrowCapability(_)))
+            source
+                .definitions
+                .iter()
+                .all(|subject| !matches!(subject, BoundDependencySubject::BorrowCapability(_)))
         );
     }
 
@@ -760,7 +828,13 @@ mod tests {
             .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
 
         let access = builder
-            .push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], error_type(), source, false))
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(identity),
+                [],
+                error_type(),
+                source,
+                false,
+            ))
             .unwrap_or_else(|error| panic!("test storage access must build: {error:?}"));
 
         let capability = builder
@@ -808,7 +882,9 @@ mod tests {
         let subject = BoundDependencySubject::Storage(identity);
 
         let cursor = builder
-            .push_identity(StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(expression)))
+            .push_identity(StorageIdentity::InvocationResult(bray_bound_tree::BoundExecutionSite::Iterate(
+                expression,
+            )))
             .expect("fixture identity must fit its identity space");
 
         let cursor = BoundDependencySubject::Storage(cursor);
@@ -837,7 +913,11 @@ mod tests {
 
             transfer_operation(&mut state, &suspended, &effects, &effects.universe);
 
-            assert_eq!(state, BTreeSet::from([subject]), "a suspended invocation has not produced its result");
+            assert_eq!(
+                state,
+                BTreeSet::from([subject]),
+                "a suspended invocation has not produced its result"
+            );
 
             transfer_operation(&mut state, &completed, &effects, &effects.universe);
             assert!(state.is_empty(), "the result is born only on completion");
@@ -851,7 +931,12 @@ mod tests {
         let mut pending = BTreeSet::from([subject, cursor]);
 
         transfer_operation(&mut pending, &produced, &effects, &effects.universe);
-        assert_eq!(pending, BTreeSet::from([subject, cursor]), "private production does not publish output storage");
+
+        assert_eq!(
+            pending,
+            BTreeSet::from([subject, cursor]),
+            "private production does not publish output storage"
+        );
 
         let published = operation(AnalysisOperationKind::Result {
             expression,
@@ -862,7 +947,11 @@ mod tests {
 
         transfer_operation(&mut state, &published, &effects, &effects.universe);
 
-        assert_eq!(state, BTreeSet::from([cursor]), "result publication must not redefine iterator protocol storage");
+        assert_eq!(
+            state,
+            BTreeSet::from([cursor]),
+            "result publication must not redefine iterator protocol storage"
+        );
 
         let suspended = operation(AnalysisOperationKind::Suspension {
             occurrence: expression.into(),
@@ -877,7 +966,10 @@ mod tests {
 
     fn test_expression(unit: BoundUnitId) -> (BoundUnit, BoundExpressionId, BoundNodeOrigin) {
         let (unit, expressions) = expression_unit(unit, |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         (unit, expressions[0], BoundNodeOrigin::source(callable_key().source()))

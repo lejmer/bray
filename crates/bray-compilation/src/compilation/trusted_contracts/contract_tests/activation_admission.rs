@@ -101,8 +101,14 @@ fn activation_tokens_require_both_producer_and_entry_authority() {
 fn activation_publication_requires_the_exact_producer_witness() {
     let cases = [
         ("", false),
-        ("requires(trusted bray.runtime.bootstrap.activation.producer(token = token))", true),
-        ("requires(trusted bray.runtime.bootstrap.activation.producer(token = other))", false),
+        (
+            "requires(trusted bray.runtime.bootstrap.activation.producer(token = token))",
+            true,
+        ),
+        (
+            "requires(trusted bray.runtime.bootstrap.activation.producer(token = other))",
+            false,
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -253,8 +259,8 @@ fn inactive_inspection_requires_retained_exact_owner_and_output() {
 #[test]
 #[ignore = "tier:proof"]
 fn metadata_inspection_cannot_infer_exclusive_ownership_from_a_producer() {
-    let cases =
-        [("", false), ("token", true), ("other", false)].into_iter().enumerate().map(|(case, (owner, valid))| {
+    let cases = [("", false), ("token", true), ("other", false)].into_iter().enumerate().map(
+        |(case, (owner, valid))| {
             let ownership = if owner.is_empty() {
                 String::new()
             } else {
@@ -292,7 +298,8 @@ fn metadata_inspection_cannot_infer_exclusive_ownership_from_a_producer() {
                 "token.into_producer()",
                 "inactive_owner",
             )
-        });
+        },
+    );
 
     super::fixtures::assert_production_contracts(cases);
 }

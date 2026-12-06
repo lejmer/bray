@@ -32,7 +32,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if status == MemoryOperationStatus::OutstandingObligations {
             return vec![(
                 DiagnosticRelatedLocationKind::InitializationOrigin,
-                state.memory.deallocation_duty_origins(pointer).into_iter().map(Into::into).collect(),
+                state
+                    .memory
+                    .deallocation_duty_origins(pointer)
+                    .into_iter()
+                    .map(Into::into)
+                    .collect(),
             )];
         }
 
@@ -43,22 +48,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Vec::new();
         }
 
-        let execution = state.execution.as_ref().expect("memory diagnostics retain the evaluated inputs");
+        let execution = state
+            .execution
+            .as_ref()
+            .expect("memory diagnostics retain the evaluated inputs");
 
         let reached = || {
-            pointer.into_iter().flat_map(|pointer| state.memory.captured_referent_contents(pointer)).chain(
-                operation
-                    .arguments()
-                    .iter()
-                    .filter(|_| pointer.is_none())
-                    .filter_map(|argument| self.captured_memory_operand(execution, operation, *argument)?.binding())
-                    .flat_map(|pointer| state.memory.captured_referent_contents(pointer)),
-            )
+            pointer
+                .into_iter()
+                .flat_map(|pointer| state.memory.captured_referent_contents(pointer))
+                .chain(
+                    operation
+                        .arguments()
+                        .iter()
+                        .filter(|_| pointer.is_none())
+                        .filter_map(|argument| self.captured_memory_operand(execution, operation, *argument)?.binding())
+                        .flat_map(|pointer| state.memory.captured_referent_contents(pointer)),
+                )
         };
 
         let mut origins = vec![(
             DiagnosticRelatedLocationKind::AllocationOrigin,
-            reached().flat_map(|contents| contents.allocations.iter().copied()).map(Into::into).collect(),
+            reached()
+                .flat_map(|contents| contents.allocations.iter().copied())
+                .map(Into::into)
+                .collect(),
         )];
 
         if status == MemoryOperationStatus::InvalidatedAllocation {

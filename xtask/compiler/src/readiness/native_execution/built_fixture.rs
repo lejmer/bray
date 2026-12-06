@@ -41,7 +41,10 @@ impl BuiltFixture {
         build(output.path())?;
 
         let executable = executable_path(destination(output.path())?, package).map_err(|error| {
-            format!("could not resolve {prefix} fixture for package {package} in {}: {error}", output.path().display())
+            format!(
+                "could not resolve {prefix} fixture for package {package} in {}: {error}",
+                output.path().display()
+            )
         })?;
 
         let objects = object_files(output.path(), target)?;
@@ -118,7 +121,9 @@ mod tests {
         )
         .expect("fixture emission request must be valid");
 
-        let plan = EmissionPlanner::new(outputs, None, None).plan(request).expect("fixture `plan` call must succeed");
+        let plan = EmissionPlanner::new(outputs, None, None)
+            .plan(request)
+            .expect("fixture `plan` call must succeed");
 
         let planned = &plan.artifacts()[0];
 
@@ -129,7 +134,10 @@ mod tests {
 
         let outcome = ArtifactPublisher::new(&|| false).publish(&plan, [contribution]);
 
-        assert!(matches!(outcome.status(), bray_emitter::EmissionStatus::Complete), "{outcome:?}");
+        assert!(
+            matches!(outcome.status(), bray_emitter::EmissionStatus::Complete),
+            "{outcome:?}"
+        );
 
         bray_emitter::resolve_published_artifact(root, &product, kind, 0)
             .expect("fixture published artifact must resolve")

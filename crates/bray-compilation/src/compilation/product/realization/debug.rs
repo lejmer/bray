@@ -16,7 +16,10 @@ impl Compilation {
         let mut sources = BTreeMap::new();
 
         let generated_file = CodegenSourceFile::try_new("generated.bray").unwrap_or_else(|| {
-            panic!("product InvalidCodegenSourceFile construction failed: path={:?}", "generated.bray".to_owned())
+            panic!(
+                "product InvalidCodegenSourceFile construction failed: path={:?}",
+                "generated.bray".to_owned()
+            )
         });
 
         let mut locations = Vec::new();
@@ -50,8 +53,9 @@ impl Compilation {
                         )
                     })?;
 
-                    let location =
-                        index.line_column(syntax.range().start()).ok_or_else(|| missing_source_location(&syntax))?;
+                    let location = index
+                        .line_column(syntax.range().start())
+                        .ok_or_else(|| missing_source_location(&syntax))?;
 
                     let line = NonZeroU32::new(location.line()).ok_or_else(|| missing_source_location(&syntax))?;
 

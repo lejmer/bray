@@ -27,7 +27,13 @@ impl CleanupOutcome {
 
         *value = from_completed.arguments().first().cloned();
 
-        self.switch(builder, block, source, [(MirCleanupState::Incidents, to_transfer)], to_completed);
+        self.switch(
+            builder,
+            block,
+            source,
+            [(MirCleanupState::Incidents, to_transfer)],
+            to_completed,
+        );
 
         match target {
             Some(target) => target.retain_report(
@@ -168,7 +174,13 @@ impl CleanupOutcome {
         // failure moves into it instead of reading it.
         self.switch(builder, block, source, [(MirCleanupState::Normal, to_primary)], to_suppressed);
 
-        self.store(builder, primary, source, &self.report, MirOperand::Move(incoming_report.clone()))?;
+        self.store(
+            builder,
+            primary,
+            source,
+            &self.report,
+            MirOperand::Move(incoming_report.clone()),
+        )?;
 
         builder.set_terminator(primary, source.clone(), MirTerminatorKind::Goto(to_retained));
 

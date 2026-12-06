@@ -228,11 +228,20 @@ mod tests {
 
     #[test]
     fn product_kinds_select_exact_primary_artifacts() {
-        assert_eq!(LinkedProductKind::Executable.primary_artifact_kind(), LinkedArtifactKind::Executable);
+        assert_eq!(
+            LinkedProductKind::Executable.primary_artifact_kind(),
+            LinkedArtifactKind::Executable
+        );
 
-        assert_eq!(LinkedProductKind::SharedLibrary.primary_artifact_kind(), LinkedArtifactKind::SharedLibrary);
+        assert_eq!(
+            LinkedProductKind::SharedLibrary.primary_artifact_kind(),
+            LinkedArtifactKind::SharedLibrary
+        );
 
-        assert_eq!(LinkedProductKind::StaticLibrary.primary_artifact_kind(), LinkedArtifactKind::StaticLibrary);
+        assert_eq!(
+            LinkedProductKind::StaticLibrary.primary_artifact_kind(),
+            LinkedArtifactKind::StaticLibrary
+        );
     }
 
     #[test]

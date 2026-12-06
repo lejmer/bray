@@ -32,7 +32,10 @@ pub(super) fn execution_proof_failure(
     }
 
     if !graph.contains_key(&root_key) {
-        assert!(failure.is_some(), "execution proof omits root {root_key:?} without a recorded failure");
+        assert!(
+            failure.is_some(),
+            "execution proof omits root {root_key:?} without a recorded failure"
+        );
     }
 
     failure
@@ -76,7 +79,9 @@ pub(super) fn guarantee_diagnostic(
 
     if kind == DiagnosticKind::CheckingExecutionGuaranteeNotProven {
         diagnostic = diagnostic.with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
-            &obligation.property().expect("only a source execution property uses its property diagnostic"),
+            &obligation
+                .property()
+                .expect("only a source execution property uses its property diagnostic"),
         )));
     }
 
@@ -126,7 +131,10 @@ pub(super) fn unrepresentable_condition_diagnostic(source: SourceSpan) -> Diagno
         SeverityKind::Error,
     )
     .with_primary_span(source)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ContractConditionNotPortable, source))
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::ContractConditionNotPortable,
+        source,
+    ))
 }
 
 pub(super) fn source_span(anchor: SyntaxAnchor) -> SourceSpan {
@@ -357,12 +365,17 @@ mod diagnostic_tests {
 
         let obligation = ExecutionObligation::Property(bray_checker::ExecutionProperty::Pure, None);
 
-        for graph in [Default::default(), [((owner, obligation), [(missing, obligation)].into())].into()] {
+        for graph in [
+            Default::default(),
+            [((owner, obligation), [(missing, obligation)].into())].into(),
+        ] {
             let panic =
                 std::panic::catch_unwind(|| super::execution_proof_failure(&graph, owner, None, obligation, None))
                     .expect_err("an incomplete graph needs a recorded source failure");
 
-            let message = panic.downcast_ref::<String>().expect("the invariant panic includes its owner context");
+            let message = panic
+                .downcast_ref::<String>()
+                .expect("the invariant panic includes its owner context");
 
             assert!(message.contains("without a recorded failure"), "{message}");
             assert!(message.contains("Source"), "{message}");
@@ -428,7 +441,11 @@ mod diagnostic_tests {
             ("0", "count();", None),
             ("42", "", Some(DiagnosticKind::CheckingPostconditionNotProven)),
             ("0", "loop { }", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
-            ("0", "loop_after_failure();", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+            (
+                "0",
+                "loop_after_failure();",
+                Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven),
+            ),
         ] {
             let source = format!(
                 r#"
@@ -611,7 +628,10 @@ mod diagnostic_tests {
             })
             .unwrap_or_else(|| panic!("{diagnostics:#?}"));
 
-        assert_eq!(operands[0], bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("y")]));
+        assert_eq!(
+            operands[0],
+            bray_diagnostics::DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("y")])
+        );
     }
 
     #[test]

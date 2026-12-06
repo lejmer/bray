@@ -159,11 +159,19 @@ impl TargetInputs {
 
     /// Returns the inputs of both sets, sharing an operand that already holds them all.
     pub fn union(&self, other: &Self) -> Self {
-        if other.as_slice().iter().all(|input| self.as_slice().binary_search(input).is_ok()) {
+        if other
+            .as_slice()
+            .iter()
+            .all(|input| self.as_slice().binary_search(input).is_ok())
+        {
             return self.clone();
         }
 
-        if self.as_slice().iter().all(|input| other.as_slice().binary_search(input).is_ok()) {
+        if self
+            .as_slice()
+            .iter()
+            .all(|input| other.as_slice().binary_search(input).is_ok())
+        {
             return other.clone();
         }
 

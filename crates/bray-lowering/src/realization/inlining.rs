@@ -211,8 +211,10 @@ impl<C: InliningContext> Inliner<'_, C> {
             return Ok(None);
         };
 
-        if !matches!(self.context.instance_template(&callee), MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_))
-        {
+        if !matches!(
+            self.context.instance_template(&callee),
+            MirUnitKey::Bound(_) | MirUnitKey::ImportedExecutable(_)
+        ) {
             return Ok(None);
         }
 
@@ -252,7 +254,9 @@ impl<C: InliningContext> Inliner<'_, C> {
             });
 
         if !(borrows_input || trivial) || has_bindings {
-            return self.scalar_body_is_eligible(instance, body).map(|types| types.map(|types| (types, true)));
+            return self
+                .scalar_body_is_eligible(instance, body)
+                .map(|types| types.map(|types| (types, true)));
         }
 
         let mut types = BTreeMap::new();
@@ -270,7 +274,10 @@ impl<C: InliningContext> Inliner<'_, C> {
         if body.operations().iter().any(|operation| match operation.kind() {
             MirOperationKind::Call(call) => call.trait_dispatch().is_some(),
             MirOperationKind::Memory(memory) => {
-                matches!(memory.kind(), bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { .. })
+                matches!(
+                    memory.kind(),
+                    bray_bound_tree::CheckedMemoryOperationKind::InlineAssembly { .. }
+                )
             }
             MirOperationKind::Async(_)
             | MirOperationKind::Host(_)

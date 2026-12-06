@@ -86,8 +86,10 @@ impl<'values> HeaderMatcher<'values> {
             self.arguments.insert(*parameter, argument);
         }
 
-        let Some(arguments) =
-            parameters.iter().map(|parameter| self.arguments.get(parameter).copied()).collect::<Option<Vec<_>>>()
+        let Some(arguments) = parameters
+            .iter()
+            .map(|parameter| self.arguments.get(parameter).copied())
+            .collect::<Option<Vec<_>>>()
         else {
             return Ok(None);
         };
@@ -99,7 +101,10 @@ impl<'values> HeaderMatcher<'values> {
         let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
             .map_err(ImplementationMatchError::InvalidSubstitution)?;
 
-        self.values.intern_generic_substitution(substitution).map(Some).map_err(ImplementationMatchError::SemanticValue)
+        self.values
+            .intern_generic_substitution(substitution)
+            .map(Some)
+            .map_err(ImplementationMatchError::SemanticValue)
     }
 
     pub(super) fn match_type(&mut self, pattern: TypeId, actual: TypeId) -> Result<bool, SemanticValueStoreError> {
@@ -358,7 +363,10 @@ mod tests {
 
         assert_eq!(const_matcher.match_constant(term, term), Ok(true));
 
-        assert_eq!(const_matcher.arguments.get(&const_parameter_id), Some(&GenericArgument::Constant(term)));
+        assert_eq!(
+            const_matcher.arguments.get(&const_parameter_id),
+            Some(&GenericArgument::Constant(term))
+        );
     }
 
     #[test]
@@ -398,8 +406,9 @@ mod tests {
         let second =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("second semantic store must build: {error:?}"));
 
-        let pattern =
-            first.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("pattern type must build: {error:?}"));
+        let pattern = first
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("pattern type must build: {error:?}"));
 
         let implementation =
             ImplementationSymbolId::Inherent(InherentImplementationSymbolId::from_symbol_id(SymbolId::new(1)));

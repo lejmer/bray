@@ -76,7 +76,11 @@ pub(super) fn local_name(
         return Ok(value.as_str().into());
     }
 
-    Err(ProjectLoadError::invalid_name(manifest_path.to_path_buf(), field, DiagnosticSnippet::of(value)))
+    Err(ProjectLoadError::invalid_name(
+        manifest_path.to_path_buf(),
+        field,
+        DiagnosticSnippet::of(value),
+    ))
 }
 
 pub(super) fn package_identity(
@@ -90,7 +94,11 @@ pub(super) fn package_identity(
         .flatten();
 
     let Some(identity) = identity else {
-        return Err(ProjectLoadError::invalid_name(manifest_path.to_path_buf(), field, DiagnosticSnippet::of(value)));
+        return Err(ProjectLoadError::invalid_name(
+            manifest_path.to_path_buf(),
+            field,
+            DiagnosticSnippet::of(value),
+        ));
     };
 
     if !source_authority.accepts(&identity) {

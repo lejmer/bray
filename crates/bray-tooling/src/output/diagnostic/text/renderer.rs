@@ -136,7 +136,12 @@ fn write_diagnostic_header(
     let heading = format!("{severity} E{:04}", diagnostic.code().raw());
     let message = format!(": {}", diagnostic.message());
 
-    writeln!(writer, "{}{}", color_severity_label(diagnostic.severity(), &heading), color_bright_text(&message))
+    writeln!(
+        writer,
+        "{}{}",
+        color_severity_label(diagnostic.severity(), &heading),
+        color_bright_text(&message)
+    )
 }
 
 fn write_notes(
@@ -199,10 +204,13 @@ mod tests {
 
         let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(3), TextSize::new(4)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidCharacter,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span));
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));
@@ -219,11 +227,17 @@ mod tests {
 
         let duplicate_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(16), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
-                .with_primary_span(duplicate_span)
-                .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate_span));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(16),
+            DiagnosticKind::DeclarationDuplicateName,
+            SeverityKind::Error,
+        )
+        .with_primary_span(duplicate_span)
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::DuplicateDeclaration,
+            duplicate_span,
+        ));
 
         let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
@@ -240,21 +254,26 @@ mod tests {
 
         let duplicate = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(16), TextSize::new(31)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(16), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
-                .with_primary_span(duplicate)
-                .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate))
-                .with_related_location(DiagnosticRelatedLocation::new(
-                    DiagnosticRelatedLocationKind::FirstDeclaration,
-                    first,
-                ))
-                .with_suggestion(DiagnosticSuggestion::manual(DiagnosticSuggestionKind::FormatSource));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(16),
+            DiagnosticKind::DeclarationDuplicateName,
+            SeverityKind::Error,
+        )
+        .with_primary_span(duplicate)
+        .with_arg(DiagnosticArg::declaration_name(bray_testing::diagnostic_name("Point")))
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate))
+        .with_related_location(DiagnosticRelatedLocation::new(
+            DiagnosticRelatedLocationKind::FirstDeclaration,
+            first,
+        ))
+        .with_suggestion(DiagnosticSuggestion::manual(DiagnosticSuggestionKind::FormatSource));
 
         let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
         assert!(
-            output.lines().any(|line| line.contains('^') && line.contains("duplicate declaration")),
+            output
+                .lines()
+                .any(|line| line.contains('^') && line.contains("duplicate declaration")),
             "expected the duplicate-declaration label on a source marker line:\n{output}"
         );
 
@@ -270,11 +289,17 @@ mod tests {
 
         let secondary_span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(4), TextSize::new(6)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                .with_primary_span(primary_span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, primary_span))
-                .with_label(DiagnosticLabel::secondary(DiagnosticLabelKind::NonAsciiIdentifier, secondary_span));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidIdentifier,
+            SeverityKind::Error,
+        )
+        .with_primary_span(primary_span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, primary_span))
+        .with_label(DiagnosticLabel::secondary(
+            DiagnosticLabelKind::NonAsciiIdentifier,
+            secondary_span,
+        ));
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));
@@ -299,10 +324,13 @@ mod tests {
             ),
         );
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidIdentifier,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));
@@ -333,9 +361,12 @@ mod tests {
 
             let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
 
-            let diagnostic =
-                Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                    .with_primary_span(span);
+            let diagnostic = Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::LexicalInvalidIdentifier,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span);
 
             let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
@@ -362,10 +393,13 @@ mod tests {
             ),
         );
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidIdentifier,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
         let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
@@ -391,10 +425,13 @@ mod tests {
         for (start, end) in [(0, 2), (6, 8)] {
             let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(start), TextSize::new(end)));
 
-            let diagnostic =
-                Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
+            let diagnostic = Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::LexicalInvalidIdentifier,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
             let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
@@ -410,14 +447,20 @@ mod tests {
             let sources = file_source_store(source);
             let span = SourceSpan::empty(SourceId::new(0), TextSize::new(offset));
 
-            let diagnostic =
-                Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                    .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
+            let diagnostic = Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::LexicalInvalidIdentifier,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span)
+            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidIdentifier, span));
 
             let output = render(&DiagnosticBag::single(diagnostic), Some(&sources));
 
-            assert!(output.contains(&format!("\x1b[31m{marker}\x1b[0m invalid identifier\n")), "{output}");
+            assert!(
+                output.contains(&format!("\x1b[31m{marker}\x1b[0m invalid identifier\n")),
+                "{output}"
+            );
         }
     }
 
@@ -434,9 +477,12 @@ mod tests {
 
         let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(source_len)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
-                .with_primary_span(span);
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidCharacter,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span);
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));
@@ -474,15 +520,24 @@ mod tests {
             (long_source, TextRange::new(TextSize::new(120), TextSize::new(126))),
             (indented_source, TextRange::new(TextSize::ZERO, indented_len)),
             (varied_indent_source, TextRange::new(TextSize::ZERO, varied_indent_len)),
-            (whitespace_prefix_source, TextRange::new(TextSize::new(200), whitespace_prefix_len)),
-            (separated_markers_source, TextRange::new(TextSize::new(200), separated_markers_len)),
+            (
+                whitespace_prefix_source,
+                TextRange::new(TextSize::new(200), whitespace_prefix_len),
+            ),
+            (
+                separated_markers_source,
+                TextRange::new(TextSize::new(200), separated_markers_len),
+            ),
         ] {
             let sources = file_source_store(&source);
             let span = SourceSpan::new(SourceId::new(0), range);
 
-            let diagnostic =
-                Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidIdentifier, SeverityKind::Error)
-                    .with_primary_span(span);
+            let diagnostic = Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::LexicalInvalidIdentifier,
+                SeverityKind::Error,
+            )
+            .with_primary_span(span);
 
             let bag = DiagnosticBag::single(diagnostic);
             let output = render(&bag, Some(&sources));
@@ -499,9 +554,12 @@ mod tests {
 
         let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::ZERO, TextSize::new(12)));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
-                .with_primary_span(span);
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidCharacter,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span);
 
         let bag = DiagnosticBag::single(diagnostic);
         let output = render(&bag, Some(&sources));

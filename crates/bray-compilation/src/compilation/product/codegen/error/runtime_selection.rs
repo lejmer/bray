@@ -18,11 +18,15 @@ pub(super) fn runtime_selection_failure_kind(
                 Compatibility::PanicAbi => ("runtime_selection_panic_abi_mismatch", Vec::new()),
                 Compatibility::FrameAbi(operation) => (
                     "runtime_selection_frame_abi_mismatch",
-                    vec![key_failure_field("frame_operation", protected_frame_abi_operation(*operation))],
+                    vec![key_failure_field(
+                        "frame_operation",
+                        protected_frame_abi_operation(*operation),
+                    )],
                 ),
-                Compatibility::MissingCapability(capability) => {
-                    ("runtime_selection_missing_capability", vec![key_failure_field("capability", capability.as_str())])
-                }
+                Compatibility::MissingCapability(capability) => (
+                    "runtime_selection_missing_capability",
+                    vec![key_failure_field("capability", capability.as_str())],
+                ),
                 Compatibility::MissingRole(role) => {
                     ("runtime_selection_missing_role", vec![key_failure_field("role", role.as_str())])
                 }
@@ -30,9 +34,12 @@ pub(super) fn runtime_selection_failure_kind(
 
             Kind::RuntimeSelectionIncompatible(failure_detail(reason, context))
         }
-        RuntimeArtifactSelectionError::MissingRoleOwner(role) => Kind::RuntimeSelectionMissingRoleOwner(
-            failure_detail("runtime_selection_missing_role_owner", [key_failure_field("role", role.as_str())]),
-        ),
+        RuntimeArtifactSelectionError::MissingRoleOwner(role) => {
+            Kind::RuntimeSelectionMissingRoleOwner(failure_detail(
+                "runtime_selection_missing_role_owner",
+                [key_failure_field("role", role.as_str())],
+            ))
+        }
         RuntimeArtifactSelectionError::MissingCapabilityOwner(capability) => {
             Kind::RuntimeSelectionMissingCapabilityOwner(failure_detail(
                 "runtime_selection_missing_capability_owner",
@@ -56,7 +63,13 @@ pub(super) fn native_resolution_detail(
                 "native_symbol_duplicate"
             };
 
-            failure_detail(reason, [crate::fact::diagnostic_context::name_field("symbol", symbol.identity())])
+            failure_detail(
+                reason,
+                [crate::fact::diagnostic_context::name_field(
+                    "symbol",
+                    symbol.identity(),
+                )],
+            )
         }
         Error::ConflictingStatic(identity) => identity_failure_detail("native_static_conflict", "static", identity),
         Error::AmbiguousStaticOrder { first, second } => failure_detail(

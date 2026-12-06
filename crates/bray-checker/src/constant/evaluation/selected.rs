@@ -123,8 +123,13 @@ where
 
         let right_value = self.request.semantic_values().constant_value_data(right_value);
 
-        let kind = fold_binary(operation, left_value.kind(), right_value.kind(), self.input.limits().integer_bits())
-            .map_err(|error| EvaluationFailure::operation(expression, diagnostic_operation(operation), error))?;
+        let kind = fold_binary(
+            operation,
+            left_value.kind(),
+            right_value.kind(),
+            self.input.limits().integer_bits(),
+        )
+        .map_err(|error| EvaluationFailure::operation(expression, diagnostic_operation(operation), error))?;
 
         Ok(self.intern_value_term(ty, kind))
     }
@@ -272,9 +277,9 @@ where
                 .collect::<Result<Vec<_>, _>>()
                 .map(ConstantValueKind::array),
             ConstantValueKind::NullableAbsent if children.len() == 1 => Ok(ConstantValueKind::NullableAbsent),
-            ConstantValueKind::NullablePresent(value) if children.len() == 1 => {
-                self.convert_value(expression, &children[0], *value).map(ConstantValueKind::NullablePresent)
-            }
+            ConstantValueKind::NullablePresent(value) if children.len() == 1 => self
+                .convert_value(expression, &children[0], *value)
+                .map(ConstantValueKind::NullablePresent),
             _ => Err(EvaluationFailure::invalid_expression(expression)),
         }
     }
@@ -347,7 +352,9 @@ where
 
         let subject = self.evaluate(subject)?;
 
-        let bounds = structured.slice_bounds().ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
+        let bounds = structured
+            .slice_bounds()
+            .ok_or_else(|| EvaluationFailure::invalid_expression(expression))?;
 
         let lower = bounds.lower().map(|bound| self.evaluate(bound)).transpose()?;
 

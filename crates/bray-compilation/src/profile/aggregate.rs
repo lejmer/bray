@@ -92,8 +92,9 @@ impl ProfileQueryAggregate {
 
         self.evaluation_nanoseconds = self.evaluation_nanoseconds.saturating_add(other.evaluation_nanoseconds);
 
-        self.evaluation_self_nanoseconds =
-            self.evaluation_self_nanoseconds.saturating_add(other.evaluation_self_nanoseconds);
+        self.evaluation_self_nanoseconds = self
+            .evaluation_self_nanoseconds
+            .saturating_add(other.evaluation_self_nanoseconds);
 
         self.evaluation_latency.merge(&other.evaluation_latency);
         self.wait_nanoseconds = self.wait_nanoseconds.saturating_add(other.wait_nanoseconds);

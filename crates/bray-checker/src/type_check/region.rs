@@ -115,7 +115,10 @@ where
             );
         };
 
-        results.insert(bound.origin().source_anchor().syntax(), ResultRegion { owner: *expression, variable, kind });
+        results.insert(
+            bound.origin().source_anchor().syntax(),
+            ResultRegion { owner: *expression, variable, kind },
+        );
     }
 
     let break_variables = collect_break_variables(request, expressions, variables);
@@ -139,7 +142,10 @@ where
         };
 
         let Some(bound) = request.view().expression(*expression) else {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", (*expression));
+            panic!(
+                "bound node {:?} must belong to the committed tree and checked inputs",
+                (*expression)
+            );
         };
 
         let target = match bound {

@@ -74,7 +74,10 @@ impl StorageCleanupRequirements {
     }
 
     pub(crate) fn replacement(&self, access: StorageAccessId) -> AsyncStorageCleanupRequirement {
-        *self.replacements.get(&access).expect("planned assignment retains its destination cleanup")
+        *self
+            .replacements
+            .get(&access)
+            .expect("planned assignment retains its destination cleanup")
     }
 
     pub(crate) fn replacement_accesses(&self) -> impl Iterator<Item = StorageAccessId> + '_ {
@@ -87,14 +90,20 @@ impl StorageCleanupRequirements {
     ) -> impl DoubleEndedIterator<Item = StorageIdentityId> + '_ {
         let abandoned = match scope {
             StorageScope::AbandonedTransfer { value, .. }
-                if self.get(value).is_some_and(|owner| owner.cleanup() != AsyncStorageCleanupRequirement::None) =>
+                if self
+                    .get(value)
+                    .is_some_and(|owner| owner.cleanup() != AsyncStorageCleanupRequirement::None) =>
             {
                 Some(value)
             }
             _ => None,
         };
 
-        self.scopes.get(&scope).into_iter().flat_map(|scope| scope.cleanup.iter().copied()).chain(abandoned)
+        self.scopes
+            .get(&scope)
+            .into_iter()
+            .flat_map(|scope| scope.cleanup.iter().copied())
+            .chain(abandoned)
     }
 
     pub(crate) fn retiring_storage(&self, scope: StorageScope) -> &[StorageIdentityId] {
@@ -142,16 +151,24 @@ where
 
     let mut replacements = BTreeMap::new();
 
-    for plan in
-        storage.access_plans().iter().filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
+    for plan in storage
+        .access_plans()
+        .iter()
+        .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
     {
         let free = requirements.replacement(plan.access()) == AsyncStorageCleanupRequirement::None;
 
-        replacements.entry(plan.expression()).and_modify(|previous| *previous &= free).or_insert(free);
+        replacements
+            .entry(plan.expression())
+            .and_modify(|previous| *previous &= free)
+            .or_insert(free);
     }
 
-    cleanup_free_operations
-        .extend(replacements.into_iter().filter_map(|(expression, free)| free.then_some(expression)));
+    cleanup_free_operations.extend(
+        replacements
+            .into_iter()
+            .filter_map(|(expression, free)| free.then_some(expression)),
+    );
 
     // Lowering secures an owner's cleanup capacity before publishing the constructed value.
     // Static formation admits its materialized owners separately.
@@ -187,8 +204,10 @@ pub(in crate::asynchronous) fn prepare_cleanup<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let requirements =
-        cleanup_shapes.requirements.as_ref().expect("async analysis consumes the prepared storage requirements");
+    let requirements = cleanup_shapes
+        .requirements
+        .as_ref()
+        .expect("async analysis consumes the prepared storage requirements");
 
     let mut cleanup_types = cleanup_shapes
         .storage_cleanup_types
@@ -201,7 +220,11 @@ where
 
     cleanup_types.sort_unstable_by_key(StorageCleanupType::ty);
 
-    (Arc::clone(&requirements.entries), cleanup_types, std::mem::take(&mut cleanup_shapes.diagnostics))
+    (
+        Arc::clone(&requirements.entries),
+        cleanup_types,
+        std::mem::take(&mut cleanup_shapes.diagnostics),
+    )
 }
 
 fn storage_requirements<C>(
@@ -218,7 +241,10 @@ where
 
     for plan in storage.access_plans() {
         if plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment {
-            let ty = storage.access(plan.access()).expect("assignment retains its checked destination").reached_type();
+            let ty = storage
+                .access(plan.access())
+                .expect("assignment retains its checked destination")
+                .reached_type();
 
             if let std::collections::btree_map::Entry::Vacant(entry) = replacements.entry(plan.access()) {
                 entry.insert(cleanup_shapes.requirement(ty)?);

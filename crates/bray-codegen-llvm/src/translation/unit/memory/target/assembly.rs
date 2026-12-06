@@ -79,9 +79,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let normal = self.block(assembly.normal());
 
-        let fallthrough = self.types.context().append_basic_block(self.function, "target.inline_assembly.fallthrough");
+        let fallthrough = self
+            .types
+            .context()
+            .append_basic_block(self.function, "target.inline_assembly.fallthrough");
 
-        let alternates = assembly.alternates().iter().map(|alternate| self.block(*alternate)).collect::<Vec<_>>();
+        let alternates = assembly
+            .alternates()
+            .iter()
+            .map(|alternate| self.block(*alternate))
+            .collect::<Vec<_>>();
 
         let output = self
             .translate_structural_assembly(
@@ -100,7 +107,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.store_value(destination, output, assembly.output_type())?;
         } else {
-            let phi = self.phis.get(parameter).copied().expect("register assembly output parameter has its LLVM phi");
+            let phi = self
+                .phis
+                .get(parameter)
+                .copied()
+                .expect("register assembly output parameter has its LLVM phi");
 
             phi.add_incoming(&[(&output, fallthrough)]);
         }
@@ -214,7 +225,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     ),
                 };
 
-                attributes.push((AttributeLoc::Param(parameter), type_attribute("elementtype", target, self.types)?));
+                attributes.push((
+                    AttributeLoc::Param(parameter),
+                    type_attribute("elementtype", target, self.types)?,
+                ));
             }
 
             parameter_types.push(BasicMetadataTypeEnum::from(argument.get_type()));
@@ -231,9 +245,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             [] => self.types.context().void_type().fn_type(&parameter_types, false),
             [output] => self.types.map(output.ty())?.fn_type(&parameter_types, false),
             outputs => {
-                let fields = outputs.iter().map(|output| self.types.map(output.ty())).collect::<Result<Vec<_>, _>>()?;
+                let fields = outputs
+                    .iter()
+                    .map(|output| self.types.map(output.ty()))
+                    .collect::<Result<Vec<_>, _>>()?;
 
-                self.types.context().struct_type(&fields, false).fn_type(&parameter_types, false)
+                self.types
+                    .context()
+                    .struct_type(&fields, false)
+                    .fn_type(&parameter_types, false)
             }
         };
 
@@ -516,7 +536,10 @@ mod tests {
             InlineAssemblyOperand::new(InlineAssemblyOperandKind::Input, ty, Some(1), Some(1), None, None, None, 7, 5),
         ];
 
-        assert_eq!(assembly_constraints(control, "+{rax},{rax}", &explicit), String::from("={rax},0,{rax}"));
+        assert_eq!(
+            assembly_constraints(control, "+{rax},{rax}", &explicit),
+            String::from("={rax},0,{rax}")
+        );
 
         let input = &explicit[1..];
 
@@ -527,7 +550,10 @@ mod tests {
             let message = bray_testing::panic_payload_text(panic.as_ref());
             let spelling = invalid.trim_matches(|character| character == '{' || character == '}');
 
-            assert!(message.contains(spelling), "panic must retain rejected constraint {invalid:?}: {message}");
+            assert!(
+                message.contains(spelling),
+                "panic must retain rejected constraint {invalid:?}: {message}"
+            );
         }
     }
 
@@ -547,16 +573,22 @@ mod tests {
 
         builder.position_at_end(block);
 
-        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function
+            .get_first_param()
+            .unwrap_or_else(|| panic!("test function must have an input"));
 
         let call = builder
             .build_indirect_call(function_type, assembly, &[input.into()], "assembly")
             .unwrap_or_else(|error| panic!("inline assembly call must build: {error}"));
 
-        let output =
-            call.try_as_basic_value().basic().unwrap_or_else(|| panic!("inline assembly call must have an output"));
+        let output = call
+            .try_as_basic_value()
+            .basic()
+            .unwrap_or_else(|| panic!("inline assembly call must have an output"));
 
-        builder.build_return(Some(&output)).unwrap_or_else(|error| panic!("test return must build: {error}"));
+        builder
+            .build_return(Some(&output))
+            .unwrap_or_else(|error| panic!("test return must build: {error}"));
 
         let ir = module.print_to_string().to_string();
 
@@ -582,7 +614,9 @@ mod tests {
 
         builder.position_at_end(entry);
 
-        let input = function.get_first_param().unwrap_or_else(|| panic!("test function must have an input"));
+        let input = function
+            .get_first_param()
+            .unwrap_or_else(|| panic!("test function must have an input"));
 
         let output = build_callbr(
             &builder,
@@ -610,7 +644,9 @@ mod tests {
 
         builder.position_at_end(alternate);
 
-        builder.build_unreachable().unwrap_or_else(|error| panic!("alternate test block must terminate: {error}"));
+        builder
+            .build_unreachable()
+            .unwrap_or_else(|error| panic!("alternate test block must terminate: {error}"));
 
         builder.position_at_end(normal);
 
@@ -624,7 +660,9 @@ mod tests {
             .build_extract_value(phi.as_basic_value().into_struct_value(), 0, "result")
             .unwrap_or_else(|error| panic!("normal output must extract: {error}"));
 
-        builder.build_return(Some(&result)).unwrap_or_else(|error| panic!("normal continuation must return: {error}"));
+        builder
+            .build_return(Some(&result))
+            .unwrap_or_else(|error| panic!("normal continuation must return: {error}"));
 
         let ir = module.print_to_string().to_string();
 

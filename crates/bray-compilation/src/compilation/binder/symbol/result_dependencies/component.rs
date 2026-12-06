@@ -76,7 +76,10 @@ pub(super) fn infer_component(
         units.insert(callable.clone(), inputs);
     }
 
-    let mut templates = members.iter().map(|callable| (callable.clone(), empty)).collect::<BTreeMap<_, _>>();
+    let mut templates = members
+        .iter()
+        .map(|callable| (callable.clone(), empty))
+        .collect::<BTreeMap<_, _>>();
 
     // Every member can reach every other one, so the component shares one set of target facts.
     let mut targets = bray_symbols::TargetInputs::EMPTY;
@@ -222,7 +225,13 @@ fn body_result_dependencies(
     .with_captured_values(outcomes)
     .with_failure_outcomes(failures)
     .with_possible_effects(previous.effects().iter().chain(checked.effects()).cloned())
-    .with_synchronous_cleanup(previous.synchronous_cleanup().iter().chain(checked.synchronous_cleanup()).cloned())
+    .with_synchronous_cleanup(
+        previous
+            .synchronous_cleanup()
+            .iter()
+            .chain(checked.synchronous_cleanup())
+            .cloned(),
+    )
     .with_normal_completion(previous.normal_completion() || checked.normal_completion())
 }
 

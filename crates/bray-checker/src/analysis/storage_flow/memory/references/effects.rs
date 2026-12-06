@@ -90,8 +90,10 @@ impl State {
         };
 
         if !values.type_is_concrete(ty)
-            && let Some((sources, complete)) =
-                self.values.get(receiver).and_then(super::super::model::ValueBinding::whole_sources)
+            && let Some((sources, complete)) = self
+                .values
+                .get(receiver)
+                .and_then(super::super::model::ValueBinding::whole_sources)
         {
             let uses_captured_value = if complete {
                 sources.iter().any(|source| source != receiver)
@@ -152,7 +154,10 @@ impl State {
             return;
         };
 
-        if effects.iter().any(|effect| matches!(effect, Effect::Unknown | Effect::Invocation { .. })) {
+        if effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::Unknown | Effect::Invocation { .. }))
+        {
             self.invalidate(invalidation, DependencyMutationKind::Write);
         }
 
@@ -335,8 +340,11 @@ impl State {
 
                 let slots = &self.storage_slots;
 
-                let staged =
-                    &mut self.pending.get_mut(&occurrence).expect("private retirement retains its output").payloads;
+                let staged = &mut self
+                    .pending
+                    .get_mut(&occurrence)
+                    .expect("private retirement retains its output")
+                    .payloads;
 
                 if matches!(retirement, BackingRetirement::Performed(_)) {
                     staged.entry(target.clone()).or_default();
@@ -415,7 +423,11 @@ impl State {
         regions: &std::collections::BTreeSet<Target>,
         invalidation: &StorageInvalidation,
     ) {
-        let slots = self.values.keys().chain(self.contents.keys()).collect::<std::collections::BTreeSet<_>>();
+        let slots = self
+            .values
+            .keys()
+            .chain(self.contents.keys())
+            .collect::<std::collections::BTreeSet<_>>();
 
         let affected = slots
             .into_iter()

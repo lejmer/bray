@@ -18,7 +18,9 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 
         let root = workspace::root()?;
 
-        crate::progress::run("Checking compiled fixture source filenames", || check_fixture_source_names(&root))?;
+        crate::progress::run("Checking compiled fixture source filenames", || {
+            check_fixture_source_names(&root)
+        })?;
 
         if check_only {
             crate::progress::run("Checking Rust structural style", || rust_style::check_workspace(&root))?;
@@ -66,7 +68,9 @@ fn collect_invalid_fixture_names(directory: &Path, invalid: &mut Vec<PathBuf>) -
 
         let path = entry.path();
 
-        let kind = entry.file_type().map_err(|error| workspace::io_error("inspect", &path, error))?;
+        let kind = entry
+            .file_type()
+            .map_err(|error| workspace::io_error("inspect", &path, error))?;
 
         if kind.is_dir() {
             if !matches!(entry.file_name().to_str(), Some("build" | "target")) {
@@ -87,26 +91,28 @@ fn collect_invalid_fixture_names(directory: &Path, invalid: &mut Vec<PathBuf>) -
 }
 
 fn is_compiled_source(path: &Path) -> bool {
-    path.extension().and_then(|extension| extension.to_str()).is_some_and(|extension| {
-        matches!(
-            extension.to_ascii_lowercase().as_str(),
-            "bray"
-                | "c"
-                | "cc"
-                | "cpp"
-                | "cxx"
-                | "c++"
-                | "h"
-                | "hh"
-                | "hpp"
-                | "hxx"
-                | "h++"
-                | "rs"
-                | "s"
-                | "asm"
-                | "ll"
-        )
-    })
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            matches!(
+                extension.to_ascii_lowercase().as_str(),
+                "bray"
+                    | "c"
+                    | "cc"
+                    | "cpp"
+                    | "cxx"
+                    | "c++"
+                    | "h"
+                    | "hh"
+                    | "hpp"
+                    | "hxx"
+                    | "h++"
+                    | "rs"
+                    | "s"
+                    | "asm"
+                    | "ll"
+            )
+        })
 }
 
 #[cfg(test)]
@@ -178,7 +184,11 @@ mod tests {
         assert!(lines.windows(2).all(|pair| pair[0] <= pair[1]));
 
         for file in files {
-            let name = Path::new(file).file_name().expect("fixture filename").to_str().expect("UTF-8 test filename");
+            let name = Path::new(file)
+                .file_name()
+                .expect("fixture filename")
+                .to_str()
+                .expect("UTF-8 test filename");
 
             assert!(error.contains(name), "missing invalid filename {file}: {error}");
         }

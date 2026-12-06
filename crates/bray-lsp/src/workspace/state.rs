@@ -176,8 +176,10 @@ impl Workspace {
         let text =
             std::fs::read_to_string(path).map_err(|cause| WorkspaceError::SourceRead { path: path.clone(), cause })?;
 
-        let version =
-            source.version.checked_next().ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
+        let version = source
+            .version
+            .checked_next()
+            .ok_or(WorkspaceError::VersionExhausted { current: source.version.raw() })?;
 
         source.text = text;
         source.version = version;
@@ -210,7 +212,10 @@ impl Workspace {
 
     pub(crate) fn is_current(&self, revision: &CompilationRevision) -> bool {
         self.target == revision.target
-            && self.products.get(&revision.product).is_some_and(|state| state.generation == revision.generation)
+            && self
+                .products
+                .get(&revision.product)
+                .is_some_and(|state| state.generation == revision.generation)
     }
     fn documents_for_products(&self, products: &BTreeSet<ProductIdentity>) -> Vec<DocumentSnapshot> {
         self.documents
@@ -271,7 +276,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
@@ -309,7 +319,10 @@ mod tests {
         assert!(!Arc::ptr_eq(&opened.compilation, &changed.compilation));
 
         assert_eq!(
-            opened.compilation.source(opened.source_id).map(bray_source::SourceSnapshot::text),
+            opened
+                .compilation
+                .source(opened.source_id)
+                .map(bray_source::SourceSnapshot::text),
             Some(fixture.source_text)
         );
 
@@ -335,7 +348,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let main_uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("main source URI should form: {error:?}"));
@@ -478,7 +496,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));

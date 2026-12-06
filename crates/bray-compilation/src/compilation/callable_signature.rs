@@ -18,10 +18,14 @@ impl Compilation {
     ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_symbols::GenericSubstitutionId>>, FactQueryError> {
         let values = binding.semantic_values();
 
-        let owner = binding.containing_symbol(instance.definition().symbol()).map_err(binding_query_error)?;
+        let owner = binding
+            .containing_symbol(instance.definition().symbol())
+            .map_err(binding_query_error)?;
 
         let Some(bray_symbols::AnySymbolId::InherentImplementation(implementation)) = owner else {
-            return Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(instance.substitution())));
+            return Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
+                instance.substitution(),
+            )));
         };
 
         let mut diagnostics = DiagnosticBag::new();
@@ -31,22 +35,34 @@ impl Compilation {
         let data = values.type_data(pattern);
 
         let bray_symbols::TypeData::Named { definition, .. } = data else {
-            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
+            return Ok(bray_diagnostics::DiagnosticResult::new(
+                Some(instance.substitution()),
+                diagnostics,
+            ));
         };
 
         let named_owner =
             bray_symbols::GenericOwnerId::try_new(definition.into_any()).expect("named type is a generic owner");
 
         let named = binding
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(named_owner))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::GenericDeclarationTemplateQuery>::new(
+                named_owner,
+            ))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(named.diagnostics().iter().cloned());
 
         let incoming = values.generic_substitution_data(instance.substitution());
 
-        if !incoming.bindings().iter().any(|binding| named.value().parameters().contains(&binding.parameter())) {
-            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
+        if !incoming
+            .bindings()
+            .iter()
+            .any(|binding| named.value().parameters().contains(&binding.parameter()))
+        {
+            return Ok(bray_diagnostics::DiagnosticResult::new(
+                Some(instance.substitution()),
+                diagnostics,
+            ));
         }
 
         let implementation_owner = bray_symbols::GenericOwnerId::try_new(implementation.into())
@@ -60,8 +76,15 @@ impl Compilation {
 
         diagnostics.add_range(generic.diagnostics().iter().cloned());
 
-        if incoming.bindings().iter().any(|binding| generic.value().parameters().contains(&binding.parameter())) {
-            return Ok(bray_diagnostics::DiagnosticResult::new(Some(instance.substitution()), diagnostics));
+        if incoming
+            .bindings()
+            .iter()
+            .any(|binding| generic.value().parameters().contains(&binding.parameter()))
+        {
+            return Ok(bray_diagnostics::DiagnosticResult::new(
+                Some(instance.substitution()),
+                diagnostics,
+            ));
         }
 
         let open = super::substitution::identity_substitution(values, named_owner, named.value().parameters())?;
@@ -70,8 +93,9 @@ impl Compilation {
             .intern_type(bray_symbols::TypeData::Named { definition: *definition, substitution: open })
             .map_err(FactQueryError::SemanticValueStore)?;
 
-        let actual =
-            values.substitute_type(actual, instance.substitution()).map_err(FactQueryError::SemanticValueStore)?;
+        let actual = values
+            .substitute_type(actual, instance.substitution())
+            .map_err(FactQueryError::SemanticValueStore)?;
 
         let matched = super::implementation::match_implementation_subject(
             implementation.into(),
@@ -143,7 +167,9 @@ impl Compilation {
         let callable = instance.definition().callable_symbol();
 
         let predicates = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                callable,
+            ))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(predicates.diagnostics().iter().cloned());
@@ -269,7 +295,12 @@ mod tests {
         for (subject, construct_result, call, caller_result) in [
             ("Value", "Self", "Value(true)", "Value"),
             ("Value<T>", "Self", "Value<bool>(true)", "Value<bool>"),
-            ("Value<T>", "Result<Self, bool>", "Value<bool>(true)", "Result<Value<bool>, bool>"),
+            (
+                "Value<T>",
+                "Result<Self, bool>",
+                "Value<bool>(true)",
+                "Result<Value<bool>, bool>",
+            ),
         ] {
             let field = if subject == "Value" {
                 "bool"
@@ -301,14 +332,20 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
         }
     }
 
     #[test]
     fn callable_conversions_forget_but_cannot_invent_execution_properties() {
-        for (source_contract, target_contract, valid) in [("executes(total)", "", true), ("", "executes(total)", false)]
-        {
+        for (source_contract, target_contract, valid) in [
+            ("executes(total)", "", true),
+            ("", "executes(total)", false),
+        ] {
             let source = r#"
                 module app;
 
@@ -354,9 +391,11 @@ mod tests {
 
     #[test]
     fn indirect_execution_uses_purity_but_does_not_invent_termination_evidence() {
-        for (supplied, promised, valid) in
-            [("executes(pure)", "pure", true), ("", "pure", false), ("executes(total)", "total", false)]
-        {
+        for (supplied, promised, valid) in [
+            ("executes(pure)", "pure", true),
+            ("", "pure", false),
+            ("executes(total)", "total", false),
+        ] {
             let source = r#"
                 module app;
                 callable Action = func() -> bool SUPPLIED;
@@ -389,7 +428,11 @@ mod tests {
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]

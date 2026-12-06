@@ -53,17 +53,27 @@ pub(crate) struct InspectionSources<'source> {
 
 impl<'source> InspectionSources<'source> {
     pub(crate) fn new(sources: &'source SourceStore) -> Result<Self, TextSizeOverflow> {
-        let line_indices = sources.iter().map(|snapshot| LineIndex::new(snapshot.text())).collect::<Result<_, _>>()?;
+        let line_indices = sources
+            .iter()
+            .map(|snapshot| LineIndex::new(snapshot.text()))
+            .collect::<Result<_, _>>()?;
 
         Ok(Self { sources, line_indices })
     }
 
     fn snapshot_and_index(&self, source_id: bray_source::SourceId) -> (&SourceSnapshot, &LineIndex) {
-        let snapshot = self.sources.get(source_id).expect("retained source anchor must identify a loaded source");
+        let snapshot = self
+            .sources
+            .get(source_id)
+            .expect("retained source anchor must identify a loaded source");
 
         let line_index = self
             .line_indices
-            .get(source_id.to_index().expect("retained source range must have a line index and location"))
+            .get(
+                source_id
+                    .to_index()
+                    .expect("retained source range must have a line index and location"),
+            )
             .expect("retained source range must have a line index and location");
 
         (snapshot, line_index)
@@ -185,7 +195,9 @@ pub(crate) struct InspectionTrivia {
 
 impl InspectionTrivia {
     fn from_trivia(snapshot: &SourceSnapshot, line_index: &LineIndex, trivia: &SyntaxTrivia) -> Self {
-        let text = trivia.text(snapshot.text()).expect("lexed trivia must reference its source text");
+        let text = trivia
+            .text(snapshot.text())
+            .expect("lexed trivia must reference its source text");
 
         let location =
             location_for_range(snapshot, line_index, trivia.range()).expect("lexed trivia must have a source location");
@@ -205,7 +217,10 @@ pub(crate) fn trivia_entries(
     line_index: &LineIndex,
     trivia: &[SyntaxTrivia],
 ) -> Vec<InspectionTrivia> {
-    trivia.iter().map(|trivia| InspectionTrivia::from_trivia(snapshot, line_index, trivia)).collect()
+    trivia
+        .iter()
+        .map(|trivia| InspectionTrivia::from_trivia(snapshot, line_index, trivia))
+        .collect()
 }
 
 pub(crate) fn trivia_summary(leading: &[InspectionTrivia], trailing: &[InspectionTrivia]) -> String {

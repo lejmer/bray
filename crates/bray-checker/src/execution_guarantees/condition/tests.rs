@@ -13,7 +13,9 @@ fn guard_facts(values: &BTreeMap<ExecutionCondition, ExecutionCondition>) -> sup
 #[test]
 fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let claim = ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(1))));
@@ -69,14 +71,19 @@ fn nonidentity_rewrites_keep_unchanged_structure_and_selected_subtrees_shared() 
             unreachable!();
         };
 
-        assert!(Arc::ptr_eq(original, &current), "normalization must keep the selected unchanged claim shared");
+        assert!(
+            Arc::ptr_eq(original, &current),
+            "normalization must keep the selected unchanged claim shared"
+        );
     }
 }
 
 #[test]
 fn many_equalities_never_replace_unknown_values() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     for count in 1..300 {
@@ -169,7 +176,11 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
             assert!(!query(root));
         }
 
-        assert_eq!(visits.get(), depth + 1, "shared subtrees are evaluated once across growing roots");
+        assert_eq!(
+            visits.get(),
+            depth + 1,
+            "shared subtrees are evaluated once across growing roots"
+        );
     }
 
     let pruned =
@@ -179,7 +190,11 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
 
     let selected = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
         LogicalAnd,
-        vec![ExecutionCondition::unknown(), ExecutionCondition::boolean(true)].into(),
+        vec![
+            ExecutionCondition::unknown(),
+            ExecutionCondition::boolean(true),
+        ]
+        .into(),
     ));
 
     let short_circuit = super::observations::memoize_observations(
@@ -194,7 +209,9 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
     assert!(short_circuit(&selected));
 
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let owned = || {
@@ -204,7 +221,10 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
             value = ExecutionCondition::new(crate::ExecutionConditionKind::Constructed(
                 Arc::new(input(0)),
                 Arc::from([
-                    (bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)), value.clone()),
+                    (
+                        bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)),
+                        value.clone(),
+                    ),
                     (bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)), value),
                 ]),
             ));
@@ -232,14 +252,14 @@ fn observation_walks_visit_shared_nodes_without_expanding_the_tree() {
 
 #[test]
 fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() {
-    let referent = Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(
-        SymbolOrdinal::new(0),
-    ))));
+    let referent = Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
+        ValueName::argument(SymbolOrdinal::new(0)),
+    )));
 
     let owned = ExecutionCondition::new(crate::ExecutionConditionKind::Observation {
-        owner: Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(
-            SymbolOrdinal::new(1),
-        )))),
+        owner: Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
+            ValueName::argument(SymbolOrdinal::new(1)),
+        ))),
         contents: Arc::clone(&referent),
         kind: super::ExecutionObservationKind::Owned,
     });
@@ -247,7 +267,11 @@ fn a_shared_snapshot_reached_again_through_a_loan_still_observes_live_storage() 
     // The owned contents are inspected first. The same node is live through the other edge.
     let condition = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
         bray_bound_tree::BoundOperator::LogicalAnd,
-        vec![ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::clone(&referent))), owned].into(),
+        vec![
+            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::clone(&referent))),
+            owned,
+        ]
+        .into(),
     ));
 
     assert!(condition.observes_live_where(|value| value == referent.as_ref(), |_| false));
@@ -277,10 +301,14 @@ fn identity_substitutions_preserve_the_existing_shared_value_and_qualifiers() {
         unreachable!();
     };
 
-    let unrelated =
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(99))));
+    let unrelated = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(
+        SymbolOrdinal::new(99),
+    )));
 
-    for replacements in [BTreeMap::new(), BTreeMap::from([(unrelated.clone(), unrelated)])] {
+    for replacements in [
+        BTreeMap::new(),
+        BTreeMap::from([(unrelated.clone(), unrelated)]),
+    ] {
         for unchanged in [
             value.with_snapshots(&replacements),
             guard_facts(&replacements).apply(&value),
@@ -322,15 +350,25 @@ fn observed_storage_bindings_read_the_same_current_value_as_their_producer() {
 
     let mut symbols = LocalSymbolSnapshotBuilder::new(LocalSymbolRegionId::new(unit.unit().raw()), key);
 
-    let scope =
-        symbols.push_scope(None, LocalScopeBoundary::Root, syntax, syntax.full_range().start()).expect("root scope");
+    let scope = symbols
+        .push_scope(None, LocalScopeBoundary::Root, syntax, syntax.full_range().start())
+        .expect("root scope");
 
     let binding = symbols
-        .push_binding(scope, SymbolName::try_new("entered").expect("binding name"), [syntax], None, false)
+        .push_binding(
+            scope,
+            SymbolName::try_new("entered").expect("binding name"),
+            [syntax],
+            None,
+            false,
+        )
         .expect("observed binding");
 
     let mut builder = StoragePlanBuilder::new(unit.unit(), BoundUnitKind::CallableBody);
-    let identity = builder.push_identity(StorageIdentity::Temporary(expressions[0])).expect("produced storage");
+
+    let identity = builder
+        .push_identity(StorageIdentity::Temporary(expressions[0]))
+        .expect("produced storage");
 
     let access = builder
         .push_access(StorageAccess::new(
@@ -342,7 +380,9 @@ fn observed_storage_bindings_read_the_same_current_value_as_their_producer() {
         ))
         .expect("whole produced value");
 
-    builder.bind(StorageBindingTarget::Local(binding), StorageBinding::Access(access)).expect("observed alias");
+    builder
+        .bind(StorageBindingTarget::Local(binding), StorageBinding::Access(access))
+        .expect("observed alias");
 
     let storage = builder.finish();
     let produced = ExecutionPlace::storage_identity(&storage, identity).expect("producer's current place");
@@ -368,19 +408,30 @@ fn observed_storage_bindings_read_the_same_current_value_as_their_producer() {
 
 #[test]
 fn snapshot_substitution_keeps_one_current_component_overlay() {
-    let input =
-        |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
+    let input = |id| {
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            id,
+        ))))
+    };
 
     let field = |id| bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(id));
 
     let source = ExecutionCondition::constructed(
         input(0),
-        [(field(0), ExecutionCondition::boolean(true)), (field(1), input(1))].into(),
+        [
+            (field(0), ExecutionCondition::boolean(true)),
+            (field(1), input(1)),
+        ]
+        .into(),
     );
 
     let joined = ExecutionCondition::constructed(
         input(0),
-        [(field(0), ExecutionCondition::boolean(true)), (field(1), input(2))].into(),
+        [
+            (field(0), ExecutionCondition::boolean(true)),
+            (field(1), input(2)),
+        ]
+        .into(),
     );
 
     let snapshots = BTreeMap::from([(input(0), source.clone()), (input(2), input(1))]);
@@ -398,10 +449,17 @@ fn snapshot_substitution_keeps_one_current_component_overlay() {
 
     let expected = ExecutionCondition::constructed(
         input(0),
-        [(field(0), ExecutionCondition::boolean(true)), (field(1), ExecutionCondition::boolean(false))].into(),
+        [
+            (field(0), ExecutionCondition::boolean(true)),
+            (field(1), ExecutionCondition::boolean(false)),
+        ]
+        .into(),
     );
 
-    assert_eq!(changed, expected, "the outer overlay replaces overwritten contents and keeps untouched siblings");
+    assert_eq!(
+        changed, expected,
+        "the outer overlay replaces overwritten contents and keeps untouched siblings"
+    );
 
     assert_eq!(
         ExecutionCondition::constructed(source.borrowed(), [(field(1), ExecutionCondition::boolean(false))].into()),
@@ -413,7 +471,9 @@ fn snapshot_substitution_keeps_one_current_component_overlay() {
 #[test]
 fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_distinct() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let predicate = bray_symbols::PredicateSymbolId::from_symbol_id(bray_symbols::SymbolId::new(950));
@@ -430,7 +490,10 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         condition(loan(2, ExecutionCondition::owned_value(input(4), input(1))))
     );
 
-    assert_ne!(condition(loan(2, contents)), condition(loan(2, ExecutionCondition::owned_value(input(0), input(5)))));
+    assert_ne!(
+        condition(loan(2, contents)),
+        condition(loan(2, ExecutionCondition::owned_value(input(0), input(5))))
+    );
 
     let copied = |ordinal| ExecutionCondition::scalar_observation(input(ordinal), ExecutionCondition::boolean(true));
 
@@ -479,7 +542,11 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         ))
     };
 
-    assert_ne!(captured(0), captured(1), "storage propagation retains its actual snapshot coordinates");
+    assert_ne!(
+        captured(0),
+        captured(1),
+        "storage propagation retains its actual snapshot coordinates"
+    );
 
     assert_eq!(
         condition(captured(0).borrowed()),
@@ -545,7 +612,11 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
     let observed = ExecutionCondition::owned_value(input(0), input(1)).captured_value(snapshot.clone());
 
     assert_eq!(ExecutionCondition::owned_value(input(0), observed.clone()), observed);
-    assert_eq!(ExecutionCondition::owned_value(input(2), observed.clone()).owner_identity(), &input(2));
+
+    assert_eq!(
+        ExecutionCondition::owned_value(input(2), observed.clone()).owner_identity(),
+        &input(2)
+    );
 
     let copied = ExecutionCondition::scalar_observation(input(0), input(1)).captured_value(snapshot.clone());
 
@@ -562,9 +633,10 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
     let fresh_snapshot = captured(1).captured_storage().unwrap().clone();
     let fresh = input(3).captured_value(fresh_snapshot.clone());
 
-    for (previous, role) in
-        [(observed, super::ExecutionObservationKind::Owned), (copied, super::ExecutionObservationKind::Scalar)]
-    {
+    for (previous, role) in [
+        (observed, super::ExecutionObservationKind::Owned),
+        (copied, super::ExecutionObservationKind::Scalar),
+    ] {
         let loan = input(7).borrowed().with_referent(previous);
         let updated = loan.with_referent(fresh.clone());
         let reached = updated.current_referent().expect("the loan retains its reached data");
@@ -579,7 +651,10 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
 
     let large = ExecutionCondition::constructed(
         input(1),
-        fields.into_iter().map(|(field, value)| (field, value.captured_value(snapshot.clone()))).collect(),
+        fields
+            .into_iter()
+            .map(|(field, value)| (field, value.captured_value(snapshot.clone())))
+            .collect(),
     );
 
     assert_eq!(
@@ -606,7 +681,11 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
         "publishing unchanged logical data still installs its current physical snapshot"
     );
 
-    assert_eq!(updated.with_referent(captured(1)), updated, "publication of the same paired value stabilizes");
+    assert_eq!(
+        updated.with_referent(captured(1)),
+        updated,
+        "publication of the same paired value stabilizes"
+    );
 
     let callable = crate::test_support::callable_instance(
         bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(960)).into(),
@@ -622,7 +701,11 @@ fn predicate_reference_arguments_keep_referents_owners_and_changed_contents_dist
     let reference = super::ExecutionCallResult::new(crate::test_support::semantic_values(), reference_type);
     let computed = |returned| ExecutionCondition::call(callable, None, [], vec![input(0)], returned);
 
-    assert_eq!(condition(loan(2, computed(Some(reference)))), condition(loan(3, computed(Some(reference)))));
+    assert_eq!(
+        condition(loan(2, computed(Some(reference)))),
+        condition(loan(3, computed(Some(reference))))
+    );
+
     assert_ne!(condition(loan(2, computed(None))), condition(loan(3, computed(None))));
     assert_eq!(computed(Some(reference)).ownership_identity(), None);
     assert_eq!(computed(Some(reference)).borrowed().ownership_identity(), None);
@@ -657,7 +740,9 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
     use bray_bound_tree::BoundOperator;
 
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let variant = |ordinal| bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(ordinal));
@@ -707,14 +792,19 @@ fn retained_disjunctions_reject_only_incompatible_branches() {
 #[test]
 fn projecting_a_stored_reference_preserves_its_independent_referent() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
     let physical = bray_bound_tree::StorageProjection::ProductField(field);
     let logical = StorageProjection::ProductField(field);
 
-    for selected in [input(1).borrowed(), ExecutionCondition::reference_value(input(2).borrowed(), input(1))] {
+    for selected in [
+        input(1).borrowed(),
+        ExecutionCondition::reference_value(input(2).borrowed(), input(1)),
+    ] {
         let contents = ExecutionCondition::constructed(input(0), Arc::from([(physical, selected.clone())]));
         let container = ExecutionCondition::reference_value(input(0).borrowed(), contents);
 
@@ -740,7 +830,11 @@ fn projecting_a_stored_reference_preserves_its_independent_referent() {
     let view = ExecutionCondition::reference_value(input(0).borrowed(), contents);
     let projected = view.project(logical);
 
-    assert_eq!(projected.observation_kind(), Some(crate::execution_guarantees::ExecutionObservationKind::Scalar));
+    assert_eq!(
+        projected.observation_kind(),
+        Some(crate::execution_guarantees::ExecutionObservationKind::Scalar)
+    );
+
     assert_eq!(projected.copied_value(), &input(1));
     assert_ne!(projected.borrowed().owner_identity(), input(1).borrowed().owner_identity());
 }
@@ -748,7 +842,9 @@ fn projecting_a_stored_reference_preserves_its_independent_referent() {
 #[test]
 fn retained_scalar_data_does_not_preserve_its_original_storage_loan_or_owner() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let data = input(0);
@@ -773,14 +869,24 @@ fn retained_scalar_data_does_not_preserve_its_original_storage_loan_or_owner() {
 
     assert!(!stable.preserves(&other));
     stable.preserve_scalar_data(&ExecutionCondition::scalar_observation(input(3), other.clone()));
-    assert!(stable.preserves(&other), "adding retained scalar data invalidates an earlier negative query");
-    assert!(!stable.contains(&other), "retained scalar data still grants no storage authority");
+
+    assert!(
+        stable.preserves(&other),
+        "adding retained scalar data invalidates an earlier negative query"
+    );
+
+    assert!(
+        !stable.contains(&other),
+        "retained scalar data still grants no storage authority"
+    );
 }
 
 #[test]
 fn predicate_substitution_distinguishes_value_reads_from_explicit_loans() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let field = bray_symbols::StructFieldSymbolId::from_symbol_id(bray_symbols::SymbolId::new(900));
@@ -995,7 +1101,10 @@ fn disjoint_ranges_observe_both_descriptors_and_borrowed_extents() {
 
     changed.swap(0, 2);
 
-    assert_ne!(condition(changed).pointer_observations(&spatial), condition(values).pointer_observations(&spatial));
+    assert_ne!(
+        condition(changed).pointer_observations(&spatial),
+        condition(values).pointer_observations(&spatial)
+    );
 }
 
 #[test]
@@ -1075,7 +1184,10 @@ fn borrowed_scalar_contents_retain_storage_authority_and_const_value_semantics()
 
         assert_eq!(condition(unchanged), condition(loan.clone()));
 
-        assert_eq!(condition(changed.clone()), condition(stored(0, ExecutionCondition::boolean(false))));
+        assert_eq!(
+            condition(changed.clone()),
+            condition(stored(0, ExecutionCondition::boolean(false)))
+        );
 
         assert_ne!(condition(loan.clone()), condition(unrelated.clone()));
         assert_eq!(call(loan.clone()), call(unrelated));
@@ -1113,7 +1225,11 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
 
     let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
-    assert_eq!(allocated.clone().project(bray_bound_tree::StorageProjection::OwnedTarget), backing);
+    assert_eq!(
+        allocated.clone().project(bray_bound_tree::StorageProjection::OwnedTarget),
+        backing
+    );
+
     assert_eq!(allocated.clone().project(field), inline.clone().project(field));
 
     let borrowed = allocated.clone().borrowed();
@@ -1141,7 +1257,11 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
     let loan = changed.clone().borrowed().with_referent(observed.clone());
     let read = ExecutionCondition::storage_value(bray_symbols::CapturedValueOperation::Read, vec![loan].into());
 
-    assert_eq!(read, observed, "a read preserves the reached context independently of the loan handle");
+    assert_eq!(
+        read, observed,
+        "a read preserves the reached context independently of the loan handle"
+    );
+
     assert!(read.ownership_identity().is_none());
 
     assert_eq!(
@@ -1172,8 +1292,11 @@ fn aggregate_contents_refresh_does_not_introduce_a_scalar_storage_context() {
 
 #[test]
 fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
-    let input =
-        |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
+    let input = |id| {
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            id,
+        ))))
+    };
 
     let alias = ExecutionCondition::value_alias(input(0), input(1));
 
@@ -1185,7 +1308,12 @@ fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
     numeric.clone().assume(true, &mut ordinary);
 
     assert_ne!(alias.prove_trusted(&BTreeSet::new(), &ordinary), Some(true));
-    assert_eq!(ExecutionCondition::value_alias(input(0), input(0)), ExecutionCondition::boolean(true));
+
+    assert_eq!(
+        ExecutionCondition::value_alias(input(0), input(0)),
+        ExecutionCondition::boolean(true)
+    );
+
     assert_eq!(ExecutionCondition::value_alias(input(1), input(0)), alias);
     assert!(alias.ownership_identity().is_none());
 
@@ -1212,15 +1340,25 @@ fn data_aliases_preserve_identity_without_assuming_numeric_equality() {
 
         let bindings = equalities(&ordinary);
 
-        assert_eq!(input(0).with_equalities(&bindings) == input(1).with_equalities(&bindings), condition == alias);
-        assert_eq!(alias.prove_trusted(&BTreeSet::new(), &ordinary), (condition == alias).then_some(true));
+        assert_eq!(
+            input(0).with_equalities(&bindings) == input(1).with_equalities(&bindings),
+            condition == alias
+        );
+
+        assert_eq!(
+            alias.prove_trusted(&BTreeSet::new(), &ordinary),
+            (condition == alias).then_some(true)
+        );
     }
 }
 
 #[test]
 fn structural_rewrites_preserve_initialized_nullable_contents() {
-    let input =
-        |id| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(id))));
+    let input = |id| {
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            id,
+        ))))
+    };
 
     let nullable = bray_bound_tree::StorageProjection::NullableValue;
     let source = input(0).present();
@@ -1246,7 +1384,13 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
     .expect("identity remapping is infallible");
 
     assert_eq!(mapped, captured);
-    assert!(captured.owned_components().any(|value| matches!(value.kind(), crate::ExecutionConditionKind::Present(_))));
+
+    assert!(
+        captured
+            .owned_components()
+            .any(|value| matches!(value.kind(), crate::ExecutionConditionKind::Present(_)))
+    );
+
     assert_eq!(captured.project(nullable), input(1).project(nullable));
 
     let predicate = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidWrite");
@@ -1269,10 +1413,9 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
         .expect("the formal argument belongs to the test store");
 
     let payload = values
-        .intern_constant_term(bray_symbols::ConstantTermData::Projection(bray_symbols::ConstantProjection::new(
-            argument,
-            bray_symbols::ConstantProjectionKind::NullableValue,
-        )))
+        .intern_constant_term(bray_symbols::ConstantTermData::Projection(
+            bray_symbols::ConstantProjection::new(argument, bray_symbols::ConstantProjectionKind::NullableValue),
+        ))
         .expect("the payload belongs to the test store");
 
     let term = values
@@ -1288,7 +1431,9 @@ fn structural_rewrites_preserve_initialized_nullable_contents() {
 #[test]
 fn tagged_snapshot_reanchors_only_known_owned_payloads() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let variant = bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(910));
@@ -1307,7 +1452,12 @@ fn tagged_snapshot_reanchors_only_known_owned_payloads() {
 
     let source = ExecutionCondition::constructed(
         tag,
-        [(field(911), input(1)), (field(912), loan.clone()), (field(913), ExecutionCondition::unknown())].into(),
+        [
+            (field(911), input(1)),
+            (field(912), loan.clone()),
+            (field(913), ExecutionCondition::unknown()),
+        ]
+        .into(),
     );
 
     let snapshot = |identity| {
@@ -1317,7 +1467,12 @@ fn tagged_snapshot_reanchors_only_known_owned_payloads() {
     let moved = snapshot(input(0));
 
     assert_eq!(moved.known_variant(), Some(variant));
-    assert_eq!(moved.clone().project(field(911)).owner_identity(), input(0).project(field(911)).owner_identity());
+
+    assert_eq!(
+        moved.clone().project(field(911)).owner_identity(),
+        input(0).project(field(911)).owner_identity()
+    );
+
     assert_eq!(moved.clone().project(field(912)), loan);
     assert_eq!(moved.clone().project(field(913)), ExecutionCondition::unknown());
     assert_eq!(moved.clone().project(field(914)), ExecutionCondition::unknown());
@@ -1370,7 +1525,9 @@ fn republishing_a_captured_nullable_payload_keeps_its_reference() {
     };
 
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let payload = input(1).borrowed();
@@ -1382,8 +1539,9 @@ fn republishing_a_captured_nullable_payload_keeps_its_reference() {
     let mut plan = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
     let mut target = |index: usize| {
-        let id =
-            plan.push_identity(StorageIdentity::Temporary(expressions[index])).expect("fixture target has storage");
+        let id = plan
+            .push_identity(StorageIdentity::Temporary(expressions[index]))
+            .expect("fixture target has storage");
 
         StorageTarget::storage(StoragePath::root(id))
     };
@@ -1405,20 +1563,36 @@ fn republishing_a_captured_nullable_payload_keeps_its_reference() {
     let selected = enclosing.clone().project(field).captured_value(capture);
     let published = enclosing.with_component(&[field], selected);
     let projected = published.clone().project(field);
-    let stored = projected.nullable_payload_snapshot().expect("the projection selects the stored payload");
+
+    let stored = projected
+        .nullable_payload_snapshot()
+        .expect("the projection selects the stored payload");
 
     assert_eq!(stored.owner_identity(), payload.owner_identity());
-    assert_eq!(stored.captured_storage().and_then(StorageCapturedValue::known_address), Some(&reached));
+
+    assert_eq!(
+        stored.captured_storage().and_then(StorageCapturedValue::known_address),
+        Some(&reached)
+    );
+
     assert_eq!(published.with_component(&[field], projected.clone()), published);
 
     let destination = ExecutionCondition::constructed(input(2), [(field, input(3))].into())
         .captured_value(StorageCapturedValue::new(target(2), StorageCapturedTransition::default()));
 
     let copied = destination.with_component(&[field], projected);
-    let capture = copied.captured_storage().expect("destination retains its independent capture").project(field);
+
+    let capture = copied
+        .captured_storage()
+        .expect("destination retains its independent capture")
+        .project(field);
 
     assert_eq!(capture.known_address(), Some(&reached));
-    assert_eq!(copied.project(field).into_component_data().owner_identity(), payload.owner_identity());
+
+    assert_eq!(
+        copied.project(field).into_component_data().owner_identity(),
+        payload.owner_identity()
+    );
 }
 
 #[test]
@@ -1458,7 +1632,11 @@ fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
         identity.clone(),
         ExecutionCondition::constructed(
             contents.clone(),
-            [(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)), marker.clone())].into(),
+            [(
+                bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)),
+                marker.clone(),
+            )]
+            .into(),
         ),
     );
 
@@ -1466,7 +1644,10 @@ fn changed_contents_do_not_reuse_unlisted_components_from_carrier_identity() {
 
     assert_eq!(value.clone().project(first), contents.clone().project(first));
 
-    assert_eq!(value.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1))), marker);
+    assert_eq!(
+        value.clone().project(StorageProjection::TupleElement(SymbolOrdinal::new(1))),
+        marker
+    );
 
     assert_eq!(
         value.project(StorageProjection::NullableValue).project(first),
@@ -1556,7 +1737,9 @@ fn observation_paths_distinguish_contents_from_containing_identity() {
 #[test]
 fn data_reached_through_a_loan_is_borrowed_through_that_loan() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let loan = input(0).borrowed();
@@ -1606,8 +1789,10 @@ fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
 
     let descriptor = unrelated.clone();
 
-    let reached =
-        super::RetainedSnapshots::from_iter([ExecutionCondition::reference_value(descriptor.clone(), field.clone())]);
+    let reached = super::RetainedSnapshots::from_iter([ExecutionCondition::reference_value(
+        descriptor.clone(),
+        field.clone(),
+    )]);
 
     assert!(reached.retains_witness_carrier(&descriptor, |referent| referent == &field));
     assert!(!reached.retains_witness_carrier(&descriptor, |referent| referent == &unrelated));
@@ -1617,7 +1802,9 @@ fn retained_borrow_paths_do_not_retain_the_referents_ownership() {
 #[test]
 fn predicate_observations_read_nested_reference_context_without_changing_carriers() {
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let owner = input(0);
@@ -1712,7 +1899,10 @@ fn boolean_proofs_keep_decisive_operands_without_equating_unknowns() {
         }
     }
 
-    for (operator, truth) in [(BoundOperator::LogicalOr, true), (BoundOperator::LogicalAnd, false)] {
+    for (operator, truth) in [
+        (BoundOperator::LogicalOr, true),
+        (BoundOperator::LogicalAnd, false),
+    ] {
         let other =
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(1))));
 
@@ -1743,7 +1933,10 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
 
     let nested = StorageProjection::TupleElement(SymbolOrdinal::new(1));
 
-    for first in [StorageProjection::TupleElement(SymbolOrdinal::new(0)), StorageProjection::NullableValue] {
+    for first in [
+        StorageProjection::TupleElement(SymbolOrdinal::new(0)),
+        StorageProjection::NullableValue,
+    ] {
         let path = [first, nested];
         let value = original.clone().project(first).project(nested);
 
@@ -1753,7 +1946,10 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
 
         assert_ne!(changed, original);
 
-        assert_eq!(changed.clone().project(first).project(nested), ExecutionCondition::boolean(true));
+        assert_eq!(
+            changed.clone().project(first).project(nested),
+            ExecutionCondition::boolean(true)
+        );
 
         let updated = changed.with_component(&path, ExecutionCondition::boolean(false));
         let expected = original.with_component(&path, ExecutionCondition::boolean(false));
@@ -1774,12 +1970,20 @@ fn repeated_component_observation_keeps_the_original_snapshot() {
 fn anonymous_aggregate_contents_do_not_establish_an_observation_identity() {
     let anonymous = ExecutionCondition::constructed(
         ExecutionCondition::unknown(),
-        [(bray_bound_tree::StorageProjection::OwnedTarget, ExecutionCondition::boolean(true))].into(),
+        [(
+            bray_bound_tree::StorageProjection::OwnedTarget,
+            ExecutionCondition::boolean(true),
+        )]
+        .into(),
     );
 
     let changed = ExecutionCondition::constructed(
         anonymous.clone(),
-        [(bray_bound_tree::StorageProjection::OwnedTarget, ExecutionCondition::boolean(false))].into(),
+        [(
+            bray_bound_tree::StorageProjection::OwnedTarget,
+            ExecutionCondition::boolean(false),
+        )]
+        .into(),
     );
 
     assert_eq!(anonymous.owner_identity(), changed.owner_identity());
@@ -1814,7 +2018,10 @@ fn ordinary_compound_evidence_cannot_supply_a_trusted_occurrence() {
 
         let ordinary = BTreeSet::from([(condition.clone(), true)]);
 
-        assert_eq!(condition.prove_trusted(&BTreeSet::new(), &ordinary), (!qualified).then_some(true));
+        assert_eq!(
+            condition.prove_trusted(&BTreeSet::new(), &ordinary),
+            (!qualified).then_some(true)
+        );
     }
 }
 
@@ -1846,8 +2053,14 @@ fn entry_evidence_preserves_authority_and_live_observation_boundaries() {
 
     for (condition, captured) in [
         (input.clone(), false),
-        (ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input.clone()))), true),
-        (ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(input.clone()))), true),
+        (
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input.clone()))),
+            true,
+        ),
+        (
+            ExecutionCondition::new(crate::ExecutionConditionKind::Borrowed(Arc::new(input.clone()))),
+            true,
+        ),
     ] {
         let entry = ExecutionCondition::new(crate::ExecutionConditionKind::Entry {
             condition: Arc::new(condition.clone()),
@@ -1870,9 +2083,10 @@ fn boolean_constants_normalize_symbolic_completion_implications() {
 
     let subject = ExecutionCondition::result();
 
-    for (operator, identity, absorbing) in
-        [(BoundOperator::LogicalAnd, true, false), (BoundOperator::LogicalOr, false, true)]
-    {
+    for (operator, identity, absorbing) in [
+        (BoundOperator::LogicalAnd, true, false),
+        (BoundOperator::LogicalOr, false, true),
+    ] {
         for reversed in [false, true] {
             let mut operands = vec![subject.clone(), ExecutionCondition::boolean(identity)];
 
@@ -1888,7 +2102,10 @@ fn boolean_constants_normalize_symbolic_completion_implications() {
                 operands.reverse();
             }
 
-            assert_eq!(ExecutionCondition::operation(operator, operands), ExecutionCondition::boolean(absorbing));
+            assert_eq!(
+                ExecutionCondition::operation(operator, operands),
+                ExecutionCondition::boolean(absorbing)
+            );
         }
     }
 }
@@ -1903,11 +2120,18 @@ fn owned_renaming_reaches_compact_input_fields_without_equating_borrows() {
     let replacement = ExecutionCondition::result().project(first);
     let specific = ExecutionCondition::result().project(second);
 
-    let replacements = [(root.clone(), replacement.clone()), (root.clone().project(first), specific.clone())].into();
+    let replacements = [
+        (root.clone(), replacement.clone()),
+        (root.clone().project(first), specific.clone()),
+    ]
+    .into();
 
     for (subject, expected) in [
         (root.clone().project(second).borrowed(), replacement.project(second).borrowed()),
-        (root.project(first).project(second).borrowed(), specific.project(second).borrowed()),
+        (
+            root.project(first).project(second).borrowed(),
+            specific.project(second).borrowed(),
+        ),
     ] {
         assert_eq!(subject.with_joined_values(&replacements, &replacements), expected);
 
@@ -1938,7 +2162,10 @@ fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
                 bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)),
                 ExecutionCondition::boolean(true),
             ),
-            (bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)), unchanged.clone()),
+            (
+                bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)),
+                unchanged.clone(),
+            ),
         ]
         .into(),
     );
@@ -1947,7 +2174,10 @@ fn predecessor_snapshots_do_not_expand_their_surviving_owner_recursively() {
 
     assert_eq!(owner.clone().with_snapshots(&snapshots), snapshot);
 
-    assert_eq!(owner.project(first).with_snapshots(&snapshots), ExecutionCondition::boolean(true));
+    assert_eq!(
+        owner.project(first).with_snapshots(&snapshots),
+        ExecutionCondition::boolean(true)
+    );
 
     assert_eq!(unchanged.with_snapshots(&snapshots), unchanged);
 }
@@ -2006,7 +2236,9 @@ fn boolean_publication_forgets_local_atoms_under_both_polarities() {
     use bray_bound_tree::BoundOperator::{LogicalAnd, LogicalNot, LogicalOr};
 
     let input = |ordinal| {
-        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(ordinal))))
+        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::argument(SymbolOrdinal::new(
+            ordinal,
+        ))))
     };
 
     let left = input(0);
@@ -2048,7 +2280,11 @@ fn boolean_publication_forgets_local_atoms_under_both_polarities() {
         };
 
         assert!(premise.implies(&projected), "{premise:?} must imply {projected:?}");
-        assert_eq!(projected.prove_trusted(&BTreeSet::new(), &BTreeSet::from([(premise, true)])), Some(true));
+
+        assert_eq!(
+            projected.prove_trusted(&BTreeSet::new(), &BTreeSet::from([(premise, true)])),
+            Some(true)
+        );
     }
 }
 
@@ -2065,8 +2301,10 @@ fn boolean_publication_visits_a_repeated_part_once() {
         Arc::new(atom.clone()),
     ));
 
-    let mut relation =
-        ExecutionCondition::new(crate::ExecutionConditionKind::Operation(LogicalAnd, vec![atom.clone(), local].into()));
+    let mut relation = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
+        LogicalAnd,
+        vec![atom.clone(), local].into(),
+    ));
 
     for index in 0..10 {
         relation = ExecutionCondition::new(crate::ExecutionConditionKind::Operation(
@@ -2083,7 +2321,10 @@ fn boolean_publication_visits_a_repeated_part_once() {
         matches!(condition.kind(), crate::ExecutionConditionKind::Input(_)).then(|| condition.clone())
     });
 
-    assert_eq!(projected, atom, "forgetting the local conjunct retains the portable consequence");
+    assert_eq!(
+        projected, atom,
+        "forgetting the local conjunct retains the portable consequence"
+    );
 }
 
 #[test]

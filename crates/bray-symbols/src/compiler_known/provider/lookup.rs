@@ -69,9 +69,9 @@ impl CompilerKnownSymbolProvider {
         name: &str,
         is_accessible: impl FnMut(AnySymbolId, MemberVisibility) -> bool,
     ) -> MemberLookupResult<AnySymbolId> {
-        self.member_indexes
-            .get(&owner)
-            .map_or(MemberLookupResult::NotFound, |index| index.lookup_with_access(name, is_accessible))
+        self.member_indexes.get(&owner).map_or(MemberLookupResult::NotFound, |index| {
+            index.lookup_with_access(name, is_accessible)
+        })
     }
 }
 
@@ -96,7 +96,10 @@ pub(super) fn internal_types(provider: &CompilerKnownSymbolProvider) -> BTreeMap
 
         let name = member_name(surface, symbol.kind()).expect("compiler-known hidden type has a declaration name");
 
-        assert!(types.insert(name.clone(), ty).is_none(), "compiler-owned hidden type names are unique: {name:?}");
+        assert!(
+            types.insert(name.clone(), ty).is_none(),
+            "compiler-owned hidden type names are unique: {name:?}"
+        );
     }
 
     types

@@ -362,12 +362,19 @@ impl CallableParameterDefaultSurface {
         behavior: RuntimeDefaultBehavior,
         template: RuntimeDefaultTemplateReference,
     ) -> Self {
-        let inputs = receiver
-            .map(RuntimeDefaultProviderInput::Receiver)
-            .into_iter()
-            .chain(earlier_parameters.into_iter().map(RuntimeDefaultProviderInput::EarlierParameter));
+        let inputs = receiver.map(RuntimeDefaultProviderInput::Receiver).into_iter().chain(
+            earlier_parameters
+                .into_iter()
+                .map(RuntimeDefaultProviderInput::EarlierParameter),
+        );
 
-        Self(RuntimeDefaultSurfaceData::new(inputs, generic_context, result, behavior, template))
+        Self(RuntimeDefaultSurfaceData::new(
+            inputs,
+            generic_context,
+            result,
+            behavior,
+            template,
+        ))
     }
 }
 
@@ -524,19 +531,28 @@ mod tests {
 
         assert_eq!(
             surface.inputs(),
-            &[RuntimeDefaultProviderInput::Receiver(receiver), RuntimeDefaultProviderInput::EarlierParameter(earlier),]
+            &[
+                RuntimeDefaultProviderInput::Receiver(receiver),
+                RuntimeDefaultProviderInput::EarlierParameter(earlier),
+            ]
         );
 
         assert!(surface.generic_context().parameters().is_empty());
         assert_eq!(surface.result(), result);
 
-        assert_eq!(surface.behavior().ownership(), RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared));
+        assert_eq!(
+            surface.behavior().ownership(),
+            RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
+        );
 
         assert_eq!(surface.behavior().effects(), &[effect]);
         assert_eq!(surface.behavior().capabilities(), &[capability]);
         assert_eq!(surface.behavior().trusted_obligations(), &[trusted]);
 
-        assert_eq!(surface.behavior().lifecycle_obligations(), &[LifecycleObligationKind::Finalization]);
+        assert_eq!(
+            surface.behavior().lifecycle_obligations(),
+            &[LifecycleObligationKind::Finalization]
+        );
 
         assert_eq!(surface.behavior().dependency_contract(), dependencies);
         assert_eq!(surface.template_reference(), &interface_template());
@@ -593,7 +609,10 @@ mod tests {
 
         assert!(
             RuntimeDefaultGenericContext::generic(
-                [GenericParameterSymbolId::from(parameter), GenericParameterSymbolId::from(parameter),],
+                [
+                    GenericParameterSymbolId::from(parameter),
+                    GenericParameterSymbolId::from(parameter),
+                ],
                 substitution,
             )
             .is_none()

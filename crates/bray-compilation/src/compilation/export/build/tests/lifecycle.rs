@@ -85,7 +85,11 @@ fn imported_static_initializer_keeps_forwarded_static_borrows() {
         .imported_symbol_skeleton_result()
         .unwrap_or_else(|error| panic!("imported skeleton must publish: {error:?}"));
 
-    let statics = imported.value().as_deref().unwrap_or_else(|| panic!("provider skeleton must exist")).statics();
+    let statics = imported
+        .value()
+        .as_deref()
+        .unwrap_or_else(|| panic!("provider skeleton must exist"))
+        .statics();
 
     let [copy, root] = statics else {
         panic!("provider must export two static declarations");
@@ -152,9 +156,11 @@ fn imported_finalizers_use_verified_entry_conditions() {
 
         let provider = compilation(&provider_source);
 
-        for (condition, operation, completed) in
-            [("value.ready", "", true), ("!value.ready", "", false), ("value.ready", "value.ready = false;", false)]
-        {
+        for (condition, operation, completed) in [
+            ("value.ready", "", true),
+            ("!value.ready", "", false),
+            ("value.ready", "value.ready = false;", false),
+        ] {
             let consumer = execution_consumer(
                 &provider,
                 &format!(
@@ -178,7 +184,14 @@ fn imported_finalizers_use_verified_entry_conditions() {
 
             let lowered = crate::test_support::source_function_lowering(&consumer, "root");
 
-            assert!(lowered.value().as_ref().expect("fixture optional value must be present").mir().is_some());
+            assert!(
+                lowered
+                    .value()
+                    .as_ref()
+                    .expect("fixture optional value must be present")
+                    .mir()
+                    .is_some()
+            );
         }
     }
 }
@@ -359,8 +372,10 @@ fn imported_finalizer_success_requires_its_certified_guarded_domain() {
 
         assert!(removed > 0, "provider must publish its checked result proof");
 
-        let semantics =
-            original.semantics().clone().with_contracts(original.semantics().constraints().iter().cloned(), contracts);
+        let semantics = original
+            .semantics()
+            .clone()
+            .with_contracts(original.semantics().constraints().iter().cloned(), contracts);
 
         assert!(
             PackageInterfaceExportBundle::try_new(
@@ -418,7 +433,11 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
         )],
     );
 
-    assert!(baseline.check_diagnostics().is_empty(), "baseline: {:?}", baseline.check_diagnostics());
+    assert!(
+        baseline.check_diagnostics().is_empty(),
+        "baseline: {:?}",
+        baseline.check_diagnostics()
+    );
 
     let representations = original
         .semantics()
@@ -477,7 +496,9 @@ fn imported_union_cleanup_retains_members_without_exported_field_identities() {
 
     let key = source_function_body_key(&consumer, "partial");
 
-    let analysis = consumer.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+    let analysis = consumer
+        .async_analysis(key.clone())
+        .expect("fixture callable must complete async analysis");
 
     assert!(analysis.value().storage_requirements().iter().filter_map(|requirement| requirement.parts()).flatten().any(|part| {
         part.projections().iter().any(|projection| matches!(projection.projection(), bray_bound_tree::StorageCleanupProjectionKind::UnionPayloadElement { ordinal, .. } if ordinal.raw() == 1))
@@ -560,8 +581,9 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
         .decode_identity_surface()
         .unwrap_or_else(|error| panic!("static identity surface must decode: {error:?}"));
 
-    let semantics =
-        validated.decode_semantics(&surface).unwrap_or_else(|error| panic!("static semantics must decode: {error:?}"));
+    let semantics = validated
+        .decode_semantics(&surface)
+        .unwrap_or_else(|error| panic!("static semantics must decode: {error:?}"));
 
     assert_eq!(
         semantics
@@ -573,11 +595,20 @@ fn public_static_initializers_round_trip_as_checked_source_templates() {
         4
     );
 
-    assert!(semantics.declaration_templates().iter().map(|declaration| declaration.template()).any(|template| {
-        template.nodes().iter().any(|node| {
-            matches!(node.operation(), InterfaceCheckedTemplateOperation::Declaration { substitution: Some(_), .. })
-        })
-    }));
+    assert!(
+        semantics
+            .declaration_templates()
+            .iter()
+            .map(|declaration| declaration.template())
+            .any(|template| {
+                template.nodes().iter().any(|node| {
+                    matches!(
+                        node.operation(),
+                        InterfaceCheckedTemplateOperation::Declaration { substitution: Some(_), .. }
+                    )
+                })
+            })
+    );
 
     assert_eq!(
         semantics
@@ -618,7 +649,11 @@ fn generic_container_lifecycle_bodies_publish_executable_templates() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let bundle = export(&compilation);
 
@@ -718,7 +753,11 @@ fn aggregate_static_initializers_export_for_source_independent_consumers() {
 
     assert!(consumer.check_diagnostics().is_empty(), "{:#?}", consumer.check_diagnostics());
 
-    let values = [("stored_value", vec![39, 38, 37]), ("generic_value", vec![43, 42, 41]), ("atomic_value", vec![0])];
+    let values = [
+        ("stored_value", vec![39, 38, 37]),
+        ("generic_value", vec![43, 42, 41]),
+        ("atomic_value", vec![0]),
+    ];
 
     for (function, expected) in values {
         let key = source_function_body_key(&consumer, function);
@@ -763,8 +802,9 @@ fn static_initializer_evaluation(
         })
         .unwrap_or_else(|| panic!("{function} must select an static"));
 
-    let instance =
-        reference.closed_instance().unwrap_or_else(|| panic!("{function} must select a closed static instance"));
+    let instance = reference
+        .closed_instance()
+        .unwrap_or_else(|| panic!("{function} must select a closed static instance"));
 
     let result_type = semantics
         .result()
@@ -798,8 +838,9 @@ fn static_initializer_value(consumer: &Compilation, function: &str) -> ConstantV
 }
 
 fn collect_integer_constants(compilation: &Compilation, value: ConstantValueId, integers: &mut Vec<u64>) {
-    let values =
-        compilation.semantic_value_store().unwrap_or_else(|error| panic!("semantic values must load: {error:?}"));
+    let values = compilation
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("semantic values must load: {error:?}"));
 
     let value = values.constant_value_data(value);
 
@@ -821,7 +862,12 @@ fn imported_inherent_constructor_self_resolves_with_its_generic_subject() {
     for (subject, construct_result, call, caller_result) in [
         ("Value", "Self", "Value(true)", "Value"),
         ("Value<T>", "Self", "Value<bool>(true)", "Value<bool>"),
-        ("Value<T>", "Result<Self, bool>", "Value<bool>(true)", "Result<Value<bool>, bool>"),
+        (
+            "Value<T>",
+            "Result<Self, bool>",
+            "Value<bool>(true)",
+            "Result<Value<bool>, bool>",
+        ),
     ] {
         let field = if subject == "Value" {
             "bool"
@@ -852,7 +898,11 @@ fn imported_inherent_constructor_self_resolves_with_its_generic_subject() {
 
         let provider = compilation(&source);
 
-        assert!(provider.check_diagnostics().is_empty(), "{source}: {:?}", provider.check_diagnostics());
+        assert!(
+            provider.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            provider.check_diagnostics()
+        );
 
         let call = call.replacen("Value", "example.package.api.Value", 1);
         let caller_result = caller_result.replacen("Value", "example.package.api.Value", 1);
@@ -868,7 +918,11 @@ fn imported_inherent_constructor_self_resolves_with_its_generic_subject() {
             ),
         );
 
-        assert!(consumer.check_diagnostics().is_empty(), "{source}: {:?}", consumer.check_diagnostics());
+        assert!(
+            consumer.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            consumer.check_diagnostics()
+        );
     }
 }
 
@@ -904,9 +958,13 @@ fn source_and_imported_scope_lifecycle_self_matches_the_concrete_generic_subject
     for compilation in [&provider, &consumer] {
         let key = source_function_body_key(compilation, "caller");
 
-        let bound = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let bound = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
-        let types = compilation.expression_types(key).expect("fixture callable must complete expression typing");
+        let types = compilation
+            .expression_types(key)
+            .expect("fixture callable must complete expression typing");
 
         let ty = bound
             .value()
@@ -989,15 +1047,19 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
         for compilation in [&source, &imported] {
             let key = source_function_body_key(compilation, "caller");
 
-            let bound = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+            let bound = compilation
+                .bound_unit(key.clone())
+                .expect("fixture callable must bind successfully");
 
-            let types =
-                compilation.expression_types(key.clone()).expect("fixture callable must complete expression typing");
+            let types = compilation
+                .expression_types(key.clone())
+                .expect("fixture callable must complete expression typing");
 
             let patterns = compilation.patterns(key.clone()).expect("fixture `patterns` call must succeed");
 
-            let selections =
-                compilation.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
+            let selections = compilation
+                .semantic_selections(key.clone())
+                .expect("fixture callable must have semantic selections");
 
             let scoped = selections
                 .value()
@@ -1023,7 +1085,9 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
 
                 assert!(patterns.diagnostics().is_empty(), "{:?}", patterns.diagnostics());
 
-                let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+                let storage = compilation
+                    .storage_plan(key.clone())
+                    .expect("fixture callable must have a storage plan");
 
                 assert!(storage.diagnostics().is_empty(), "{:?}", storage.diagnostics());
 
@@ -1039,12 +1103,20 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
 
                 assert_eq!(provenance.definition_node(), Some(pattern.into()));
 
-                let pattern_node = bound.value().view().pattern(pattern).expect("fixture `pattern` call must succeed");
+                let pattern_node = bound
+                    .value()
+                    .view()
+                    .pattern(pattern)
+                    .expect("fixture `pattern` call must succeed");
 
                 assert_eq!(pattern_node.mode(), bray_bound_tree::BoundPatternMode::Scoped);
 
                 assert_eq!(
-                    patterns.value().pattern(pattern).expect("fixture `pattern` call must succeed").operation(),
+                    patterns
+                        .value()
+                        .pattern(pattern)
+                        .expect("fixture `pattern` call must succeed")
+                        .operation(),
                     bray_bound_tree::PatternOperation::Observe
                 );
 
@@ -1067,7 +1139,10 @@ fn scoped_capability_annotations_do_not_select_enter_in_source_or_imported_inter
                 let owners = bray_bound_tree::StorageScopeOwners::collect(bound.value())
                     .expect("fixture `bray_bound_tree::StorageScopeOwners::collect` call must succeed");
 
-                assert_eq!(owners.identity_scope(storage.value(), identity), Some(expression.blocks()[0].into()));
+                assert_eq!(
+                    owners.identity_scope(storage.value(), identity),
+                    Some(expression.blocks()[0].into())
+                );
             } else {
                 assert!(
                     patterns
@@ -1234,15 +1309,25 @@ fn imported_inactive_futures_retain_capture_cleanup_suspensions() {
     let discard = skeleton
         .functions()
         .iter()
-        .find(|function| skeleton.member_name(function.id().into()).is_some_and(|name| name.as_str() == "discard"))
+        .find(|function| {
+            skeleton
+                .member_name(function.id().into())
+                .is_some_and(|name| name.as_str() == "discard")
+        })
         .expect("the provider exports discard");
 
-    let symbol = skeleton.imported_semantic_address(discard.id().into()).expect("discard has an import address");
+    let symbol = skeleton
+        .imported_semantic_address(discard.id().into())
+        .expect("discard has an import address");
 
     let template = bundle
         .executable_templates()
         .iter()
-        .find(|template| discard.imported_semantic_key().is_some_and(|key| key.symbol() == template.owner()))
+        .find(|template| {
+            discard
+                .imported_semantic_key()
+                .is_some_and(|key| key.symbol() == template.owner())
+        })
         .expect("discard has an executable template");
 
     let address = crate::fact::ImportedExecutableTemplateAddress::new(symbol, template.identity());
@@ -1330,7 +1415,11 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
     let function = skeleton
         .functions()
         .iter()
-        .find(|function| skeleton.member_name(function.id().into()).is_some_and(|name| name.as_str() == "fail"))
+        .find(|function| {
+            skeleton
+                .member_name(function.id().into())
+                .is_some_and(|name| name.as_str() == "fail")
+        })
         .expect("fixture lookup must find its expected value");
 
     let symbol = skeleton
@@ -1340,7 +1429,11 @@ fn imported_incident_transfer_retains_its_selected_producer_and_payload() {
     let template = bundle
         .executable_templates()
         .iter()
-        .find(|template| function.imported_semantic_key().is_some_and(|key| key.symbol() == template.owner()))
+        .find(|template| {
+            function
+                .imported_semantic_key()
+                .is_some_and(|key| key.symbol() == template.owner())
+        })
         .expect("fixture lookup must find its expected value");
 
     let address = crate::fact::ImportedExecutableTemplateAddress::new(symbol, template.identity());
@@ -1448,7 +1541,12 @@ fn imported_generic_destructor_tails_retain_their_execution_context() {
 fn imported_scoped_calls_enforce_requirements_on_the_entered_capability() {
     for (enter_contract, exit_contract, body, valid) in [
         ("", "", "example.package.api.observe(&lease);", false),
-        ("ensures(trusted live(&result))", "", "example.package.api.observe(&lease);", true),
+        (
+            "ensures(trusted live(&result))",
+            "",
+            "example.package.api.observe(&lease);",
+            true,
+        ),
         ("", "requires(trusted live(&lease))", "", false),
         ("ensures(trusted live(&result))", "requires(trusted live(&lease))", "", true),
     ] {
@@ -1628,7 +1726,13 @@ fn imported_scoped_exit_retains_its_owned_error_quiescence() {
 
         for operation in mir.operations() {
             if let MirOperationKind::Quiesce { collection, .. } = operation.kind() {
-                assert!(collection.as_ref().expect("fixture optional value must be present").retention().is_some());
+                assert!(
+                    collection
+                        .as_ref()
+                        .expect("fixture optional value must be present")
+                        .retention()
+                        .is_some()
+                );
 
                 retained += 1;
             }
@@ -1822,7 +1926,9 @@ fn source_and_imported_statics_evaluate_the_same_prepared_local_state() {
             return &example.package.api.Stored;
         }
     "#,
-        [super::fixtures::implementation_dependency(export(&provider))],
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
     for checked in [&provider, &consumer] {
@@ -1871,7 +1977,9 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
             return &example.package.api.Stored<4>;
         }
     "#,
-        [super::fixtures::implementation_dependency(export(&provider))],
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
     for checked in [&provider, &consumer] {
@@ -1897,7 +2005,9 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
 
     let spelling = "example.package.api.Stored<0>";
 
-    let reference = rejected_import_source.find(spelling).expect("negative consumer selects its demanded static");
+    let reference = rejected_import_source
+        .find(spelling)
+        .expect("negative consumer selects its demanded static");
 
     let reference = u32::try_from(reference).expect("fixture source fits its offset");
 
@@ -1925,9 +2035,11 @@ fn generic_static_preconditions_remain_deferred_until_the_demanded_instance() {
 
 #[test]
 fn static_local_aliases_preserve_addresses_without_observing_runtime_contents() {
-    for (ty, value, valid) in
-        [("&State", "reference", true), ("u32", "reference.number", false), ("&State", "Reference", false)]
-    {
+    for (ty, value, valid) in [
+        ("&State", "reference", true),
+        ("u32", "reference.number", false),
+        ("&State", "Reference", false),
+    ] {
         let source = format!(
             r#"
             module api;
@@ -2075,13 +2187,21 @@ fn imported_async_admission_retains_the_checked_trait_selection() {
     let function = skeleton
         .functions()
         .iter()
-        .find(|function| skeleton.member_name(function.id().into()).is_some_and(|name| name.as_str() == "run_generic"))
+        .find(|function| {
+            skeleton
+                .member_name(function.id().into())
+                .is_some_and(|name| name.as_str() == "run_generic")
+        })
         .expect("fixture lookup must find its expected value");
 
     let template = bundle
         .executable_templates()
         .iter()
-        .find(|template| function.imported_semantic_key().is_some_and(|key| key.symbol() == template.owner()))
+        .find(|template| {
+            function
+                .imported_semantic_key()
+                .is_some_and(|key| key.symbol() == template.owner())
+        })
         .expect("fixture lookup must find its expected value");
 
     let address = crate::fact::ImportedExecutableTemplateAddress::new(
@@ -2168,7 +2288,9 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
 
             func dispose(pos owner: example.package.api.Owner) {}
             "#,
-        [super::fixtures::implementation_dependency(export(&provider))],
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
     let requirements = |compilation: &crate::Compilation| {
@@ -2199,8 +2321,16 @@ fn imported_owners_keep_their_admitted_cleanup_storage_identity() {
 #[test]
 fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
     for (body, call, valid) in [
-        ("func discard<T>(pos value: T) {}", "example.package.api.discard<Owner>(Owner {})", false),
-        ("func discard<T>(pos value: T) { panic(\"stop\"); }", "example.package.api.discard<Owner>(Owner {})", false),
+        (
+            "func discard<T>(pos value: T) {}",
+            "example.package.api.discard<Owner>(Owner {})",
+            false,
+        ),
+        (
+            "func discard<T>(pos value: T) { panic(\"stop\"); }",
+            "example.package.api.discard<Owner>(Owner {})",
+            false,
+        ),
         (
             "func sink<T>(pos value: T) {} async func discard<T>(pos value: T) { sink<T>(value); }",
             "await example.package.api.discard<Owner>(Owner {})",
@@ -2212,7 +2342,11 @@ fn imported_generic_cleanup_preserves_its_synchronous_boundary() {
             "let value = example.package.api.transfer<Owner>(Owner {})",
             true,
         ),
-        ("async func discard<T>(pos value: T) {}", "await example.package.api.discard<Owner>(Owner {})", true),
+        (
+            "async func discard<T>(pos value: T) {}",
+            "await example.package.api.discard<Owner>(Owner {})",
+            true,
+        ),
     ] {
         let provider = compilation(&format!("module api; {body}"));
 
@@ -2433,7 +2567,11 @@ fn imported_recursive_generic_destructor_cleanup_preserves_admission() {
 
 #[test]
 fn imported_recursive_cleanup_normalizes_closed_constant_expressions() {
-    for (ty, expression, argument) in [("i32", "N + 0", "0"), ("usize", "N + 0", "0"), ("bool", "N && true", "true")] {
+    for (ty, expression, argument) in [
+        ("i32", "N + 0", "0"),
+        ("usize", "N + 0", "0"),
+        ("bool", "N && true", "true"),
+    ] {
         let provider = compilation(&format!(
             r#"
             module api;
@@ -2726,11 +2864,18 @@ fn assert_consumer_static_depends_on_provider_static(provider: &str, consumer: &
         .imported_symbol_skeleton_result()
         .unwrap_or_else(|error| panic!("imported skeleton must publish: {error:?}"));
 
-    let root = imported.value().as_deref().unwrap_or_else(|| panic!("provider skeleton must exist")).statics()[0].id();
+    let root = imported
+        .value()
+        .as_deref()
+        .unwrap_or_else(|| panic!("provider skeleton must exist"))
+        .statics()[0]
+        .id();
 
-    let stored =
-        consumer.symbol_graph().unwrap_or_else(|error| panic!("consumer symbols must publish: {error:?}")).statics()[0]
-            .id();
+    let stored = consumer
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("consumer symbols must publish: {error:?}"))
+        .statics()[0]
+        .id();
 
     let template = consumer
         .static_instance_template(stored)

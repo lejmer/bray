@@ -56,8 +56,10 @@ pub fn select_lifecycle_action<C: LifecycleSelectionContext + ?Sized>(
     let data = context.semantic_values().type_data(ty);
 
     if let TypeData::Named { definition, substitution } = data {
-        if matches!(phase, LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce)
-            && let Some(element) = context.raw_buffer_element(*definition, *substitution)?
+        if matches!(
+            phase,
+            LifecyclePhase::Destroy | LifecyclePhase::Cancel | LifecyclePhase::Quiesce
+        ) && let Some(element) = context.raw_buffer_element(*definition, *substitution)?
         {
             return Ok(LifecycleAction::RawBuffer(element));
         }
@@ -211,8 +213,11 @@ pub fn invocation_execution_requirements(
     // Declared source requirements are available before body-effect inference.
     // Imported callable signatures already include their phase requirements.
     if phases.execution() == bray_symbols::CallableExecution::Synchronous {
-        for condition in
-            phases.invocation().predicate_requirements().iter().filter_map(|predicate| predicate.condition())
+        for condition in phases
+            .invocation()
+            .predicate_requirements()
+            .iter()
+            .filter_map(|predicate| predicate.condition())
         {
             let term = values.constant_term_data(condition);
 
@@ -222,7 +227,10 @@ pub fn invocation_execution_requirements(
 
             let declaration = predicate.definition().into_any();
 
-            if known.symbol_implementation(declaration).is_some_and(|hook| hook.is_execution_requirement()) {
+            if known
+                .symbol_implementation(declaration)
+                .is_some_and(|hook| hook.is_execution_requirement())
+            {
                 requirements.insert(bray_symbols::CallableExecutionRequirement::new(declaration));
             }
         }
@@ -374,7 +382,10 @@ mod tests {
     fn owned_cleanup_of_borrow_exposes_the_selection_bug() {
         let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let target = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let target = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         let ty = context
             .0
@@ -388,9 +399,15 @@ mod tests {
     fn repeated_members_preserve_distinct_ownership_positions() {
         let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let leaf = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let leaf = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
-        let ty = context.0.intern_type(TypeData::tuple([leaf, leaf, leaf])).expect("fixture type must be interned");
+        let ty = context
+            .0
+            .intern_type(TypeData::tuple([leaf, leaf, leaf]))
+            .expect("fixture type must be interned");
 
         assert_eq!(
             select_lifecycle_action(&context, ty, LifecyclePhase::Destroy)
@@ -410,7 +427,10 @@ mod tests {
     fn array_selection_retains_symbolic_extent_without_visiting_elements() {
         let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let element = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let element = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         for extent in [0, 1, u64::MAX] {
             let length = context
@@ -421,7 +441,10 @@ mod tests {
                 })
                 .expect("fixture constant term must be interned");
 
-            let ty = context.0.intern_type(TypeData::Array { element, length }).expect("fixture type must be interned");
+            let ty = context
+                .0
+                .intern_type(TypeData::Array { element, length })
+                .expect("fixture type must be interned");
 
             assert_eq!(
                 select_lifecycle_action(&context, ty, LifecyclePhase::Destroy)
@@ -435,9 +458,15 @@ mod tests {
     fn resolution_keeps_finalization_and_destruction_as_separate_obligations() {
         let context = Context(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let leaf = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let leaf = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
-        let ty = context.0.intern_type(TypeData::Nullable(leaf)).expect("fixture type must be interned");
+        let ty = context
+            .0
+            .intern_type(TypeData::Nullable(leaf))
+            .expect("fixture type must be interned");
 
         assert_eq!(
             select_lifecycle_action(&context, ty, LifecyclePhase::Finalize)

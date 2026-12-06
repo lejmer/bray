@@ -146,7 +146,10 @@ fn record_optimization_report(profile: &crate::profile::ProfileSession, report: 
     for (metric, value) in [
         (ProfileMetricKind::OptimizationImportedFunctions, report.imported_functions()),
         (ProfileMetricKind::OptimizationImportedData, report.imported_data()),
-        (ProfileMetricKind::OptimizationEliminatedFunctions, report.eliminated_functions()),
+        (
+            ProfileMetricKind::OptimizationEliminatedFunctions,
+            report.eliminated_functions(),
+        ),
         (ProfileMetricKind::OptimizationEliminatedData, report.eliminated_data()),
         (ProfileMetricKind::OptimizationEliminatedBytes, report.eliminated_bytes()),
         (ProfileMetricKind::OptimizationCacheHits, report.cache_hits()),
@@ -241,8 +244,9 @@ mod tests {
         let shared_library = shared_library_plan();
 
         for (plan, artifact_count) in [(&executable, 1), (&shared_library, 2)] {
-            let outcome =
-                compilation.link_product(&linker, plan).unwrap_or_else(|error| panic!("test link must run: {error:?}"));
+            let outcome = compilation
+                .link_product(&linker, plan)
+                .unwrap_or_else(|error| panic!("test link must run: {error:?}"));
 
             let LinkStatus::Complete(artifacts) = outcome.status() else {
                 panic!("test link must produce complete staging artifacts");
@@ -260,7 +264,10 @@ mod tests {
     fn linked_product_emission_invokes_the_linker_and_publishes_its_staging() {
         let input = TemporaryFile::write("application.o", b"object");
 
-        let directory = input.path().parent().unwrap_or_else(|| panic!("test input must have a containing directory"));
+        let directory = input
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("test input must have a containing directory"));
 
         let staging_path = directory.join("application.stage");
         let emission = executable_emission_plan(directory);
@@ -279,13 +286,15 @@ mod tests {
             outcome.diagnostics()
         );
 
-        let generation =
-            outcome.generation().unwrap_or_else(|| panic!("linked emission must publish a managed generation"));
+        let generation = outcome
+            .generation()
+            .unwrap_or_else(|| panic!("linked emission must publish a managed generation"));
 
         let artifact = &outcome.artifacts().artifacts()[0];
 
-        let published_path =
-            generation.artifact_path(artifact.id()).unwrap_or_else(|| panic!("linked artifact path must resolve"));
+        let published_path = generation
+            .artifact_path(artifact.id())
+            .unwrap_or_else(|| panic!("linked artifact path must resolve"));
 
         assert_eq!(
             std::fs::read(&published_path)
@@ -302,8 +311,10 @@ mod tests {
     fn publication_validation_rejects_a_runtime_changed_during_linking() {
         let runtime = TemporaryFile::write("runtime.a", b"runtime before link");
 
-        let directory =
-            runtime.path().parent().unwrap_or_else(|| panic!("test runtime must have a containing directory"));
+        let directory = runtime
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("test runtime must have a containing directory"));
 
         let staging_path = directory.join("application.stage");
         let emission = executable_emission_plan(directory);
@@ -343,7 +354,10 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("linked test emission must run: {error:?}"));
 
-        assert!(matches!(outcome.status(), EmissionStatus::Failed(EmissionFailure::IncompleteProduct)));
+        assert!(matches!(
+            outcome.status(),
+            EmissionStatus::Failed(EmissionFailure::IncompleteProduct)
+        ));
 
         assert!(outcome.generation().is_none());
         assert!(!staging_path.exists());
@@ -377,7 +391,12 @@ mod tests {
             LinkInputProvenance::TargetProfile,
         ));
 
-        builder.push_input(file_input(1, LinkInputKind::RelocatableObject, "main.o", LinkInputProvenance::Product));
+        builder.push_input(file_input(
+            1,
+            LinkInputKind::RelocatableObject,
+            "main.o",
+            LinkInputProvenance::Product,
+        ));
 
         builder.push_input(file_input(
             2,
@@ -406,7 +425,9 @@ mod tests {
         builder.push_exported_symbol(symbol("bray_export"));
         builder.push_retained_symbol(symbol("bray_root_frame"));
 
-        let plan = builder.finish().unwrap_or_else(|error| panic!("async test plan must be valid: {error:?}"));
+        let plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("async test plan must be valid: {error:?}"));
 
         let outcome = compilation(WorkerBudget::serial())
             .link_product(&linker, &plan)
@@ -423,16 +444,29 @@ mod tests {
             [
                 file_input(0, LinkInputKind::StartupObject, "startup.o", LinkInputProvenance::TargetProfile,),
                 file_input(1, LinkInputKind::RelocatableObject, "main.o", LinkInputProvenance::Product,),
-                file_input(2, LinkInputKind::Archive, "runtime.a", LinkInputProvenance::Runtime(runtime.clone()),),
+                file_input(
+                    2,
+                    LinkInputKind::Archive,
+                    "runtime.a",
+                    LinkInputProvenance::Runtime(runtime.clone()),
+                ),
                 LinkInput::try_native_library(LinkInputId::new(3), "pthread", LinkInputProvenance::HostConfiguration,)
                     .unwrap_or_else(|| panic!("test native library name must be valid")),
-                file_input(4, LinkInputKind::TerminationObject, "termination.o", LinkInputProvenance::TargetProfile,),
+                file_input(
+                    4,
+                    LinkInputKind::TerminationObject,
+                    "termination.o",
+                    LinkInputProvenance::TargetProfile,
+                ),
             ]
         );
 
         assert_eq!(
             plan.outputs().iter().map(PlannedLinkedArtifact::kind).collect::<Vec<_>>(),
-            [LinkedArtifactKind::Executable, LinkedArtifactKind::DebugCompanion,]
+            [
+                LinkedArtifactKind::Executable,
+                LinkedArtifactKind::DebugCompanion,
+            ]
         );
 
         assert_eq!(plan.retained_symbols(), [symbol("bray_root_frame")]);
@@ -448,14 +482,23 @@ mod tests {
 
         assert_eq!(executable_host.runtime_artifact(), Some(&runtime));
 
-        assert_eq!(executable_host.runtime().map(|runtime| runtime.abi_version()), Some(RuntimeAbiVersion::new(1, 0)));
+        assert_eq!(
+            executable_host.runtime().map(|runtime| runtime.abi_version()),
+            Some(RuntimeAbiVersion::new(1, 0))
+        );
 
         assert_eq!(
             executable_host.runtime_capabilities(),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane,]
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ]
         );
 
-        for role in [RuntimeAbiRole::MainThreadLaneStartup, RuntimeAbiRole::MainThreadLaneDrive] {
+        for role in [
+            RuntimeAbiRole::MainThreadLaneStartup,
+            RuntimeAbiRole::MainThreadLaneDrive,
+        ] {
             assert_eq!(
                 executable_host.role_binding(role).map(|binding| binding.implementation()),
                 Some(RuntimeRoleImplementation::BrayRuntime)
@@ -463,7 +506,9 @@ mod tests {
         }
 
         assert_eq!(
-            executable_host.role_binding(RuntimeAbiRole::StructuredShutdown).map(|binding| binding.implementation()),
+            executable_host
+                .role_binding(RuntimeAbiRole::StructuredShutdown)
+                .map(|binding| binding.implementation()),
             Some(RuntimeRoleImplementation::CompilerLowering)
         );
 
@@ -604,13 +649,17 @@ mod tests {
     }
 
     fn assert_link_profile(compilation: &Compilation, outcome: CompilationProfileOutcome) {
-        let report = compilation.profile_report().unwrap_or_else(|| panic!("profiled link must report"));
+        let report = compilation
+            .profile_report()
+            .unwrap_or_else(|| panic!("profiled link must report"));
 
         let link = report
             .operations
             .iter()
             .find(|operation| {
-                report.operation_descriptor(operation.id).is_some_and(|descriptor| descriptor.name == "compiler.link")
+                report
+                    .operation_descriptor(operation.id)
+                    .is_some_and(|descriptor| descriptor.name == "compiler.link")
             })
             .unwrap_or_else(|| panic!("link operation statistics must be present"));
 
@@ -632,7 +681,12 @@ mod tests {
     }
 
     fn executable_plan(path: &str) -> LinkPlan {
-        basic_plan(LinkedProductKind::Executable, LinkedArtifactKind::Executable, path, Some(synchronous_host()))
+        basic_plan(
+            LinkedProductKind::Executable,
+            LinkedArtifactKind::Executable,
+            path,
+            Some(synchronous_host()),
+        )
     }
 
     fn executable_plan_for(input: &Path, output: &Path) -> LinkPlan {
@@ -653,7 +707,9 @@ mod tests {
 
         set_host_inputs(&mut builder, &synchronous_host());
 
-        builder.finish().unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
     }
 
     fn executable_plan_for_runtime(input: &Path, output: &Path) -> LinkPlan {
@@ -677,7 +733,9 @@ mod tests {
 
         set_host_inputs(&mut builder, &host);
 
-        builder.finish().unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
     }
 
     fn executable_emission_plan(root: &Path) -> EmissionPlan {
@@ -711,7 +769,10 @@ mod tests {
             Some(synchronous_host()),
             target.identity().clone(),
             RequestedArtifactDestination::FilesystemDirectory(root.to_owned().into()),
-            [RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::Executable,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -724,13 +785,24 @@ mod tests {
     fn shared_library_plan() -> LinkPlan {
         let mut builder = plan_builder(LinkedProductKind::SharedLibrary, DebugLinkPolicy::None);
 
-        builder.push_input(file_input(0, LinkInputKind::RelocatableObject, "member.o", LinkInputProvenance::Product));
+        builder.push_input(file_input(
+            0,
+            LinkInputKind::RelocatableObject,
+            "member.o",
+            LinkInputProvenance::Product,
+        ));
 
         builder.push_output(planned_output(0, LinkedArtifactKind::SharedLibrary, "library.stage"));
 
-        builder.push_output(planned_output(1, LinkedArtifactKind::PlatformCompanion, "library.companion.stage"));
+        builder.push_output(planned_output(
+            1,
+            LinkedArtifactKind::PlatformCompanion,
+            "library.companion.stage",
+        ));
 
-        builder.finish().unwrap_or_else(|error| panic!("test shared-library plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test shared-library plan must be valid: {error:?}"))
     }
 
     fn basic_plan(
@@ -741,7 +813,12 @@ mod tests {
     ) -> LinkPlan {
         let mut builder = plan_builder(product_kind, DebugLinkPolicy::None);
 
-        builder.push_input(file_input(0, LinkInputKind::RelocatableObject, "member.o", LinkInputProvenance::Product));
+        builder.push_input(file_input(
+            0,
+            LinkInputKind::RelocatableObject,
+            "member.o",
+            LinkInputProvenance::Product,
+        ));
 
         builder.push_output(planned_output(0, artifact_kind, path));
 
@@ -749,7 +826,9 @@ mod tests {
             set_host_inputs(&mut builder, &host);
         }
 
-        builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
     }
 
     fn set_host_inputs(builder: &mut LinkPlanBuilder, host: &bray_runtime_interface::ExecutableHostContract) {
@@ -964,7 +1043,10 @@ mod tests {
         }
 
         fn plans(&self) -> Vec<LinkPlan> {
-            self.plans.lock().unwrap_or_else(|_| panic!("test plan log must remain available")).clone()
+            self.plans
+                .lock()
+                .unwrap_or_else(|_| panic!("test plan log must remain available"))
+                .clone()
         }
     }
 
@@ -974,7 +1056,10 @@ mod tests {
         }
 
         fn link(&self, plan: &LinkPlan, _cancellation: &dyn Cancellation) -> LinkOutcome {
-            self.plans.lock().unwrap_or_else(|_| panic!("test plan log must remain available")).push(plan.clone());
+            self.plans
+                .lock()
+                .unwrap_or_else(|_| panic!("test plan log must remain available"))
+                .push(plan.clone());
 
             if !self.completes {
                 return LinkOutcome::failed(plan, LinkFailure::Invocation, DiagnosticBag::new());
@@ -1061,8 +1146,10 @@ mod tests {
             .and_then(NonZeroU64::new)
             .unwrap_or_else(|| panic!("test linked artifact length must be nonzero"));
 
-        let artifacts =
-            plan.outputs().iter().map(|output| LinkedArtifact::new(output.kind(), output.destination().id(), byte_len));
+        let artifacts = plan
+            .outputs()
+            .iter()
+            .map(|output| LinkedArtifact::new(output.kind(), output.destination().id(), byte_len));
 
         LinkOutcome::complete(artifacts, DiagnosticBag::new())
     }

@@ -88,9 +88,10 @@ where
                 };
 
                 match selection {
-                    Ok(selection) => {
-                        entries.push(SemanticSelectionEntry::new(expression, SemanticSelection::Propagation(selection)))
-                    }
+                    Ok(selection) => entries.push(SemanticSelectionEntry::new(
+                        expression,
+                        SemanticSelection::Propagation(selection),
+                    )),
                     Err(problem) => {
                         diagnostics.add(missing_boundary_diagnostic(request, expression, problem, diagnostics.len())?)
                     }
@@ -231,7 +232,9 @@ where
     let mut available_errors = Vec::new();
 
     for boundary in boundaries.iter().rev().copied().chain(
-        types.callable_result_type().map(|ty| ResultBoundary { target: SelectedPropagationBoundary::Callable, ty }),
+        types
+            .callable_result_type()
+            .map(|ty| ResultBoundary { target: SelectedPropagationBoundary::Callable, ty }),
     ) {
         if type_representation(request, boundary.ty) != Some(RepresentationRole::Result) {
             continue;
@@ -261,7 +264,14 @@ fn diagnostic_boundary_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    diagnostic_types(request, boundaries.iter().rev().map(|boundary| boundary.ty).chain(types.callable_result_type()))
+    diagnostic_types(
+        request,
+        boundaries
+            .iter()
+            .rev()
+            .map(|boundary| boundary.ty)
+            .chain(types.callable_result_type()),
+    )
 }
 
 fn diagnostic_types<C>(
@@ -353,7 +363,10 @@ where
         SeverityKind::Error,
     )
     .with_primary_span(span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::IncompatiblePropagationBoundary, span))
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::IncompatiblePropagationBoundary,
+        span,
+    ))
     .with_arg(DiagnosticArg::propagation_problem(problem))
     .with_note(DiagnosticNote::new(DiagnosticNoteKind::PropagationBoundaryMustMatch)))
 }

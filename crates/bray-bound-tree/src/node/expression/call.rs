@@ -234,7 +234,10 @@ impl BoundResolvedCall {
 
     pub(crate) fn set_declaration_source(&mut self, callable: CallableInstanceData) {
         assert!(
-            matches!(self.target, BoundCallableTarget::Indirect(_) | BoundCallableTarget::TraitView { .. }),
+            matches!(
+                self.target,
+                BoundCallableTarget::Indirect(_) | BoundCallableTarget::TraitView { .. }
+            ),
             "only runtime dispatch needs a separate implementation source"
         );
 
@@ -355,7 +358,13 @@ impl BoundCallExpression {
         arguments: impl IntoIterator<Item = BoundArgument>,
         resolution: BoundResolvedCall,
     ) -> Self {
-        Self::new(origin, callee, generic_arguments, arguments, BoundCallResolution::Resolved(resolution))
+        Self::new(
+            origin,
+            callee,
+            generic_arguments,
+            arguments,
+            BoundCallResolution::Resolved(resolution),
+        )
     }
 
     fn new(
@@ -473,7 +482,10 @@ mod tests {
 
         assert_eq!(resolved.target().declaration(), Some(callable.definition()));
 
-        assert_eq!(resolved.target().declaration().map(|target| target.symbol()), Some(definition.into()));
+        assert_eq!(
+            resolved.target().declaration().map(|target| target.symbol()),
+            Some(definition.into())
+        );
 
         assert_eq!(expression.ty(), Some(future_type));
         assert_eq!(expression.generic_arguments(), [generic_argument]);

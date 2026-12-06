@@ -80,7 +80,11 @@ pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &
 
             validate_cleanup_start(unit, block_id, cancellation)?;
 
-            validate_runtime_role(unit, *registration, bray_runtime_interface::RuntimeAbiRole::SuspensionRegistration)?;
+            validate_runtime_role(
+                unit,
+                *registration,
+                bray_runtime_interface::RuntimeAbiRole::SuspensionRegistration,
+            )?;
 
             validate_runtime_role(unit, *wake, bray_runtime_interface::RuntimeAbiRole::Wake)?;
         }
@@ -92,13 +96,18 @@ pub(super) fn validate_terminator(unit: &MirUnit, block_id: MirBlockId, block: &
             validate_cleanup_start(unit, block_id, edges.cancelled())?;
         }
         MirTerminatorKind::TakeCallReport { completed, report } => {
-            if !block.operations().last().and_then(|operation| unit.operation(*operation)).is_some_and(|operation| {
-                matches!(
-                    operation.kind(),
-                    crate::MirOperationKind::Call(_)
-                        | crate::MirOperationKind::Async(crate::MirAsyncOperation::CommitAwaitedCompletion { .. })
-                )
-            }) {
+            if !block
+                .operations()
+                .last()
+                .and_then(|operation| unit.operation(*operation))
+                .is_some_and(|operation| {
+                    matches!(
+                        operation.kind(),
+                        crate::MirOperationKind::Call(_)
+                            | crate::MirOperationKind::Async(crate::MirAsyncOperation::CommitAwaitedCompletion { .. })
+                    )
+                })
+            {
                 return None;
             }
 
@@ -268,30 +277,31 @@ fn validate_call_outcome_check(
     validate_local_edge(unit, source, completed)?;
     validate_call_failure_edge(unit, source, panicked)?;
 
-    let propagates_panic =
-        block.operations().last().and_then(|operation| unit.operation(*operation)).is_some_and(|operation| {
-            match operation.kind() {
-                kind if kind.input_preserved_on_rejection().is_some() => true,
-                crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
-                crate::MirOperationKind::Construct(construction) => {
-                    matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
-                }
-                crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
-                crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
-                crate::MirOperationKind::Async(
-                    crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
-                    | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
-                    | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
-                    | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
-                    | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
-                )
-                | crate::MirOperationKind::AdmitOutgoing { .. }
-                | crate::MirOperationKind::Cleanup { .. }
-                | crate::MirOperationKind::Quiesce { .. }
-                | crate::MirOperationKind::ReleaseBuffer { .. }
-                | crate::MirOperationKind::Destroy { .. } => true,
-                _ => false,
+    let propagates_panic = block
+        .operations()
+        .last()
+        .and_then(|operation| unit.operation(*operation))
+        .is_some_and(|operation| match operation.kind() {
+            kind if kind.input_preserved_on_rejection().is_some() => true,
+            crate::MirOperationKind::Call(call) => call.may_propagate_panic(),
+            crate::MirOperationKind::Construct(construction) => {
+                matches!(construction.target(), crate::ConstructionTarget::TypeForm { .. })
             }
+            crate::MirOperationKind::Memory(memory) => memory.kind().requires_checked_outcome(),
+            crate::MirOperationKind::Text(text) => text.kind() == crate::MirTextOperationKind::Release,
+            crate::MirOperationKind::Async(
+                crate::MirAsyncOperation::CommitAwaitedCompletion { .. }
+                | crate::MirAsyncOperation::BroadcastInactiveFrame { .. }
+                | crate::MirAsyncOperation::ResolveInactiveFrame { .. }
+                | crate::MirAsyncOperation::QuiesceInactiveFrame { .. }
+                | crate::MirAsyncOperation::DestroyInactiveFrame { .. },
+            )
+            | crate::MirOperationKind::AdmitOutgoing { .. }
+            | crate::MirOperationKind::Cleanup { .. }
+            | crate::MirOperationKind::Quiesce { .. }
+            | crate::MirOperationKind::ReleaseBuffer { .. }
+            | crate::MirOperationKind::Destroy { .. } => true,
+            _ => false,
         });
 
     if !propagates_panic {

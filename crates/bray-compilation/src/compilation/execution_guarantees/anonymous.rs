@@ -24,7 +24,10 @@ impl Compilation {
                 .bindings()
                 .iter()
                 .filter_map(|binding| {
-                    binding.key().ordinal().map(|ordinal| (ordinal, BoundReferenceTarget::Local(binding.id().into())))
+                    binding
+                        .key()
+                        .ordinal()
+                        .map(|ordinal| (ordinal, BoundReferenceTarget::Local(binding.id().into())))
                 })
                 .collect::<Vec<_>>();
 
@@ -150,7 +153,9 @@ impl Compilation {
             .symbol_for_key(owner.declared_owner())
             .expect("callable clause retains its lexical declaration");
 
-        let header = owner.callable_type_header().map_or_else(|| owner.source().syntax(), |header| header.syntax());
+        let header = owner
+            .callable_type_header()
+            .map_or_else(|| owner.source().syntax(), |header| header.syntax());
 
         let syntax = self.execution_declaration_node(header)?;
 

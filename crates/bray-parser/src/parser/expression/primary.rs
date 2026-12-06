@@ -652,7 +652,10 @@ mod tests {
 
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
-            assert!(expression.tokens().next().is_some_and(|token| !token.is_missing()), "{source_text}");
+            assert!(
+                expression.tokens().next().is_some_and(|token| !token.is_missing()),
+                "{source_text}"
+            );
 
             assert!(first_primary_expression(&expression).is_some(), "{source_text}");
 
@@ -685,7 +688,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
+            [
+                DiagnosticKind::SyntaxExpectedToken,
+                DiagnosticKind::SyntaxExpectedToken
+            ]
         );
     }
 
@@ -716,7 +722,9 @@ mod tests {
     fn parser_reports_expected_expression_for_unknown_primary_expression_start() {
         let (expression, diagnostics) = parse_expression_until_semicolon_for_test("consume output.write(borrowed);");
 
-        let primary = expression.primary_expression().unwrap_or_else(|| panic!("expected primary expression"));
+        let primary = expression
+            .primary_expression()
+            .unwrap_or_else(|| panic!("expected primary expression"));
 
         let skipped_syntax = primary.skipped_syntax().collect::<Vec<_>>();
 

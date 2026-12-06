@@ -8,7 +8,11 @@ fn value_subjects(value: &ValueBinding) -> impl Iterator<Item = bray_bound_tree:
         .dependency_support()
         .into_iter()
         .flat_map(|support| support.subjects.iter().copied())
-        .chain(value.borrow_capability().map(bray_bound_tree::BoundDependencySubject::BorrowCapability))
+        .chain(
+            value
+                .borrow_capability()
+                .map(bray_bound_tree::BoundDependencySubject::BorrowCapability),
+        )
 }
 
 fn loan_subject(subject: bray_bound_tree::BoundDependencySubject) -> Option<bray_bound_tree::BorrowCapabilityId> {
@@ -30,7 +34,12 @@ impl State {
         let pending = self.pending.entry(call).or_default();
 
         pending.values.entry(destination).or_default();
-        pending.values.entry(payload).or_default().attach_report_dependencies(report, complete);
+
+        pending
+            .values
+            .entry(payload)
+            .or_default()
+            .attach_report_dependencies(report, complete);
     }
 
     pub(in crate::analysis::storage_flow) fn report_dependencies(
@@ -44,8 +53,11 @@ impl State {
         &'a self,
         mut live: impl FnMut(&Target) -> bool + 'a,
     ) -> impl Iterator<Item = &'a bray_bound_tree::ReportDependencies> + 'a {
-        self.may_have_report_values.then_some(self.values.as_ref()).into_iter().flatten().filter_map(
-            move |(target, value)| {
+        self.may_have_report_values
+            .then_some(self.values.as_ref())
+            .into_iter()
+            .flatten()
+            .filter_map(move |(target, value)| {
                 if target.previous
                     && matches!(&target.origin, super::super::model::Origin::Storage(path) if path.is_inline())
                 {
@@ -55,8 +67,7 @@ impl State {
                 let (report, _) = value.report_dependencies()?;
 
                 live(target).then_some(report.as_ref())
-            },
-        )
+            })
     }
 
     /// Publishes dependency bounds where a produced value has no captured support.
@@ -122,8 +133,9 @@ impl State {
                     && target.storage_path().is_none_or(&mut live)
             })
             .flat_map(move |(target, value)| {
-                let cleanup_support =
-                    value.dependency_support().filter(|_| target.storage_path().is_some_and(&mut owns_cleanup));
+                let cleanup_support = value
+                    .dependency_support()
+                    .filter(|_| target.storage_path().is_some_and(&mut owns_cleanup));
 
                 value.borrow_capability().into_iter().chain(
                     cleanup_support
@@ -187,7 +199,10 @@ impl State {
         &self,
         source: &Target,
         observations: impl Iterator<
-            Item = (&'path [bray_bound_tree::StorageProjection], bray_bound_tree::StorageObservationKind),
+            Item = (
+                &'path [bray_bound_tree::StorageProjection],
+                bray_bound_tree::StorageObservationKind,
+            ),
         >,
     ) -> bray_bound_tree::StorageCapturedValue {
         use bray_bound_tree::StorageObservationKind;
@@ -303,7 +318,10 @@ impl State {
         }
 
         for (slot, contents) in captured.payloads {
-            self.contents.entry(slot.clone()).or_default().merge(&contents.into_bounds(), &slot);
+            self.contents
+                .entry(slot.clone())
+                .or_default()
+                .merge(&contents.into_bounds(), &slot);
         }
     }
 
@@ -405,7 +423,11 @@ impl State {
         call: bray_bound_tree::BoundExecutionSite,
         destination: &Target,
     ) {
-        let Some(value) = self.pending.get_mut(&call).and_then(|transfer| transfer.values.get_mut(destination)) else {
+        let Some(value) = self
+            .pending
+            .get_mut(&call)
+            .and_then(|transfer| transfer.values.get_mut(destination))
+        else {
             return;
         };
 
@@ -447,11 +469,14 @@ impl State {
         &self,
         root: Option<bray_bound_tree::StorageIdentityId>,
     ) -> impl Iterator<Item = &Place> + Clone {
-        self.current_value_slots(root).filter_map(|(path, value)| value.is_no_payload().then_some(path))
+        self.current_value_slots(root)
+            .filter_map(|(path, value)| value.is_no_payload().then_some(path))
     }
 
     pub(in crate::analysis::storage_flow) fn has_no_payload(&self, path: &Place) -> bool {
-        self.values.get(&Target::storage(path.clone())).is_some_and(ValueBinding::is_no_payload)
+        self.values
+            .get(&Target::storage(path.clone()))
+            .is_some_and(ValueBinding::is_no_payload)
     }
 
     pub(super) fn replace_value(&mut self, destination: Place, value: ValueBinding) {
@@ -472,7 +497,12 @@ impl State {
         call: bray_bound_tree::BoundExecutionSite,
         destination: Target,
     ) {
-        self.pending.entry(call).or_default().values.entry(destination).or_insert_with(ValueBinding::no_payload);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_insert_with(ValueBinding::no_payload);
     }
 
     fn stage_replacement(
@@ -497,7 +527,10 @@ impl State {
         complete: bool,
         preserve_previous: bool,
     ) {
-        let incoming = sources.into_iter().map(|source| self.capture_source(&source, &destination)).collect::<Vec<_>>();
+        let incoming = sources
+            .into_iter()
+            .map(|source| self.capture_source(&source, &destination))
+            .collect::<Vec<_>>();
 
         let weak = preserve_previous || !complete;
         let previous_complete = self.values.get(&destination).is_some_and(|value| value.whole_complete());
@@ -563,7 +596,11 @@ impl State {
         for (slot, value) in captured.values {
             let bounds = value.into_dependency_bounds();
 
-            pending.values.entry(slot).and_modify(|current| current.include_carried(&bounds)).or_insert(bounds);
+            pending
+                .values
+                .entry(slot)
+                .and_modify(|current| current.include_carried(&bounds))
+                .or_insert(bounds);
         }
     }
 
@@ -598,7 +635,11 @@ impl State {
         let pending = self.pending.entry(call).or_default();
 
         for (slot, value) in captured.values {
-            pending.values.entry(slot).and_modify(|current| current.include_carried(&value)).or_insert(value);
+            pending
+                .values
+                .entry(slot)
+                .and_modify(|current| current.include_carried(&value))
+                .or_insert(value);
         }
 
         pending.payloads.extend(captured.payloads);

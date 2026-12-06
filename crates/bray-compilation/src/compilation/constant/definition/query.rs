@@ -131,7 +131,9 @@ impl Compilation {
         match values.constant_term_data(term) {
             ConstantTermData::DefinitionApplication { definition, substitution, selected_implementation } => {
                 let witness = selected_implementation.or_else(|| {
-                    matches!(definition, AnyConstantDefinitionId::TraitMember(_)).then_some(hint).flatten()
+                    matches!(definition, AnyConstantDefinitionId::TraitMember(_))
+                        .then_some(hint)
+                        .flatten()
                 });
 
                 self.resolve_constant_instance_reference(
@@ -146,7 +148,10 @@ impl Compilation {
                 let mut requirement = *requirement;
 
                 if let Some(witness) = hint
-                    && matches!(values.type_data(requirement.subject()), bray_symbols::TypeData::ContextualSelf(_))
+                    && matches!(
+                        values.type_data(requirement.subject()),
+                        bray_symbols::TypeData::ContextualSelf(_)
+                    )
                 {
                     let selected =
                         crate::compilation::implementation::implementation_instance_requirement(&context, witness)?;
@@ -201,15 +206,18 @@ impl Compilation {
         let checker = self.checker_context(cancellation)?;
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, None);
 
-        let substitution = normalizer.normalize_substitution(instance.substitution()).map_err(FactQueryError::from)?;
+        let substitution = normalizer
+            .normalize_substitution(instance.substitution())
+            .map_err(FactQueryError::from)?;
 
         let witness = instance
             .selected_implementation()
             .map(|witness| {
                 let witness = values.implementation_instance_data(witness);
 
-                let substitution =
-                    normalizer.normalize_substitution(witness.substitution()).map_err(FactQueryError::from)?;
+                let substitution = normalizer
+                    .normalize_substitution(witness.substitution())
+                    .map_err(FactQueryError::from)?;
 
                 values
                     .intern_implementation_instance(bray_symbols::ImplementationInstanceData::new(
@@ -281,11 +289,17 @@ impl Compilation {
         let term = definition_data.term();
 
         if !self.constant_can_evaluate_without_context(definition)? {
-            return Ok(Some((ty, ConstantReferenceResolution::Term(self.constant_reference_term(symbol)?))));
+            return Ok(Some((
+                ty,
+                ConstantReferenceResolution::Term(self.constant_reference_term(symbol)?),
+            )));
         }
 
         if let Some(value) = self.target_constant_value(definition)? {
-            return Ok(Some((ty, ConstantReferenceResolution::Evaluated(target_constant(definition, value)))));
+            return Ok(Some((
+                ty,
+                ConstantReferenceResolution::Evaluated(target_constant(definition, value)),
+            )));
         }
 
         let term_data = self.semantic_value_store()?.constant_term_data(term);
@@ -399,8 +413,9 @@ impl Compilation {
         let Some(key) = self.constant_template_key(definition)? else {
             let binding_context = self.binding_context(cancellation)?;
 
-            let imported =
-                binding_context.imported_semantic_address(definition.into_any()).map_err(binding_query_error)?;
+            let imported = binding_context
+                .imported_semantic_address(definition.into_any())
+                .map_err(binding_query_error)?;
 
             if let Some(address) = imported {
                 let result =
@@ -495,7 +510,10 @@ impl Compilation {
                 )
             })?;
 
-        Ok(DiagnosticResult::new(ty, template.diagnostics().merged(constants.diagnostics())))
+        Ok(DiagnosticResult::new(
+            ty,
+            template.diagnostics().merged(constants.diagnostics()),
+        ))
     }
 
     pub(in crate::compilation) fn symbolic_constant_term_with_cancellation(
@@ -609,12 +627,18 @@ impl Compilation {
             {
                 let result = self.constant_instance_with_limits(selected, limits, cancellation)?;
 
-                return Ok(DiagnosticResult::new(result.value().clone(), diagnostics.merged(result.diagnostics())));
+                return Ok(DiagnosticResult::new(
+                    result.value().clone(),
+                    diagnostics.merged(result.diagnostics()),
+                ));
             }
         }
 
         if let Some(value) = self.target_constant_value(instance.definition())? {
-            return Ok(DiagnosticResult::without_diagnostics(target_constant(instance.definition(), value)));
+            return Ok(DiagnosticResult::without_diagnostics(target_constant(
+                instance.definition(),
+                value,
+            )));
         }
 
         let Some(key) = self.constant_template_key(instance.definition())? else {
@@ -773,8 +797,9 @@ impl Compilation {
             )
         })?;
 
-        let context =
-            self.checker_context(cancellation)?.with_implementation_witnesses(instance.selected_implementation());
+        let context = self
+            .checker_context(cancellation)?
+            .with_implementation_witnesses(instance.selected_implementation());
 
         let selected_implementation = instance.selected_implementation();
 
@@ -846,7 +871,9 @@ impl Compilation {
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             let subject = values
-                .intern_type(bray_symbols::TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Trait(owner)))
+                .intern_type(bray_symbols::TypeData::ContextualSelf(bray_symbols::SelfTypeContext::Trait(
+                    owner,
+                )))
                 .map_err(FactQueryError::SemanticValueStore)?;
 
             ConstantTermData::TraitConstant {
@@ -977,7 +1004,9 @@ impl Compilation {
     ) -> Result<(Vec<(BoundExpressionId, ConstantReferenceResolution)>, DiagnosticBag), FactQueryError> {
         let values = self.semantic_value_store()?;
 
-        let substitution = context.substitution.map(|substitution| values.generic_substitution_data(substitution));
+        let substitution = context
+            .substitution
+            .map(|substitution| values.generic_substitution_data(substitution));
 
         let mut dependency_diagnostics = DiagnosticBag::new();
         let unit = bound.key().clone();
@@ -1008,15 +1037,18 @@ impl Compilation {
             }
 
             match target {
-                BoundReferenceTarget::Surface(symbol) if context.parameters.contains_key(&symbol) => {
-                    context.parameters.get(&symbol).copied().map(ConstantReferenceResolution::Value).ok_or_else(|| {
+                BoundReferenceTarget::Surface(symbol) if context.parameters.contains_key(&symbol) => context
+                    .parameters
+                    .get(&symbol)
+                    .copied()
+                    .map(ConstantReferenceResolution::Value)
+                    .ok_or_else(|| {
                         SemanticQueryFailure::contract(
                             SemanticQueryContext::Expression { unit: unit.clone(), expression },
                             SemanticQueryViolation::Missing(SemanticDataKind::LiteralValue),
                         )
                         .into()
-                    })
-                }
+                    }),
                 BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(parameter)) => {
                     let Some(substitution) = &substitution else {
                         return Err(SemanticQueryFailure::contract(
@@ -1137,8 +1169,9 @@ impl Compilation {
     ) -> Result<Option<SourceSpan>, FactQueryError> {
         let symbols = self.symbol_graph()?;
 
-        let Some(declaration) =
-            symbols.symbol_key(definition.into_any()).and_then(bray_symbols::SymbolKey::source_declaration_id)
+        let Some(declaration) = symbols
+            .symbol_key(definition.into_any())
+            .and_then(bray_symbols::SymbolKey::source_declaration_id)
         else {
             return Ok(None);
         };
@@ -1171,11 +1204,18 @@ fn recovered_error_constant_instance(
     substitution: GenericSubstitutionId,
     diagnostics: DiagnosticBag,
 ) -> Result<DiagnosticResult<EvaluatedConstantCall>, FactQueryError> {
-    let ty = values.substitute_type(definition.ty(), substitution).map_err(FactQueryError::SemanticValueStore)?;
+    let ty = values
+        .substitute_type(definition.ty(), substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
-    let value = values.intern_error_constant_value(ty).map_err(FactQueryError::SemanticValueStore)?;
+    let value = values
+        .intern_error_constant_value(ty)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
-    Ok(DiagnosticResult::new(EvaluatedConstantCall::new(value, Default::default()), diagnostics))
+    Ok(DiagnosticResult::new(
+        EvaluatedConstantCall::new(value, Default::default()),
+        diagnostics,
+    ))
 }
 
 #[cfg(test)]
@@ -1241,8 +1281,14 @@ mod tests {
         "#;
 
         for (definition, expected) in [
-            ("const BAD: (Guard, i32) = (Guard { value = 1, }, 2);", DiagnosticKind::CheckingNonMaterializableConstant),
-            ("const BAD: [Guard; 1] = [Guard { value = 1, }];", DiagnosticKind::CheckingNonMaterializableConstant),
+            (
+                "const BAD: (Guard, i32) = (Guard { value = 1, }, 2);",
+                DiagnosticKind::CheckingNonMaterializableConstant,
+            ),
+            (
+                "const BAD: [Guard; 1] = [Guard { value = 1, }];",
+                DiagnosticKind::CheckingNonMaterializableConstant,
+            ),
             (
                 r#"
                     struct Wrapped
@@ -1254,7 +1300,10 @@ mod tests {
                 "#,
                 DiagnosticKind::CheckingNonMaterializableConstant,
             ),
-            ("const BAD: Guard? = Guard { value = 1, };", DiagnosticKind::CheckingNonMaterializableConstant),
+            (
+                "const BAD: Guard? = Guard { value = 1, };",
+                DiagnosticKind::CheckingNonMaterializableConstant,
+            ),
             (
                 "const BAD: Choice = .Owned(value = Guard { value = 1, });",
                 DiagnosticKind::CheckingNonMaterializableConstant,
@@ -1317,18 +1366,26 @@ mod tests {
             assert_goal_state_diagnostic_kind(diagnostics, expected);
 
             assert!(
-                diagnostics.by_kind(expected).all(|diagnostic| diagnostic.primary_span().is_some()),
+                diagnostics
+                    .by_kind(expected)
+                    .all(|diagnostic| diagnostic.primary_span().is_some()),
                 "{definition}: {diagnostics:?}"
             );
         }
 
-        for definition in
-            ["const GOOD: Choice = .Empty;", "const GOOD: Guard? = none;", "const GOOD: (string, i32) = (\"text\", 2);"]
-        {
+        for definition in [
+            "const GOOD: Choice = .Empty;",
+            "const GOOD: Guard? = none;",
+            "const GOOD: (string, i32) = (\"text\", 2);",
+        ] {
             let source = format!("{COMMON}{definition}");
             let compilation = compilation(&source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{definition}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{definition}: {:?}",
+                compilation.check_diagnostics()
+            );
         }
     }
 
@@ -1406,8 +1463,13 @@ mod tests {
 
     #[test]
     fn selected_constant_calls_evaluate_source_bodies_once_per_exact_request() {
-        let compilation =
-            compilation(concat!("module app;\n", "const func answer() -> i32\n", "{\n", "    return 42;\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "const func answer() -> i32\n",
+            "{\n",
+            "    return 42;\n",
+            "}\n",
+        ));
 
         let ty = i32_type(&compilation);
 
@@ -1540,7 +1602,11 @@ mod tests {
         let result_type = i32_type(&compilation);
         let condition_type = bool_type(&compilation);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         for (condition, right, expected) in [(true, 3, 7), (false, 3, 3), (false, 0, 9)] {
             let left = integer_constant(&compilation, result_type, 7);
@@ -1555,7 +1621,10 @@ mod tests {
 
             assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
-            let value = result.value().as_ref().expect("constant callable must be eligible for evaluation");
+            let value = result
+                .value()
+                .as_ref()
+                .expect("constant callable must be eligible for evaluation");
 
             assert_eq!(integer_value(&compilation, value.value()), expected);
         }
@@ -1579,9 +1648,15 @@ mod tests {
         let integer_type = i32_type(&compilation);
         let result_type = result_type(&compilation, integer_type, integer_type);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must publish: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must publish: {error:?}"));
 
         let result = compilation
             .available_compiler_known_symbols()
@@ -1652,7 +1727,11 @@ mod tests {
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let definitions = source_constant_definitions(&compilation);
 
@@ -1665,7 +1744,10 @@ mod tests {
 
             assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
 
-            assert_eq!(constant_value(&compilation, result.value().value()).kind(), &ConstantValueKind::Boolean(true));
+            assert_eq!(
+                constant_value(&compilation, result.value().value()).kind(),
+                &ConstantValueKind::Boolean(true)
+            );
         }
     }
 
@@ -1843,7 +1925,10 @@ mod tests {
 
             assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
 
-            assert_eq!(constant_value(&compilation, result.value().value()).kind(), &ConstantValueKind::Boolean(true));
+            assert_eq!(
+                constant_value(&compilation, result.value().value()).kind(),
+                &ConstantValueKind::Boolean(true)
+            );
         }
 
         let returned_value = compilation
@@ -1884,8 +1969,11 @@ mod tests {
 
     #[test]
     fn symbolic_terms_do_not_evaluate_constant_instances() {
-        let compilation =
-            compilation(concat!("module app;\n", "const first: i32 = 1;\n", "const second: i32 = first;\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "const first: i32 = 1;\n",
+            "const second: i32 = first;\n",
+        ));
 
         let definitions = source_constant_definitions(&compilation);
 
@@ -1897,7 +1985,11 @@ mod tests {
             .symbolic_constant_term(*second)
             .unwrap_or_else(|error| panic!("symbolic constant term must publish: {error:?}"));
 
-        assert!(term.diagnostics().is_empty(), "unexpected diagnostics: {:?}", term.diagnostics());
+        assert!(
+            term.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            term.diagnostics()
+        );
 
         let data = compilation
             .semantic_value_store()
@@ -1944,7 +2036,10 @@ mod tests {
                 && Some(location.span()) != diagnostic.primary_span()
         }));
 
-        assert!(matches!(constant_value(&compilation, result.value().value()).kind(), ConstantValueKind::Error));
+        assert!(matches!(
+            constant_value(&compilation, result.value().value()).kind(),
+            ConstantValueKind::Error
+        ));
     }
 
     #[test]
@@ -1970,8 +2065,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             panic!("test source has one constant");
         };
 
-        let result =
-            compilation.constant_definition(*definition).expect("fixture `constant_definition` call must succeed");
+        let result = compilation
+            .constant_definition(*definition)
+            .expect("fixture `constant_definition` call must succeed");
 
         assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
 
@@ -1981,7 +2077,10 @@ const RESULT: Holder<i32> = Holder<i32>.make();
 
         assert!(!result.diagnostics().has_errors(), "{:?}", result.diagnostics());
 
-        assert!(!matches!(constant_value(&compilation, result.value().value()).kind(), ConstantValueKind::Error));
+        assert!(!matches!(
+            constant_value(&compilation, result.value().value()).kind(),
+            ConstantValueKind::Error
+        ));
     }
 
     #[test]
@@ -2004,8 +2103,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             panic!("test source must produce one constant definition");
         };
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbol graph must publish: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("test symbol graph must publish: {error:?}"));
 
         let structure = symbols
             .structures()
@@ -2049,7 +2149,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
 
             (
                 first.join().unwrap_or_else(|_| panic!("first constant worker must not panic")),
-                second.join().unwrap_or_else(|_| panic!("second constant worker must not panic")),
+                second
+                    .join()
+                    .unwrap_or_else(|_| panic!("second constant worker must not panic")),
             )
         });
 
@@ -2057,9 +2159,17 @@ const RESULT: Holder<i32> = Holder<i32>.make();
 
         let second = second.unwrap_or_else(|error| panic!("second generic instance must publish: {error:?}"));
 
-        assert!(first.diagnostics().is_empty(), "unexpected first diagnostics: {:?}", first.diagnostics());
+        assert!(
+            first.diagnostics().is_empty(),
+            "unexpected first diagnostics: {:?}",
+            first.diagnostics()
+        );
 
-        assert!(second.diagnostics().is_empty(), "unexpected second diagnostics: {:?}", second.diagnostics());
+        assert!(
+            second.diagnostics().is_empty(),
+            "unexpected second diagnostics: {:?}",
+            second.diagnostics()
+        );
 
         assert_eq!(integer_value(&compilation, first.value().value()), 3);
         assert_eq!(integer_value(&compilation, second.value().value()), 7);
@@ -2275,8 +2385,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         arguments: impl IntoIterator<Item = ConstantValueId>,
         result_type: bray_symbols::TypeId,
     ) -> (CallableDefinitionId, ConstantCallRequest) {
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbol graph must publish: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("test symbol graph must publish: {error:?}"));
 
         let function = symbols
             .functions()
@@ -2298,7 +2409,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
         let substitution = compilation
             .semantic_value_store()
             .and_then(|values| {
-                values.intern_generic_substitution(substitution).map_err(crate::FactQueryError::SemanticValueStore)
+                values
+                    .intern_generic_substitution(substitution)
+                    .map_err(crate::FactQueryError::SemanticValueStore)
             })
             .unwrap_or_else(|error| panic!("empty function substitution must intern: {error:?}"));
 
@@ -2337,7 +2450,11 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             .union(definition)
             .unwrap_or_else(|| panic!("Result symbol must resolve"));
 
-        let parameters = symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type);
+        let parameters = symbol
+            .generic_type_parameters()
+            .iter()
+            .copied()
+            .map(GenericParameterSymbolId::Type);
 
         let substitution = GenericSubstitutionData::try_new(
             GenericOwnerId::try_new(definition.into()).unwrap_or_else(|| panic!("Result must own generic parameters")),
@@ -2373,8 +2490,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             .semantic_value_store()
             .unwrap_or_else(|failure| panic!("semantic values must publish: {failure:?}"));
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|failure| panic!("symbol graph must publish: {failure:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|failure| panic!("symbol graph must publish: {failure:?}"));
 
         let result = compilation
             .available_compiler_known_symbols()
@@ -2385,7 +2503,9 @@ const RESULT: Holder<i32> = Holder<i32>.make();
 
         let variant = result.variants()[usize::from(error)];
 
-        let variant_symbol = symbols.union_variant(variant).unwrap_or_else(|| panic!("Result variant must resolve"));
+        let variant_symbol = symbols
+            .union_variant(variant)
+            .unwrap_or_else(|| panic!("Result variant must resolve"));
 
         let [field] = variant_symbol.payload_fields() else {
             panic!("Result variant must have one payload field");
@@ -2467,7 +2587,10 @@ const RESULT: Holder<i32> = Holder<i32>.make();
             panic!("constant value must be an integer: {value:?}");
         };
 
-        integer.to_u64().and_then(|value| u8::try_from(value).ok()).expect("test integer must fit in one byte")
+        integer
+            .to_u64()
+            .and_then(|value| u8::try_from(value).ok())
+            .expect("test integer must fit in one byte")
     }
 
     fn constant_value(compilation: &crate::Compilation, value: ConstantValueId) -> Arc<ConstantValueData> {

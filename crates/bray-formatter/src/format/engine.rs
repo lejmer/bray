@@ -81,7 +81,10 @@ pub fn format_source_unit(
     let source_unit = parsed.source_unit();
 
     if source_unit.is_recovered() {
-        return Err(SourceSyntaxErrors::new(source_unit.source().clone(), parsed.diagnostics().clone()));
+        return Err(SourceSyntaxErrors::new(
+            source_unit.source().clone(),
+            parsed.diagnostics().clone(),
+        ));
     }
 
     let source_text = source_unit.source().text();
@@ -196,11 +199,14 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
             self.writer.begin_block_item(item, previous, separate);
         }
 
-        let compact_match_arm =
-            (node.kind() == SyntaxKind::MatchArm).then(|| compact_match_arm_body_is_empty(node)).flatten();
+        let compact_match_arm = (node.kind() == SyntaxKind::MatchArm)
+            .then(|| compact_match_arm_body_is_empty(node))
+            .flatten();
 
         if node.kind() == SyntaxKind::MatchArm
-            && self.configuration.applies_to(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement)
+            && self
+                .configuration
+                .applies_to(FormatterRule::MatchArmBodyLayout, FormatterDecision::BracePlacement)
             && FormatterRule::MatchArmBodyLayout
                 .preferred_for(FormatterRule::BlockBraces, FormatterDecision::BracePlacement)
                 == FormatterRule::MatchArmBodyLayout
@@ -420,13 +426,20 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         );
 
         let trailing_comma_layout = !matches!(self.previous_token, Some(SyntaxKind::CommaToken))
-            || self.configuration.applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma);
+            || self
+                .configuration
+                .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma);
 
         if is_close_delimiter(kind)
             && list_delimiter
             && matches!(self.previous_token, Some(SyntaxKind::CommaToken))
-            && self.configuration.applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma)
-            && !matches!(self.nodes.last(), Some(SyntaxKind::TupleExpression | SyntaxKind::TypeExpression))
+            && self
+                .configuration
+                .applies_to(FormatterRule::TrailingCommaLayout, FormatterDecision::TrailingComma)
+            && !matches!(
+                self.nodes.last(),
+                Some(SyntaxKind::TupleExpression | SyntaxKind::TypeExpression)
+            )
         {
             self.writer.omit_trailing_comma_when_flat();
         }
@@ -480,7 +493,10 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
                         SyntaxKind::SemicolonToken | SyntaxKind::CommaToken | SyntaxKind::CloseBraceToken
                     ))
             && !(kind == SyntaxKind::CloseParenToken
-                && matches!(self.nodes.last(), Some(SyntaxKind::IrrefutablePattern | SyntaxKind::CasePattern)))
+                && matches!(
+                    self.nodes.last(),
+                    Some(SyntaxKind::IrrefutablePattern | SyntaxKind::CasePattern)
+                ))
         {
             self.writer.request_newlines(1);
         }
@@ -690,7 +706,9 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
     }
 
     fn compact_match_arm_active(&self) -> bool {
-        self.compact_match_arms.last().is_some_and(|arm| self.nodes.get(arm.depth) == Some(&SyntaxKind::MatchArm))
+        self.compact_match_arms
+            .last()
+            .is_some_and(|arm| self.nodes.get(arm.depth) == Some(&SyntaxKind::MatchArm))
     }
 
     fn inside_compact_match_arm_body(&self) -> bool {
@@ -699,7 +717,11 @@ impl<'source, 'configuration> Formatter<'source, 'configuration> {
         };
 
         self.nodes.get(arm.depth) == Some(&SyntaxKind::MatchArm)
-            && self.nodes[arm.depth + 1..].iter().filter(|kind| **kind == SyntaxKind::BlockExpression).count() == 1
+            && self.nodes[arm.depth + 1..]
+                .iter()
+                .filter(|kind| **kind == SyntaxKind::BlockExpression)
+                .count()
+                == 1
     }
 }
 
@@ -739,11 +761,19 @@ mod tests {
 
         assert!(parsed.diagnostics().is_empty(), "{}: {:?}", output.text(), parsed.diagnostics());
 
-        assert!(output.text().contains("if let ?value = input && value > 0"), "{}", output.text());
+        assert!(
+            output.text().contains("if let ?value = input && value > 0"),
+            "{}",
+            output.text()
+        );
 
         assert!(output.text().contains("if flag"), "{}", output.text());
 
-        assert!(output.text().contains("while let Data(value) = next() && value > 0"), "{}", output.text());
+        assert!(
+            output.text().contains("while let Data(value) = next() && value > 0"),
+            "{}",
+            output.text()
+        );
 
         assert!(output.text().contains("value matches 0 | 1"), "{}", output.text());
 
@@ -788,7 +818,9 @@ mod tests {
         let output = format(source);
 
         assert!(
-            output.text().contains("trusted func get_or_init(pos initializer: func() -> T) -> &T {}"),
+            output
+                .text()
+                .contains("trusted func get_or_init(pos initializer: func() -> T) -> &T {}"),
             "{}",
             output.text(),
         );

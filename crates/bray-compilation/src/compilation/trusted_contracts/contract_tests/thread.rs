@@ -87,7 +87,10 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
         ("joined", None),
         ("caller", None),
         ("conflict", Some((DiagnosticKind::CheckingConflictingBorrow, "value = 2"))),
-        ("escape", Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread"))),
+        (
+            "escape",
+            Some((DiagnosticKind::CheckingEscapingStorageDependency, "return thread")),
+        ),
     ] {
         let key = source_function_body_key(&application, name);
         let source_id = key.source().syntax().source_id();
@@ -102,7 +105,10 @@ fn native_thread_owners_retain_borrowed_state_until_joined() {
 
         bray_testing::assert_goal_state_diagnostic_kind(checked.diagnostics(), kind);
 
-        let mut errors = checked.diagnostics().iter().filter(|diagnostic| diagnostic.severity() == SeverityKind::Error);
+        let mut errors = checked
+            .diagnostics()
+            .iter()
+            .filter(|diagnostic| diagnostic.severity() == SeverityKind::Error);
 
         assert!(
             errors.all(|diagnostic| diagnostic_at_call(diagnostic, source_id, THREAD_STATE, site)),

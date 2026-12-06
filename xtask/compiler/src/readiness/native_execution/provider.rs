@@ -15,12 +15,16 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
 
     let image = shared_library_path(library.path(), target)?;
 
-    let first = host.path().join(image.path().file_name().expect("shared image has a file name"));
+    let first = host
+        .path()
+        .join(image.path().file_name().expect("shared image has a file name"));
 
     std::fs::copy(image.path(), &first).map_err(|error| format!("could not copy provider lifetime image: {error}"))?;
 
-    let second =
-        host.path().join(format!("second-{}", first.file_name().expect("provider copy has a name").to_string_lossy()));
+    let second = host.path().join(format!(
+        "second-{}",
+        first.file_name().expect("provider copy has a name").to_string_lossy()
+    ));
 
     std::fs::copy(&first, &second).map_err(|error| format!("could not copy independent provider image: {error}"))?;
 
@@ -66,7 +70,15 @@ pub(super) fn audit(root: &Path, target: NativeTarget, runtime: &Path) -> Result
 
     build_library(root, target, runtime, archive.path(), "static-library", None, &[LIFETIME])?;
 
-    build_library(root, target, runtime, imported.path(), "shared-library", Some(archive.path()), &[IMPORTED])?;
+    build_library(
+        root,
+        target,
+        runtime,
+        imported.path(),
+        "shared-library",
+        Some(archive.path()),
+        &[IMPORTED],
+    )?;
 
     let image = shared_library_path(imported.path(), target)?;
 

@@ -26,7 +26,10 @@ pub(in crate::compilation) fn source_body_semantics(
         ResultDependencyOwner::Anonymous(key.clone())
     } else {
         ResultDependencyOwner::Declaration(
-            context.symbols().symbol_for_key(key.declared_owner()).expect("declared body retains its symbol"),
+            context
+                .symbols()
+                .symbol_for_key(key.declared_owner())
+                .expect("declared body retains its symbol"),
         )
     };
 
@@ -117,10 +120,14 @@ fn infer_reachable_results(
             .map_err(binder_error)
     })?;
 
-    let effects = bray_symbols::DependencyStorageEffect::capture_free_call().into_iter().filter(|_| !preserves_storage);
+    let effects = bray_symbols::DependencyStorageEffect::capture_free_call()
+        .into_iter()
+        .filter(|_| !preserves_storage);
 
     let rows = allocation.map(|relation| {
-        bray_symbols::CapturedValueOutcome::new(None, []).with_storage([relation], []).with_effects(effects.clone())
+        bray_symbols::CapturedValueOutcome::new(None, [])
+            .with_storage([relation], [])
+            .with_effects(effects.clone())
     });
 
     // A declaration without a body has explicit arguments and an explicit receiver.
@@ -173,8 +180,10 @@ pub(in crate::compilation) fn expression_result_dependencies(
     key: &bray_bound_tree::BoundUnitKey,
 ) -> BindingQueryResult<DiagnosticResult<DependencyContractTemplateId>> {
     if key.kind() == BoundUnitKind::RuntimeDefault {
-        let owner =
-            context.symbols().symbol_for_key(key.declared_owner()).expect("runtime default retains its provider");
+        let owner = context
+            .symbols()
+            .symbol_for_key(key.declared_owner())
+            .expect("runtime default retains its provider");
 
         return source_summary(context, owner)
             .map(|result| result.expect("source default belongs to a summary component"));
@@ -201,12 +210,14 @@ fn source_summary(
     owner: AnySymbolId,
 ) -> BindingQueryResult<Option<DiagnosticResult<DependencyContractTemplateId>>> {
     // Diagnostic bags share their persistent collection with the component publication.
-    Ok(source_component(context, &ResultDependencyOwner::Declaration(owner))?.map(|component| {
-        DiagnosticResult::new(
-            component.result().value()[&ResultDependencyOwner::Declaration(owner)].dependencies,
-            component.result().diagnostics().clone(),
-        )
-    }))
+    Ok(
+        source_component(context, &ResultDependencyOwner::Declaration(owner))?.map(|component| {
+            DiagnosticResult::new(
+                component.result().value()[&ResultDependencyOwner::Declaration(owner)].dependencies,
+                component.result().diagnostics().clone(),
+            )
+        }),
+    )
 }
 
 pub(in crate::compilation) fn default_result_dependencies(
@@ -243,7 +254,9 @@ pub(super) fn summary(
         return Ok(result);
     }
 
-    let subject = context.runtime_default_subject(owner)?.expect("selected default retains its declaration subject");
+    let subject = context
+        .runtime_default_subject(owner)?
+        .expect("selected default retains its declaration subject");
 
     match subject {
         AnySymbolId::CallableParameter(parameter) => {
@@ -254,7 +267,10 @@ pub(super) fn summary(
                 panic!("selected imported parameter default retains its checked surface");
             };
 
-            Ok(DiagnosticResult::new(surface.behavior().result_dependencies(), result.diagnostics().clone()))
+            Ok(DiagnosticResult::new(
+                surface.behavior().result_dependencies(),
+                result.diagnostics().clone(),
+            ))
         }
         AnySymbolId::StructField(field) => {
             let result = context.resolve_symbol_query(SymbolQueryRequest::<StructFieldDefaultQuery>::new(field))?;
@@ -263,7 +279,10 @@ pub(super) fn summary(
                 panic!("selected imported field default retains its checked surface");
             };
 
-            Ok(DiagnosticResult::new(surface.behavior().result_dependencies(), result.diagnostics().clone()))
+            Ok(DiagnosticResult::new(
+                surface.behavior().result_dependencies(),
+                result.diagnostics().clone(),
+            ))
         }
         AnySymbolId::UnionPayloadField(field) => {
             let result =
@@ -273,7 +292,10 @@ pub(super) fn summary(
                 panic!("selected imported payload default retains its checked surface");
             };
 
-            Ok(DiagnosticResult::new(surface.behavior().result_dependencies(), result.diagnostics().clone()))
+            Ok(DiagnosticResult::new(
+                surface.behavior().result_dependencies(),
+                result.diagnostics().clone(),
+            ))
         }
         _ => panic!("runtime default {owner:?} has a non-default subject {subject:?}"),
     }
@@ -287,7 +309,10 @@ pub(in crate::compilation) fn anonymous_result_dependencies(
 
     let component = source_component(context, &owner)?.expect("anonymous callable belongs to a source component");
 
-    Ok(DiagnosticResult::new(component.result().value()[&owner].dependencies, component.result().diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        component.result().value()[&owner].dependencies,
+        component.result().diagnostics().clone(),
+    ))
 }
 
 /// Static authority uses the initializer's component, without demanding lifecycle graph validation.
@@ -299,10 +324,14 @@ pub(in crate::compilation) fn static_result_dependencies(
         return Ok(result);
     }
 
-    let template = context
-        .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::StaticInstanceTemplateQuery>::new(declaration))?;
+    let template = context.resolve_symbol_query(
+        SymbolQueryRequest::<bray_symbols::StaticInstanceTemplateQuery>::new(declaration),
+    )?;
 
-    Ok(DiagnosticResult::new(template.value().dependency_contract(), template.diagnostics().clone()))
+    Ok(DiagnosticResult::new(
+        template.value().dependency_contract(),
+        template.diagnostics().clone(),
+    ))
 }
 
 /// Returns the target facts that a callee's result relies on.
@@ -324,7 +353,9 @@ pub(super) fn result_targets(
 
     let dependencies = super::super::imported::imported_target_dependencies(context, address)?;
 
-    Ok(bray_symbols::TargetInputs::new(dependencies.iter().map(bray_symbols::TargetDependency::input)))
+    Ok(bray_symbols::TargetInputs::new(
+        dependencies.iter().map(bray_symbols::TargetDependency::input),
+    ))
 }
 
 impl crate::Compilation {
@@ -341,6 +372,8 @@ impl crate::Compilation {
             return Ok(bray_symbols::TargetInputs::EMPTY);
         };
 
-        Ok(component.result().value()[&ResultDependencyOwner::Declaration(owner)].targets.clone())
+        Ok(component.result().value()[&ResultDependencyOwner::Declaration(owner)]
+            .targets
+            .clone())
     }
 }

@@ -8,7 +8,10 @@ fn production_once_declarations_check_their_own_bodies() {
     let mut failures = Vec::new();
     let mut missing = ["Once", "Lazy"].into_iter().collect::<std::collections::BTreeSet<_>>();
 
-    for key in application.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
+    for key in application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || !body_belongs_to(&application, &key, &[&["std", "sync", "once"]], &["Once", "Lazy"])
         {
@@ -29,7 +32,9 @@ fn production_once_declarations_check_their_own_bodies() {
             ));
         }
 
-        let checked = application.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+        let checked = application
+            .lowered_unit(key.clone())
+            .expect("fixture callable must lower successfully");
 
         if checked.diagnostics().has_errors() {
             failures.push((
@@ -128,8 +133,18 @@ fn static_once_keeps_initializer_authority() {
 #[ignore = "tier:proof"]
 fn production_constant_owner_factories_preserve_pairing_and_reject_fabrication() {
     for (owner, preparation, state, use_owner) in [
-        ("SpinLock", "std.sync.SpinLock<u32>.prepare(7)", "spin_lock", "_ = moved.lock();"),
-        ("Once", "std.sync.Once<u32>.prepare()", "once", "_ = moved.get_or_init(callback);"),
+        (
+            "SpinLock",
+            "std.sync.SpinLock<u32>.prepare(7)",
+            "spin_lock",
+            "_ = moved.lock();",
+        ),
+        (
+            "Once",
+            "std.sync.Once<u32>.prepare()",
+            "once",
+            "_ = moved.get_or_init(callback);",
+        ),
     ] {
         let replacement = format!("owner.prepared.storage = std.memory.uninit<std.sync.{state}.State<u32>>();");
 

@@ -319,11 +319,23 @@ mod tests {
             false,
         )
         .with_requirements(
-            [CallableEffectRequirement::new(declaration), CallableEffectRequirement::new(declaration)],
-            [CallableCapabilityRequirement::new(declaration), CallableCapabilityRequirement::new(declaration)],
+            [
+                CallableEffectRequirement::new(declaration),
+                CallableEffectRequirement::new(declaration),
+            ],
+            [
+                CallableCapabilityRequirement::new(declaration),
+                CallableCapabilityRequirement::new(declaration),
+            ],
             [trusted_capability, trusted_capability],
-            [CallableExecutionRequirement::new(declaration), CallableExecutionRequirement::new(declaration)],
-            [LifecycleObligationKind::Joining, LifecycleObligationKind::Joining],
+            [
+                CallableExecutionRequirement::new(declaration),
+                CallableExecutionRequirement::new(declaration),
+            ],
+            [
+                LifecycleObligationKind::Joining,
+                LifecycleObligationKind::Joining,
+            ],
         );
 
         assert_eq!(behavior.effects().len(), 1);

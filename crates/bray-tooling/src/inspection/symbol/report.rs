@@ -43,11 +43,16 @@ pub(crate) fn render_symbol_inspection(
     compilation: &Compilation,
     output_format: OutputFormat,
 ) -> Result<InspectionOutput, SymbolInspectionRenderError> {
-    let source_graph = compilation.product_source_graph().map_err(SymbolInspectionRenderError::Evaluation)?;
+    let source_graph = compilation
+        .product_source_graph()
+        .map_err(SymbolInspectionRenderError::Evaluation)?;
 
     let symbols = compilation.symbol_graph().map_err(SymbolInspectionRenderError::Evaluation)?;
 
-    let diagnostics = compilation.syntax_tree_result().diagnostics().merged(source_graph.diagnostics());
+    let diagnostics = compilation
+        .syntax_tree_result()
+        .diagnostics()
+        .merged(source_graph.diagnostics());
 
     let (report, diagnostics) =
         SymbolInspectionReport::from_compilation(compilation, source_graph.declarations(), symbols, diagnostics)?;
@@ -79,7 +84,9 @@ impl SymbolInspectionReport {
     ) -> Result<(Self, DiagnosticBag), SymbolInspectionRenderError> {
         let sources = InspectionSources::new(compilation.sources())?;
 
-        let semantic_values = compilation.semantic_value_store().map_err(SymbolInspectionRenderError::Evaluation)?;
+        let semantic_values = compilation
+            .semantic_value_store()
+            .map_err(SymbolInspectionRenderError::Evaluation)?;
 
         let mut context =
             SymbolInspectionContext::new(compilation, symbols, declarations, semantic_values, sources, diagnostics);
@@ -168,7 +175,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         ] {
             let mut group = InspectionRootGroup::new(origin);
 
-            for symbol in root_ids.iter().copied().filter(|symbol| self.symbols.symbol_origin(*symbol) == Some(origin))
+            for symbol in root_ids
+                .iter()
+                .copied()
+                .filter(|symbol| self.symbols.symbol_origin(*symbol) == Some(origin))
             {
                 group.symbols.push(self.symbol(symbol, &mut BTreeSet::new())?);
             }
@@ -186,7 +196,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
         id: AnySymbolId,
         ancestors: &mut BTreeSet<AnySymbolId>,
     ) -> Result<InspectionSymbol, SymbolInspectionRenderError> {
-        assert!(ancestors.insert(id), "symbol ownership must be acyclic: symbol={id:?}, ancestors={ancestors:?}");
+        assert!(
+            ancestors.insert(id),
+            "symbol ownership must be acyclic: symbol={id:?}, ancestors={ancestors:?}"
+        );
 
         let mut relationships = Vec::<InspectionRelationship>::new();
         let children = self.children.get(&id).cloned().unwrap_or_default();
@@ -195,7 +208,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
             let relationship_kind = relationship_kind(id.kind(), child.kind());
             let child = self.symbol(child, ancestors)?;
 
-            match relationships.iter_mut().find(|relationship| relationship.relationship_kind == relationship_kind) {
+            match relationships
+                .iter_mut()
+                .find(|relationship| relationship.relationship_kind == relationship_kind)
+            {
                 Some(relationship) => relationship.symbols.push(child),
                 None => relationships.push(InspectionRelationship::with_symbol(relationship_kind, child)),
             }
@@ -212,8 +228,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
 
         ancestors.remove(&id);
 
-        let origin =
-            self.symbols.symbol_origin(id).expect("retained symbol/report.rs relationships must provide Symbol");
+        let origin = self
+            .symbols
+            .symbol_origin(id)
+            .expect("retained symbol/report.rs relationships must provide Symbol");
 
         let (declaration_origins, modifiers) = self.declaration_surface(id);
 
@@ -235,8 +253,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
     }
 
     fn surface(&mut self, id: AnySymbolId) -> Result<Option<InspectionSymbolSurface>, SymbolInspectionRenderError> {
-        if let Some(signature) =
-            self.compilation.callable_signature_template(id).map_err(SymbolInspectionRenderError::Evaluation)?
+        if let Some(signature) = self
+            .compilation
+            .callable_signature_template(id)
+            .map_err(SymbolInspectionRenderError::Evaluation)?
         {
             self.diagnostics.add_range(signature.diagnostics().iter().cloned());
 
@@ -249,8 +269,10 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
             }));
         }
 
-        if let Some(signature) =
-            self.compilation.predicate_signature_template(id).map_err(SymbolInspectionRenderError::Evaluation)?
+        if let Some(signature) = self
+            .compilation
+            .predicate_signature_template(id)
+            .map_err(SymbolInspectionRenderError::Evaluation)?
         {
             self.diagnostics.add_range(signature.diagnostics().iter().cloned());
 
@@ -272,7 +294,11 @@ impl<'model, 'source> SymbolInspectionContext<'model, 'source> {
             }));
         }
 
-        if let Some(ty) = self.compilation.symbol_type_template(id).map_err(SymbolInspectionRenderError::Evaluation)? {
+        if let Some(ty) = self
+            .compilation
+            .symbol_type_template(id)
+            .map_err(SymbolInspectionRenderError::Evaluation)?
+        {
             self.diagnostics.add_range(ty.diagnostics().iter().cloned());
 
             return InspectionType::from_template(self.semantic_values, self.symbols, ty.value())
@@ -417,7 +443,10 @@ impl InspectionSymbol {
     }
 
     fn text_line(&self) -> String {
-        let visibility = self.visibility.map(|visibility| format!(" visibility:{visibility}")).unwrap_or_default();
+        let visibility = self
+            .visibility
+            .map(|visibility| format!(" visibility:{visibility}"))
+            .unwrap_or_default();
 
         let modifiers = if self.modifiers.is_empty() {
             String::new()
@@ -438,7 +467,11 @@ impl InspectionSymbol {
             .map(|surface| format!(" {surface}"))
             .unwrap_or_default();
 
-        format!("{}{surface} [origin:{}{visibility}{modifiers}{recovered}]", self.identity.text(), self.origin)
+        format!(
+            "{}{surface} [origin:{}{visibility}{modifiers}{recovered}]",
+            self.identity.text(),
+            self.origin
+        )
     }
 }
 
@@ -461,8 +494,11 @@ impl InspectionSymbolSurface {
         match self {
             Self::Callable { signature, .. } => signature.text().to_owned(),
             Self::Predicate { parameters, trusted } => {
-                let parameters =
-                    parameters.iter().map(InspectionPredicateParameter::text).collect::<Vec<_>>().join(", ");
+                let parameters = parameters
+                    .iter()
+                    .map(InspectionPredicateParameter::text)
+                    .collect::<Vec<_>>()
+                    .join(", ");
 
                 let trusted = if *trusted {
                     "trusted "
@@ -611,7 +647,10 @@ mod tests {
         assert_eq!(callable_surface.get("surface_kind").and_then(Value::as_str), Some("callable"));
 
         assert_eq!(
-            callable_surface.get("signature").and_then(|signature| signature.get("text")).and_then(Value::as_str),
+            callable_surface
+                .get("signature")
+                .and_then(|signature| signature.get("text"))
+                .and_then(Value::as_str),
             Some("func() -> T")
         );
 
@@ -633,7 +672,9 @@ mod tests {
         let value: Value = serde_json::from_str(&json).expect("inspection JSON must parse");
         let enabled = find_symbol(&value, "trait", Some("Enabled"));
 
-        let origins = enabled["declaration_origins"].as_array().expect("enabled trait must retain its origin");
+        let origins = enabled["declaration_origins"]
+            .as_array()
+            .expect("enabled trait must retain its origin");
 
         assert_eq!(origins[0]["source_id"], 1);
         assert_eq!(origins[0]["syntax_kind"], "trait_declaration");
@@ -644,8 +685,10 @@ mod tests {
 
     #[test]
     fn json_inspection_preserves_partial_module_origins_and_symbol_identity() {
-        let compilation =
-            compilation(["module example { const first: i32 = 1; }\n", "module example { const second: i32 = 2; }\n"]);
+        let compilation = compilation([
+            "module example { const first: i32 = 1; }\n",
+            "module example { const second: i32 = 2; }\n",
+        ]);
 
         let output = match render_symbol_inspection(&compilation, OutputFormat::Json) {
             Ok(output) => output,

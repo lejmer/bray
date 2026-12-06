@@ -25,15 +25,37 @@ pub(super) fn audit(root: &Path, output: &Path, toolchain: &Path, target: Native
 
     let civil = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-civil")?;
 
-    require_members(&civil, &[CIVIL_MEMBER], &[TEXT_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER], "civil-date")?;
+    require_members(
+        &civil,
+        &[CIVIL_MEMBER],
+        &[TEXT_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER],
+        "civil-date",
+    )?;
 
     let text = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-text")?;
 
-    require_members(&text, &[TEXT_MEMBER], &[CIVIL_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER], "parse-format")?;
+    require_members(
+        &text,
+        &[TEXT_MEMBER],
+        &[CIVIL_MEMBER, TIMEZONE_MEMBER, DATABASE_MEMBER],
+        "parse-format",
+    )?;
 
-    let timezone = link_fixture(root, &output, &temporal_include, &temporal, target, "provider-retention-timezone")?;
+    let timezone = link_fixture(
+        root,
+        &output,
+        &temporal_include,
+        &temporal,
+        target,
+        "provider-retention-timezone",
+    )?;
 
-    require_members(&timezone, &[TIMEZONE_MEMBER, DATABASE_MEMBER], &[CIVIL_MEMBER, TEXT_MEMBER], "named-timezone")?;
+    require_members(
+        &timezone,
+        &[TIMEZONE_MEMBER, DATABASE_MEMBER],
+        &[CIVIL_MEMBER, TEXT_MEMBER],
+        "named-timezone",
+    )?;
 
     if target.object_format() == ObjectFormat::Coff {
         let dynamic = platform_archive(toolchain, target, PlatformServiceRole::DynamicLibraryOpenPath)?;

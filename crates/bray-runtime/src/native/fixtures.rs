@@ -152,7 +152,13 @@ pub(super) fn admit_with_records(
     let mut records = NativeReportRecords { head, tail, count };
     let token = NativeInactiveFrame::new(frame.backing.lease(), &frame.descriptor);
 
-    assert!(FRAMES.lock().expect("fixture mutex must not be poisoned").insert(address, Arc::clone(&frame)).is_none());
+    assert!(
+        FRAMES
+            .lock()
+            .expect("fixture mutex must not be poisoned")
+            .insert(address, Arc::clone(&frame))
+            .is_none()
+    );
 
     crate::report_provider::bray_runtime_activation_initialization(&token, address, &mut records);
 
@@ -290,17 +296,26 @@ mod tests {
 
         let mut execution = NativeActivationExecution::default();
 
-        assert_eq!(crate::report_provider::bray_runtime_activation_inspection(&token, 0, 0, 0, &mut execution), 0);
+        assert_eq!(
+            crate::report_provider::bray_runtime_activation_inspection(&token, 0, 0, 0, &mut execution),
+            0
+        );
 
         assert_eq!(execution.state, 0);
         assert_eq!(QUERIES.load(Ordering::Relaxed), 1);
 
-        assert_eq!(crate::report_provider::bray_runtime_activation_inspection(&token, 127, 0, 0, &mut execution), 0);
+        assert_eq!(
+            crate::report_provider::bray_runtime_activation_inspection(&token, 127, 0, 0, &mut execution),
+            0
+        );
 
         assert_eq!(execution.state, 127);
         assert_eq!(QUERIES.load(Ordering::Relaxed), 2);
 
-        assert_ne!(crate::report_provider::bray_runtime_activation_inspection(&token, 128, 0, 0, &mut execution), 0);
+        assert_ne!(
+            crate::report_provider::bray_runtime_activation_inspection(&token, 128, 0, 0, &mut execution),
+            0
+        );
 
         assert_eq!(QUERIES.load(Ordering::Relaxed), 2);
 

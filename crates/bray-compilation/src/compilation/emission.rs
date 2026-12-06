@@ -76,12 +76,11 @@ impl Compilation {
                     .mappings(request.unit())
                     .unwrap_or_else(|| panic!("emission plan must retain mappings for {:?}", request.unit()));
 
-                self.codegen_artifact_with_cancellation(unit, mappings, target, options, request, cancellation).map_err(
-                    |error| EmissionCodegenErrorKind::Request {
+                self.codegen_artifact_with_cancellation(unit, mappings, target, options, request, cancellation)
+                    .map_err(|error| EmissionCodegenErrorKind::Request {
                         unit: request.unit().clone(),
                         error: Box::new(error),
-                    },
-                )
+                    })
             })
             .map_err(|error| EmissionCodegenError::new(EmissionCodegenErrorKind::Query(error), DiagnosticBag::new()))?;
 
@@ -164,7 +163,11 @@ impl<'inputs> CodegenUnitLookup<'inputs> {
         for mappings in mappings {
             let entry = entries.entry(mappings.unit()).or_insert_with(CodegenUnitEntry::default);
 
-            assert!(entry.mappings.is_none(), "emission inputs repeat mappings for {:?}", mappings.unit());
+            assert!(
+                entry.mappings.is_none(),
+                "emission inputs repeat mappings for {:?}",
+                mappings.unit()
+            );
 
             entry.mappings = Some(mappings);
         }
@@ -220,7 +223,10 @@ fn finish_backend_contributions(
     cancellation: &CancellationToken,
 ) -> Result<DiagnosticResult<BackendContributionSet>, EmissionCodegenError> {
     let diagnostics = DiagnosticBag::merged_all(
-        outcomes.iter().filter_map(|outcome| outcome.as_ref().ok()).map(|outcome| outcome.diagnostics()),
+        outcomes
+            .iter()
+            .filter_map(|outcome| outcome.as_ref().ok())
+            .map(|outcome| outcome.diagnostics()),
     );
 
     let completed = match complete_contributions(requests, outcomes) {
@@ -231,7 +237,10 @@ fn finish_backend_contributions(
     let contributions = match BackendContributionSet::try_from_backend(plan, completed, cancellation) {
         Ok(contributions) => contributions,
         Err(error) => {
-            return Err(EmissionCodegenError::new(EmissionCodegenErrorKind::InvalidContributions(error), diagnostics));
+            return Err(EmissionCodegenError::new(
+                EmissionCodegenErrorKind::InvalidContributions(error),
+                diagnostics,
+            ));
         }
     };
 
@@ -273,9 +282,15 @@ mod tests {
 
         let compilation = compilation_with_backend(&first, Arc::clone(&observer));
 
-        let units = vec![second.request().unit().clone(), first.request().unit().clone()];
+        let units = vec![
+            second.request().unit().clone(),
+            first.request().unit().clone(),
+        ];
 
-        let mappings = vec![second.request().mappings().clone(), first.request().mappings().clone()];
+        let mappings = vec![
+            second.request().mappings().clone(),
+            first.request().mappings().clone(),
+        ];
 
         let result = compilation
             .emission_backend_contributions(
@@ -287,7 +302,11 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("planned code generation must complete: {error:?}"));
 
-        let expected_units = plan.backend_requests().iter().map(|request| request.unit().clone()).collect::<Vec<_>>();
+        let expected_units = plan
+            .backend_requests()
+            .iter()
+            .map(|request| request.unit().clone())
+            .collect::<Vec<_>>();
 
         let actual_units = result
             .value()
@@ -304,7 +323,14 @@ mod tests {
 
         assert_eq!(actual_units, expected_units);
 
-        assert_eq!(result.diagnostics().iter().map(|diagnostic| diagnostic.id().raw()).collect::<Vec<_>>(), [10, 20]);
+        assert_eq!(
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.id().raw())
+                .collect::<Vec<_>>(),
+            [10, 20]
+        );
 
         let observed = observer.snapshot();
 
@@ -313,7 +339,10 @@ mod tests {
         assert_eq!(observed.requested.len(), 2);
 
         assert!(
-            observed.requested.iter().all(|kinds| { kinds.as_slice() == [BackendArtifactKind::RelocatableObject] })
+            observed
+                .requested
+                .iter()
+                .all(|kinds| { kinds.as_slice() == [BackendArtifactKind::RelocatableObject] })
         );
     }
 
@@ -321,7 +350,10 @@ mod tests {
     fn codegen_unit_lookup_rejects_duplicate_units_and_mappings() {
         let fixture = codegen_request_for_seed_and_backend(1, backend_identity());
 
-        let units = [fixture.request().unit().clone(), fixture.request().unit().clone()];
+        let units = [
+            fixture.request().unit().clone(),
+            fixture.request().unit().clone(),
+        ];
 
         let panic = std::panic::catch_unwind(|| CodegenUnitLookup::new(&units, &[]))
             .err()
@@ -329,7 +361,10 @@ mod tests {
 
         assert!(bray_testing::panic_payload_text(panic.as_ref()).contains("emission inputs repeat unit"));
 
-        let mappings = [fixture.request().mappings().clone(), fixture.request().mappings().clone()];
+        let mappings = [
+            fixture.request().mappings().clone(),
+            fixture.request().mappings().clone(),
+        ];
 
         let panic = std::panic::catch_unwind(|| CodegenUnitLookup::new(&[], &mappings))
             .err()
@@ -346,7 +381,10 @@ mod tests {
         let backend = EmissionBackend::new(
             request.backend().clone(),
             capabilities,
-            [second.request().unit().key().clone(), request.unit().key().clone()],
+            [
+                second.request().unit().key().clone(),
+                request.unit().key().clone(),
+            ],
             BackendEmissionPolicy::default(),
         );
 
@@ -368,7 +406,10 @@ mod tests {
             None,
             target.identity().clone(),
             RequestedArtifactDestination::Memory(collector),
-            [RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::RelocatableObject,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -489,8 +530,9 @@ mod tests {
             let ordinal = if unit == &self.slow_unit {
                 let (completed, changed) = &self.fast_completed;
 
-                let completed =
-                    completed.lock().unwrap_or_else(|_| panic!("test completion gate must remain available"));
+                let completed = completed
+                    .lock()
+                    .unwrap_or_else(|_| panic!("test completion gate must remain available"));
 
                 let waited = changed
                     .wait_while(completed, |completed| !*completed)
@@ -512,8 +554,9 @@ mod tests {
             if ordinal == 20 {
                 let (completed, changed) = &self.fast_completed;
 
-                let mut completed =
-                    completed.lock().unwrap_or_else(|_| panic!("test completion gate must remain available"));
+                let mut completed = completed
+                    .lock()
+                    .unwrap_or_else(|_| panic!("test completion gate must remain available"));
 
                 *completed = true;
                 changed.notify_all();
@@ -523,7 +566,10 @@ mod tests {
         }
 
         fn snapshot(&self) -> GenerationObservation {
-            self.state.lock().unwrap_or_else(|_| panic!("test observation must remain available")).clone()
+            self.state
+                .lock()
+                .unwrap_or_else(|_| panic!("test observation must remain available"))
+                .clone()
         }
     }
 

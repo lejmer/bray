@@ -57,7 +57,9 @@ impl StorageReplacementDecision {
         parts: Option<(Arc<[StorageCleanupPart]>, Range<usize>)>,
     ) -> Self {
         assert!(
-            parts.as_ref().is_none_or(|(partition, range)| range.start < range.end && range.end <= partition.len()),
+            parts
+                .as_ref()
+                .is_none_or(|(partition, range)| range.start < range.end && range.end <= partition.len()),
             "selected replacement parts belong to the checked partition"
         );
 
@@ -182,7 +184,9 @@ mod tests {
             (
                 expression,
                 access,
-                vec![crate::StoragePath::root(crate::StorageIdentityId::from_slot(BoundUnitId::new(8), 2))],
+                vec![crate::StoragePath::root(
+                    crate::StorageIdentityId::from_slot(BoundUnitId::new(8), 2),
+                )],
             ),
         ] {
             let decision = StorageReplacementDecision::new(

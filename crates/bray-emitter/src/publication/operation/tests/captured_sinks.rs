@@ -21,8 +21,10 @@ impl CapturingResolver {
     }
 
     fn with_failure(sinks: impl IntoIterator<Item = OutputSinkId>, fail_open: Option<ArtifactKind>) -> Self {
-        let sinks =
-            sinks.into_iter().map(|sink| (sink.as_str().to_owned(), Arc::new(Mutex::new(Vec::new())))).collect();
+        let sinks = sinks
+            .into_iter()
+            .map(|sink| (sink.as_str().to_owned(), Arc::new(Mutex::new(Vec::new()))))
+            .collect();
 
         Self { sinks, fail_open }
     }

@@ -102,10 +102,12 @@ impl<I: SemanticIds> DeclaredStorageShape<I> {
             Self::Union(variants) => (&[][..], variants.as_ref()),
         };
 
-        members
-            .iter()
-            .map(DeclaredStructStorageMember::ty)
-            .chain(variants.iter().flat_map(DeclaredUnionStorageVariant::members).map(DeclaredUnionStorageMember::ty))
+        members.iter().map(DeclaredStructStorageMember::ty).chain(
+            variants
+                .iter()
+                .flat_map(DeclaredUnionStorageVariant::members)
+                .map(DeclaredUnionStorageMember::ty),
+        )
     }
 }
 

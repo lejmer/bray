@@ -12,7 +12,10 @@ fn production_channel_declarations_check_their_own_bodies() {
     let mut failures = Vec::new();
     let mut selected = 0;
 
-    for key in application.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
+    for key in application
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             continue;
         }
@@ -28,7 +31,9 @@ fn production_channel_declarations_check_their_own_bodies() {
 
         selected += 1;
 
-        let checked = application.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+        let checked = application
+            .lowered_unit(key.clone())
+            .expect("fixture callable must lower successfully");
 
         if checked.diagnostics().has_errors() {
             failures.push(format!("{key:?}: {:?}", checked.diagnostics()));
@@ -96,9 +101,12 @@ fn production_channel_rejects_fabrication_and_protocol_access() {
             let source = application.source(source_id).expect("the fixture source is retained");
 
             assert!(
-                checked.diagnostics().by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                    crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
-                }),
+                checked
+                    .diagnostics()
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        crate::test_support::diagnostic_at_call(diagnostic, source_id, source.text(), site)
+                    }),
                 "{name}: {:?}",
                 checked.diagnostics()
             );

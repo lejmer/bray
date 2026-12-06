@@ -33,8 +33,12 @@ const TRAIT_CALLABLE_MEMBER_START_KINDS: [SyntaxKind; 7] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const CALLABLE_MEMBER_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CALLABLE_MEMBER_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 const CALLABLE_MEMBER_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 17] = [
     SyntaxKind::SemicolonToken,

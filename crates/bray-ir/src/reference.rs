@@ -384,7 +384,10 @@ impl MirCall {
     pub fn has_non_unwinding_invocation(&self) -> bool {
         self.phase_behaviors().is_some_and(|behavior| {
             !behavior.invocation().may_unwind()
-                || behavior.invocation().execution_properties().contains(&bray_symbols::ExecutionProperty::Total)
+                || behavior
+                    .invocation()
+                    .execution_properties()
+                    .contains(&bray_symbols::ExecutionProperty::Total)
         })
     }
 
@@ -513,7 +516,10 @@ impl MirCall {
             *reference,
             self.trait_dispatch,
             self.intrinsic,
-            self.dispatch_witnesses.iter().copied().chain(self.witnesses.iter().map(|selection| selection.witness())),
+            self.dispatch_witnesses
+                .iter()
+                .copied()
+                .chain(self.witnesses.iter().map(|selection| selection.witness())),
         ))
     }
 

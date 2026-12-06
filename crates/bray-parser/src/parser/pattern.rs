@@ -248,11 +248,9 @@ impl Parser {
         builder.push_box_keyword(self.expect(SyntaxKind::BoxKeyword));
         builder.push_open_paren_token(self.expect(SyntaxKind::OpenParenToken));
 
-        builder.push_pattern(
-            self.parse_pattern_until(context, &mut |parser| {
-                parser.at(SyntaxKind::CloseParenToken) || at_boundary(parser)
-            }),
-        );
+        builder.push_pattern(self.parse_pattern_until(context, &mut |parser| {
+            parser.at(SyntaxKind::CloseParenToken) || at_boundary(parser)
+        }));
 
         builder.push_close_paren_token(self.expect(SyntaxKind::CloseParenToken));
 
@@ -832,7 +830,11 @@ mod tests {
             assert_eq!(pattern.full_text(), source_text);
             assert_eq!(pattern.skipped_syntax().count(), 1, "{source_text}");
 
-            assert_eq!(diagnostic_kinds(&diagnostics), [DiagnosticKind::SyntaxExpectedToken], "{source_text}");
+            assert_eq!(
+                diagnostic_kinds(&diagnostics),
+                [DiagnosticKind::SyntaxExpectedToken],
+                "{source_text}"
+            );
         }
     }
 }

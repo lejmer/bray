@@ -28,12 +28,21 @@ impl Lowerer<'_> {
         };
 
         let Some(frame) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression.operand());
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = expression.operand()
+            );
         };
 
         let source = self.source(expression.origin());
 
-        if !self.input.storage_flow().suspension(id).expect("await retains its checked reachability").is_reachable() {
+        if !self
+            .input
+            .storage_flow()
+            .suspension(id)
+            .expect("await retains its checked reachability")
+            .is_reachable()
+        {
             self.set_terminator(current, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
 
             return Ok(LoweredExpression::terminated(source));
@@ -88,7 +97,9 @@ impl Lowerer<'_> {
         let retention = self.frame_retention(source, occurrence)?;
         let cancellation = self.suspension_cleanup_edge(source, occurrence.node(), retention)?;
 
-        let resume = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+        let resume = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
         let continuation = crate::continuation::forward_cleanup_result(&mut self.builder, source, resume, &mut value)?;
 
@@ -106,18 +117,24 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
         let Some(parent) = self.input.unit_kind().protected_frame() else {
-            panic!("lowering contract violation: AwaitOutsideProtectedFrame {value:?}", value = occurrence);
+            panic!(
+                "lowering contract violation: AwaitOutsideProtectedFrame {value:?}",
+                value = occurrence
+            );
         };
 
-        let resume = self.builder.push_block(Self::retained_source(&source), self.builder.block_kind(current))?;
+        let resume = self
+            .builder
+            .push_block(Self::retained_source(&source), self.builder.block_kind(current))?;
 
         let retention = self.frame_retention(&source, occurrence)?;
 
         let cancellation = match occurrence {
             bray_bound_tree::BoundExecutionSite::ScopedExit(_) | bray_bound_tree::BoundExecutionSite::Cleanup(_) => {
                 // The cleanup dispatcher establishes the shield before driving this child.
-                let unreachable =
-                    self.builder.push_block(Self::retained_source(&source), MirBlockKind::CleanupBroadcast)?;
+                let unreachable = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::CleanupBroadcast)?;
 
                 self.set_terminator(unreachable, Self::retained_source(&source), MirTerminatorKind::Unreachable)?;
 
@@ -215,7 +232,10 @@ impl Lowerer<'_> {
                 let variants = self.run_result_representation();
 
                 let BoundCallResult::LazyFuture(result) = call.result() else {
-                    panic!("lowering contract violation: InvalidTaskOperation {value:?}", value = expression);
+                    panic!(
+                        "lowering contract violation: InvalidTaskOperation {value:?}",
+                        value = expression
+                    );
                 };
 
                 MirOperationKind::Async(MirAsyncOperation::CreateFrame {
@@ -335,7 +355,10 @@ impl Lowerer<'_> {
             };
 
             let storage = self.input.storage_plan().identity(identity).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+                panic!(
+                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                    value = identity
+                )
             });
 
             // Static dependencies retain their product or thread owner, not frame-local storage.
@@ -357,8 +380,11 @@ impl Lowerer<'_> {
             std::iter::once(state.guard.storage()).chain(state.parts.iter().map(|part| part.guard.storage()))
         }));
 
-        storages
-            .extend(self.scoped_guards.values().flat_map(|state| [state.entered.storage(), state.admitted.storage()]));
+        storages.extend(
+            self.scoped_guards
+                .values()
+                .flat_map(|state| [state.entered.storage(), state.admitted.storage()]),
+        );
 
         storages.sort_unstable();
         storages.dedup();
@@ -371,7 +397,10 @@ impl Lowerer<'_> {
     }
 }
 fn frame_affinity(dependencies: &[BoundDependencySubject]) -> bray_runtime_interface::ProtectedFrameAffinity {
-    if dependencies.iter().any(|subject| matches!(subject, BoundDependencySubject::ExactThreadStatic(_))) {
+    if dependencies
+        .iter()
+        .any(|subject| matches!(subject, BoundDependencySubject::ExactThreadStatic(_)))
+    {
         bray_runtime_interface::ProtectedFrameAffinity::OriginThread
     } else {
         bray_runtime_interface::ProtectedFrameAffinity::Movable
@@ -388,7 +417,12 @@ fn call_receiver(call: &MirCall, expression: BoundExpressionId) -> MirOperand {
             }
             MirCallArgument::Explicit { .. } => None,
         })
-        .unwrap_or_else(|| panic!("lowering contract violation: InvalidTaskOperation {value:?}", value = expression))
+        .unwrap_or_else(|| {
+            panic!(
+                "lowering contract violation: InvalidTaskOperation {value:?}",
+                value = expression
+            )
+        })
 }
 
 /// Lowers established execution predicates to native lane requirements.
@@ -435,7 +469,10 @@ mod tests {
         let movable = CheckedAsync::try_new(unit, BoundUnitKind::CallableBody, [], [], [], [], [], false)
             .unwrap_or_else(|error| panic!("movable async analysis must validate: {error:?}"));
 
-        assert_eq!(frame_affinity(pinned.frame_dependencies()), ProtectedFrameAffinity::OriginThread);
+        assert_eq!(
+            frame_affinity(pinned.frame_dependencies()),
+            ProtectedFrameAffinity::OriginThread
+        );
 
         assert_eq!(frame_affinity(movable.frame_dependencies()), ProtectedFrameAffinity::Movable);
     }

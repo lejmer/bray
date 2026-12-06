@@ -15,7 +15,10 @@ pub(crate) fn operation_result_dependencies<C: CheckerRequestContext + ?Sized>(
 ) -> Result<Option<crate::dependency::defaults::CallResultDependencies>, CheckerQueryError<C::UpstreamError>> {
     if let SelectedOperation::Construction(construction) = operation {
         if !matches!(construction.target(), ConstructionTarget::TypeForm { .. })
-            && !construction.inputs().iter().any(|input| matches!(input, SelectedConstructionInput::Default { .. }))
+            && !construction
+                .inputs()
+                .iter()
+                .any(|input| matches!(input, SelectedConstructionInput::Default { .. }))
         {
             return Ok(None);
         }
@@ -98,7 +101,9 @@ pub(super) fn invocation_dependencies<C: CheckerRequestContext + ?Sized>(
     dispatch: Option<bray_symbols::TraitConstraintDispatch>,
     roots: impl IntoIterator<Item = DependencySubjectRoot>,
 ) -> Result<DependencyContractTemplateData, CheckerQueryError<C::UpstreamError>> {
-    let requirement = dispatch.map(|dispatch| request.context().dispatch_requirement(dispatch)).transpose()?;
+    let requirement = dispatch
+        .map(|dispatch| request.context().dispatch_requirement(dispatch))
+        .transpose()?;
 
     let symbol = instance.definition().callable_symbol();
 

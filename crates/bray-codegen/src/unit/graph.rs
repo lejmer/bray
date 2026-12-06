@@ -95,8 +95,11 @@ impl CodegenReachabilityBuilder {
 
         let external = existing.external_instances().iter().cloned().collect::<BTreeSet<_>>();
 
-        let pending =
-            roots.iter().filter(|key| !instances.contains_key(*key) && !external.contains(*key)).cloned().collect();
+        let pending = roots
+            .iter()
+            .filter(|key| !instances.contains_key(*key) && !external.contains(*key))
+            .cloned()
+            .collect();
 
         Ok(Self {
             roots,
@@ -358,7 +361,10 @@ mod tests {
             panic!("test root must validate");
         };
 
-        assert_eq!(builder.push_instance(instance.clone()), Err(CodegenReachabilityBuildError::InstanceWasNotDemanded));
+        assert_eq!(
+            builder.push_instance(instance.clone()),
+            Err(CodegenReachabilityBuildError::InstanceWasNotDemanded)
+        );
 
         assert_eq!(builder.finish(), Err(CodegenReachabilityBuildError::Incomplete));
     }

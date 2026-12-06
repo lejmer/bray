@@ -92,18 +92,54 @@ fn storage_io_failures_preserve_host_categories_in_rendered_output() {
     let cases = [
         (std::io::ErrorKind::StorageFull, "storage_full", "storage is full"),
         (std::io::ErrorKind::QuotaExceeded, "quota_exceeded", "storage quota exceeded"),
-        (std::io::ErrorKind::FileTooLarge, "file_too_large", "file exceeds the supported size"),
-        (std::io::ErrorKind::ReadOnlyFilesystem, "read_only_filesystem", "filesystem is read-only"),
+        (
+            std::io::ErrorKind::FileTooLarge,
+            "file_too_large",
+            "file exceeds the supported size",
+        ),
+        (
+            std::io::ErrorKind::ReadOnlyFilesystem,
+            "read_only_filesystem",
+            "filesystem is read-only",
+        ),
         (std::io::ErrorKind::ResourceBusy, "resource_busy", "resource is busy"),
-        (std::io::ErrorKind::ExecutableFileBusy, "executable_file_busy", "executable file is in use"),
-        (std::io::ErrorKind::CrossesDevices, "crosses_devices", "operation crosses filesystem devices"),
-        (std::io::ErrorKind::TooManyLinks, "too_many_links", "file has too many hard links"),
-        (std::io::ErrorKind::InvalidFilename, "invalid_filename", "filename violates filesystem requirements"),
+        (
+            std::io::ErrorKind::ExecutableFileBusy,
+            "executable_file_busy",
+            "executable file is in use",
+        ),
+        (
+            std::io::ErrorKind::CrossesDevices,
+            "crosses_devices",
+            "operation crosses filesystem devices",
+        ),
+        (
+            std::io::ErrorKind::TooManyLinks,
+            "too_many_links",
+            "file has too many hard links",
+        ),
+        (
+            std::io::ErrorKind::InvalidFilename,
+            "invalid_filename",
+            "filename violates filesystem requirements",
+        ),
         (std::io::ErrorKind::WriteZero, "write_zero", "the write made no progress"),
         (std::io::ErrorKind::OutOfMemory, "out_of_memory", "host memory is exhausted"),
-        (std::io::ErrorKind::NotSeekable, "not_seekable", "resource does not support seeking"),
-        (std::io::ErrorKind::DirectoryNotEmpty, "directory_not_empty", "directory is not empty"),
-        (std::io::ErrorKind::Unsupported, "unsupported", "filesystem does not support the operation"),
+        (
+            std::io::ErrorKind::NotSeekable,
+            "not_seekable",
+            "resource does not support seeking",
+        ),
+        (
+            std::io::ErrorKind::DirectoryNotEmpty,
+            "directory_not_empty",
+            "directory is not empty",
+        ),
+        (
+            std::io::ErrorKind::Unsupported,
+            "unsupported",
+            "filesystem does not support the operation",
+        ),
     ];
 
     for (cause, key, reason) in cases {
@@ -112,7 +148,9 @@ fn storage_io_failures_preserve_host_categories_in_rendered_output() {
         let diagnostic =
             Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BuildStorageIoFailed, SeverityKind::Error)
                 .with_arg(DiagnosticArg::file_path("build/application"))
-                .with_arg(DiagnosticArg::storage_operation(bray_diagnostics::DiagnosticStorageOperation::Write))
+                .with_arg(DiagnosticArg::storage_operation(
+                    bray_diagnostics::DiagnosticStorageOperation::Write,
+                ))
                 .with_arg(DiagnosticArg::io_error_kind(cause));
 
         assert_eq!(cause.as_str(), key);
@@ -133,16 +171,34 @@ fn renderer_explains_each_retained_metadata_failure() {
             Problem::ReferenceRevision { expected: 1, actual: 3 },
             "the publication reference requires revision 1, but records revision 3",
         ),
-        (Problem::ReferenceIdentity, "the publication reference contains a malformed locator or content digest"),
+        (
+            Problem::ReferenceIdentity,
+            "the publication reference contains a malformed locator or content digest",
+        ),
         (
             Problem::ManifestRevision { expected: 1, actual: 3 },
             "the product manifest requires revision 1, but records revision 3",
         ),
-        (Problem::ArtifactSelection, "the requested artifact is absent or appears more than once"),
-        (Problem::ArtifactContract, "an artifact violates its recorded path or identity contract"),
-        (Problem::DigestAlgorithm, "the manifest records an unsupported artifact digest algorithm"),
-        (Problem::DigestEncoding, "the manifest artifact digest is not a lowercase 32-byte hexadecimal value"),
-        (Problem::LogicalPermission, "the manifest permission kind disagrees with its artifact kind"),
+        (
+            Problem::ArtifactSelection,
+            "the requested artifact is absent or appears more than once",
+        ),
+        (
+            Problem::ArtifactContract,
+            "an artifact violates its recorded path or identity contract",
+        ),
+        (
+            Problem::DigestAlgorithm,
+            "the manifest records an unsupported artifact digest algorithm",
+        ),
+        (
+            Problem::DigestEncoding,
+            "the manifest artifact digest is not a lowercase 32-byte hexadecimal value",
+        ),
+        (
+            Problem::LogicalPermission,
+            "the manifest permission kind disagrees with its artifact kind",
+        ),
         (
             Problem::ReadOnly { expected: false, actual: true },
             "the manifest records read-only status false, but the file has read-only status true",
@@ -158,10 +214,13 @@ fn renderer_explains_each_retained_metadata_failure() {
     ];
 
     for (problem, reason) in cases {
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::RetainedGenerationInvalid, SeverityKind::Error)
-                .with_arg(DiagnosticArg::file_path("build/application"))
-                .with_arg(DiagnosticArg::retained_generation_problem(problem));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::RetainedGenerationInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::file_path("build/application"))
+        .with_arg(DiagnosticArg::retained_generation_problem(problem));
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),
@@ -172,26 +231,37 @@ fn renderer_explains_each_retained_metadata_failure() {
 
 #[test]
 fn renderer_explains_retained_rebuilds_and_metadata_source_locations() {
-    let unavailable =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::RetainedBuildStateUnavailable, SeverityKind::Error)
-            .with_arg(DiagnosticArg::file_path("build/app"))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RebuildRetainedProduct));
+    let unavailable = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RetainedBuildStateUnavailable,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::file_path("build/app"))
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::RebuildRetainedProduct));
 
     let rendered = DiagnosticRenderer::english().render(&unavailable);
 
     assert_eq!(rendered.notes()[0].rendered_kind(), RenderedDiagnosticNoteKind::Help);
 
-    assert_eq!(rendered.notes()[0].message(), "build the selected product again before requesting a no-build run");
+    assert_eq!(
+        rendered.notes()[0].message(),
+        "build the selected product again before requesting a no-build run"
+    );
 
-    let metadata =
-        Diagnostic::new(DiagnosticId::new(1), DiagnosticKind::BuildStorageMetadataInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::file_path("build/metadata.json"))
-            .with_arg(DiagnosticArg::document_parse_kind(bray_diagnostics::DiagnosticDocumentParseKind::Schema))
-            .with_note(
-                DiagnosticNote::new(DiagnosticNoteKind::DocumentFailureLocation)
-                    .with_arg(DiagnosticArg::document_line(4))
-                    .with_arg(DiagnosticArg::document_column(9)),
-            );
+    let metadata = Diagnostic::new(
+        DiagnosticId::new(1),
+        DiagnosticKind::BuildStorageMetadataInvalid,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::file_path("build/metadata.json"))
+    .with_arg(DiagnosticArg::document_parse_kind(
+        bray_diagnostics::DiagnosticDocumentParseKind::Schema,
+    ))
+    .with_note(
+        DiagnosticNote::new(DiagnosticNoteKind::DocumentFailureLocation)
+            .with_arg(DiagnosticArg::document_line(4))
+            .with_arg(DiagnosticArg::document_column(9)),
+    );
 
     let rendered = DiagnosticRenderer::english().render(&metadata);
 

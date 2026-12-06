@@ -124,7 +124,10 @@ impl fmt::Display for BuildError {
                 write!(formatter, "{option} is required with {required_by}")
             }
             Self::InvalidProfileMode(mode) => {
-                write!(formatter, "invalid compiler profile mode '{mode}', expected 'summary' or 'trace'")
+                write!(
+                    formatter,
+                    "invalid compiler profile mode '{mode}', expected 'summary' or 'trace'"
+                )
             }
             Self::BuildOptions(error) => write!(formatter, "{error}"),
             Self::Workspace(error) => formatter.write_str(error),
@@ -167,7 +170,11 @@ impl fmt::Display for BuildError {
                 write!(formatter, "archiver is unavailable for {}: {detail}", target.as_str())
             }
             Self::CompilationFailed { target, detail } => {
-                write!(formatter, "standard library compilation failed for {}: {detail}", target.as_str(),)
+                write!(
+                    formatter,
+                    "standard library compilation failed for {}: {detail}",
+                    target.as_str(),
+                )
             }
             Self::EmissionRequest(error) => {
                 write!(formatter, "standard library emission request is invalid: {error}")
@@ -179,7 +186,11 @@ impl fmt::Display for BuildError {
                 write!(formatter, "standard library emission omitted {kind:?}")
             }
             Self::MissingCompilerProfile(target) => {
-                write!(formatter, "standard library compilation produced no compiler profile for {}", target.as_str())
+                write!(
+                    formatter,
+                    "standard library compilation produced no compiler profile for {}",
+                    target.as_str()
+                )
             }
             Self::CompilerProfile(error) => {
                 write!(formatter, "standard library compiler profile failed: {error}")
@@ -193,7 +204,10 @@ impl fmt::Display for BuildError {
                 formatter.write_str("repeated standard library builds produced different manifests")
             }
             Self::NonReproducibleArtifact(path) => {
-                write!(formatter, "repeated standard library builds produced different bytes for {path}")
+                write!(
+                    formatter,
+                    "repeated standard library builds produced different bytes for {path}"
+                )
             }
             Self::Conformance { check, detail } => {
                 write!(formatter, "standard library {check} conformance failed: {detail}")
@@ -203,7 +217,12 @@ impl fmt::Display for BuildError {
             }
             Self::Io { action, path, destination, source } => match destination {
                 Some(destination) => {
-                    write!(formatter, "failed to {action} {} to {}: {source}", path.display(), destination.display())
+                    write!(
+                        formatter,
+                        "failed to {action} {} to {}: {source}",
+                        path.display(),
+                        destination.display()
+                    )
                 }
                 None => write!(formatter, "failed to {action} {}: {source}", path.display()),
             },

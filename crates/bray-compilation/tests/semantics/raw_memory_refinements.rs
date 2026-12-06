@@ -46,7 +46,12 @@ fn raw_move_from_distinct_input_preserves_nullable_heap_refinement() {
     .map(|(index, text)| {
         let identity = u32::try_from(index).expect("fixture source index fits its identity");
 
-        SourceInput::virtual_text(SourceIdentity::new(identity), format!("memory-{index}"), SourceVersion::new(0), text)
+        SourceInput::virtual_text(
+            SourceIdentity::new(identity),
+            format!("memory-{index}"),
+            SourceVersion::new(0),
+            text,
+        )
     })
     .collect();
 

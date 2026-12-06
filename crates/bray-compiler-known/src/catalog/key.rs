@@ -72,7 +72,10 @@ impl CatalogPath {
     where
         T: AsRef<str>,
     {
-        let segments = segments.into_iter().map(|segment| Cow::Owned(segment.as_ref().to_owned())).collect::<Vec<_>>();
+        let segments = segments
+            .into_iter()
+            .map(|segment| Cow::Owned(segment.as_ref().to_owned()))
+            .collect::<Vec<_>>();
 
         if segments.is_empty() || !segments.iter().all(|segment| is_catalog_identifier(segment)) {
             return None;

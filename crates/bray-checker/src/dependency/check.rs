@@ -49,7 +49,11 @@ where
             return CheckerOutcome::Cancelled;
         }
 
-        if storage.access(operation.access()).expect("planned operation retains its access").is_recovered() {
+        if storage
+            .access(operation.access())
+            .expect("planned operation retains its access")
+            .is_recovered()
+        {
             continue;
         }
 
@@ -67,9 +71,15 @@ where
             }
         };
 
-        expression_requirements.entry(occurrence).or_insert_with(Vec::new).extend(requirements.iter().cloned());
+        expression_requirements
+            .entry(occurrence)
+            .or_insert_with(Vec::new)
+            .extend(requirements.iter().cloned());
 
-        access_requirements.entry(operation.access()).or_insert_with(Vec::new).extend(requirements);
+        access_requirements
+            .entry(operation.access())
+            .or_insert_with(Vec::new)
+            .extend(requirements);
     }
 
     for entry in selections.entries() {
@@ -244,8 +254,9 @@ where
                         .execution_properties().contains(&crate::ExecutionProperty::Pure))
         );
 
-        let requires_only_valid_inputs =
-            trusted.and_then(|trusted| trusted.calls.get(&site)).is_some_and(|contract| contract.preserves_inputs);
+        let requires_only_valid_inputs = trusted
+            .and_then(|trusted| trusted.calls.get(&site))
+            .is_some_and(|contract| contract.preserves_inputs);
 
         contracts.set_pure_normal_effect_bound(declared || requires_only_valid_inputs);
     }
@@ -311,7 +322,10 @@ fn inherit_child_requirements<C: CheckerRequestContext + ?Sized>(
             .flat_map(|child| expression_requirements.get(&child.into()).into_iter().flatten().cloned())
             .collect::<Vec<_>>();
 
-        expression_requirements.entry(expression.into()).or_default().extend(child_requirements);
+        expression_requirements
+            .entry(expression.into())
+            .or_default()
+            .extend(child_requirements);
     }
 }
 
@@ -388,11 +402,13 @@ where
             )
         })
         .chain(contracts.lifecycle_dependencies().values().flat_map(|contract| {
-            contract
-                .captured_values()
-                .iter()
-                .flat_map(|row| row.bindings.iter())
-                .chain(contract.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter()))
+            contract.captured_values().iter().flat_map(|row| row.bindings.iter()).chain(
+                contract
+                    .failure_outcomes()
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|row| row.writes.iter()),
+            )
         }));
 
     for callee in bindings.flat_map(|(_, value)| value.callees()) {

@@ -12,7 +12,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         execution: Option<MirRuntimeReference>,
         runtime: MirRuntimeReference,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let status = self.host_status.take().unwrap_or_else(|| self.types.context().i64_type().const_zero());
+        let status = self
+            .host_status
+            .take()
+            .unwrap_or_else(|| self.types.context().i64_type().const_zero());
 
         // Execution retirement may still need the host's report and cleanup storage.
         if let Some(execution) = execution {
@@ -36,12 +39,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .and_then(int_value)
             .expect("shutdown service must return its native status");
 
-        let success = llvm(self.builder.build_int_compare(
-            IntPredicate::EQ,
-            status,
-            status.get_type().const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::SUCCESS.code()), false),
-            "shutdown.succeeded",
-        ))?;
+        let success = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::EQ,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::SUCCESS.code()), false),
+                "shutdown.succeeded",
+            ),
+        )?;
 
         let inactive = llvm(
             self.builder.build_int_compare(
@@ -93,8 +100,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let exit_status = context.i32_type();
         let function_type = context.void_type().fn_type(&[exit_status.into()], false);
 
-        let function =
-            self.module.get_function("exit").unwrap_or_else(|| self.module.add_function("exit", function_type, None));
+        let function = self
+            .module
+            .get_function("exit")
+            .unwrap_or_else(|| self.module.add_function("exit", function_type, None));
 
         let status = llvm(self.builder.build_int_truncate(status, exit_status, "process.exit.status"))?;
 

@@ -78,7 +78,9 @@ impl Compilation {
                 continue;
             };
 
-            let subject = values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?;
+            let subject = values
+                .substitute_type(subject, substitution)
+                .map_err(FactQueryError::SemanticValueStore)?;
 
             let application = values
                 .substitute_trait_application(application, substitution)

@@ -15,9 +15,15 @@ impl Range {
 
     /// Whether every integer of this range is in the other one.
     pub(crate) fn fits(&self, other: &Self) -> bool {
-        let low = other.minimum.as_ref().is_none_or(|limit| self.minimum.as_ref().is_some_and(|value| value >= limit));
+        let low = other
+            .minimum
+            .as_ref()
+            .is_none_or(|limit| self.minimum.as_ref().is_some_and(|value| value >= limit));
 
-        low && other.maximum.as_ref().is_none_or(|limit| self.maximum.as_ref().is_some_and(|value| value <= limit))
+        low && other
+            .maximum
+            .as_ref()
+            .is_none_or(|limit| self.maximum.as_ref().is_some_and(|value| value <= limit))
     }
 
     /// The only integer in the range.
@@ -231,7 +237,9 @@ fn results(operator: Operator, left: &[End; 2], right: &[End; 2]) -> Option<Vec<
 }
 
 fn corners<T>(left: &[End], right: &[T], apply: impl Fn(&End, &T) -> End) -> Vec<End> {
-    left.iter().flat_map(|left| right.iter().map(|right| apply(left, right))).collect()
+    left.iter()
+        .flat_map(|left| right.iter().map(|right| apply(left, right)))
+        .collect()
 }
 
 fn shift_left(value: &End, count: &BigInt) -> End {
@@ -262,10 +270,15 @@ fn power(base: &End, exponent: &BigInt) -> End {
 fn divisors([low, high]: &[End; 2]) -> Vec<End> {
     let one = BigInt::from(1);
 
-    [low.clone(), End::Integer(-&one), End::Integer(one), high.clone()]
-        .into_iter()
-        .filter(|divisor| divisor.sign() != 0 && low <= divisor && divisor <= high)
-        .collect()
+    [
+        low.clone(),
+        End::Integer(-&one),
+        End::Integer(one),
+        high.clone(),
+    ]
+    .into_iter()
+    .filter(|divisor| divisor.sign() != 0 && low <= divisor && divisor <= high)
+    .collect()
 }
 
 /// Chooses the best bit of the result at each position, from the highest to the lowest.
@@ -277,7 +290,10 @@ fn bitwise_end(operator: Operator, ends: [&[BigInt; 2]; 2], largest: bool) -> Bi
     let mut result = BigInt::ZERO;
 
     for position in (0..width).rev() {
-        let mut next = [std::collections::BTreeSet::new(), std::collections::BTreeSet::new()];
+        let mut next = [
+            std::collections::BTreeSet::new(),
+            std::collections::BTreeSet::new(),
+        ];
 
         for state in &states {
             for bits in [[false, false], [false, true], [true, false], [true, true]] {
@@ -429,7 +445,10 @@ mod tests {
         ] {
             for end in -4..=4 {
                 for known in (-4..=4).flat_map(|low| (low..=4).map(move |high| [low, high])) {
-                    for (open, open_range) in [([end, far], range(end, None)), ([-far, end], range(None, end))] {
+                    for (open, open_range) in [
+                        ([end, far], range(end, None)),
+                        ([-far, end], range(None, end)),
+                    ] {
                         let known_range = range(known[0], known[1]);
 
                         for (left, right, ranges) in [
@@ -477,7 +496,10 @@ mod tests {
             (Operator::Exponentiate, range(-1, 1), range(-1, 1)),
         ] {
             for counts in &counts {
-                assert_eq!(operation_range(operator, &[base.clone(), counts.clone()]), Some(expected.clone()));
+                assert_eq!(
+                    operation_range(operator, &[base.clone(), counts.clone()]),
+                    Some(expected.clone())
+                );
             }
         }
 

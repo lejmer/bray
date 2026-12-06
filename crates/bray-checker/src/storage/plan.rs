@@ -148,12 +148,16 @@ where
         });
 
         if let Some(ty) = result_type {
-            builder.set_identity_type(result_storage, ty).expect("checked result storage retains its declared type");
+            builder
+                .set_identity_type(result_storage, ty)
+                .expect("checked result storage retains its declared type");
         }
 
-        builder.bind(StorageBindingTarget::Result, StorageBinding::Identity(result_storage)).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
-        });
+        builder
+            .bind(StorageBindingTarget::Result, StorageBinding::Identity(result_storage))
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in new: {error:?}")
+            });
 
         Planner {
             request,
@@ -334,7 +338,10 @@ where
                 });
 
             self.builder_mut()
-                .bind(StorageBindingTarget::PostconditionResult(result), StorageBinding::Identity(storage))
+                .bind(
+                    StorageBindingTarget::PostconditionResult(result),
+                    StorageBinding::Identity(storage),
+                )
                 .unwrap_or_else(|error| {
                     panic!(
                         "The storage-plan builder rejected one exact relationship. in install_entry_storage: {error:?}"
@@ -464,9 +471,11 @@ where
             });
         }
 
-        self.builder_mut().bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
-        });
+        self.builder_mut()
+            .bind(target, StorageBinding::Identity(storage))
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in bind_identity: {error:?}")
+            });
 
         Ok(Some(storage))
     }
@@ -509,9 +518,11 @@ where
         };
 
         let Some((kind, reached_type)) = entry.and_then(|entry| entry.borrow) else {
-            self.builder_mut().bind(target, StorageBinding::Identity(storage)).unwrap_or_else(|error| {
-                panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
-            });
+            self.builder_mut()
+                .bind(target, StorageBinding::Identity(storage))
+                .unwrap_or_else(|error| {
+                    panic!("The storage-plan builder rejected one exact relationship. in bind_entry: {error:?}")
+                });
 
             return Ok(());
         };
@@ -586,7 +597,12 @@ where
     fn install_recovered_local_storage(&mut self) -> Result<(), PlanError<C::UpstreamError>> {
         let root = self.request.unit().root().into();
 
-        let bindings = self.patterns.binding_types().iter().map(|binding| binding.binding()).collect::<Vec<_>>();
+        let bindings = self
+            .patterns
+            .binding_types()
+            .iter()
+            .map(|binding| binding.binding())
+            .collect::<Vec<_>>();
 
         for binding in bindings {
             let target = StorageBindingTarget::Local(binding);
@@ -638,11 +654,15 @@ where
     }
 
     pub(super) fn builder(&self) -> &StoragePlanBuilder {
-        self.builder.as_ref().expect("storage-plan builder must remain present until the plan is finished")
+        self.builder
+            .as_ref()
+            .expect("storage-plan builder must remain present until the plan is finished")
     }
 
     pub(super) fn builder_mut(&mut self) -> &mut StoragePlanBuilder {
-        self.builder.as_mut().expect("storage-plan builder must remain present until the plan is finished")
+        self.builder
+            .as_mut()
+            .expect("storage-plan builder must remain present until the plan is finished")
     }
 
     pub(super) fn check_cancellation(&self) -> Result<(), PlanError<C::UpstreamError>> {
@@ -660,8 +680,9 @@ fn declared_callable_entry<C>(
 where
     C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableSignatureQuery> + ?Sized,
 {
-    let Some(callable) =
-        request.containing_callable().filter(|_| request.unit().key().callable_type_header().is_none())
+    let Some(callable) = request
+        .containing_callable()
+        .filter(|_| request.unit().key().callable_type_header().is_none())
     else {
         return Ok(DeclaredCallableEntry { parameter_types: BTreeMap::new(), receiver: None });
     };
@@ -695,7 +716,10 @@ where
 }
 
 pub(super) fn missing_node(id: impl Into<bray_bound_tree::AnyBoundNodeId>) -> ! {
-    panic!("storage node {:?} must belong to the committed tree and checked inputs", id.into());
+    panic!(
+        "storage node {:?} must belong to the committed tree and checked inputs",
+        id.into()
+    );
 }
 
 pub(super) const fn iteration_purpose(mode: bray_bound_tree::IterationSourceMode) -> StorageAccessPurpose {

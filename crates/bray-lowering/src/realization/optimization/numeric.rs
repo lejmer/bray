@@ -21,7 +21,9 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
             MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand } => {
                 let state = self.operand(operand, local);
 
-                Ok(self.boolean(state).map_or_else(|| unresolved(state), |value| Scalar::Boolean(!value)))
+                Ok(self
+                    .boolean(state)
+                    .map_or_else(|| unresolved(state), |value| Scalar::Boolean(!value)))
             }
             MirOperationKind::Unary { operator, operand } => {
                 let state = self.operand(operand, local);
@@ -142,7 +144,9 @@ impl<C: ConcreteMirContext> ScalarAnalysis<'_, C> {
             return None;
         };
 
-        self.context.representation_role(*definition).filter(|role| role.integer_representation().is_some())
+        self.context
+            .representation_role(*definition)
+            .filter(|role| role.integer_representation().is_some())
     }
 
     fn concrete_result_type(&self, result: MirValueId) -> Result<TypeId, C::Error> {

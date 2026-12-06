@@ -119,7 +119,11 @@ impl ReachedLifecycle {
             Self::Multiple(accesses) => (None, Some(accesses)),
         };
 
-        ordered.into_iter().flatten().chain(alternatives.into_iter().flatten().flat_map(|order| order.iter())).copied()
+        ordered
+            .into_iter()
+            .flatten()
+            .chain(alternatives.into_iter().flatten().flat_map(|order| order.iter()))
+            .copied()
     }
 }
 
@@ -140,7 +144,11 @@ impl CleanupSnapshots {
             }
 
             for (part, absent) in reached.part_absence {
-                known.part_absence.entry(part).and_modify(|known| *known &= absent).or_insert(absent);
+                known
+                    .part_absence
+                    .entry(part)
+                    .and_modify(|known| *known &= absent)
+                    .or_insert(absent);
             }
 
             if known.replacement != reached.replacement {
@@ -206,10 +214,16 @@ impl CleanupSnapshots {
         part: (StorageAccessId, usize, AsyncCleanupPhases),
         absent: bool,
     ) {
-        let entry =
-            self.entries.get_mut(&(operation, after)).expect("a checked cleanup part belongs to a reached schedule");
+        let entry = self
+            .entries
+            .get_mut(&(operation, after))
+            .expect("a checked cleanup part belongs to a reached schedule");
 
-        entry.part_absence.entry(part).and_modify(|known| *known &= absent).or_insert(absent);
+        entry
+            .part_absence
+            .entry(part)
+            .and_modify(|known| *known &= absent)
+            .or_insert(absent);
     }
 
     pub(super) fn record_phase(
@@ -266,7 +280,11 @@ impl CleanupSnapshots {
 
             // Forward selection visits each requirement in reverse declaration order.
             broadcast.sort_unstable_by_key(|access| {
-                Reverse(storage.root_identity(*access).expect("broadcast access retains its storage root"))
+                Reverse(
+                    storage
+                        .root_identity(*access)
+                        .expect("broadcast access retains its storage root"),
+                )
             });
 
             let state = snapshot.lifecycle.as_ref();
@@ -308,10 +326,16 @@ impl CleanupSnapshots {
                     Some(ReachedLifecycle::Multiple(orders)) => orders.into_iter().collect(),
                 };
 
-                let absent_parts =
-                    entry.part_absence.into_iter().filter_map(|(part, absent)| absent.then_some(part)).collect();
+                let absent_parts = entry
+                    .part_absence
+                    .into_iter()
+                    .filter_map(|(part, absent)| absent.then_some(part))
+                    .collect();
 
-                (point, StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement))
+                (
+                    point,
+                    StorageCleanupEntry::new(orders, Arc::new(absent_parts), entry.replacement),
+                )
             })
             .collect()
     }
@@ -383,7 +407,9 @@ impl ReplacementState {
 
         let availability = if !initialization.is_live(reached.root)
             || initialization.is_fully_moved(reached.root)
-            || initialization.moved(Some(reached.root)).any(|path| path.contains_storage(reached))
+            || initialization
+                .moved(Some(reached.root))
+                .any(|path| path.contains_storage(reached))
         {
             StorageReplacementState::Absent
         } else if initialization.is_initialized(reached.root)
@@ -397,7 +423,10 @@ impl ReplacementState {
         Self {
             state: availability,
             // Lowering's part table is indexed in the destination's planned coordinates.
-            moved: initialization.moves(None).filter_map(|(path, _)| path.rebase(reached, planned)).collect(),
+            moved: initialization
+                .moves(None)
+                .filter_map(|(path, _)| path.rebase(reached, planned))
+                .collect(),
             definitely_absent: state
                 .absent_paths(Some(reached.root))
                 .filter(|path| reached.contains(path) || path.contains(reached))
@@ -414,7 +443,8 @@ impl ReplacementState {
 
         self.moved.extend(incoming.moved);
 
-        self.definitely_absent.retain(|access| incoming.definitely_absent.contains(access));
+        self.definitely_absent
+            .retain(|access| incoming.definitely_absent.contains(access));
 
         self.recovered |= incoming.recovered;
     }
@@ -436,13 +466,27 @@ mod tests {
     #[test]
     fn reached_lifecycle_selection_keeps_only_witnessed_orders() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(91), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let expression = expressions[0];
-        let source = unit.tree().expression(expression).expect("test expression exists").origin().source_anchor();
+
+        let source = unit
+            .tree()
+            .expression(expression)
+            .expect("test expression exists")
+            .origin()
+            .source_anchor();
+
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
-        let owner = builder.push_identity(StorageIdentity::Temporary(expression)).expect("test owner builds");
+
+        let owner = builder
+            .push_identity(StorageIdentity::Temporary(expression))
+            .expect("test owner builds");
+
         let access = StorageAccess::new(StorageAccessRoot::Storage(owner), [], error_type(), source, false);
 
         let [first, second, third] =
@@ -460,9 +504,20 @@ mod tests {
         assert!(matches!(&selection, ReachedLifecycle::Multiple(orders) if orders.len() == 2));
 
         // Lane records merge in any grouping, so the maximal orders cannot depend on arrival.
-        let orders: [std::sync::Arc<[_]>; 3] = [[first, second].into(), [third].into(), [first, second, third].into()];
+        let orders: [std::sync::Arc<[_]>; 3] = [
+            [first, second].into(),
+            [third].into(),
+            [first, second, third].into(),
+        ];
 
-        for permutation in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        for permutation in [
+            [0, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
             let mut selection = ReachedLifecycle::Ordered(std::sync::Arc::clone(&orders[permutation[0]]));
 
             selection.record(std::sync::Arc::clone(&orders[permutation[1]]));
@@ -483,17 +538,31 @@ mod tests {
                 .collect()
         });
 
-        let source =
-            unit.tree().expression(expressions[0]).expect("test expression must exist").origin().source_anchor();
+        let source = unit
+            .tree()
+            .expression(expressions[0])
+            .expect("test expression must exist")
+            .origin()
+            .source_anchor();
 
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
-        let owner = builder.push_identity(StorageIdentity::Temporary(expressions[0])).expect("owner must build");
+        let owner = builder
+            .push_identity(StorageIdentity::Temporary(expressions[0]))
+            .expect("owner must build");
 
-        let alias = builder.push_identity(StorageIdentity::Temporary(expressions[1])).expect("alias must build");
+        let alias = builder
+            .push_identity(StorageIdentity::Temporary(expressions[1]))
+            .expect("alias must build");
 
         let destination = builder
-            .push_access(StorageAccess::new(StorageAccessRoot::Storage(owner), [], error_type(), source, false))
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(owner),
+                [],
+                error_type(),
+                source,
+                false,
+            ))
             .expect("destination must build");
 
         let capability = builder
@@ -518,7 +587,12 @@ mod tests {
             .expect("alias access must build");
 
         builder
-            .plan_access(expressions[0].into(), expressions[0], StorageAccessPurpose::Assignment, destination)
+            .plan_access(
+                expressions[0].into(),
+                expressions[0],
+                StorageAccessPurpose::Assignment,
+                destination,
+            )
             .expect("replacement plan must build");
 
         let storage = builder.finish();
@@ -579,10 +653,13 @@ mod tests {
 
         let mut builder = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
 
-        let identity = builder.push_identity(StorageIdentity::Temporary(expressions[0])).expect("identity must build");
+        let identity = builder
+            .push_identity(StorageIdentity::Temporary(expressions[0]))
+            .expect("identity must build");
 
-        let moved_identity =
-            builder.push_identity(StorageIdentity::Temporary(expressions[1])).expect("moved identity must build");
+        let moved_identity = builder
+            .push_identity(StorageIdentity::Temporary(expressions[1]))
+            .expect("moved identity must build");
 
         let mut left = StorageFlowState::default();
 
@@ -592,7 +669,8 @@ mod tests {
         left.initialization.create(moved_identity);
         left.initialization.move_whole(moved_identity);
 
-        left.memory.fresh(crate::analysis::storage_flow::memory::Place::root(identity), expressions[0]);
+        left.memory
+            .fresh(crate::analysis::storage_flow::memory::Place::root(identity), expressions[0]);
 
         left.memory.take_retirements();
 

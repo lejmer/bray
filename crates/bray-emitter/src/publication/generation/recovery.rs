@@ -30,7 +30,11 @@ pub(super) fn record_publication(store: &Path, manifest: &GenerationManifest) ->
         &store.join(JOURNAL),
         &PendingPublication {
             revision: REVISION,
-            paths: manifest.artifacts.iter().map(|artifact| artifact.published_path.to_owned()).collect(),
+            paths: manifest
+                .artifacts
+                .iter()
+                .map(|artifact| artifact.published_path.to_owned())
+                .collect(),
         },
     )
 }
@@ -64,8 +68,11 @@ pub(super) fn recover_publication(
     let reference =
         GenerationReference::read(&reference_path).map_err(|error| error.into_storage_error(&reference_path))?;
 
-    let mut uncommitted: BTreeSet<PathBuf> =
-        journal.paths.iter().map(|path| artifact_path(root, path)).collect::<Result<_, _>>()?;
+    let mut uncommitted: BTreeSet<PathBuf> = journal
+        .paths
+        .iter()
+        .map(|path| artifact_path(root, path))
+        .collect::<Result<_, _>>()?;
 
     if let Some(reference) = reference {
         let manifest = read_manifest(store, &reference.current)?;
@@ -84,8 +91,13 @@ pub(super) fn recover_publication(
 
             create_managed_path(root, relative)?;
 
-            let copy =
-                stage_owned_copy(&source, &staging, &destination, FileReplacementMode::ReplaceExisting, cancellation)?;
+            let copy = stage_owned_copy(
+                &source,
+                &staging,
+                &destination,
+                FileReplacementMode::ReplaceExisting,
+                cancellation,
+            )?;
 
             copy.promote(&destination)
                 .map_err(|error| StorageError::io(&destination, StorageOperation::Rename, error))?;
@@ -97,7 +109,9 @@ pub(super) fn recover_publication(
     for path in uncommitted {
         check_cancelled(store, cancellation)?;
 
-        let relative = path.strip_prefix(root).map_err(|_| StorageError::new(&path, StorageErrorKind::UnsafePath))?;
+        let relative = path
+            .strip_prefix(root)
+            .map_err(|_| StorageError::new(&path, StorageErrorKind::UnsafePath))?;
 
         remove_public_file(root, relative)?;
     }

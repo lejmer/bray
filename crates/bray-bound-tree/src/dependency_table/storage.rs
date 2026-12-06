@@ -131,7 +131,10 @@ impl BoundCallStorage {
         values: impl IntoIterator<Item = (bray_symbols::DependencyOwnedTransfer, crate::BoundReturnedValue)>,
     ) -> Self {
         for (transfer, route) in values {
-            self.returned_values.entry(transfer.input()).or_default().insert(transfer.output().into(), route);
+            self.returned_values
+                .entry(transfer.input())
+                .or_default()
+                .insert(transfer.output().into(), route);
         }
 
         self
@@ -183,8 +186,11 @@ impl BoundCallStorage {
 
             let (ty, _) = self.subject(entry)?;
 
-            let source =
-                route.reads.as_ref().and_then(|path| path.reads().next_back()).map_or(ty, |(_, _, target, _)| target);
+            let source = route
+                .reads
+                .as_ref()
+                .and_then(|path| path.reads().next_back())
+                .map_or(ty, |(_, _, target, _)| target);
 
             Some((entry, source, route.target.as_ref()?))
         })

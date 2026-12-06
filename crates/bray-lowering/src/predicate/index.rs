@@ -75,7 +75,8 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         }
 
         let selected =
-            self.context.predicate_call(call.callable, call.substitution, Some(&call.dispatch), &[], inputs)?;
+            self.context
+                .predicate_call(call.callable, call.substitution, Some(&call.dispatch), &[], inputs)?;
 
         let (block, value) = self.call(block, selected)?;
 

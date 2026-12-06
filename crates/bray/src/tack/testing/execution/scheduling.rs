@@ -120,7 +120,10 @@ fn execute_loaded(
 ) -> Result<TestCommandReport, DiagnosticBag> {
     let query = selection_query(options);
 
-    let selections = hosts.iter().map(|host| TestSelection::from_catalog(&host.catalog, &query)).collect::<Vec<_>>();
+    let selections = hosts
+        .iter()
+        .map(|host| TestSelection::from_catalog(&host.catalog, &query))
+        .collect::<Vec<_>>();
 
     let discovered = selections.iter().map(TestSelection::discovered_count).sum();
 
@@ -146,7 +149,9 @@ fn execute_loaded(
         .saturating_mul(u64::try_from(maximum_concurrency.get()).unwrap_or(u64::MAX));
 
     let plan = TestExecutionPlan::try_new(&selections, invocations, mode, capture_budget).map_err(|error| {
-        operation_diagnostics(DiagnosticProjectCommandFailure::TestExecutionPlan(test_execution_plan_problem(error)))
+        operation_diagnostics(DiagnosticProjectCommandFailure::TestExecutionPlan(test_execution_plan_problem(
+            error,
+        )))
     })?;
 
     let locations = host_locations(hosts);
@@ -177,8 +182,11 @@ fn execute_loaded(
 }
 
 fn load_hosts(hosts: Vec<BuiltTestHost>) -> Result<Vec<LoadedTestHost>, DiagnosticBag> {
-    let mut loaded =
-        hosts.into_iter().map(BuiltTestHost::load).collect::<Result<Vec<_>, _>>().map_err(operation_diagnostics)?;
+    let mut loaded = hosts
+        .into_iter()
+        .map(BuiltTestHost::load)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(operation_diagnostics)?;
 
     loaded.sort_by(|left, right| left.catalog.product().cmp(right.catalog.product()));
 
@@ -261,7 +269,10 @@ fn run_schedule(
         }
 
         if active == 0 {
-            panic!("validated project Invariant contract failed: {:?}", DiagnosticProjectOperation::TestAdmission);
+            panic!(
+                "validated project Invariant contract failed: {:?}",
+                DiagnosticProjectOperation::TestAdmission
+            );
         }
 
         let completion = match receiver.recv_timeout(HOST_POLL_INTERVAL) {
@@ -308,7 +319,10 @@ fn run_schedule(
     let results = invocations
         .into_iter()
         .map(|invocation| {
-            completed.get(invocation.identity()).cloned().unwrap_or_else(|| command_cancellation_result(&invocation))
+            completed
+                .get(invocation.identity())
+                .cloned()
+                .unwrap_or_else(|| command_cancellation_result(&invocation))
         })
         .collect::<Vec<_>>();
 
@@ -362,8 +376,16 @@ mod tests {
     #[test]
     fn cancellation_handler_system_failure_preserves_its_operation_and_io_cause() {
         for (kind, expected, reason) in [
-            (std::io::ErrorKind::PermissionDenied, DiagnosticIoErrorKind::PermissionDenied, "permission denied"),
-            (std::io::ErrorKind::OutOfMemory, DiagnosticIoErrorKind::OutOfMemory, "host memory is exhausted"),
+            (
+                std::io::ErrorKind::PermissionDenied,
+                DiagnosticIoErrorKind::PermissionDenied,
+                "permission denied",
+            ),
+            (
+                std::io::ErrorKind::OutOfMemory,
+                DiagnosticIoErrorKind::OutOfMemory,
+                "host memory is exhausted",
+            ),
         ] {
             let error = ctrlc::Error::System(std::io::Error::from(kind));
             let diagnostics = cancellation_handler_diagnostics(&error);
@@ -433,7 +455,10 @@ mod tests {
         )
         .unwrap_or_else(|diagnostics| panic!("batch should execute: {diagnostics:?}"));
 
-        assert_eq!(reports.iter().map(|(identity, _)| identity.as_str()).collect::<Vec<_>>(), ["first", "second"]);
+        assert_eq!(
+            reports.iter().map(|(identity, _)| identity.as_str()).collect::<Vec<_>>(),
+            ["first", "second"]
+        );
 
         assert!(reports.iter().all(|(_, report)| report.succeeded()));
         assert!(rendered.contains("\"identity\": \"first\""));

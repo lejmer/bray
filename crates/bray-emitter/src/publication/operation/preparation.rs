@@ -26,7 +26,9 @@ pub(in crate::publication) fn copy_content(
         return Err(ArtifactPublicationFailure::Cancelled);
     }
 
-    let mut reader = content.open().map_err(|kind| artifact_failure(planned, PublicationErrorKind::Read(kind)))?;
+    let mut reader = content
+        .open()
+        .map_err(|kind| artifact_failure(planned, PublicationErrorKind::Read(kind)))?;
 
     crate::artifact::content::copy_reader(&mut reader, writer, cancellation).map_err(|error| {
         use crate::artifact::content::ContentCopyError;
@@ -46,7 +48,10 @@ pub(in crate::publication) struct PreparedArtifact<'plan, 'link> {
 
 impl PreparedArtifact<'_, '_> {
     pub(super) fn is_managed(&self) -> bool {
-        matches!(self.planned.destination(), PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { .. }))
+        matches!(
+            self.planned.destination(),
+            PlannedArtifactDestination::Publish(OutputSink::ManagedFilesystem { .. })
+        )
     }
 }
 
@@ -110,8 +115,10 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     linked: impl IntoIterator<Item = PreparedLinkedArtifact<'plan, 'link>>,
     diagnostics: &mut PublicationDiagnostics,
 ) -> Result<Vec<PreparedArtifact<'plan, 'link>>, PublicationError> {
-    let mut contributions: Vec<_> =
-        contributions.into_iter().map(|contribution| PreparedContent::Contribution(Box::new(contribution))).collect();
+    let mut contributions: Vec<_> = contributions
+        .into_iter()
+        .map(|contribution| PreparedContent::Contribution(Box::new(contribution)))
+        .collect();
 
     if let Some(package_interface) = package_interface_contribution(plan)? {
         contributions.push(PreparedContent::Contribution(Box::new(package_interface)));
@@ -122,7 +129,11 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     contributions.sort_unstable_by(|left, right| left.id().cmp(right.id()));
 
     if let Some(pair) = contributions.windows(2).find(|pair| pair[0].id() == pair[1].id()) {
-        return Err(contribution_error(pair[0].id(), plan, PublicationErrorKind::InvalidContribution));
+        return Err(contribution_error(
+            pair[0].id(),
+            plan,
+            PublicationErrorKind::InvalidContribution,
+        ));
     }
 
     for contribution in &contributions {
@@ -138,7 +149,11 @@ pub(super) fn prepare_contributions<'plan, 'link>(
                 Ordering::Equal => contributions.next(),
                 Ordering::Greater => None,
                 Ordering::Less => {
-                    return Err(contribution_error(contribution.id(), plan, PublicationErrorKind::InvalidContribution));
+                    return Err(contribution_error(
+                        contribution.id(),
+                        plan,
+                        PublicationErrorKind::InvalidContribution,
+                    ));
                 }
             },
             None => None,
@@ -168,7 +183,11 @@ pub(super) fn prepare_contributions<'plan, 'link>(
     }
 
     if let Some(contribution) = contributions.next() {
-        return Err(contribution_error(contribution.id(), plan, PublicationErrorKind::InvalidContribution));
+        return Err(contribution_error(
+            contribution.id(),
+            plan,
+            PublicationErrorKind::InvalidContribution,
+        ));
     }
 
     Ok(prepared)
@@ -179,15 +198,18 @@ fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<Artifact
         return Ok(None);
     };
 
-    let Some(planned) =
-        plan.published_artifacts().find(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface)
+    let Some(planned) = plan
+        .published_artifacts()
+        .find(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface)
     else {
         let id = ArtifactId::new(plan.request().product().clone(), ArtifactKind::PackageInterface, 0);
 
         return Err(PublicationError::new(id, None, PublicationErrorKind::InvalidContribution));
     };
 
-    interface.validate_integrity().map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
+    interface
+        .validate_integrity()
+        .map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
 
     let content = ArtifactContent::try_memory(interface.shared_bytes())
         .map_err(|_| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
@@ -205,7 +227,12 @@ fn package_interface_contribution(plan: &EmissionPlan) -> Result<Option<Artifact
     let digest = ArtifactDigest::try_new(ArtifactDigestAlgorithm::Blake3, blake3::hash(interface.bytes()).as_bytes())
         .ok_or_else(|| planned_error(planned, PublicationErrorKind::InvalidContribution))?;
 
-    Ok(Some(ArtifactContribution::new(planned.id().clone(), ArtifactProducer::PackageInterface, content, Some(digest))))
+    Ok(Some(ArtifactContribution::new(
+        planned.id().clone(),
+        ArtifactProducer::PackageInterface,
+        content,
+        Some(digest),
+    )))
 }
 
 fn validate_contribution_destination(plan: &EmissionPlan, artifact: &ArtifactId) -> Result<(), PublicationError> {

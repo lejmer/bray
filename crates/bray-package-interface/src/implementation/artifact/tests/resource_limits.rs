@@ -240,9 +240,11 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
     file.write_all(&bytes[super::super::HEADER_LENGTH..original_offset])
         .expect("fixture contents must be written completely");
 
-    file.seek(SeekFrom::Start(offset as u64)).expect("fixture `seek` call must succeed");
+    file.seek(SeekFrom::Start(offset as u64))
+        .expect("fixture `seek` call must succeed");
 
-    file.write_all(&directory_bytes).expect("fixture contents must be written completely");
+    file.write_all(&directory_bytes)
+        .expect("fixture contents must be written completely");
 
     file.sync_all().expect("fixture `sync_all` call must succeed");
 
@@ -273,7 +275,10 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
     for (restricted, expected) in [
         (limits.with_decoded_allocation(1), InterfaceLimit::DecodedAllocation),
         (limits.with_blob_length(payload.len() as u64 - 1), InterfaceLimit::BlobLength),
-        (limits.with_implementation_entry_count(17), InterfaceLimit::ImplementationEntryCount),
+        (
+            limits.with_implementation_entry_count(17),
+            InterfaceLimit::ImplementationEntryCount,
+        ),
     ] {
         assert!(matches!(
             PackageImplementationArtifact::try_open(&path, restricted),
@@ -314,7 +319,8 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
             + artifact.directory[0].payload.len() as u64
     );
 
-    file.seek(SeekFrom::Start(offset as u64 - 1)).expect("fixture `seek` call must succeed");
+    file.seek(SeekFrom::Start(offset as u64 - 1))
+        .expect("fixture `seek` call must succeed");
 
     file.write_all(&[1]).expect("fixture contents must be written completely");
 
@@ -324,7 +330,9 @@ fn packed_storage_above_interface_ceiling_keeps_metadata_and_payload_bounds() {
 
     assert!(matches!(
         input.load_implementation(),
-        Err(crate::PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
+        Err(crate::PackageArtifactLoadError::Validation(
+            InterfaceValidationError::ArtifactHashMismatch { .. }
+        ))
     ));
 }
 
@@ -343,7 +351,12 @@ fn native_units_above_sixteen_mib_use_the_bounded_allocation_budget() {
     let index = NativeArtifactIndex::try_new(
         target,
         native_digest(b"producer"),
-        [NativeUnit::new(digest, NativeUnitKind::OpaqueArchive, NativeUnitSummary::opaque([]), [])],
+        [NativeUnit::new(
+            digest,
+            NativeUnitKind::OpaqueArchive,
+            NativeUnitSummary::opaque([]),
+            [],
+        )],
         [],
     )
     .expect("fixture native artifact index must be valid");
@@ -360,14 +373,21 @@ fn native_units_above_sixteen_mib_use_the_bounded_allocation_budget() {
     )
     .expect("fixture from export bundle with native must succeed");
 
-    assert_eq!(artifact.native_artifact().expect("fixture `native_artifact` call must succeed"), Some(index));
+    assert_eq!(
+        artifact.native_artifact().expect("fixture `native_artifact` call must succeed"),
+        Some(index)
+    );
 
     assert_eq!(
-        artifact.native_unit_bytes(digest.bytes()).expect("fixture `native_unit_bytes` call must succeed"),
+        artifact
+            .native_unit_bytes(digest.bytes())
+            .expect("fixture `native_unit_bytes` call must succeed"),
         Some(payload)
     );
 
-    artifact.verify_all().expect("fixture MIR must satisfy its structural contracts");
+    artifact
+        .verify_all()
+        .expect("fixture MIR must satisfy its structural contracts");
 
     let error = PackageImplementationArtifact::try_from_bytes(
         artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
@@ -444,9 +464,14 @@ fn packed_native_index_above_sixteen_mib_has_its_own_bounded_metadata_budget() {
     )
     .expect("fixture from export bundle with native must succeed");
 
-    assert_eq!(artifact.native_artifact().expect("fixture `native_artifact` call must succeed"), Some(index));
+    assert_eq!(
+        artifact.native_artifact().expect("fixture `native_artifact` call must succeed"),
+        Some(index)
+    );
 
-    artifact.verify_all().expect("fixture MIR must satisfy its structural contracts");
+    artifact
+        .verify_all()
+        .expect("fixture MIR must satisfy its structural contracts");
 
     let error = PackageImplementationArtifact::try_from_bytes(
         artifact.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
@@ -477,7 +502,12 @@ fn native_unit_identity_authentication_is_shared_by_the_payload_cache() {
     let index = NativeArtifactIndex::try_new(
         target,
         native_digest(b"producer"),
-        [NativeUnit::new(digest, NativeUnitKind::Object, NativeUnitSummary::opaque([]), [])],
+        [NativeUnit::new(
+            digest,
+            NativeUnitKind::Object,
+            NativeUnitSummary::opaque([]),
+            [],
+        )],
         [],
     )
     .expect("fixture native artifact index must be valid")
@@ -601,7 +631,10 @@ fn demanded_payloads_share_one_allocation_budget_across_parallel_readers() {
                     .collect::<Vec<_>>()
             })
         } else {
-            payloads.iter().map(|(digest, _)| (*digest, loaded.native_unit_bytes(*digest))).collect()
+            payloads
+                .iter()
+                .map(|(digest, _)| (*digest, loaded.native_unit_bytes(*digest)))
+                .collect()
         };
 
         assert_eq!(results.iter().filter(|(_, result)| result.is_ok()).count(), 1);

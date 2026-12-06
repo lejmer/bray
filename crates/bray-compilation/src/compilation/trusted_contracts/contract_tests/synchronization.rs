@@ -53,7 +53,10 @@ using core.target;
 
     let mut selected = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("fixture declarations must resolve their units")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             continue;
         }
@@ -89,7 +92,9 @@ using core.target;
 
         assert!(!certified.diagnostics().has_errors(), "{key:?}: {:?}", certified.diagnostics());
 
-        let checked = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+        let checked = compilation
+            .lowered_unit(key.clone())
+            .expect("fixture callable must lower successfully");
 
         assert!(!checked.diagnostics().has_errors(), "{key:?}: {:?}", checked.diagnostics());
     }
@@ -124,7 +129,9 @@ fn barrier_preserves_its_nested_mutex_authority() {
 
     assert_lowers_without_errors(&compilation, "caller");
 
-    let symbols = compilation.symbol_graph().expect("production synchronization has a symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("production synchronization has a symbol graph");
 
     let member = symbols
         .type_callable_members()
@@ -137,14 +144,17 @@ fn barrier_preserves_its_nested_mutex_authority() {
                     .containing_symbol(symbol)
                     .and_then(|owner| symbols.member_name(owner))
                     .is_some_and(|name| name.as_str() == "Barrier")
-                && symbols.containing_module(symbol).is_some_and(|module| module.path().segments().eq(["std", "sync"]))
+                && symbols
+                    .containing_module(symbol)
+                    .is_some_and(|module| module.path().segments().eq(["std", "sync"]))
         })
         .expect("production Barrier declares its result marker constructor");
 
     let key = crate::test_support::source_symbol_body_key(&compilation, symbols, member.id().into());
 
-    let checked =
-        compilation.execution_properties(key).expect("Barrier result marker must resolve its execution properties");
+    let checked = compilation
+        .execution_properties(key)
+        .expect("Barrier result marker must resolve its execution properties");
 
     assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 }
@@ -304,7 +314,10 @@ fn production_synchronization_api_cleanup_checks() {
     let mut source = include_str!("../../../../../../standard-library/std/tests/api/sync.bray").replace("@test", "");
 
     for name in names {
-        source = source.replace(&format!("func {name}()"), &format!("func {name}() requires(blocking_execution())"));
+        source = source.replace(
+            &format!("func {name}()"),
+            &format!("func {name}() requires(blocking_execution())"),
+        );
     }
 
     let application = crate::test_support::production_standard_library_compilation(
@@ -317,7 +330,10 @@ fn production_synchronization_api_cleanup_checks() {
         .filter_map(|name| {
             let checked = crate::test_support::source_function_lowering(&application, name);
 
-            checked.diagnostics().has_errors().then(|| format!("{name}: {:?}", checked.diagnostics()))
+            checked
+                .diagnostics()
+                .has_errors()
+                .then(|| format!("{name}: {:?}", checked.diagnostics()))
         })
         .collect::<Vec<_>>();
 

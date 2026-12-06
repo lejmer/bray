@@ -32,8 +32,10 @@ pub(super) fn captured_bindings<C: CheckerRequestContext + ?Sized>(
     let mut values = BTreeMap::new();
 
     if let Some(result) = result {
-        values
-            .insert(DependencySubject::root(DependencySubjectRoot::Result), captured(domain, state, result, &mut memo));
+        values.insert(
+            DependencySubject::root(DependencySubjectRoot::Result),
+            captured(domain, state, result, &mut memo),
+        );
     }
 
     for (subject, target) in writes {
@@ -227,7 +229,10 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(
                 Op::Remainder => Op::Remainder,
             };
 
-            Value::Operation(operation, operands.iter().map(|value| captured(domain, state, value, memo)).collect())
+            Value::Operation(
+                operation,
+                operands.iter().map(|value| captured(domain, state, value, memo)).collect(),
+            )
         }
         K::Operation(
             operator @ (bray_bound_tree::BoundOperator::Add | bray_bound_tree::BoundOperator::Subtract),
@@ -264,7 +269,11 @@ fn captured_data<C: CheckerRequestContext + ?Sized>(
                             crate::execution_guarantees::ExecutionObservationKind::Reference => Op::Reference,
                             crate::execution_guarantees::ExecutionObservationKind::Scalar => Op::Scalar,
                         },
-                        [captured_data(domain, state, owner, true, memo), Value::Unknown].into(),
+                        [
+                            captured_data(domain, state, owner, true, memo),
+                            Value::Unknown,
+                        ]
+                        .into(),
                     )
                 }
             }
@@ -309,7 +318,11 @@ fn captured_deferred<C: CheckerRequestContext + ?Sized>(
                 .positional_arguments()
                 .enumerate()
                 .map(|(index, (ordinal, value))| {
-                    assert_eq!(ordinal.to_index(), Some(index), "deferred entry retains all receiver-first captures");
+                    assert_eq!(
+                        ordinal.to_index(),
+                        Some(index),
+                        "deferred entry retains all receiver-first captures"
+                    );
 
                     captured(domain, state, value, memo)
                 })
@@ -365,7 +378,12 @@ fn captured_input<C: CheckerRequestContext + ?Sized>(
         value_expression = Value::Operation(Op::Select(projection), [value_expression].into());
     }
 
-    if state.owned_result(value).guaranteed_transfers().iter().any(|transfer| transfer.output().is_empty()) {
+    if state
+        .owned_result(value)
+        .guaranteed_transfers()
+        .iter()
+        .any(|transfer| transfer.output().is_empty())
+    {
         Value::Operation(Op::Owned, [value_expression.clone(), value_expression].into())
     } else {
         value_expression

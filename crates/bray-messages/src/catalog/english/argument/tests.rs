@@ -18,8 +18,14 @@ use super::format_value;
 #[test]
 fn bitcode_labels_do_not_assume_a_backend() {
     for (name, value) in [
-        (DiagnosticArgName::ArtifactKind, DiagnosticArgValue::ArtifactKind(DiagnosticArtifactKind::BackendBitcode)),
-        (DiagnosticArgName::ActualLinkInputKind, DiagnosticArgValue::LinkInputKind(DiagnosticLinkInputKind::Bitcode)),
+        (
+            DiagnosticArgName::ArtifactKind,
+            DiagnosticArgValue::ArtifactKind(DiagnosticArtifactKind::BackendBitcode),
+        ),
+        (
+            DiagnosticArgName::ActualLinkInputKind,
+            DiagnosticArgValue::LinkInputKind(DiagnosticLinkInputKind::Bitcode),
+        ),
         (
             DiagnosticArgName::LinkRequirement,
             DiagnosticArgValue::LinkRequirement(DiagnosticLinkRequirement::InputBitcode),
@@ -61,17 +67,29 @@ fn argument_formatter_formats_representative_english_values() {
 
     assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::Character), "'x'");
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind), "permission denied");
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::IoErrorKind),
+        "permission denied"
+    );
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::SourceInputKind), "generated text");
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::SourceInputKind),
+        "generated text"
+    );
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind), "func keyword");
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::ExpectedSyntaxKind),
+        "func keyword"
+    );
 
     assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TraitMemberName), "'enter'");
 
     assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::TokenText), "'main…'");
 
-    assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan), "source 2:3..8");
+    assert_eq!(
+        formatter.format_named_arg(&args, DiagnosticArgName::SourceSpan),
+        "source 2:3..8"
+    );
 
     assert_eq!(formatter.format_named_arg(&args, DiagnosticArgName::WorkerCount), "4");
 
@@ -85,7 +103,9 @@ fn argument_formatter_formats_representative_english_values() {
 fn nested_interface_symbol_identities_render_as_one_semantic_path() {
     let identity = DiagnosticInterfaceSymbolIdentity::Synthesized {
         owner: Box::new(DiagnosticInterfaceSymbolIdentity::Declaration {
-            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name("example.math"))),
+            owner: Box::new(DiagnosticInterfaceSymbolIdentity::Package(crate::test_support::name(
+                "example.math",
+            ))),
             kind: DiagnosticInterfaceSymbolKind::Function,
             identity: DiagnosticInterfaceDeclarationIdentity::Name(crate::test_support::name("sum")),
         }),

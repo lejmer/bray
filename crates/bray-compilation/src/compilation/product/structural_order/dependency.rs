@@ -95,13 +95,20 @@ impl SemanticVisitor<SymbolIds> for OrderKeyBuilder<'_, '_, '_> {
     }
 
     fn dependency_contract(&mut self, id: &bray_symbols::DependencyContractTemplateId) -> Result<(), Self::Error> {
-        let contract = self.encoder.compilation.semantic_value_store()?.dependency_contract_template_data(*id);
+        let contract = self
+            .encoder
+            .compilation
+            .semantic_value_store()?
+            .dependency_contract_template_data(*id);
 
         self.push(self.encoder.value(contract))
     }
 
     fn callable_instance(&mut self, id: &CallableInstanceId) -> Result<(), CodegenPreparationError> {
-        self.push(self.encoder.value(self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id)))
+        self.push(
+            self.encoder
+                .value(self.encoder.compilation.semantic_value_store()?.callable_instance_data(*id)),
+        )
     }
 
     fn implementation_instance(&mut self, id: &ImplementationInstanceId) -> Result<(), CodegenPreparationError> {

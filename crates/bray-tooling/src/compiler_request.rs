@@ -59,9 +59,10 @@ mod tests {
     fn malformed_requests_preserve_document_causes() {
         use bray_diagnostics::{DiagnosticDocumentParseKind, DiagnosticProjectCommandFailure};
 
-        for (bytes, expected) in
-            [("[", DiagnosticDocumentParseKind::UnexpectedEnd), ("{}", DiagnosticDocumentParseKind::Schema)]
-        {
+        for (bytes, expected) in [
+            ("[", DiagnosticDocumentParseKind::UnexpectedEnd),
+            ("{}", DiagnosticDocumentParseKind::Schema),
+        ] {
             let DiagnosticProjectCommandFailure::Document { path: actual_path, problem, detail, .. } =
                 read_compiler_request(bytes.as_bytes())
                     .expect_err("malformed compiler request must retain its document failure")

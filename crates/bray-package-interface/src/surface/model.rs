@@ -487,8 +487,9 @@ impl PackageInterfaceSurface {
     ) -> &[SymbolRelationship] {
         let key = (kind, owner);
 
-        let start =
-            self.relationships.partition_point(|relationship| (relationship.kind(), relationship.owner()) < key);
+        let start = self
+            .relationships
+            .partition_point(|relationship| (relationship.kind(), relationship.owner()) < key);
 
         let end = self.relationships[start..]
             .partition_point(|relationship| (relationship.kind(), relationship.owner()) == key);
@@ -528,12 +529,20 @@ mod tests {
         let bundle = crate::test_support::package_interface_export_bundle();
         let surface = bundle.surface();
 
-        let mut kinds = surface.relationships().iter().map(|relationship| relationship.kind()).collect::<BTreeSet<_>>();
+        let mut kinds = surface
+            .relationships()
+            .iter()
+            .map(|relationship| relationship.kind())
+            .collect::<BTreeSet<_>>();
 
         kinds.insert(SymbolRelationshipKind::DefaultProvider);
 
-        for owner in
-            surface.symbols().symbols().iter().map(|symbol| symbol.id()).chain([InterfaceSymbolId::new(u32::MAX)])
+        for owner in surface
+            .symbols()
+            .symbols()
+            .iter()
+            .map(|symbol| symbol.id())
+            .chain([InterfaceSymbolId::new(u32::MAX)])
         {
             for kind in kinds.iter().copied() {
                 let expected = surface

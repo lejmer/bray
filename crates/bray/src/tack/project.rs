@@ -88,9 +88,11 @@ pub(crate) fn select_products(
     }
 
     if require_one && products.len() != 1 {
-        return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::SingleProductRequired {
-            actual: products.len().try_into().unwrap_or(u32::MAX),
-        }));
+        return Err(selection_diagnostics(
+            DiagnosticProjectSelectionProblem::SingleProductRequired {
+                actual: products.len().try_into().unwrap_or(u32::MAX),
+            },
+        ));
     }
 
     Ok(products)
@@ -113,13 +115,19 @@ fn select_packages<'graph>(
     selected: Option<&CommandLineText>,
 ) -> Result<Vec<&'graph ProjectPackage>, DiagnosticBag> {
     let Some(selected) = selected else {
-        return Ok(graph.packages().iter().filter(|package| package.role() == PackageRole::Root).collect());
+        return Ok(graph
+            .packages()
+            .iter()
+            .filter(|package| package.role() == PackageRole::Root)
+            .collect());
     };
 
     let Some(identity) = PackageIdentity::try_new(selected.as_str()) else {
-        return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::InvalidPackageSelector(
-            bray_diagnostics::DiagnosticSnippet::of(selected),
-        )));
+        return Err(selection_diagnostics(
+            DiagnosticProjectSelectionProblem::InvalidPackageSelector(bray_diagnostics::DiagnosticSnippet::of(
+                selected,
+            )),
+        ));
     };
 
     let Some(package) = graph.package(&identity) else {
@@ -139,11 +147,16 @@ pub(crate) fn select_target<'graph>(
         return Ok(None);
     };
 
-    graph.targets().iter().find(|target| target.name() == selected.as_str()).map(Some).ok_or_else(|| {
-        selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-            bray_diagnostics::DiagnosticSnippet::of(selected),
-        ))
-    })
+    graph
+        .targets()
+        .iter()
+        .find(|target| target.name() == selected.as_str())
+        .map(Some)
+        .ok_or_else(|| {
+            selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
+                bray_diagnostics::DiagnosticSnippet::of(selected),
+            ))
+        })
 }
 
 fn product_matches(product: &ProjectProduct, selected: Option<&CommandLineText>, kind: ProductSelectionKind) -> bool {
@@ -163,20 +176,26 @@ fn product_targets(
     let targets = match selected {
         Some(target) if product.targets().contains(target.identity()) => vec![target],
         Some(target) => {
-            return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
-                target: bray_diagnostics::DiagnosticName::of(target),
-            }));
+            return Err(selection_diagnostics(
+                DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
+                    product: bray_diagnostics::DiagnosticName::of(&product.identity().local_name()),
+                    target: bray_diagnostics::DiagnosticName::of(target),
+                },
+            ));
         }
         None => product
             .targets()
             .iter()
             .map(|identity| {
-                graph.targets().iter().find(|target| target.identity() == identity).ok_or_else(|| {
-                    selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
-                        bray_diagnostics::DiagnosticSnippet::of(identity),
-                    ))
-                })
+                graph
+                    .targets()
+                    .iter()
+                    .find(|target| target.identity() == identity)
+                    .ok_or_else(|| {
+                        selection_diagnostics(DiagnosticProjectSelectionProblem::UnknownTarget(
+                            bray_diagnostics::DiagnosticSnippet::of(identity),
+                        ))
+                    })
             })
             .collect::<Result<Vec<_>, _>>()?,
     };

@@ -48,7 +48,11 @@ fn main() {
         panic!("the prebuilt-bootstrap feature needs {VARIABLE} to name a Rust host bootstrap directory")
     });
 
-    assert!(directory.is_absolute(), "{VARIABLE} must be an absolute path, found {}", directory.display());
+    assert!(
+        directory.is_absolute(),
+        "{VARIABLE} must be an absolute path, found {}",
+        directory.display()
+    );
 
     println!("cargo:rerun-if-changed={}", directory.display());
 

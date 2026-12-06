@@ -18,20 +18,56 @@ use super::smoke::{command_output, standard_library};
 
 // Each fixture is built in development and release modes and must exit with its code.
 const EXECUTION_FIXTURES: [(&str, &str, i32); 16] = [
-    ("ownership-transitions", include_str!("../../../fixtures/native-execution/ownership-transitions.bray"), 0),
-    ("async-direct", include_str!("../../../fixtures/native-execution/async-direct.bray"), 0),
-    ("async-values", include_str!("../../../fixtures/native-execution/async-i32.bray"), 42),
+    (
+        "ownership-transitions",
+        include_str!("../../../fixtures/native-execution/ownership-transitions.bray"),
+        0,
+    ),
+    (
+        "async-direct",
+        include_str!("../../../fixtures/native-execution/async-direct.bray"),
+        0,
+    ),
+    (
+        "async-values",
+        include_str!("../../../fixtures/native-execution/async-i32.bray"),
+        42,
+    ),
     (
         "async-ownership-composition",
         include_str!("../../../fixtures/native-execution/async-ownership-composition.bray"),
         0,
     ),
-    ("ordinary-finalization", include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"), 0),
-    ("scoped-cleanup", include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"), 0),
-    ("operation-cleanup", include_str!("../../../fixtures/native-execution/operation-cleanup.bray"), 0),
-    ("channel-release", include_str!("../../../fixtures/native-execution/channel-release.bray"), 0),
-    ("task-start-rejection", include_str!("../../../fixtures/native-execution/task-start-rejection.bray"), 0),
-    ("worker-continuations", include_str!("../../../fixtures/native-execution/worker-continuations.bray"), 0),
+    (
+        "ordinary-finalization",
+        include_str!("../../../fixtures/native-execution/ordinary-finalization.bray"),
+        0,
+    ),
+    (
+        "scoped-cleanup",
+        include_str!("../../../fixtures/native-execution/scoped-cleanup.bray"),
+        0,
+    ),
+    (
+        "operation-cleanup",
+        include_str!("../../../fixtures/native-execution/operation-cleanup.bray"),
+        0,
+    ),
+    (
+        "channel-release",
+        include_str!("../../../fixtures/native-execution/channel-release.bray"),
+        0,
+    ),
+    (
+        "task-start-rejection",
+        include_str!("../../../fixtures/native-execution/task-start-rejection.bray"),
+        0,
+    ),
+    (
+        "worker-continuations",
+        include_str!("../../../fixtures/native-execution/worker-continuations.bray"),
+        0,
+    ),
     (
         "task-observation-retained-error",
         include_str!("../../../fixtures/native-execution/task-observation-retained-error.bray"),
@@ -47,13 +83,21 @@ const EXECUTION_FIXTURES: [(&str, &str, i32); 16] = [
         include_str!("../../../fixtures/native-execution/async-root-retained-error-future.bray"),
         0,
     ),
-    ("sync-input-future-cleanup", include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"), 0),
+    (
+        "sync-input-future-cleanup",
+        include_str!("../../../fixtures/native-execution/sync-input-future-cleanup.bray"),
+        0,
+    ),
     (
         "task-observation-async-capture",
         include_str!("../../../fixtures/native-execution/task-observation-async-capture.bray"),
         0,
     ),
-    ("async-tasks", include_str!("../../../fixtures/native-execution/async-tasks.bray"), 0),
+    (
+        "async-tasks",
+        include_str!("../../../fixtures/native-execution/async-tasks.bray"),
+        0,
+    ),
 ];
 
 pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
@@ -71,7 +115,12 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
 
         let request = CompilationRequest::with_options(
             package,
-            vec![SourceInput::virtual_text(SourceIdentity::new(0), name, SourceVersion::new(0), source)],
+            vec![SourceInput::virtual_text(
+                SourceIdentity::new(0),
+                name,
+                SourceVersion::new(0),
+                source,
+            )],
             CompilationOptions::new(
                 WorkerBudget::default(),
                 ProductKind::Executable,
@@ -99,16 +148,19 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
         let diagnostics = compilation.check_diagnostics();
 
         if !diagnostics.is_empty() {
-            return Err(CommandError::EntrySmoke(format!("{name} did not pass compilation checks: {diagnostics:?}")));
+            return Err(CommandError::EntrySmoke(format!(
+                "{name} did not pass compilation checks: {diagnostics:?}"
+            )));
         }
 
         let preparation_seconds = preparing.elapsed().as_secs_f64();
 
         // Development instantiates imported MIR. Release reuses the standard
         // library's native constructors and must retain their companion backing.
-        for (mode, configuration) in
-            [("development", BuildConfiguration::Development), ("release", BuildConfiguration::Release)]
-        {
+        for (mode, configuration) in [
+            ("development", BuildConfiguration::Development),
+            ("release", BuildConfiguration::Release),
+        ] {
             let output = directory.join(format!("{name}-{mode}"));
             let map = output.with_extension("map");
 
@@ -120,8 +172,10 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 target,
                 &runtime.metadata,
                 &output,
-                [LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
-                    .expect("native smoke directory is a valid link search path")],
+                [
+                    LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
+                        .expect("native smoke directory is a valid link search path"),
+                ],
                 bray_linker::SystemLinkerMapOutput::try_new(&map),
                 configuration,
             )
@@ -212,8 +266,9 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
                 )));
             }
 
-            let bytes =
-                fs::metadata(executable.path()).map_err(|error| CommandError::read(executable.path(), error))?.len();
+            let bytes = fs::metadata(executable.path())
+                .map_err(|error| CommandError::read(executable.path(), error))?
+                .len();
 
             let whole_build_seconds = preparation_seconds + build_seconds;
 

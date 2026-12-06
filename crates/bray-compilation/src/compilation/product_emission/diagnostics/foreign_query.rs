@@ -12,7 +12,10 @@ pub(super) fn diagnostic_foreign_query_failure(error: &ForeignQueryError) -> Dia
         Failure::NumericOverflow { context, value, target } => {
             let mut fields = foreign_query_context(context);
 
-            fields.extend([natural_field("value", *value), key_field("integer_width", foreign_integer_width(*target))]);
+            fields.extend([
+                natural_field("value", *value),
+                key_field("integer_width", foreign_integer_width(*target)),
+            ]);
 
             ("foreign_query_numeric_overflow", fields)
         }
@@ -151,7 +154,10 @@ mod tests {
 
         assert_eq!(representation[1].name(), "representation_role");
 
-        assert_eq!(representation[1].value(), &bray_diagnostics::DiagnosticFailureValue::Key("ScalarBool"));
+        assert_eq!(
+            representation[1].value(),
+            &bray_diagnostics::DiagnosticFailureValue::Key("ScalarBool")
+        );
 
         assert_eq!(platform[1].name(), "platform_service_role");
 

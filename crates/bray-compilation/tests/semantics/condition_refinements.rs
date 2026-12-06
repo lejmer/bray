@@ -5,14 +5,22 @@ use bray_symbols::SymbolOrdinal;
 
 #[test]
 fn pattern_conditions_publish_both_nullable_outcomes_and_common_alternative_refinements() {
-    for condition in ["value matches none", "!(value matches none)", "value matches ?0 | ?1"] {
+    for condition in [
+        "value matches none",
+        "!(value matches none)",
+        "value matches ?0 | ?1",
+    ] {
         let source = format!(
             "module app; func main(pos value: i32?) {{ if {condition} {{ _ = value; }} else {{ _ = value; }} }}"
         );
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let analysis = compilation
             .refinements(source_callable_body_key(&compilation))
@@ -70,15 +78,25 @@ fn pattern_conditions_refine_exact_paths_and_preserve_only_common_outcomes() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_callable_body_key(&compilation);
 
-        let unit = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let unit = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
-        let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+        let storage = compilation
+            .storage_plan(key.clone())
+            .expect("fixture callable must have a storage plan");
 
-        let analysis = compilation.refinements(key).expect("fixture callable must have checked refinements");
+        let analysis = compilation
+            .refinements(key)
+            .expect("fixture callable must have checked refinements");
 
         for (marker, expected) in [("11;", present), ("22;", absent), ("33;", None)] {
             let offset = u32::try_from(source.find(marker).expect("fixture lookup must find its expected value"))
@@ -146,7 +164,10 @@ fn payload_field_access_accepts_a_proven_active_variant() {
 #[test]
 fn payload_field_access_requires_a_proven_active_variant() {
     for (body, expected) in [
-        ("if shape matches Square(..) { shape.side = 3; } return 0;", DiagnosticKind::CheckingMissingMutationAuthority),
+        (
+            "if shape matches Square(..) { shape.side = 3; } return 0;",
+            DiagnosticKind::CheckingMissingMutationAuthority,
+        ),
         ("return shape.radius;", DiagnosticKind::CheckingInactiveUnionPayload),
         (
             "if shape matches Square(..) { return shape.radius; } return 0;",
@@ -156,7 +177,10 @@ fn payload_field_access_requires_a_proven_active_variant() {
             "if shape matches Circle(..) { shape = Square(side = 1, depth = 1); return shape.radius; } return 0;",
             DiagnosticKind::CheckingInactiveUnionPayload,
         ),
-        ("if shape matches Square(..) { return shape.depth; } return 0;", DiagnosticKind::BindingAmbiguousName),
+        (
+            "if shape matches Square(..) { return shape.depth; } return 0;",
+            DiagnosticKind::BindingAmbiguousName,
+        ),
         ("return Shape.radius;", DiagnosticKind::CheckingNoApplicableCandidate),
     ] {
         let compilation = compilation(&shape_source(body));
@@ -241,32 +265,52 @@ fn payload_field_access_supports_borrows_moves_and_constants() {
 fn boolean_condition_refinements_respect_later_operand_mutation() {
     for (body, expected) in [
         ("if !(value matches none || { value = none; yield false; }) { _ = 11; }", None),
-        ("if !(value matches ?_ && { value = none; yield true; }) {} else { _ = 11; }", None),
+        (
+            "if !(value matches ?_ && { value = none; yield true; }) {} else { _ = 11; }",
+            None,
+        ),
         ("if value matches ?_ && ({ value = none; yield true; }) { _ = 11; }", None),
         ("assert(!(value matches none || { value = none; yield false; })); _ = 11;", None),
         (
             "match true { case true when !(value matches none || false) { _ = 11; } case _ {} }",
             Some(PatternPredicate::NullablePresent),
         ),
-        ("while !(value matches none || { value = none; yield false; }) { _ = 11; break; }", None),
-        ("let result = (value matches none || { value = none; yield false; }) || { _ = 11; yield false; };", None),
+        (
+            "while !(value matches none || { value = none; yield false; }) { _ = 11; break; }",
+            None,
+        ),
+        (
+            "let result = (value matches none || { value = none; yield false; }) || { _ = 11; yield false; };",
+            None,
+        ),
         (
             "if !(value matches none || { other = none; yield false; }) { _ = 11; }",
             Some(PatternPredicate::NullablePresent),
         ),
-        ("if !(value matches none || false) { _ = 11; }", Some(PatternPredicate::NullablePresent)),
+        (
+            "if !(value matches none || false) { _ = 11; }",
+            Some(PatternPredicate::NullablePresent),
+        ),
     ] {
         let source = format!("module app; func main(pos mut value: i32?, pos mut other: i32?) {{ {body} }}");
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_callable_body_key(&compilation);
 
-        let unit = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let unit = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
-        let analysis = compilation.refinements(key).expect("fixture callable must have checked refinements");
+        let analysis = compilation
+            .refinements(key)
+            .expect("fixture callable must have checked refinements");
 
         let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
             .expect("fixture value must fit the requested representation");
@@ -332,9 +376,13 @@ fn calls_preserve_unexposed_scalar_refinements() {
 
         let key = source_function_body_key(&compilation, "main");
 
-        let unit = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let unit = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
-        let analysis = compilation.refinements(key).expect("fixture callable must have checked refinements");
+        let analysis = compilation
+            .refinements(key)
+            .expect("fixture callable must have checked refinements");
 
         let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
             .expect("fixture value must fit the requested representation");
@@ -419,7 +467,11 @@ fn shared_nullable_discriminants_survive_independent_mutation() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{read}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{read}: {:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -427,8 +479,18 @@ fn shared_nullable_discriminants_survive_independent_mutation() {
 fn mutable_payload_loans_preserve_only_their_parent_discriminants() {
     for (declaration, input, subject, pattern) in [
         ("", "&mut(Service?)", "service", "?selected"),
-        ("struct Holder { mut service: Service?; }", "&mut Holder", "service.service", "?selected"),
-        ("union Choice { Use(pos mut service: Service); Other; }", "&mut Choice", "service", "Use(selected)"),
+        (
+            "struct Holder { mut service: Service?; }",
+            "&mut Holder",
+            "service.service",
+            "?selected",
+        ),
+        (
+            "union Choice { Use(pos mut service: Service); Other; }",
+            "&mut Choice",
+            "service",
+            "Use(selected)",
+        ),
     ] {
         let source = format!(
             r#"
@@ -477,7 +539,11 @@ fn mutable_payload_loans_preserve_only_their_parent_discriminants() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{input}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{input}: {:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -514,13 +580,21 @@ fn replacing_a_nullable_owner_invalidates_its_presence_condition() {
 
     let compilation = compilation(source);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "run");
 
-    let unit = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+    let unit = compilation
+        .bound_unit(key.clone())
+        .expect("fixture callable must bind successfully");
 
-    let analysis = compilation.refinements(key).expect("fixture callable must have checked refinements");
+    let analysis = compilation
+        .refinements(key)
+        .expect("fixture callable must have checked refinements");
 
     let offset = u32::try_from(source.find("11;").expect("fixture lookup must find its expected value"))
         .expect("fixture value must fit the requested representation");
@@ -530,14 +604,18 @@ fn replacing_a_nullable_owner_invalidates_its_presence_condition() {
     }).expect("fixture selection must find its expected value");
 
     assert!(
-        !analysis.value().refinements_before(marker.into()).iter().any(|refinement| matches!(
-            refinement.kind(),
-            RefinementKind::Pattern {
-                predicate: PatternPredicate::NullablePresent,
-                value: true,
-                ..
-            }
-        )),
+        !analysis
+            .value()
+            .refinements_before(marker.into())
+            .iter()
+            .any(|refinement| matches!(
+                refinement.kind(),
+                RefinementKind::Pattern {
+                    predicate: PatternPredicate::NullablePresent,
+                    value: true,
+                    ..
+                }
+            )),
         "{analysis:#?}"
     );
 }
@@ -643,8 +721,11 @@ fn compound_completion_refinements_do_not_prune_effectful_entry_paths() {
 
 #[test]
 fn inexact_tag_free_stores_preserve_unrelated_nullable_discriminants() {
-    for assignment in ["counters[index].value = 1;", "counters[index].value += 1;", "counters[index] = { value = 1 };"]
-    {
+    for assignment in [
+        "counters[index].value = 1;",
+        "counters[index].value += 1;",
+        "counters[index] = { value = 1 };",
+    ] {
         let guarantee = if assignment.contains("+=") {
             ""
         } else {
@@ -689,7 +770,11 @@ fn inexact_tag_free_stores_preserve_unrelated_nullable_discriminants() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{assignment}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{assignment}: {:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 

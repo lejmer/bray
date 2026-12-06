@@ -33,7 +33,10 @@ pub(super) fn check_await_dependencies<C>(
             expression,
             unsatisfied,
             diagnostic_id(diagnostics.len()),
-            (DiagnosticKind::CheckingUnavailableAwaitDependency, DiagnosticLabelKind::UnavailableAwaitDependency),
+            (
+                DiagnosticKind::CheckingUnavailableAwaitDependency,
+                DiagnosticLabelKind::UnavailableAwaitDependency,
+            ),
         );
 
         diagnostics.add(diagnostic);
@@ -52,7 +55,10 @@ pub(crate) fn task_start_dependency_diagnostic<C: CheckerRequestContext + ?Sized
         expression,
         dependencies,
         diagnostic_id(0),
-        (DiagnosticKind::CheckingUnavailableTaskStartDependency, DiagnosticLabelKind::UnavailableTaskStartDependency),
+        (
+            DiagnosticKind::CheckingUnavailableTaskStartDependency,
+            DiagnosticLabelKind::UnavailableTaskStartDependency,
+        ),
     )
 }
 
@@ -113,15 +119,15 @@ where
     C: CheckerRequestContext + ?Sized,
 {
     let source = match subject {
-        BoundDependencySubject::Storage(identity) => {
-            storage.identity(identity).and_then(|identity| storage_identity_source(request, identity))
-        }
+        BoundDependencySubject::Storage(identity) => storage
+            .identity(identity)
+            .and_then(|identity| storage_identity_source(request, identity)),
         BoundDependencySubject::StorageAccess(access) => {
             storage.access(access).map(bray_bound_tree::StorageAccess::source)
         }
-        BoundDependencySubject::BorrowCapability(capability) => {
-            storage.borrow_capability(capability).map(bray_bound_tree::PlannedBorrowCapability::source)
-        }
+        BoundDependencySubject::BorrowCapability(capability) => storage
+            .borrow_capability(capability)
+            .map(bray_bound_tree::PlannedBorrowCapability::source),
         BoundDependencySubject::ScopedCapability(_)
         | BoundDependencySubject::ImplementationWitness(_)
         | BoundDependencySubject::ImplementationRequirement(_)

@@ -1461,7 +1461,10 @@ mod tests {
 
     #[test]
     fn diagnostic_kinds_expose_stable_machine_keys() {
-        assert_eq!(DiagnosticKind::LexicalUnterminatedBlockComment.as_str(), "lexical_unterminated_block_comment");
+        assert_eq!(
+            DiagnosticKind::LexicalUnterminatedBlockComment.as_str(),
+            "lexical_unterminated_block_comment"
+        );
 
         assert_eq!(DiagnosticKind::SyntaxExpectedToken.as_str(), "syntax_expected_token");
 

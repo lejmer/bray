@@ -180,7 +180,10 @@ fn source_line_text<'source>(
 }
 
 fn trim_line_break(text: &str) -> &str {
-    text.strip_suffix("\r\n").or_else(|| text.strip_suffix('\n')).or_else(|| text.strip_suffix('\r')).unwrap_or(text)
+    text.strip_suffix("\r\n")
+        .or_else(|| text.strip_suffix('\n'))
+        .or_else(|| text.strip_suffix('\r'))
+        .unwrap_or(text)
 }
 
 fn byte_index(offset: bray_source::TextSize) -> Option<usize> {
@@ -358,15 +361,21 @@ struct TextFrameViewport {
 
 impl TextFrameViewport {
     fn new(lines: &[FrameLine<'_>], location: SourceLocation<'_>) -> Self {
-        let max_line_len =
-            lines.iter().filter_map(FrameLine::source).map(|line| line.text.chars().count()).max().unwrap_or(0);
+        let max_line_len = lines
+            .iter()
+            .filter_map(FrameLine::source)
+            .map(|line| line.text.chars().count())
+            .max()
+            .unwrap_or(0);
 
         if max_line_len <= SOURCE_FRAME_MAX_COLUMNS {
             return Self { start_column: 0 };
         }
 
-        let mut marker_ranges =
-            lines.iter().filter_map(FrameLine::source).filter_map(|line| marker_range(line, location));
+        let mut marker_ranges = lines
+            .iter()
+            .filter_map(FrameLine::source)
+            .filter_map(|line| marker_range(line, location));
 
         let Some(first_range) = marker_ranges.next() else {
             return Self { start_column: 0 };
@@ -374,8 +383,9 @@ impl TextFrameViewport {
 
         let focus_column = first_range.start;
 
-        let marker_range =
-            marker_ranges.fold(first_range, |bounds, range| bounds.start.min(range.start)..bounds.end.max(range.end));
+        let marker_range = marker_ranges.fold(first_range, |bounds, range| {
+            bounds.start.min(range.start)..bounds.end.max(range.end)
+        });
 
         let start_column = viewport_start_column(max_line_len, marker_range, focus_column);
 

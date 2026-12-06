@@ -9,9 +9,9 @@ pub(super) fn has_conditions(requirements: &[DependencyRequirement]) -> bool {
         DependencyRequirement::FixedPoint { definitions, result } => {
             definitions.iter().any(|items| has_conditions(items)) || has_conditions(result)
         }
-        DependencyRequirement::ResultCall { inputs, .. } => {
-            inputs.iter().any(|input| has_conditions(input.values()) || has_conditions(input.storage()))
-        }
+        DependencyRequirement::ResultCall { inputs, .. } => inputs
+            .iter()
+            .any(|input| has_conditions(input.values()) || has_conditions(input.storage())),
         _ => false,
     })
 }
@@ -44,7 +44,10 @@ pub(super) fn exact_predicate_requirements<C: CheckerRequestContext + ?Sized>(
     let values = request.semantic_values();
 
     if values.type_is_concrete(ty)
-        || matches!(values.type_data(ty), TypeData::TypeParameter(_) | TypeData::OwnedIndirection { .. })
+        || matches!(
+            values.type_data(ty),
+            TypeData::TypeParameter(_) | TypeData::OwnedIndirection { .. }
+        )
     {
         return Ok(Vec::new());
     }
@@ -60,7 +63,10 @@ pub(super) fn exact_predicate_requirements<C: CheckerRequestContext + ?Sized>(
     let mut result = Vec::new();
 
     for (part_ty, part) in parts.value() {
-        if part.as_ref().is_some_and(|part| part.release().is_some() || part.phases().includes_cancellation()) {
+        if part
+            .as_ref()
+            .is_some_and(|part| part.release().is_some() || part.phases().includes_cancellation())
+        {
             // An owned release or run makes cleanup unconditional for this type.
             return Ok(Vec::new());
         }

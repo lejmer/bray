@@ -206,7 +206,10 @@ mod tests {
     fn snapshots_slice_source_text_by_text_range() {
         let snapshot = snapshot("aébc");
 
-        assert_eq!(snapshot.text_slice(TextRange::new(TextSize::new(1), TextSize::new(3))), Some("é"));
+        assert_eq!(
+            snapshot.text_slice(TextRange::new(TextSize::new(1), TextSize::new(3))),
+            Some("é")
+        );
 
         assert_eq!(snapshot.text_slice(TextRange::new(TextSize::new(2), TextSize::new(3))), None);
 

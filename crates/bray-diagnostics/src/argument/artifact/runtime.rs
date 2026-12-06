@@ -3,7 +3,10 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates a runtime-artifact metadata or catalog problem argument.
     pub const fn runtime_artifact_problem(problem: DiagnosticRuntimeArtifactProblem) -> Self {
-        Self::new(DiagnosticArgName::RuntimeArtifactProblem, DiagnosticArgValue::RuntimeArtifactProblem(problem))
+        Self::new(
+            DiagnosticArgName::RuntimeArtifactProblem,
+            DiagnosticArgValue::RuntimeArtifactProblem(problem),
+        )
     }
 }
 

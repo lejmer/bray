@@ -58,7 +58,10 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
             None => ty,
         };
 
-        if self.compilation.codegen_lifecycle_phase_is_trivial(ty, phase, self.cancellation)? {
+        if self
+            .compilation
+            .codegen_lifecycle_phase_is_trivial(ty, phase, self.cancellation)?
+        {
             return Ok(bray_bound_tree::LifecycleAction::None);
         }
 
@@ -96,7 +99,11 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
         )
         .map_err(crate::compilation::binder::binding_query_error)?;
 
-        Ok(self.values.dependency_contract_template_data(*summary.value()).completion_reports().is_some())
+        Ok(self
+            .values
+            .dependency_contract_template_data(*summary.value())
+            .completion_reports()
+            .is_some())
     }
 
     fn lifecycle_requires_frame(
@@ -146,9 +153,12 @@ impl SyntheticLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let instance = match self.realization {
             Some(owner) => {
-                self.compilation.concrete_codegen_callable_data(owner, &callable, &target, self.cancellation)?
+                self.compilation
+                    .concrete_codegen_callable_data(owner, &callable, &target, self.cancellation)?
             }
-            None => self.compilation.concrete_codegen_callable(callable, [], &target, self.cancellation)?,
+            None => self
+                .compilation
+                .concrete_codegen_callable(callable, [], &target, self.cancellation)?,
         };
 
         let key = instance.key().clone();
@@ -212,15 +222,17 @@ impl bray_checker::LifecycleSelectionContext for CompilationSyntheticLoweringCon
         target: TypeId,
         member: &CompilerKnownDeclarationKey,
     ) -> Result<bray_bound_tree::LifecycleCallable, Self::Error> {
-        self.compilation.storage_lifecycle_callable(storage, target, member, self.cancellation)
+        self.compilation
+            .storage_lifecycle_callable(storage, target, member, self.cancellation)
     }
 
     fn declared_representation(
         &self,
         definition: NamedTypeSymbolId,
     ) -> Result<DeclaredTypeRepresentation, Self::Error> {
-        let representation =
-            self.compilation.declared_type_representation_with_cancellation(definition, self.cancellation)?;
+        let representation = self
+            .compilation
+            .declared_type_representation_with_cancellation(definition, self.cancellation)?;
 
         // Selection retains the immutable Arc-backed representation after releasing the query result.
         Ok(representation.value().clone())
@@ -231,7 +243,9 @@ impl bray_checker::LifecycleSelectionContext for CompilationSyntheticLoweringCon
         template: &TypeExpressionTemplate,
         substitution: GenericSubstitutionId,
     ) -> Result<TypeId, Self::Error> {
-        Ok(self.compilation.resolve_codegen_type(template, substitution, self.cancellation)?)
+        Ok(self
+            .compilation
+            .resolve_codegen_type(template, substitution, self.cancellation)?)
     }
 
     fn raw_buffer_element(
@@ -239,7 +253,9 @@ impl bray_checker::LifecycleSelectionContext for CompilationSyntheticLoweringCon
         definition: NamedTypeSymbolId,
         substitution: GenericSubstitutionId,
     ) -> Result<Option<TypeId>, Self::Error> {
-        self.compilation.raw_buffer_element(definition, substitution, self.cancellation).map_err(Into::into)
+        self.compilation
+            .raw_buffer_element(definition, substitution, self.cancellation)
+            .map_err(Into::into)
     }
 
     fn representation_role(&self, definition: NamedTypeSymbolId) -> Option<RepresentationRole> {
@@ -256,7 +272,9 @@ impl Compilation {
         let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference)
             .expect("selected lifecycle helper retains its generated role");
 
-        let ty = reference.lifecycle_type().expect("selected lifecycle helper retains its concrete owner type");
+        let ty = reference
+            .lifecycle_type()
+            .expect("selected lifecycle helper retains its concrete owner type");
 
         CompilationSyntheticLoweringContext::new(self, None, cancellation)?.lifecycle_action(ty, role.phase())
     }

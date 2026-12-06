@@ -66,55 +66,65 @@ impl<'profile> CompilationProfileSummary<'profile> {
 
     /// Aggregates query counts across every observed query kind.
     pub fn query_totals(self) -> CompilationProfileQueryTotals {
-        self.report.queries.iter().fold(CompilationProfileQueryTotals::default(), |mut totals, query| {
-            totals.requests = totals.requests.saturating_add(query.requests);
-            totals.evaluations = totals.evaluations.saturating_add(query.evaluations);
-            totals.cache_hits = totals.cache_hits.saturating_add(query.cache_hits);
-            totals.cache_misses = totals.cache_misses.saturating_add(query.cache_misses);
-            totals.waits = totals.waits.saturating_add(query.waits);
+        self.report
+            .queries
+            .iter()
+            .fold(CompilationProfileQueryTotals::default(), |mut totals, query| {
+                totals.requests = totals.requests.saturating_add(query.requests);
+                totals.evaluations = totals.evaluations.saturating_add(query.evaluations);
+                totals.cache_hits = totals.cache_hits.saturating_add(query.cache_hits);
+                totals.cache_misses = totals.cache_misses.saturating_add(query.cache_misses);
+                totals.waits = totals.waits.saturating_add(query.waits);
 
-            totals.cross_snapshot_reuses = totals.cross_snapshot_reuses.saturating_add(query.cross_snapshot_reuses);
+                totals.cross_snapshot_reuses = totals.cross_snapshot_reuses.saturating_add(query.cross_snapshot_reuses);
 
-            totals.invalidations = totals.invalidations.saturating_add(query.invalidations);
+                totals.invalidations = totals.invalidations.saturating_add(query.invalidations);
 
-            totals.ready_value_nanoseconds =
-                totals.ready_value_nanoseconds.saturating_add(query.ready_value_nanoseconds);
+                totals.ready_value_nanoseconds =
+                    totals.ready_value_nanoseconds.saturating_add(query.ready_value_nanoseconds);
 
-            totals.published_values = totals.published_values.saturating_add(query.published_values);
+                totals.published_values = totals.published_values.saturating_add(query.published_values);
 
-            totals.published_inline_bytes = totals.published_inline_bytes.saturating_add(query.published_inline_bytes);
+                totals.published_inline_bytes =
+                    totals.published_inline_bytes.saturating_add(query.published_inline_bytes);
 
-            totals.diagnostic_collections = totals.diagnostic_collections.saturating_add(query.diagnostic_collections);
+                totals.diagnostic_collections =
+                    totals.diagnostic_collections.saturating_add(query.diagnostic_collections);
 
-            totals.result_diagnostics = totals.result_diagnostics.saturating_add(query.result_diagnostics);
+                totals.result_diagnostics = totals.result_diagnostics.saturating_add(query.result_diagnostics);
 
-            totals.cloned_values = totals.cloned_values.saturating_add(query.cloned_values);
+                totals.cloned_values = totals.cloned_values.saturating_add(query.cloned_values);
 
-            totals.cloned_inline_bytes = totals.cloned_inline_bytes.saturating_add(query.cloned_inline_bytes);
+                totals.cloned_inline_bytes = totals.cloned_inline_bytes.saturating_add(query.cloned_inline_bytes);
 
-            totals.diagnostic_copies = totals.diagnostic_copies.saturating_add(query.diagnostic_copies);
+                totals.diagnostic_copies = totals.diagnostic_copies.saturating_add(query.diagnostic_copies);
 
-            totals.cloned_diagnostics = totals.cloned_diagnostics.saturating_add(query.cloned_diagnostics);
+                totals.cloned_diagnostics = totals.cloned_diagnostics.saturating_add(query.cloned_diagnostics);
 
-            totals.diagnostic_merges = totals.diagnostic_merges.saturating_add(query.diagnostic_merges);
+                totals.diagnostic_merges = totals.diagnostic_merges.saturating_add(query.diagnostic_merges);
 
-            totals.merged_diagnostics = totals.merged_diagnostics.saturating_add(query.merged_diagnostics);
+                totals.merged_diagnostics = totals.merged_diagnostics.saturating_add(query.merged_diagnostics);
 
-            totals
-        })
+                totals
+            })
     }
 
     /// Returns observed operations ranked by descending same-thread self time.
     pub fn top_operations(
         self,
         limit: usize,
-    ) -> Vec<(&'profile CompilationProfileOperationDescriptor, &'profile CompilationProfileOperationStatistics)> {
+    ) -> Vec<(
+        &'profile CompilationProfileOperationDescriptor,
+        &'profile CompilationProfileOperationStatistics,
+    )> {
         let mut operations = self
             .report
             .operations
             .iter()
             .filter_map(|statistics| {
-                self.report.operation_descriptor(statistics.id).map(|descriptor| (descriptor, statistics))
+                self.report
+                    .operation_descriptor(statistics.id)
+                    .map(|descriptor| (descriptor, statistics))
             })
             .collect::<Vec<_>>();
 
@@ -136,13 +146,18 @@ impl<'profile> CompilationProfileSummary<'profile> {
     pub fn top_queries(
         self,
         limit: usize,
-    ) -> Vec<(&'profile CompilationProfileQueryDescriptor, &'profile CompilationProfileQueryStatistics)> {
+    ) -> Vec<(
+        &'profile CompilationProfileQueryDescriptor,
+        &'profile CompilationProfileQueryStatistics,
+    )> {
         let mut queries = self
             .report
             .queries
             .iter()
             .filter_map(|statistics| {
-                self.report.query_descriptor(statistics.id).map(|descriptor| (descriptor, statistics))
+                self.report
+                    .query_descriptor(statistics.id)
+                    .map(|descriptor| (descriptor, statistics))
             })
             .collect::<Vec<_>>();
 
@@ -165,14 +180,19 @@ impl<'profile> CompilationProfileSummary<'profile> {
     pub fn top_ready_queries(
         self,
         limit: usize,
-    ) -> Vec<(&'profile CompilationProfileQueryDescriptor, &'profile CompilationProfileQueryStatistics)> {
+    ) -> Vec<(
+        &'profile CompilationProfileQueryDescriptor,
+        &'profile CompilationProfileQueryStatistics,
+    )> {
         let mut queries = self
             .report
             .queries
             .iter()
             .filter(|statistics| statistics.cache_hits > 0)
             .filter_map(|statistics| {
-                self.report.query_descriptor(statistics.id).map(|descriptor| (descriptor, statistics))
+                self.report
+                    .query_descriptor(statistics.id)
+                    .map(|descriptor| (descriptor, statistics))
             })
             .collect::<Vec<_>>();
 
@@ -194,14 +214,19 @@ impl<'profile> CompilationProfileSummary<'profile> {
     pub fn top_query_propagation(
         self,
         limit: usize,
-    ) -> Vec<(&'profile CompilationProfileQueryDescriptor, &'profile CompilationProfileQueryStatistics)> {
+    ) -> Vec<(
+        &'profile CompilationProfileQueryDescriptor,
+        &'profile CompilationProfileQueryStatistics,
+    )> {
         let mut queries = self
             .report
             .queries
             .iter()
             .filter(|statistics| statistics.published_values > 0 || statistics.cloned_values > 0)
             .filter_map(|statistics| {
-                self.report.query_descriptor(statistics.id).map(|descriptor| (descriptor, statistics))
+                self.report
+                    .query_descriptor(statistics.id)
+                    .map(|descriptor| (descriptor, statistics))
             })
             .collect::<Vec<_>>();
 
@@ -220,7 +245,10 @@ impl<'profile> CompilationProfileSummary<'profile> {
     pub fn top_query_diagnostics(
         self,
         limit: usize,
-    ) -> Vec<(&'profile CompilationProfileQueryDescriptor, &'profile CompilationProfileQueryStatistics)> {
+    ) -> Vec<(
+        &'profile CompilationProfileQueryDescriptor,
+        &'profile CompilationProfileQueryStatistics,
+    )> {
         let mut queries = self
             .report
             .queries
@@ -231,7 +259,9 @@ impl<'profile> CompilationProfileSummary<'profile> {
                     || statistics.diagnostic_merges > 0
             })
             .filter_map(|statistics| {
-                self.report.query_descriptor(statistics.id).map(|descriptor| (descriptor, statistics))
+                self.report
+                    .query_descriptor(statistics.id)
+                    .map(|descriptor| (descriptor, statistics))
             })
             .collect::<Vec<_>>();
 
@@ -400,12 +430,15 @@ impl<'profile> CompilationProfileComparison<'profile> {
             .collect::<Vec<_>>();
 
         changes.sort_by(|left, right| {
-            absolute_difference(right.before_evaluation_self_nanoseconds, right.after_evaluation_self_nanoseconds)
-                .cmp(&absolute_difference(
-                    left.before_evaluation_self_nanoseconds,
-                    left.after_evaluation_self_nanoseconds,
-                ))
-                .then_with(|| left.descriptor.id.cmp(&right.descriptor.id))
+            absolute_difference(
+                right.before_evaluation_self_nanoseconds,
+                right.after_evaluation_self_nanoseconds,
+            )
+            .cmp(&absolute_difference(
+                left.before_evaluation_self_nanoseconds,
+                left.after_evaluation_self_nanoseconds,
+            ))
+            .then_with(|| left.descriptor.id.cmp(&right.descriptor.id))
         });
 
         changes.truncate(limit);
@@ -461,7 +494,12 @@ fn incompatible_descriptor(
 }
 
 fn operation_ids(before: &CompilationProfileReport, after: &CompilationProfileReport) -> BTreeSet<u16> {
-    before.operations.iter().chain(&after.operations).map(|entry| entry.id).collect()
+    before
+        .operations
+        .iter()
+        .chain(&after.operations)
+        .map(|entry| entry.id)
+        .collect()
 }
 
 fn query_ids(before: &CompilationProfileReport, after: &CompilationProfileReport) -> BTreeSet<u16> {
@@ -523,7 +561,11 @@ fn metric_change<'profile>(
 
     Some(CompilationProfileMetricChange {
         descriptor,
-        before: before.metrics.iter().find(|entry| entry.id == id).map_or(0, |entry| entry.value),
+        before: before
+            .metrics
+            .iter()
+            .find(|entry| entry.id == id)
+            .map_or(0, |entry| entry.value),
         after: after.metrics.iter().find(|entry| entry.id == id).map_or(0, |entry| entry.value),
     })
 }

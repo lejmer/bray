@@ -44,7 +44,11 @@ func main() {}
     assert_eq!(diagnostics.len(), 1);
 
     assert_eq!(
-        diagnostics.iter().next().expect("fixture iterator must provide its expected item").primary_span(),
+        diagnostics
+            .iter()
+            .next()
+            .expect("fixture iterator must provide its expected item")
+            .primary_span(),
         error.source()
     );
 }
@@ -176,8 +180,11 @@ fn package_semantic_diagnostics_request_all_declared_unit_categories() {
 
 #[test]
 fn static_directive_arguments_are_not_initializer_units() {
-    let source =
-        concat!("module app;\n", "@symbol(name = \"exported_value\")\n", "static EXPORTED_VALUE: i32 = 41;\n",);
+    let source = concat!(
+        "module app;\n",
+        "@symbol(name = \"exported_value\")\n",
+        "static EXPORTED_VALUE: i32 = 41;\n",
+    );
 
     let compilation = compilation(source);
 
@@ -189,7 +196,10 @@ fn static_directive_arguments_are_not_initializer_units() {
         panic!("test package must contain one semantic unit");
     };
 
-    let initializer_start = source.find("41").and_then(|offset| u32::try_from(offset).ok()).map(TextSize::from);
+    let initializer_start = source
+        .find("41")
+        .and_then(|offset| u32::try_from(offset).ok())
+        .map(TextSize::from);
 
     assert_eq!(Some(key.source().syntax().full_range().start()), initializer_start);
 }
@@ -254,7 +264,11 @@ fn target_gated_nested_module_values_resolve_across_source_units() {
 
     let compilation = compilation_with_sources_and_worker_budget(&sources, WorkerBudget::serial());
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -282,10 +296,15 @@ static ERROR_LOCK: core.atomic.Atomic<u32> = core.atomic.initialize<u32>(0);
     let compilation = Compilation::load(request)
         .unwrap_or_else(|error| panic!("standard library test compilation must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("atomic static symbols must publish: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("atomic static symbols must publish: {error:?}"));
 
     for declaration in symbols.statics().iter().map(bray_symbols::StaticSymbol::id) {
         let template = compilation
@@ -499,7 +518,10 @@ fn package_diagnostics_include_nested_unit_diagnostics() {
         "}\n",
     ));
 
-    assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), [DiagnosticKind::BindingNameAlreadyDefined]);
+    assert_eq!(
+        diagnostic_kinds(compilation.check_diagnostics()),
+        [DiagnosticKind::BindingNameAlreadyDefined]
+    );
 }
 
 #[test]
@@ -636,7 +658,10 @@ fn contract_clause_entries_preserve_kind_and_exact_result_availability() {
     entries.sort_unstable_by_key(|entry| entry.0);
 
     assert_eq!(
-        entries.into_iter().map(|(_, kind, has_result)| (kind, has_result)).collect::<Vec<_>>(),
+        entries
+            .into_iter()
+            .map(|(_, kind, has_result)| (kind, has_result))
+            .collect::<Vec<_>>(),
         [
             (CallableContractClauseKind::Ensures, false),
             (CallableContractClauseKind::Ensures, false),
@@ -674,8 +699,20 @@ fn malformed_predicate_parameters_stop_before_signature_binding() {
 #[test]
 fn malformed_bodies_publish_recovered_semantics_without_panicking() {
     let cases = [
-        concat!("module app;\n", "func missing_initializer()\n", "{\n", "    let value = ;\n", "}\n",),
-        concat!("module app;\n", "func malformed_pattern()\n", "{\n", "    let (first, second = 1;\n", "}\n",),
+        concat!(
+            "module app;\n",
+            "func missing_initializer()\n",
+            "{\n",
+            "    let value = ;\n",
+            "}\n",
+        ),
+        concat!(
+            "module app;\n",
+            "func malformed_pattern()\n",
+            "{\n",
+            "    let (first, second = 1;\n",
+            "}\n",
+        ),
     ];
 
     for source in cases {
@@ -738,7 +775,14 @@ fn concurrent_package_diagnostic_requests_publish_one_cached_result() {
 #[test]
 fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
     let sources = [
-        concat!("module app;\n", "func first()\n", "{\n", "    let value = 1;\n", "    let value = 2;\n", "}\n",),
+        concat!(
+            "module app;\n",
+            "func first()\n",
+            "{\n",
+            "    let value = 1;\n",
+            "    let value = 2;\n",
+            "}\n",
+        ),
         concat!("module app;\n", "func second()\n", "{\n", "    missing;\n", "}\n",),
     ];
 
@@ -788,8 +832,10 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
     std::thread::scope(|scope| {
         let parallel = &parallel;
 
-        let handles =
-            parallel_keys.into_iter().map(|key| scope.spawn(move || parallel.control_flow(key))).collect::<Vec<_>>();
+        let handles = parallel_keys
+            .into_iter()
+            .map(|key| scope.spawn(move || parallel.control_flow(key)))
+            .collect::<Vec<_>>();
 
         for gate in &gates {
             gate.wait_until_observed(FactCellTestEvent::Computing, 1);
@@ -808,14 +854,23 @@ fn semantic_diagnostics_ignore_serial_parallel_and_reversed_demand_order() {
 
     assert_eq!(serial.check_diagnostics(), parallel.check_diagnostics());
 
-    assert_eq!(rendered_diagnostics(serial.check_diagnostics()), rendered_diagnostics(parallel.check_diagnostics()));
+    assert_eq!(
+        rendered_diagnostics(serial.check_diagnostics()),
+        rendered_diagnostics(parallel.check_diagnostics())
+    );
 
     assert_eq!(
         diagnostic_kinds(serial.check_diagnostics()),
-        [DiagnosticKind::BindingNameAlreadyDefined, DiagnosticKind::BindingUnresolvedName,]
+        [
+            DiagnosticKind::BindingNameAlreadyDefined,
+            DiagnosticKind::BindingUnresolvedName,
+        ]
     );
 }
 
 fn rendered_diagnostics(diagnostics: &DiagnosticBag) -> Vec<RenderedDiagnostic> {
-    diagnostics.iter().map(|diagnostic| DiagnosticRenderer::english().render(diagnostic)).collect()
+    diagnostics
+        .iter()
+        .map(|diagnostic| DiagnosticRenderer::english().render(diagnostic))
+        .collect()
 }

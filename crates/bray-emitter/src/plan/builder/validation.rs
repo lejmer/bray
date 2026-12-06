@@ -6,8 +6,11 @@ use super::{EmissionPlanner, EmissionPlanningError};
 use crate::plan::EmissionBackend;
 use crate::{ArtifactKind, ArtifactRequirement, EmissionRequest, RequestedArtifact, RequestedArtifactDestination};
 
-const LINKED_PRODUCT_KINDS: [ArtifactKind; 3] =
-    [ArtifactKind::Executable, ArtifactKind::StaticLibrary, ArtifactKind::SharedLibrary];
+const LINKED_PRODUCT_KINDS: [ArtifactKind; 3] = [
+    ArtifactKind::Executable,
+    ArtifactKind::StaticLibrary,
+    ArtifactKind::SharedLibrary,
+];
 
 pub(super) fn validate_request(
     planner: &EmissionPlanner,
@@ -112,19 +115,24 @@ fn validate_destination_shape(
     package_interface_available: bool,
 ) -> Result<(), EmissionPlanningError> {
     let published_count =
-        request.artifacts().iter().try_fold(0_usize, |count, artifact| -> Result<usize, EmissionPlanningError> {
-            if !should_plan_artifact(planner, request, *artifact, package_interface_available) {
-                return Ok(count);
-            }
+        request
+            .artifacts()
+            .iter()
+            .try_fold(0_usize, |count, artifact| -> Result<usize, EmissionPlanningError> {
+                if !should_plan_artifact(planner, request, *artifact, package_interface_available) {
+                    return Ok(count);
+                }
 
-            let artifact_count = if artifact.kind().backend_kind().is_some() {
-                planner.backend().map_or(0, |backend| backend.units().len())
-            } else {
-                1
-            };
+                let artifact_count = if artifact.kind().backend_kind().is_some() {
+                    planner.backend().map_or(0, |backend| backend.units().len())
+                } else {
+                    1
+                };
 
-            count.checked_add(artifact_count).ok_or(EmissionPlanningError::ArtifactOrdinalOverflow(artifact.kind()))
-        })?;
+                count
+                    .checked_add(artifact_count)
+                    .ok_or(EmissionPlanningError::ArtifactOrdinalOverflow(artifact.kind()))
+            })?;
 
     if published_count > 1
         && matches!(
@@ -158,7 +166,9 @@ fn validate_backend(planner: &EmissionPlanner, request: &EmissionRequest) -> Res
     if !backend.capabilities().supports_target_machine(planner.target().machine()) {
         if request_requires_backend(request) {
             // Planning errors retain the Arc-backed target identity after validation returns.
-            return Err(EmissionPlanningError::UnsupportedBackendTarget(planner.target().identity().clone()));
+            return Err(EmissionPlanningError::UnsupportedBackendTarget(
+                planner.target().identity().clone(),
+            ));
         }
 
         return Ok(());
@@ -246,13 +256,19 @@ fn validate_serialization_policy(
     let assembly = request.artifact(ArtifactKind::Assembly);
 
     if serialization.assembly_syntax_kind() != AssemblySyntaxKind::TargetDefault && assembly.is_none() {
-        return Err(EmissionPlanningError::MissingSerializationArtifact(BackendArtifactKind::Assembly));
+        return Err(EmissionPlanningError::MissingSerializationArtifact(
+            BackendArtifactKind::Assembly,
+        ));
     }
 
     if assembly.is_some_and(|artifact| artifact.requirement() == ArtifactRequirement::Required)
-        && !backend.capabilities().supports_assembly_syntax_kind(serialization.assembly_syntax_kind())
+        && !backend
+            .capabilities()
+            .supports_assembly_syntax_kind(serialization.assembly_syntax_kind())
     {
-        return Err(EmissionPlanningError::UnsupportedAssemblySyntax(serialization.assembly_syntax_kind()));
+        return Err(EmissionPlanningError::UnsupportedAssemblySyntax(
+            serialization.assembly_syntax_kind(),
+        ));
     }
 
     let bitcode = request
@@ -265,9 +281,13 @@ fn validate_serialization_policy(
         .is_some_and(|artifact| artifact.artifact_kind() == BackendArtifactKind::BackendBitcode);
 
     if (links_bitcode || bitcode.is_some())
-        && !backend.capabilities().supports_bitcode_semantics(serialization.bitcode_semantics())
+        && !backend
+            .capabilities()
+            .supports_bitcode_semantics(serialization.bitcode_semantics())
     {
-        return Err(EmissionPlanningError::UnsupportedBackendArtifact(BackendArtifactKind::BackendBitcode));
+        return Err(EmissionPlanningError::UnsupportedBackendArtifact(
+            BackendArtifactKind::BackendBitcode,
+        ));
     }
 
     Ok(())
@@ -355,7 +375,9 @@ pub(super) fn should_plan_artifact(
         ArtifactKind::LinkedCompanion => {
             linked_product(request).is_some_and(|product| should_plan_artifact(planner, request, product, false))
         }
-        kind => kind.backend_kind().is_none_or(|backend_kind| backend_is_available(planner, backend_kind)),
+        kind => kind
+            .backend_kind()
+            .is_none_or(|backend_kind| backend_is_available(planner, backend_kind)),
     }
 }
 
@@ -364,7 +386,10 @@ pub(super) fn linked_product(request: &EmissionRequest) -> Option<RequestedArtif
 }
 
 fn linked_product_count(request: &EmissionRequest) -> usize {
-    LINKED_PRODUCT_KINDS.into_iter().filter(|&kind| request.artifact(kind).is_some()).count()
+    LINKED_PRODUCT_KINDS
+        .into_iter()
+        .filter(|&kind| request.artifact(kind).is_some())
+        .count()
 }
 
 fn optional_linked_product_is_available(planner: &EmissionPlanner) -> bool {

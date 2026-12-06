@@ -52,10 +52,11 @@ impl<'contract> CompletionGuarantees<'contract> {
             }
         }
 
-        row.addresses.extend(contract.address_subjects.iter().map(|address| TrustedAddressSubject {
-            condition: entry.capture_condition(&address.condition),
-            ..address.clone()
-        }));
+        row.addresses
+            .extend(contract.address_subjects.iter().map(|address| TrustedAddressSubject {
+                condition: entry.capture_condition(&address.condition),
+                ..address.clone()
+            }));
 
         (row, published)
     }
@@ -77,7 +78,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         (contract, entry): (&TrustedCallContract, &ExecutionCallEvidence),
         guarantees: &CompletionGuarantees<'_>,
         result: &ExecutionCondition,
-        (arguments, owners): (&BTreeMap<ValueName, ExecutionCondition>, &BTreeMap<BoundExecutionSite, GuaranteeSource>),
+        (arguments, owners): (
+            &BTreeMap<ValueName, ExecutionCondition>,
+            &BTreeMap<BoundExecutionSite, GuaranteeSource>,
+        ),
         direct_owners: Option<&BTreeMap<ValueName, ExecutionCondition>>,
         supported: &BTreeSet<ExecutionCondition>,
         instantiate: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
@@ -213,7 +217,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let addresses = addresses(state);
 
         for carrier in carriers {
-            state.witnesses.entry(carrier.owner_identity().clone()).or_default().carry(guarantee, true, &addresses);
+            state
+                .witnesses
+                .entry(carrier.owner_identity().clone())
+                .or_default()
+                .carry(guarantee, true, &addresses);
         }
     }
 
@@ -224,7 +232,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         guarantee: &ExecutionCondition,
         transferred: bool,
         owning: bool,
-        sources: (BTreeSet<crate::ExecutionPlace>, crate::execution_guarantees::AddressDependencies),
+        sources: (
+            BTreeSet<crate::ExecutionPlace>,
+            crate::execution_guarantees::AddressDependencies,
+        ),
     ) {
         let (dependencies, addresses) = sources;
 
@@ -251,7 +262,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 crate::ExecutionConditionKind::Predicate(symbol, _, _)
                     if Some(*symbol) == self.owned_allocation && (predicate.observes(carrier) || transferred) =>
                 {
-                    state.allocation_owners.insert(predicate.clone(), carrier.owner_identity().clone());
+                    state
+                        .allocation_owners
+                        .insert(predicate.clone(), carrier.owner_identity().clone());
                 }
                 _ => {}
             }

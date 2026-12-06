@@ -38,7 +38,13 @@ impl Eq for PackageArtifactInput {}
 impl std::hash::Hash for PackageArtifactInput {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         std::hash::Hash::hash(
-            &(&self.path, self.expected_digest, self.metadata_digest, self.file_snapshot, &self.supplied_bytes),
+            &(
+                &self.path,
+                self.expected_digest,
+                self.metadata_digest,
+                self.file_snapshot,
+                &self.supplied_bytes,
+            ),
             state,
         );
     }
@@ -90,7 +96,10 @@ impl PackageArtifactInput {
 
         input.metadata_digest = Some(*artifact.artifact_hash());
 
-        input.implementation.set(Ok(artifact)).expect("new artifact input cache must be empty");
+        input
+            .implementation
+            .set(Ok(artifact))
+            .expect("new artifact input cache must be empty");
 
         input
     }
@@ -200,10 +209,12 @@ impl PackageArtifactInput {
         if let Some(expected) = self.metadata_digest
             && expected != actual
         {
-            return Err(PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch {
-                expected: InterfaceArtifactHash::from_bytes(expected),
-                actual: InterfaceArtifactHash::from_bytes(actual),
-            }));
+            return Err(PackageArtifactLoadError::Validation(
+                InterfaceValidationError::ArtifactHashMismatch {
+                    expected: InterfaceArtifactHash::from_bytes(expected),
+                    actual: InterfaceArtifactHash::from_bytes(actual),
+                },
+            ));
         }
 
         Ok(())
@@ -279,7 +290,9 @@ mod tests {
 
         assert!(matches!(
             first.read(),
-            Err(PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
+            Err(PackageArtifactLoadError::Validation(
+                InterfaceValidationError::ArtifactHashMismatch { .. }
+            ))
         ));
 
         std::fs::write(&path, b"expected").expect("write expected artifact");
@@ -372,7 +385,9 @@ mod tests {
             let (completed, completion) = std::sync::mpsc::channel();
 
             let loading = std::thread::spawn(move || {
-                completed.send(loader.load_implementation()).expect("fixture channel must accept its message");
+                completed
+                    .send(loader.load_implementation())
+                    .expect("fixture channel must accept its message");
             });
 
             assert!(matches!(

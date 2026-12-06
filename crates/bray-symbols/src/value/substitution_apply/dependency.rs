@@ -136,11 +136,13 @@ mod tests {
         let target_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(3));
         let formal = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(4));
 
-        let source =
-            store.intern_type(TypeData::TypeParameter(source_parameter)).expect("fixture type must be interned");
+        let source = store
+            .intern_type(TypeData::TypeParameter(source_parameter))
+            .expect("fixture type must be interned");
 
-        let target =
-            store.intern_type(TypeData::TypeParameter(target_parameter)).expect("fixture type must be interned");
+        let target = store
+            .intern_type(TypeData::TypeParameter(target_parameter))
+            .expect("fixture type must be interned");
 
         let definition = CallableDefinitionId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(1)).into())
             .expect("fixture callable definition id must be valid");
@@ -185,7 +187,11 @@ mod tests {
 
         let replacements = BTreeMap::from([(source, target)]);
 
-        for domain in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
+        for domain in [
+            PredicateDomain::Value,
+            PredicateDomain::Trusted,
+            PredicateDomain::Execution,
+        ] {
             let original =
                 PredicateSemanticSummary::new(dependency).with_condition(Some(condition(source, argument)), domain);
 
@@ -216,8 +222,10 @@ mod tests {
             .with_predicates([original], [original])
             .with_receiver_cleanup([source]);
 
-            let expected_phases =
-                phases.clone().with_predicates([expected], [expected]).with_receiver_cleanup([target]);
+            let expected_phases = phases
+                .clone()
+                .with_predicates([expected], [expected])
+                .with_receiver_cleanup([target]);
 
             assert_eq!(
                 store

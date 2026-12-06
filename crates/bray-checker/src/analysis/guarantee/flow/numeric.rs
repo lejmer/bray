@@ -19,34 +19,44 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let (operator, operands, ty) =
-            match (self.request.view().expression(expression)?, self.semantics.selections().expression(expression)?) {
-                (
-                    BoundExpression::Unary(operation),
-                    SemanticSelection::Operation(SelectedOperation::Operator {
-                        target: OperatorTarget::BuiltIn(operator),
-                        ..
-                    }),
-                ) => (*operator, operation.operands(), self.semantics.types().expression(expression)?.ty()),
-                (
-                    BoundExpression::Binary(operation),
-                    SemanticSelection::Operation(SelectedOperation::Operator {
-                        target: OperatorTarget::BuiltIn(operator),
-                        ..
-                    }),
-                ) => (*operator, operation.operands(), self.semantics.types().expression(expression)?.ty()),
-                (
-                    BoundExpression::Assignment(operation),
-                    SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected)),
-                ) => {
-                    let OperatorTarget::BuiltIn(operator) = selected.target() else {
-                        return None;
-                    };
+        let (operator, operands, ty) = match (
+            self.request.view().expression(expression)?,
+            self.semantics.selections().expression(expression)?,
+        ) {
+            (
+                BoundExpression::Unary(operation),
+                SemanticSelection::Operation(SelectedOperation::Operator {
+                    target: OperatorTarget::BuiltIn(operator),
+                    ..
+                }),
+            ) => (
+                *operator,
+                operation.operands(),
+                self.semantics.types().expression(expression)?.ty(),
+            ),
+            (
+                BoundExpression::Binary(operation),
+                SemanticSelection::Operation(SelectedOperation::Operator {
+                    target: OperatorTarget::BuiltIn(operator),
+                    ..
+                }),
+            ) => (
+                *operator,
+                operation.operands(),
+                self.semantics.types().expression(expression)?.ty(),
+            ),
+            (
+                BoundExpression::Assignment(operation),
+                SemanticSelection::Operation(SelectedOperation::CompoundAssignment(selected)),
+            ) => {
+                let OperatorTarget::BuiltIn(operator) = selected.target() else {
+                    return None;
+                };
 
-                    (operator, operation.operands(), selected.value_type())
-                }
-                _ => return None,
-            };
+                (operator, operation.operands(), selected.value_type())
+            }
+            _ => return None,
+        };
 
         if matches!(
             operator,

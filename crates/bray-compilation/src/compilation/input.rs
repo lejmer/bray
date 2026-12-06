@@ -55,13 +55,19 @@ fn insert_package_inputs(
 
     inputs.insert(CompilationInputKey::PackageSourceAuthority, &package_source_authority);
 
-    inputs.insert(CompilationInputKey::StandardLibrary, &standard_library.map(|resolver| resolver.root().path()));
+    inputs.insert(
+        CompilationInputKey::StandardLibrary,
+        &standard_library.map(|resolver| resolver.root().path()),
+    );
 
     inputs.insert(CompilationInputKey::NativeImplementations, &native_implementations);
 }
 
 fn insert_source_inputs(inputs: &mut CompilationInputs, sources: &SourceStore, source_diagnostics: &DiagnosticBag) {
-    let source_set = sources.iter().map(|source| (source.source_id(), source.identity())).collect::<Vec<_>>();
+    let source_set = sources
+        .iter()
+        .map(|source| (source.source_id(), source.identity()))
+        .collect::<Vec<_>>();
 
     inputs.insert(CompilationInputKey::SourceSet, &source_set);
 
@@ -87,7 +93,10 @@ fn insert_option_inputs(inputs: &mut CompilationInputs, options: &CompilationOpt
 }
 
 fn insert_dependency_inputs(inputs: &mut CompilationInputs, dependencies: &[DependencyInterfaceInput]) {
-    let dependency_set = dependencies.iter().map(|input| (input.package(), input.product())).collect::<Vec<_>>();
+    let dependency_set = dependencies
+        .iter()
+        .map(|input| (input.package(), input.product()))
+        .collect::<Vec<_>>();
 
     inputs.insert(CompilationInputKey::DependencySet, &dependency_set);
 
@@ -133,7 +142,10 @@ fn insert_product_inputs(
 
     inputs.insert(CompilationInputKey::PackageInterfaceExport, &package_interface_export);
 
-    inputs.insert(CompilationInputKey::CodegenConfiguration, &codegen.map(CodegenConfiguration::selected));
+    inputs.insert(
+        CompilationInputKey::CodegenConfiguration,
+        &codegen.map(CodegenConfiguration::selected),
+    );
 }
 
 impl Compilation {

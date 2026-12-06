@@ -174,7 +174,9 @@ impl StorageDeferredTransition {
     /// Applies the reached retirements to the frame's effects and cleanup duties.
     pub fn retired(&self, retirements: &[(StorageTarget, StorageValueRetirement)]) -> Option<Self> {
         let affected = |effect: &StorageEffect| {
-            retirements.iter().any(|(current, retirement)| effect.references(current, *retirement))
+            retirements
+                .iter()
+                .any(|(current, retirement)| effect.references(current, *retirement))
         };
 
         let changed = self
@@ -212,14 +214,21 @@ impl StorageDeferredTransition {
                 }
 
                 *effects = bray_base::sorted_unique_shared_slice(
-                    effects.iter().filter(|effect| !row.is_cell_change() || !affected(effect)).cloned().map(&retire),
+                    effects
+                        .iter()
+                        .filter(|effect| !row.is_cell_change() || !affected(effect))
+                        .cloned()
+                        .map(&retire),
                 );
 
                 !row.is_cell_change() || !effects.is_empty()
             });
         }
 
-        for effects in [&mut updated.captured_cleanup, &mut updated.result_cleanup].into_iter().flatten() {
+        for effects in [&mut updated.captured_cleanup, &mut updated.result_cleanup]
+            .into_iter()
+            .flatten()
+        {
             if effects.iter().any(&affected) {
                 *effects = std::mem::take(effects).into_iter().map(&retire).collect();
             }

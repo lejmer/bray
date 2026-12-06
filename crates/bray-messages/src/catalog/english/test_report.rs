@@ -2,9 +2,17 @@ use crate::{ProgressField, TestReportActivity, TestReportLineKind, TestReportOut
 
 const WAITING_RESULT_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject];
 
-const RESULT_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Subject, ProgressField::Duration];
+const RESULT_FIELDS: &[ProgressField] = &[
+    ProgressField::Operation,
+    ProgressField::Subject,
+    ProgressField::Duration,
+];
 
-const SUMMARY_FIELDS: &[ProgressField] = &[ProgressField::Operation, ProgressField::Detail, ProgressField::Duration];
+const SUMMARY_FIELDS: &[ProgressField] = &[
+    ProgressField::Operation,
+    ProgressField::Detail,
+    ProgressField::Duration,
+];
 
 pub(crate) const fn fields(kind: TestReportLineKind) -> &'static [ProgressField] {
     match kind {

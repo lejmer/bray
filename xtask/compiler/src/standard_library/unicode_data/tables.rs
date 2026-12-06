@@ -108,7 +108,13 @@ impl Tables {
         render_array(&mut output, "CLASSIFICATION_BRANCHES", "u16", &self.branches, 16);
 
         for (name, property) in PROPERTY_NAMES.iter().zip(&self.properties) {
-            render_array(&mut output, &format!("CLASSIFICATION_{}", name.to_uppercase()), "u8", property, 4);
+            render_array(
+                &mut output,
+                &format!("CLASSIFICATION_{}", name.to_uppercase()),
+                "u8",
+                property,
+                4,
+            );
 
             writeln!(output, "trusted internal func {name}(pos value: u32) -> bool\n{{\n    let leaf: usize = trusted classification_leaf(value);\n    let bit: usize = (value & 31) as usize;\n    let bits: usize = CLASSIFICATION_{}[leaf][bit / 8] as usize;\n\n    return bits >> bit % 8 & 1 != 0;\n}}\n", name.to_uppercase()).expect("writing generated source to a string must succeed");
         }
@@ -124,8 +130,12 @@ impl Tables {
 fn render_array<T: std::fmt::Display>(output: &mut String, name: &str, element: &str, values: &[T], columns: usize) {
     assert_eq!(values.len() % columns, 0, "Unicode table rows must be complete");
 
-    writeln!(output, "internal static {name}: [[{element}; {columns}]; {}] =\n[", values.len() / columns)
-        .expect("writing a table header must succeed");
+    writeln!(
+        output,
+        "internal static {name}: [[{element}; {columns}]; {}] =\n[",
+        values.len() / columns
+    )
+    .expect("writing a table header must succeed");
 
     for row in values.chunks(columns) {
         output.push_str("    [");
@@ -181,6 +191,9 @@ mod tests {
 
         assert_eq!(tables.sizes(), [2176, 5248, 1556, 1556, 1556]);
 
-        assert_eq!(tables.render("17.0.0", 1), Tables::new([&ranges[0], &ranges[1], &ranges[2]]).render("17.0.0", 1));
+        assert_eq!(
+            tables.render("17.0.0", 1),
+            Tables::new([&ranges[0], &ranges[1], &ranges[2]]).render("17.0.0", 1)
+        );
     }
 }

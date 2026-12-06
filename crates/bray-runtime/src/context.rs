@@ -155,7 +155,9 @@ pub(crate) fn current_task_start_site() -> Option<TaskStartSite> {
     CURRENT_CONTEXT.with(|cell| {
         let context = &*cell.borrow();
 
-        context.as_ref().map(|context| TaskStartSite::new(context.task(), context.state))
+        context
+            .as_ref()
+            .map(|context| TaskStartSite::new(context.task(), context.state))
     })
 }
 
@@ -224,7 +226,9 @@ pub fn current_run_cancellation_requested() -> bool {
 }
 
 fn native_thread_cancellation_requested() -> bool {
-    NATIVE_THREAD_CANCELLATION.get().is_some_and(NativeThreadCancellation::requested)
+    NATIVE_THREAD_CANCELLATION
+        .get()
+        .is_some_and(NativeThreadCancellation::requested)
 }
 
 pub(crate) fn with_native_thread_cancellation<T>(
@@ -406,7 +410,10 @@ mod tests {
         );
 
         let scheduler = Scheduler::new(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(1), nonzero(1)),
         )
@@ -433,7 +440,10 @@ mod tests {
             assert!(!current_run_cancellation_observable());
             assert!(!current_run_cancellation_requested());
 
-            assert_eq!(current_task_execution_context().as_ref().map(TaskExecutionContext::task), Some(task.id()));
+            assert_eq!(
+                current_task_execution_context().as_ref().map(TaskExecutionContext::task),
+                Some(task.id())
+            );
 
             assert_eq!(
                 current_task_execution_context().as_ref().map(TaskExecutionContext::state),
@@ -492,7 +502,10 @@ mod tests {
         });
 
         assert_eq!(
-            output.captured_stream(RunOutputStream::StandardOutput).as_ref().map(CapturedRunStream::bytes),
+            output
+                .captured_stream(RunOutputStream::StandardOutput)
+                .as_ref()
+                .map(CapturedRunStream::bytes),
             Some(&b"child output"[..])
         );
     }

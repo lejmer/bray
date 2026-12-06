@@ -17,7 +17,12 @@ const CHECK: &str = "Unicode classification";
 const ROUNDS: u32 = 65_536;
 const METHODS: [&str; 3] = ["is_alphabetic", "is_numeric", "is_whitespace"];
 const WORKLOADS: [(&str, [u32; 16]); 4] = [
-    ("ascii-heavy", [65, 66, 67, 90, 97, 98, 99, 122, 48, 49, 57, 32, 9, 13, 64, 91]),
+    (
+        "ascii-heavy",
+        [
+            65, 66, 67, 90, 97, 98, 99, 122, 48, 49, 57, 32, 9, 13, 64, 91,
+        ],
+    ),
     (
         "multilingual",
         [
@@ -34,7 +39,9 @@ const WORKLOADS: [(&str, [u32; 16]); 4] = [
     ),
     (
         "boundary",
-        [0x40, 0x41, 0x5a, 0x5b, 0x2f, 0x30, 0x39, 0x3a, 0x8, 0x9, 0xd, 0xe, 0x200a, 0x200b, 0x11ddf, 0x11de0],
+        [
+            0x40, 0x41, 0x5a, 0x5b, 0x2f, 0x30, 0x39, 0x3a, 0x8, 0x9, 0xd, 0xe, 0x200a, 0x200b, 0x11ddf, 0x11de0,
+        ],
     ),
 ];
 
@@ -58,7 +65,10 @@ pub(super) fn audit(
     );
 
     for mask in [0, 1, 2, 4, 7] {
-        for configuration in [BuildConfiguration::Release, BuildConfiguration::ObjectRelease] {
+        for configuration in [
+            BuildConfiguration::Release,
+            BuildConfiguration::ObjectRelease,
+        ] {
             let name = format!("retention-{mask}-{}", configuration.as_str());
             let source = source(&WORKLOADS[2].1, mask, &payloads);
 
@@ -116,7 +126,12 @@ pub(super) fn audit(
             return Err(failure(format!("{name} classification does not scale linearly: {timings:?}")));
         }
 
-        println!("  {name}: {} and {} scalars, median controlled ns {:?}, allocations 0", ROUNDS, ROUNDS * 4, timings);
+        println!(
+            "  {name}: {} and {} scalars, median controlled ns {:?}, allocations 0",
+            ROUNDS,
+            ROUNDS * 4,
+            timings
+        );
     }
 
     Ok(())
@@ -244,16 +259,24 @@ fn emit(
         NativeLinkKind::Static,
     );
 
-    let options =
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, SelectedTarget::for_native(target))
-            .with_native_link_inputs([link]);
+    let options = CompilationOptions::new(
+        WorkerBudget::default(),
+        ProductKind::Executable,
+        SelectedTarget::for_native(target),
+    )
+    .with_native_link_inputs([link]);
 
     let standard_library =
         StandardLibraryRoot::try_new(toolchain.join("lib/bray/standard-library")).ok_or(BuildError::InvalidIdentity)?;
 
     let request = CompilationRequest::with_options(
         package,
-        vec![SourceInput::virtual_text(SourceIdentity::new(1), source_path.display().to_string(), 1, source)],
+        vec![SourceInput::virtual_text(
+            SourceIdentity::new(1),
+            source_path.display().to_string(),
+            1,
+            source,
+        )],
         options,
     )
     .with_standard_library_root(standard_library);
@@ -318,7 +341,10 @@ fn verify_retention(executable: &Path, mask: u8, payloads: &[Vec<u8>; 5]) -> Res
         retained += count * payload.len();
     }
 
-    println!("  predicate mask {mask}: {retained} retained table bytes, {} product bytes", bytes.len());
+    println!(
+        "  predicate mask {mask}: {retained} retained table bytes, {} product bytes",
+        bytes.len()
+    );
 
     Ok(())
 }

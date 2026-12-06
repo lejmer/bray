@@ -46,7 +46,10 @@ where
         expression: BoundExpressionId,
         current: AnalysisBlockId,
     ) -> Option<Option<AnalysisBlockId>> {
-        if self.selections().is_some_and(|selections| selections.expression(expression).is_none()) {
+        if self
+            .selections()
+            .is_some_and(|selections| selections.expression(expression).is_none())
+        {
             self.push_recovery(current, expression.into());
 
             return Some(Some(current));
@@ -81,8 +84,9 @@ where
             self.selections().and_then(|selections| selections.expression(expression))
             && let Some(bray_bound_tree::SelectedPropagationBoundary::YieldRegion(target)) = selection.boundary()
         {
-            let context =
-                self.result_yield_target(target).expect("checked propagation targets a single-yield result region");
+            let context = self
+                .result_yield_target(target)
+                .expect("checked propagation targets a single-yield result region");
 
             self.push_result_yield(failure, expression, context);
         } else {

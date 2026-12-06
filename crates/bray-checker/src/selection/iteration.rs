@@ -101,8 +101,14 @@ mod tests {
     fn expression_ids() -> (BoundExpressionId, BoundExpressionId) {
         let (_, expressions) = expression_unit(BoundUnitId::new(107), |tree, origin| {
             vec![
-                push_expression(tree, literal_expression(origin, bray_bound_tree::BoundLiteralKind::Integer, None)),
-                push_expression(tree, literal_expression(origin, bray_bound_tree::BoundLiteralKind::Integer, None)),
+                push_expression(
+                    tree,
+                    literal_expression(origin, bray_bound_tree::BoundLiteralKind::Integer, None),
+                ),
+                push_expression(
+                    tree,
+                    literal_expression(origin, bray_bound_tree::BoundLiteralKind::Integer, None),
+                ),
             ]
         });
 

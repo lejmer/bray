@@ -3,9 +3,11 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn spare_capacity_bounds_prove_unsigned_sums_without_wrapping_subtraction() {
-    for (ty, bounds, valid) in
-        [("u8", "initialized <= capacity", true), ("u8", "true", false), ("r64", "initialized <= capacity", false)]
-    {
+    for (ty, bounds, valid) in [
+        ("u8", "initialized <= capacity", true),
+        ("u8", "true", false),
+        ("r64", "initialized <= capacity", false),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -141,7 +143,14 @@ fn machine_products_retain_proven_bounds_across_boolean_joins() {
 
 #[test]
 fn machine_arithmetic_totality_distinguishes_wrapping_from_trapping_operations() {
-    for (operator, valid) in [("+", true), ("-", true), ("*", true), ("/", false), ("%", false), ("<<", false)] {
+    for (operator, valid) in [
+        ("+", true),
+        ("-", true),
+        ("*", true),
+        ("/", false),
+        ("%", false),
+        ("<<", false),
+    ] {
         for body in [
             format!("return left {operator} right;"),
             format!("let mut value: u64 = left; value {operator}= right; return value;"),
@@ -185,15 +194,21 @@ fn a_factor_of_one_changes_nothing() {
         let diagnostics = compilation.check_diagnostics();
 
         assert!(
-            diagnostics.iter().all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
+            diagnostics
+                .iter()
+                .all(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingPostconditionNotProven),
             "{diagnostics:#?}"
         );
 
         diagnostics.iter().count()
     };
 
-    let proven =
-        [("1 * value", "value"), ("value * 1", "value"), ("1 * (value + 2)", "value + 2"), ("value", "1 * value")];
+    let proven = [
+        ("1 * value", "value"),
+        ("value * 1", "value"),
+        ("1 * (value + 2)", "value + 2"),
+        ("value", "1 * value"),
+    ];
 
     for case in proven {
         assert_eq!(unproven(&[case]), 0, "{case:?}");

@@ -21,9 +21,10 @@ pub(super) fn completion(
     for candidate in
         compilation.completion_candidates_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
     {
-        items
-            .entry(candidate.name().to_owned())
-            .or_insert((symbol_completion_kind(candidate.kind()), Some(candidate.kind().as_str().to_owned())));
+        items.entry(candidate.name().to_owned()).or_insert((
+            symbol_completion_kind(candidate.kind()),
+            Some(candidate.kind().as_str().to_owned()),
+        ));
     }
 
     let Some(unit) = compilation.bound_unit_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?
@@ -36,21 +37,33 @@ pub(super) fn completion(
 
     for binding in locals.bindings() {
         if visible_scopes.contains(&binding.scope())
-            && binding.key().anchors().first().is_some_and(|anchor| anchor.full_range().start() <= offset)
+            && binding
+                .key()
+                .anchors()
+                .first()
+                .is_some_and(|anchor| anchor.full_range().start() <= offset)
         {
             let label = binding.name().as_str().to_owned();
 
-            items.entry(label).or_insert((6, Some(SymbolKind::LocalBinding.as_str().to_owned())));
+            items
+                .entry(label)
+                .or_insert((6, Some(SymbolKind::LocalBinding.as_str().to_owned())));
         }
     }
 
     for constant in locals.constants() {
         if visible_scopes.contains(&constant.scope())
-            && constant.key().anchors().first().is_some_and(|anchor| anchor.full_range().start() <= offset)
+            && constant
+                .key()
+                .anchors()
+                .first()
+                .is_some_and(|anchor| anchor.full_range().start() <= offset)
         {
             let label = constant.name().as_str().to_owned();
 
-            items.entry(label).or_insert((21, Some(SymbolKind::LocalConstant.as_str().to_owned())));
+            items
+                .entry(label)
+                .or_insert((21, Some(SymbolKind::LocalConstant.as_str().to_owned())));
         }
     }
 
@@ -61,14 +74,19 @@ pub(super) fn completion(
 
         let label = parameter.name().as_str().to_owned();
 
-        items.entry(label).or_insert((5, Some(SymbolKind::AnonymousCallableParameter.as_str().to_owned())));
+        items
+            .entry(label)
+            .or_insert((5, Some(SymbolKind::AnonymousCallableParameter.as_str().to_owned())));
     }
 
     Ok(completion_items(items))
 }
 
 fn completion_items(items: BTreeMap<String, (u32, Option<String>)>) -> Vec<CompletionItem> {
-    items.into_iter().map(|(label, (kind, detail))| CompletionItem { label, kind, detail }).collect()
+    items
+        .into_iter()
+        .map(|(label, (kind, detail))| CompletionItem { label, kind, detail })
+        .collect()
 }
 
 fn visible_local_scopes(locals: &LocalSymbolSnapshot, offset: TextSize) -> BTreeSet<LocalScopeId> {

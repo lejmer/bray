@@ -62,7 +62,10 @@ impl OrderEncoder<'_, '_> {
     pub(super) fn constant_value(&self, id: ConstantValueId) -> Result<OrderKey, CodegenPreparationError> {
         let data = self.compilation.semantic_value_store()?.constant_value_data(id);
 
-        assert!(data.kind().is_portable(), "closed static cleanup key contains a compiler-only constant {data:?}");
+        assert!(
+            data.kind().is_portable(),
+            "closed static cleanup key contains a compiler-only constant {data:?}"
+        );
 
         self.value(data)
     }
@@ -80,11 +83,13 @@ mod tests {
         let compilation = crate::test_support::compilation("module app;");
         let cancellation = CancellationToken::new();
 
-        let context =
-            compilation.binding_context(&cancellation).expect("fixture compilation must provide a binding context");
+        let context = compilation
+            .binding_context(&cancellation)
+            .expect("fixture compilation must provide a binding context");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         if padding {
             values

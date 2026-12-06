@@ -86,7 +86,10 @@ mod tests {
                 assert_ne!(*conflict, rule);
 
                 assert!(
-                    descriptor.decisions.iter().any(|decision| { conflict.descriptor().decisions.contains(decision) })
+                    descriptor
+                        .decisions
+                        .iter()
+                        .any(|decision| { conflict.descriptor().decisions.contains(decision) })
                 );
             }
 
@@ -105,7 +108,11 @@ mod tests {
         for stage in FormatterStage::ALL {
             let rules = FormatterRule::in_stage(*stage);
 
-            assert!(rules.windows(2).all(|pair| { pair[0].descriptor().order < pair[1].descriptor().order }));
+            assert!(
+                rules
+                    .windows(2)
+                    .all(|pair| { pair[0].descriptor().order < pair[1].descriptor().order })
+            );
         }
 
         assert!(FormatterRule::in_stage(FormatterStage::RecoveryPreservation).is_empty());
@@ -124,6 +131,10 @@ mod tests {
 
         descriptor.conflicts = &[];
 
-        preferred(&descriptor, FormatterRule::WordSpacing.descriptor(), FormatterDecision::TokenSpacing);
+        preferred(
+            &descriptor,
+            FormatterRule::WordSpacing.descriptor(),
+            FormatterDecision::TokenSpacing,
+        );
     }
 }

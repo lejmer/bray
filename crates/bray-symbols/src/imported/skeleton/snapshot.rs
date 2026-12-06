@@ -326,8 +326,16 @@ impl_provider!(
     CallableParameterDefaultProviderSymbol,
     callable_parameter_default_provider
 );
-impl_provider!(StructFieldDefaultProviderSymbolId, StructFieldDefaultProviderSymbol, struct_field_default_provider);
-impl_provider!(UnionPayloadDefaultProviderSymbolId, UnionPayloadDefaultProviderSymbol, union_payload_default_provider);
+impl_provider!(
+    StructFieldDefaultProviderSymbolId,
+    StructFieldDefaultProviderSymbol,
+    struct_field_default_provider
+);
+impl_provider!(
+    UnionPayloadDefaultProviderSymbolId,
+    UnionPayloadDefaultProviderSymbol,
+    union_payload_default_provider
+);
 
 #[cfg(test)]
 mod tests {
@@ -377,9 +385,15 @@ mod tests {
 
         assert_eq!(skeleton.symbol_key(function_id.into()), Some(function.key()));
 
-        assert_eq!(function.imported_semantic_key().map(|key| key.interface()), Some(ImportedInterfaceId::new(3)));
+        assert_eq!(
+            function.imported_semantic_key().map(|key| key.interface()),
+            Some(ImportedInterfaceId::new(3))
+        );
 
-        assert_eq!(skeleton.lookup(module_id.into(), "run"), MemberLookupResult::Found(function_id.into()));
+        assert_eq!(
+            skeleton.lookup(module_id.into(), "run"),
+            MemberLookupResult::Found(function_id.into())
+        );
 
         assert_eq!(skeleton.lookup(package_id.into(), "run"), MemberLookupResult::NotFound);
     }
@@ -395,12 +409,16 @@ mod tests {
         let missing_identity = package_identity("missing.package");
 
         assert_eq!(
-            skeleton.package_by_identity(&first_identity).map(|package| package.identity().as_str()),
+            skeleton
+                .package_by_identity(&first_identity)
+                .map(|package| package.identity().as_str()),
             Some("a.package")
         );
 
         assert_eq!(
-            skeleton.package_by_identity(&second_identity).map(|package| package.identity().as_str()),
+            skeleton
+                .package_by_identity(&second_identity)
+                .map(|package| package.identity().as_str()),
             Some("z.package")
         );
 

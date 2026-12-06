@@ -82,7 +82,11 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
             options.clone(),
         );
 
-        assert!(!provider.check_diagnostics().has_errors(), "{target:?}: {:?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{target:?}: {:?}",
+            provider.check_diagnostics()
+        );
 
         let consumer = Compilation::load(
             CompilationRequest::with_options(package_identity(), vec![source_input(CONSUMER, 0)], options)
@@ -92,7 +96,12 @@ fn constant_layout_queries_and_values_preserve_compiled_library_identity() {
 
         assert_boolean_constants(
             &consumer,
-            &[("IMPORTED_SIZE", true), ("GENERIC", true), ("TRAILING", true), ("IMPORTED_LAYOUT", true)],
+            &[
+                ("IMPORTED_SIZE", true),
+                ("GENERIC", true),
+                ("TRAILING", true),
+                ("IMPORTED_LAYOUT", true),
+            ],
         );
     }
 }

@@ -342,8 +342,10 @@ fn capabilities(supports_thin_lto: bool) -> Result<BackendCapabilities, CodegenF
         return Err(CodegenFailure::InvalidConfiguration);
     };
 
-    let targets =
-        NativeTarget::ALL.into_iter().filter(|target| llvm_target_is_built(target.architecture())).map(|target| {
+    let targets = NativeTarget::ALL
+        .into_iter()
+        .filter(|target| llvm_target_is_built(target.architecture()))
+        .map(|target| {
             // The capability record owns exact machine policy independently of target profiles.
             BackendTargetConfiguration::new(
                 target.profile().machine().clone(),
@@ -354,12 +356,24 @@ fn capabilities(supports_thin_lto: bool) -> Result<BackendCapabilities, CodegenF
 
     Ok(BackendCapabilities::new(
         revision,
-        [ProductKind::Executable, ProductKind::Library, ProductKind::Test],
+        [
+            ProductKind::Executable,
+            ProductKind::Library,
+            ProductKind::Test,
+        ],
         BackendTargetCapabilities::new(targets),
         BackendRuntimeCapabilities::new([EXECUTION_ABI_VERSION], true, true),
         BackendOptimizationCapabilities::new(
-            [OptimizationLevel::None, OptimizationLevel::Basic, OptimizationLevel::Full],
-            [SizePreference::None, SizePreference::Size, SizePreference::MinimumSize],
+            [
+                OptimizationLevel::None,
+                OptimizationLevel::Basic,
+                OptimizationLevel::Full,
+            ],
+            [
+                SizePreference::None,
+                SizePreference::Size,
+                SizePreference::MinimumSize,
+            ],
         ),
         BackendOutputCapabilities::new(
             [
@@ -370,7 +384,10 @@ fn capabilities(supports_thin_lto: bool) -> Result<BackendCapabilities, CodegenF
                 BackendArtifactKind::BackendBitcode,
             ],
             [DebugInformationMode::None, DebugInformationMode::LineTables],
-            [DebugInformationOutputMode::Omit, DebugInformationOutputMode::Embedded],
+            [
+                DebugInformationOutputMode::Omit,
+                DebugInformationOutputMode::Embedded,
+            ],
             [AssemblySyntaxKind::TargetDefault],
             std::iter::once(bray_codegen::BackendBitcodeSemantics::Plain)
                 .chain(supports_thin_lto.then_some(bray_codegen::BackendBitcodeSemantics::ThinLto)),
@@ -383,7 +400,10 @@ fn verify_generated_module(module: &Module<'_>, target: &CodegenTarget, stage: &
     module.verify().unwrap_or_else(|error| {
         let report = error.to_string();
 
-        panic!("LLVM rejected compiler-generated IR {stage} for target {}: {report}", target.identity().as_str())
+        panic!(
+            "LLVM rejected compiler-generated IR {stage} for target {}: {report}",
+            target.identity().as_str()
+        )
     });
 }
 
@@ -471,13 +491,29 @@ mod tests {
             &[bray_codegen::AssemblySyntaxKind::TargetDefault]
         );
 
-        assert!(backend.capabilities().supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::Plain));
+        assert!(
+            backend
+                .capabilities()
+                .supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::Plain)
+        );
 
-        assert!(!backend.capabilities().supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::ThinLto));
+        assert!(
+            !backend
+                .capabilities()
+                .supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::ThinLto)
+        );
 
-        assert!(backend.capabilities().supports_debug_information(bray_codegen::DebugInformationMode::LineTables));
+        assert!(
+            backend
+                .capabilities()
+                .supports_debug_information(bray_codegen::DebugInformationMode::LineTables)
+        );
 
-        assert!(!backend.capabilities().supports_debug_information(bray_codegen::DebugInformationMode::Full));
+        assert!(
+            !backend
+                .capabilities()
+                .supports_debug_information(bray_codegen::DebugInformationMode::Full)
+        );
 
         assert_eq!(backend.validate_target(&codegen_target()), Ok(()));
 
@@ -495,7 +531,10 @@ mod tests {
 
         context.append_basic_block(function, "entry");
 
-        let report = module.verify().expect_err("unterminated generated function must fail verification").to_string();
+        let report = module
+            .verify()
+            .expect_err("unterminated generated function must fail verification")
+            .to_string();
 
         let target = codegen_target();
         let stage = "test verification stage";
@@ -588,7 +627,11 @@ mod tests {
         let assembly = emit(BackendArtifactKind::Assembly);
         let assembly = std::str::from_utf8(&assembly).expect("emitted assembly is text");
 
-        assert!(assembly.lines().any(|line| line.split_whitespace().next() == Some("bray_test_0:")));
+        assert!(
+            assembly
+                .lines()
+                .any(|line| line.split_whitespace().next() == Some("bray_test_0:"))
+        );
 
         let ir = emit(BackendArtifactKind::BackendIr);
         let buffer = inkwell::memory_buffer::MemoryBuffer::create_from_memory_range_copy(&ir, "emitted LLVM text");
@@ -599,7 +642,9 @@ mod tests {
         for parsed in [parsed_ir, parsed_bitcode] {
             parsed.verify().expect("the emitted module verifies");
 
-            let function = parsed.get_function("bray_test_0").expect("the emitted module retains the mapped function");
+            let function = parsed
+                .get_function("bray_test_0")
+                .expect("the emitted module retains the mapped function");
 
             assert_ne!(function.count_basic_blocks(), 0);
         }
@@ -625,7 +670,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("successful generation must publish artifacts"))
                 .iter()
                 .map(|contribution| {
-                    let bytes = contribution.content().read_shared().expect("generated artifact bytes are readable");
+                    let bytes = contribution
+                        .content()
+                        .read_shared()
+                        .expect("generated artifact bytes are readable");
 
                     (contribution.id().kind(), bytes.to_vec())
                 })
@@ -634,7 +682,10 @@ mod tests {
 
         let plain = generate(&[]);
 
-        let inspected = generate(&[BackendArtifactKind::UnoptimizedBackendIr, BackendArtifactKind::BackendIr]);
+        let inspected = generate(&[
+            BackendArtifactKind::UnoptimizedBackendIr,
+            BackendArtifactKind::BackendIr,
+        ]);
 
         let objects = |artifacts: &[(BackendArtifactKind, Vec<u8>)]| {
             artifacts
@@ -687,7 +738,11 @@ mod tests {
             panic!("LLVM backend constants must be valid");
         };
 
-        assert!(backend.capabilities().supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::ThinLto));
+        assert!(
+            backend
+                .capabilities()
+                .supports_bitcode_semantics(bray_codegen::BackendBitcodeSemantics::ThinLto)
+        );
 
         let target = codegen_target();
 
@@ -714,7 +769,9 @@ mod tests {
         };
 
         assert!(
-            artifacts.iter().all(|contribution| { contribution.id().kind() == BackendArtifactKind::BackendBitcode })
+            artifacts
+                .iter()
+                .all(|contribution| { contribution.id().kind() == BackendArtifactKind::BackendBitcode })
         );
     }
 
@@ -778,14 +835,21 @@ mod tests {
         for contribution in artifacts {
             let unit = contribution.native_unit().expect("fixture `native_unit` call must succeed");
 
-            let bytes = contribution.content().read_shared().expect("fixture shared artifact bytes must be readable");
+            let bytes = contribution
+                .content()
+                .read_shared()
+                .expect("fixture shared artifact bytes must be readable");
 
             assert_eq!(
                 unit.digest().bytes(),
                 bray_base::sha256_reader(bytes.as_ref()).expect("fixture contents must have a complete SHA-256 digest")
             );
 
-            assert!(unit.summary().defined_symbols().any(|name| name.name() == Some("finalized_storage")));
+            assert!(
+                unit.summary()
+                    .defined_symbols()
+                    .any(|name| name.name() == Some("finalized_storage"))
+            );
 
             assert_eq!(
                 contribution.digest().expect("fixture `digest` call must succeed").bytes(),
@@ -902,8 +966,14 @@ mod tests {
             panic!("test mappings must produce a valid LLVM module");
         };
 
-        for kind in [BackendArtifactKind::ExecutableModule, BackendArtifactKind::DebugCompanion] {
-            assert_eq!(serialize_artifact(&machine, &module, kind), Err(CodegenFailure::UnsupportedArtifact(kind)));
+        for kind in [
+            BackendArtifactKind::ExecutableModule,
+            BackendArtifactKind::DebugCompanion,
+        ] {
+            assert_eq!(
+                serialize_artifact(&machine, &module, kind),
+                Err(CodegenFailure::UnsupportedArtifact(kind))
+            );
         }
     }
 
@@ -977,7 +1047,10 @@ mod tests {
             let machine = configuration.machine();
             let triple = TargetTriple::create(representative_triple(machine));
 
-            assert_eq!(configuration.relocation_model(), bray_target::RelocationModel::PositionIndependent);
+            assert_eq!(
+                configuration.relocation_model(),
+                bray_target::RelocationModel::PositionIndependent
+            );
 
             assert_eq!(configuration.code_model(), bray_target::CodeModel::Small);
 

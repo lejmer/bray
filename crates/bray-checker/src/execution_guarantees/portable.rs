@@ -167,7 +167,9 @@ fn encode_part(
 
             let call = ConstantTermData::call(
                 values.intern_callable_instance(*callable)?,
-                implementation.map(|witness| values.intern_implementation_instance(witness)).transpose()?,
+                implementation
+                    .map(|witness| values.intern_implementation_instance(witness))
+                    .transpose()?,
                 witnesses
                     .iter()
                     .map(|witness| values.intern_implementation_instance(*witness))
@@ -178,7 +180,9 @@ fn encode_part(
             if let Some(returned) = returned {
                 let term = values.intern_constant_term(call)?;
 
-                return values.intern_constant_term(ConstantTermData::typed(term, returned.ty)).map(Some);
+                return values
+                    .intern_constant_term(ConstantTermData::typed(term, returned.ty))
+                    .map(Some);
             }
 
             call
@@ -409,7 +413,10 @@ fn decode_term(
         ),
         ConstantTermData::Binary { operation, left, right } => ExecutionCondition::operation(
             binary_operator(*operation),
-            vec![decode_part(values, *left, inputs, parts)?, decode_part(values, *right, inputs, parts)?],
+            vec![
+                decode_part(values, *left, inputs, parts)?,
+                decode_part(values, *right, inputs, parts)?,
+            ],
         ),
         ConstantTermData::Call {
             callable,
@@ -419,8 +426,13 @@ fn decode_term(
         } => ExecutionCondition::call(
             *values.callable_instance_data(*callable),
             selected_implementation.map(|witness| *values.implementation_instance_data(witness)),
-            implementation_witnesses.iter().map(|witness| *values.implementation_instance_data(*witness)),
-            arguments.iter().map(|argument| decode_part(values, *argument, inputs, parts)).collect::<Result<_, _>>()?,
+            implementation_witnesses
+                .iter()
+                .map(|witness| *values.implementation_instance_data(*witness)),
+            arguments
+                .iter()
+                .map(|argument| decode_part(values, *argument, inputs, parts))
+                .collect::<Result<_, _>>()?,
             None,
         ),
         ConstantTermData::PredicateCall { predicate, arguments } => ExecutionCondition::predicate(
@@ -586,7 +598,9 @@ mod tests {
             callable,
             Some(witnesses[0]),
             [witnesses[1]],
-            vec![ExecutionCondition::new(crate::ExecutionConditionKind::Input(parameter.into()))],
+            vec![ExecutionCondition::new(
+                crate::ExecutionConditionKind::Input(parameter.into()),
+            )],
             Some(crate::execution_guarantees::ExecutionCallResult::new(values, reference_type)),
         )
         .borrowed();

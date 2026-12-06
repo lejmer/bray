@@ -186,8 +186,10 @@ mod tests {
         };
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _claimed =
-                identities.claimed_units.lock().unwrap_or_else(|_| panic!("test identity map should begin available"));
+            let _claimed = identities
+                .claimed_units
+                .lock()
+                .unwrap_or_else(|_| panic!("test identity map should begin available"));
 
             panic!("poison unit identity state");
         }));

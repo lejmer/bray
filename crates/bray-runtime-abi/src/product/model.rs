@@ -245,9 +245,17 @@ impl NativeCleanupIncident {
 
     /// Transfers admitted backing to this payload's disposal callback.
     pub fn retain_backing(&mut self, backing: crate::NativeCleanupStorageLease) {
-        assert_eq!(self.backing, crate::NativeCleanupStorageLease::empty(), "incident already owns backing");
+        assert_eq!(
+            self.backing,
+            crate::NativeCleanupStorageLease::empty(),
+            "incident already owns backing"
+        );
 
-        assert_eq!(backing.address(), self.payload, "incident backing must identify its admitted payload");
+        assert_eq!(
+            backing.address(),
+            self.payload,
+            "incident backing must identify its admitted payload"
+        );
 
         self.backing = backing;
     }
@@ -297,12 +305,14 @@ impl NativeCleanupIncident {
 
     /// Returns the reporting callback that borrows the owned payload.
     pub const fn report(self) -> NativeCleanupIncidentReportCallback {
-        self.report.expect("published cleanup incidents retain their reporting callback")
+        self.report
+            .expect("published cleanup incidents retain their reporting callback")
     }
 
     /// Returns the callback consuming and releasing the owned payload.
     pub const fn destroy(self) -> NativeCleanupIncidentDestroyCallback {
-        self.destroy.expect("published cleanup incidents retain their disposal callback")
+        self.destroy
+            .expect("published cleanup incidents retain their disposal callback")
     }
 }
 
@@ -720,13 +730,22 @@ mod tests {
 
     #[test]
     fn product_host_records_keep_native_pointer_alignment() {
-        assert_eq!(std::mem::align_of::<NativeProductHostDescriptor>(), std::mem::align_of::<usize>());
+        assert_eq!(
+            std::mem::align_of::<NativeProductHostDescriptor>(),
+            std::mem::align_of::<usize>()
+        );
 
         assert_eq!(std::mem::align_of::<NativeStaticHostEntry>(), std::mem::align_of::<usize>());
 
-        assert_eq!(std::mem::align_of::<NativeThreadStaticCleanupRegistration>(), std::mem::align_of::<usize>());
+        assert_eq!(
+            std::mem::align_of::<NativeThreadStaticCleanupRegistration>(),
+            std::mem::align_of::<usize>()
+        );
 
-        assert_eq!(std::mem::align_of::<NativeProductHostObservation>(), std::mem::align_of::<usize>());
+        assert_eq!(
+            std::mem::align_of::<NativeProductHostObservation>(),
+            std::mem::align_of::<usize>()
+        );
 
         assert_eq!(std::mem::align_of::<NativeCleanupIncident>(), std::mem::align_of::<usize>());
 

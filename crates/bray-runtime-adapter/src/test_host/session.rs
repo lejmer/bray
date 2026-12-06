@@ -293,7 +293,10 @@ pub(super) fn record_report(
     };
 
     TEST_SESSION.with_borrow_mut(|session| {
-        session.as_mut().expect("selected report observation retains its session").observe(observation)
+        session
+            .as_mut()
+            .expect("selected report observation retains its session")
+            .observe(observation)
     })
 }
 
@@ -332,10 +335,9 @@ pub(super) fn record_cleanup_failure(count: usize) {
         };
 
         if count != 0 {
-            session.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(
-                TestInfrastructureFailureKind::Cleanup,
-                u64::try_from(count).ok(),
-            ))));
+            session.observe(Observation::Outcome(TestOutcome::InfrastructureFailed(
+                TestInfrastructureFailure::new(TestInfrastructureFailureKind::Cleanup, u64::try_from(count).ok()),
+            )));
         }
     });
 }
@@ -406,8 +408,9 @@ impl NativeTestSession {
     }
 
     fn fail(&mut self, kind: TestInfrastructureFailureKind) {
-        self.outcome =
-            Some(Observation::Outcome(TestOutcome::InfrastructureFailed(TestInfrastructureFailure::new(kind, None))));
+        self.outcome = Some(Observation::Outcome(TestOutcome::InfrastructureFailed(
+            TestInfrastructureFailure::new(kind, None),
+        )));
     }
 
     fn write_result(self) -> io::Result<()> {
@@ -587,8 +590,16 @@ mod tests {
         );
 
         assert_eq!(
-            result.suppressed.into_iter().map(super::Observation::into_outcome).collect::<Vec<_>>(),
-            [TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::AllocationFailure, None, ""))]
+            result
+                .suppressed
+                .into_iter()
+                .map(super::Observation::into_outcome)
+                .collect::<Vec<_>>(),
+            [TestOutcome::Panicked(TestPanicReport::new(
+                TestPanicCause::AllocationFailure,
+                None,
+                ""
+            ))]
         );
     }
 
@@ -607,7 +618,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.suppressed.into_iter().map(super::Observation::into_outcome).collect::<Vec<_>>(),
+            result
+                .suppressed
+                .into_iter()
+                .map(super::Observation::into_outcome)
+                .collect::<Vec<_>>(),
             [
                 TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::Assertion, None, "")),
                 TestOutcome::Panicked(TestPanicReport::new(TestPanicCause::AllocationFailure, None, "")),
@@ -628,10 +643,17 @@ mod tests {
 
         let result = TEST_SESSION.take().expect("fixture owner must contain the value being taken");
 
-        assert!(matches!(result.outcome.map(super::Observation::into_outcome), Some(TestOutcome::Panicked(_))));
+        assert!(matches!(
+            result.outcome.map(super::Observation::into_outcome),
+            Some(TestOutcome::Panicked(_))
+        ));
 
         assert_eq!(
-            result.suppressed.into_iter().map(super::Observation::into_outcome).collect::<Vec<_>>(),
+            result
+                .suppressed
+                .into_iter()
+                .map(super::Observation::into_outcome)
+                .collect::<Vec<_>>(),
             [TestOutcome::ReturnedError {
                 error_type: bray_test_protocol::TestErrorTypeIdentity::from_digest([29; 32]),
                 source: super::test_source(source),
@@ -680,10 +702,16 @@ mod tests {
             NativePanicMessage::new(0, 1, Some(copy), None),
         );
 
-        assert_eq!(record_report(&primary, None), bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE);
+        assert_eq!(
+            record_report(&primary, None),
+            bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
+        );
 
         assert!(TEST_SESSION.with_borrow(|session| {
-            session.as_ref().expect("fixture test-host session must be active").capture_failed
+            session
+                .as_ref()
+                .expect("fixture test-host session must be active")
+                .capture_failed
         }));
 
         // A typed primary needs no callback-time string or shared allocation.
@@ -732,13 +760,21 @@ mod tests {
                 NativePanicMessage::new(1, 1, Some(copy), Some(release)),
             );
 
-            assert_eq!(record_report(&primary, None), bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE);
+            assert_eq!(
+                record_report(&primary, None),
+                bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE
+            );
 
             drop(primary);
         }
 
         assert_eq!(RELEASES.get(), 2);
 
-        assert!(TEST_SESSION.take().expect("fixture owner must contain the value being taken").capture_failed);
+        assert!(
+            TEST_SESSION
+                .take()
+                .expect("fixture owner must contain the value being taken")
+                .capture_failed
+        );
     }
 }

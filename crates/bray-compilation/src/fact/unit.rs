@@ -87,11 +87,15 @@ where
         + Send,
     ) -> Result<Arc<PublishedUnitResult<T>>, FactQueryError> {
         if semantic_key.bound_unit_key() != Some(&unit_key) {
-            panic!("query runtime InvalidUnitQueryKey contract failed: fact={:?}, unit={:?}", semantic_key, unit_key);
+            panic!(
+                "query runtime InvalidUnitQueryKey contract failed: fact={:?}, unit={:?}",
+                semantic_key, unit_key
+            );
         }
 
-        let profile =
-            runtime.profile().map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&semantic_key)));
+        let profile = runtime
+            .profile()
+            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&semantic_key)));
 
         // The map owns the immutable unit identity independently of the caller's request.
         let cell = self.cells.cell(unit_key.clone())?;
@@ -195,10 +199,13 @@ mod tests {
 
         cancelled.cancel();
 
-        let result =
-            cache.get_or_compute(&runtime, &cancelled, CompilationFactKey::BoundUnit(key.clone()), key.clone(), || {
-                computation(3)
-            });
+        let result = cache.get_or_compute(
+            &runtime,
+            &cancelled,
+            CompilationFactKey::BoundUnit(key.clone()),
+            key.clone(),
+            || computation(3),
+        );
 
         assert!(matches!(result, Err(FactQueryError::Cancelled)));
         assert_eq!(cache.is_published(&key), Ok(false));

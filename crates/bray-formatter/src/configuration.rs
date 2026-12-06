@@ -82,10 +82,10 @@ mod tests {
 
         assert!(configuration.applies_to(FormatterRule::ParenthesizedListLayout, FormatterDecision::TokenSpacing,));
 
-        assert!(
-            !configuration
-                .applies_to(FormatterRule::ParenthesizedListLayout, FormatterDecision::ParenthesizedListBreaks,)
-        );
+        assert!(!configuration.applies_to(
+            FormatterRule::ParenthesizedListLayout,
+            FormatterDecision::ParenthesizedListBreaks,
+        ));
 
         assert!(
             !FormatterConfiguration::default()

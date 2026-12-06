@@ -116,8 +116,10 @@ pub fn read_host_result(reader: &mut impl Read) -> Result<TestHostResult, TestPr
 
     decoder.finish()?;
 
-    Ok(TestHostResult::after_cleanup(command_id, catalog_digest, outcome, standard_output, standard_error)
-        .with_suppressed(suppressed))
+    Ok(
+        TestHostResult::after_cleanup(command_id, catalog_digest, outcome, standard_output, standard_error)
+            .with_suppressed(suppressed),
+    )
 }
 
 fn decode_digest(decoder: &mut Decoder<'_>) -> Result<[u8; 32], TestProtocolError> {
@@ -156,7 +158,10 @@ fn encode_capture_policy(encoder: &mut Encoder, capture: TestCapturePolicy) {
 
 fn decode_capture_policy(decoder: &mut Decoder<'_>) -> Result<TestCapturePolicy, TestProtocolError> {
     match decoder.u8()? {
-        0 => Ok(TestCapturePolicy::Captured(TestCaptureLimits::new(decoder.u64()?, decoder.u64()?))),
+        0 => Ok(TestCapturePolicy::Captured(TestCaptureLimits::new(
+            decoder.u64()?,
+            decoder.u64()?,
+        ))),
         1 => Ok(TestCapturePolicy::Inherited),
         2 => Ok(TestCapturePolicy::Discarded),
         _ => Err(TestProtocolError::Malformed),
@@ -243,7 +248,10 @@ fn decode_outcome(decoder: &mut Decoder<'_>) -> Result<TestOutcome, TestProtocol
         2 => {
             let source = decode_optional_source(decoder)?;
 
-            Ok(TestOutcome::ExplicitFailure(ExplicitTestFailure::new(source, decoder.string()?)))
+            Ok(TestOutcome::ExplicitFailure(ExplicitTestFailure::new(
+                source,
+                decoder.string()?,
+            )))
         }
         3 => {
             let source = decode_source(decoder)?;

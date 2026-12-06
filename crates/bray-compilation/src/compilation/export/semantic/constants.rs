@@ -83,13 +83,19 @@ impl<'a> SemanticExporter<'a> {
         }
 
         let imported = if self.graph.symbol_key(symbol).is_none() {
-            Some(self.compilation.imported_symbol_skeleton_result().map_err(super::super::fact_query_export_error)?)
+            Some(
+                self.compilation
+                    .imported_symbol_skeleton_result()
+                    .map_err(super::super::fact_query_export_error)?,
+            )
         } else {
             None
         };
 
         let key = self.graph.symbol_key(symbol).or_else(|| {
-            imported.and_then(|result| result.value().as_deref()).and_then(|symbols| symbols.symbol_key(symbol))
+            imported
+                .and_then(|result| result.value().as_deref())
+                .and_then(|symbols| symbols.symbol_key(symbol))
         });
 
         match key.map(|key| key.data()) {

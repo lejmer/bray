@@ -23,7 +23,10 @@ pub(crate) fn add_target_memory_operation_unavailable(
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsupportedTargetRequirement, span))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::UnsupportedTargetRequirement,
+            span,
+        ))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
         .with_arg(DiagnosticArg::memory_operation(operation)),
     );

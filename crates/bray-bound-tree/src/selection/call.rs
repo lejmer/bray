@@ -184,7 +184,9 @@ impl SelectedCall {
 
     /// Whether invocation evaluates any omitted declaration-owned parameter defaults.
     pub fn evaluates_defaults(&self) -> bool {
-        self.arguments.iter().any(|argument| matches!(argument, SelectedArgument::Default { .. }))
+        self.arguments
+            .iter()
+            .any(|argument| matches!(argument, SelectedArgument::Default { .. }))
     }
 
     /// Whether runtime invocation captures its actual inputs in private slots.
@@ -223,8 +225,10 @@ impl SelectedCall {
     pub fn may_enter_current_run_cancellation(&self) -> bool {
         self.abi() == CallableAbi::Bray
             && !matches!(self.resolution().result(), crate::BoundCallResult::LazyFuture(_))
-            && (!matches!(self.target(), BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. })
-                || self.resolution().trait_dispatch().is_some()
+            && (!matches!(
+                self.target(),
+                BoundCallableTarget::Declaration(_) | BoundCallableTarget::TraitView { .. }
+            ) || self.resolution().trait_dispatch().is_some()
                 || !self
                     .phase_behaviors()
                     .invocation()

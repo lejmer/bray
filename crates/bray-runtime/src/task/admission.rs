@@ -14,7 +14,11 @@ impl TaskId {
     }
 
     pub(crate) fn from_bray_handle(handle: bray_runtime_abi::NativeTaskHandle) -> Self {
-        assert_eq!(handle.raw() & BRAY_TASK_ID_TAG, 0, "Bray handles retain a distinct identity range");
+        assert_eq!(
+            handle.raw() & BRAY_TASK_ID_TAG,
+            0,
+            "Bray handles retain a distinct identity range"
+        );
 
         Self(NonZeroU64::new(handle.raw() | BRAY_TASK_ID_TAG).expect("tagged task identities are nonzero"))
     }

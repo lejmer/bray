@@ -41,7 +41,10 @@ impl Toolchain {
     }
 
     pub(super) fn runtime_metadata(&self, target: &TargetIdentity) -> PathBuf {
-        self.library_root().join(RUNTIME_DIRECTORY).join(target.as_str()).join(RUNTIME_METADATA_FILE_NAME)
+        self.library_root()
+            .join(RUNTIME_DIRECTORY)
+            .join(target.as_str())
+            .join(RUNTIME_METADATA_FILE_NAME)
     }
 
     pub(super) fn library_root(&self) -> PathBuf {
@@ -94,11 +97,18 @@ mod tests {
         let target = TargetIdentity::try_new("x86_64-unknown-linux-gnu")
             .unwrap_or_else(|| panic!("test target should be valid"));
 
-        assert_eq!(toolchain.standard_library_root(), root.join("lib").join("bray").join("standard-library"));
+        assert_eq!(
+            toolchain.standard_library_root(),
+            root.join("lib").join("bray").join("standard-library")
+        );
 
         assert_eq!(
             toolchain.runtime_metadata(&target),
-            root.join("lib").join("bray").join("runtime").join("x86_64-unknown-linux-gnu").join("bray-runtime.brayrt")
+            root.join("lib")
+                .join("bray")
+                .join("runtime")
+                .join("x86_64-unknown-linux-gnu")
+                .join("bray-runtime.brayrt")
         );
     }
 }

@@ -142,7 +142,10 @@ impl BuildProgressSession<'_> {
 
         let report = PackageProgressReport::new(package, status, completed_units, duration);
 
-        self.package_reports.lock().unwrap_or_else(|error| error.into_inner()).push(report);
+        self.package_reports
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(report);
 
         if let Some(terminal) = &self.terminal {
             terminal.finish_package(identity, status);
@@ -164,7 +167,11 @@ impl BuildProgressSession<'_> {
             std::mem::take(&mut *self.package_reports.lock().unwrap_or_else(|error| error.into_inner()));
 
         package_reports.sort_by_key(|report| {
-            self.plan.packages().iter().position(|package| package.identity() == report.package()).unwrap_or(usize::MAX)
+            self.plan
+                .packages()
+                .iter()
+                .position(|package| package.identity() == report.package())
+                .unwrap_or(usize::MAX)
         });
 
         let report = BuildProgressReport::new(&self.plan, status, self.started_at.elapsed(), package_reports);
@@ -219,11 +226,20 @@ fn render_plain(reports: &[BuildProgressReport], verbose: bool) -> String {
                 .iter()
                 .map(PackageProgressReport::package)
                 .chain(std::iter::once(report.artifact()))
-                .chain(report.inspections().iter().map(|inspection| messages.artifact(inspection.diagnostic_kind()))),
+                .chain(
+                    report
+                        .inspections()
+                        .iter()
+                        .map(|inspection| messages.artifact(inspection.diagnostic_kind())),
+                ),
         );
 
         let path_width = max_column_width(
-            report.packages().iter().map(PackageProgressReport::path).chain(std::iter::once(report.output_path())),
+            report
+                .packages()
+                .iter()
+                .map(PackageProgressReport::path)
+                .chain(std::iter::once(report.output_path())),
         );
 
         for package in report.packages() {
@@ -347,8 +363,10 @@ fn merge_diagnostic_report(
         return Ok(());
     };
 
-    let additional_has_errors =
-        additional.get("has_errors").and_then(serde_json::Value::as_bool).ok_or(DiagnosticDocumentParseKind::Schema)?;
+    let additional_has_errors = additional
+        .get("has_errors")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or(DiagnosticDocumentParseKind::Schema)?;
 
     let additional_diagnostics = additional
         .get("diagnostics")
@@ -465,7 +483,10 @@ mod tests {
 
     #[test]
     fn successful_builds_report_retained_inspections_in_the_product_directory() {
-        let inspections = vec![bray_emitter::ArtifactKind::BackendIr, bray_emitter::ArtifactKind::UnoptimizedBackendIr];
+        let inspections = vec![
+            bray_emitter::ArtifactKind::BackendIr,
+            bray_emitter::ArtifactKind::UnoptimizedBackendIr,
+        ];
 
         let progress = WorkflowProgress::new(false, false);
         let session = progress.begin(plan().with_inspections(inspections.clone()));
@@ -484,16 +505,22 @@ mod tests {
 
         assert_eq!(lines.len(), 6, "{:#?}", result.stderr());
 
-        let directory = lines[3].find("build/native/debug").expect("the finished line names the output directory");
+        let directory = lines[3]
+            .find("build/native/debug")
+            .expect("the finished line names the output directory");
 
-        for (line, subject) in [(lines[4], "backend IR"), (lines[5], "unoptimized backend IR")] {
+        for (line, subject) in [
+            (lines[4], "backend IR"),
+            (lines[5], "unoptimized backend IR"),
+        ] {
             assert!(line.starts_with(&format!("   ✓ Retained {subject}")), "{line}");
             assert_eq!(line.find("build/native/debug"), Some(directory), "{line}");
         }
 
-        for (success, expected) in
-            [(true, serde_json::json!(["backend_ir", "unoptimized_backend_ir"])), (false, serde_json::Value::Null)]
-        {
+        for (success, expected) in [
+            (true, serde_json::json!(["backend_ir", "unoptimized_backend_ir"])),
+            (false, serde_json::Value::Null),
+        ] {
             let progress = WorkflowProgress::new(false, false);
             let session = progress.begin(plan().with_inspections(inspections.clone()));
 

@@ -36,8 +36,9 @@ impl ValuePreservation {
             mask.at_mut(&path).record(kind);
         }
 
-        let value = mask
-            .apply_bounded(source, None, mutation, false, &Default::default(), &mut { ExecutionCondition::WORK_LIMIT });
+        let value = mask.apply_bounded(source, None, mutation, false, &Default::default(), &mut {
+            ExecutionCondition::WORK_LIMIT
+        });
 
         let value = if value == *source {
             value
@@ -109,7 +110,8 @@ impl ValuePreservation {
         let next = mask.apply_bounded(&source, place, mutation, true, moved, &mut { ExecutionCondition::WORK_LIMIT });
 
         state.preserve_owned_result(&source, &next, extracted, |path| {
-            mask.at(path).map_or_else(bray_symbols::DependencyValuePreservation::none, Self::contents_preservation)
+            mask.at(path)
+                .map_or_else(bray_symbols::DependencyValuePreservation::none, Self::contents_preservation)
         });
 
         next
@@ -175,13 +177,18 @@ impl ValuePreservation {
     }
 
     fn contents_preservation(&self) -> bray_symbols::DependencyValuePreservation<StorageProjection> {
-        let children: BTreeMap<_, _> =
-            self.children.iter().map(|(field, child)| (*field, child.contents_preservation())).collect();
+        let children: BTreeMap<_, _> = self
+            .children
+            .iter()
+            .map(|(field, child)| (*field, child.contents_preservation()))
+            .collect();
 
         let preserved = self.value
             || self.inline
             || self.discriminant
-                && children.get(&StorageProjection::NullableValue).is_some_and(|payload| payload.preserves_value());
+                && children
+                    .get(&StorageProjection::NullableValue)
+                    .is_some_and(|payload| payload.preserves_value());
 
         bray_symbols::DependencyValuePreservation::new(preserved, children)
     }
@@ -189,7 +196,10 @@ impl ValuePreservation {
     fn preserves_value(&self) -> bool {
         self.value
             || self.discriminant
-                && self.children.get(&StorageProjection::NullableValue).is_some_and(Self::preserves_value)
+                && self
+                    .children
+                    .get(&StorageProjection::NullableValue)
+                    .is_some_and(Self::preserves_value)
     }
 
     /// Select physical data without granting the containing value's ownership.
@@ -200,7 +210,9 @@ impl ValuePreservation {
         place: Option<&ExecutionPlace>,
         mutation: StorageMutation,
     ) -> ExecutionCondition {
-        self.apply_bounded(source, place, mutation, false, &Default::default(), &mut { ExecutionCondition::WORK_LIMIT })
+        self.apply_bounded(source, place, mutation, false, &Default::default(), &mut {
+            ExecutionCondition::WORK_LIMIT
+        })
     }
 
     fn apply_bounded(
@@ -395,7 +407,11 @@ mod tests {
 
         let payload = framed.clone().project(StorageProjection::NullableValue);
 
-        assert_eq!(state.owned_result(&payload), layout, "payload selection projects the same recorded wrapper layout");
+        assert_eq!(
+            state.owned_result(&payload),
+            layout,
+            "payload selection projects the same recorded wrapper layout"
+        );
 
         state.owned_results.insert(framed.clone(), Layout::default());
         assert!(state.owned_result(&framed).is_empty());
@@ -421,7 +437,11 @@ mod tests {
 
         let source = ExecutionCondition::constructed(
             owner.clone(),
-            [(retained, ExecutionCondition::boolean(true)), (changed, ExecutionCondition::boolean(false))].into(),
+            [
+                (retained, ExecutionCondition::boolean(true)),
+                (changed, ExecutionCondition::boolean(false)),
+            ]
+            .into(),
         );
 
         let (_, sites) = crate::test_support::integer_expression_unit(BoundUnitId::new(0), 2);
@@ -486,7 +506,9 @@ mod tests {
             carried.at_mut(&[fields[index]]).record(Kind::Value);
         }
 
-        carried.at_mut(&[fields[2]]).record(Kind::Reference(crate::test_support::error_type()));
+        carried
+            .at_mut(&[fields[2]])
+            .record(Kind::Reference(crate::test_support::error_type()));
 
         let captured = carried.apply(&source, Some(&root), mutation);
 
@@ -526,7 +548,11 @@ mod tests {
         let actual = mask.apply(&source, Some(&root), mutation);
 
         assert_eq!(actual.clone().project(fields[0]), ExecutionCondition::boolean(true));
-        assert_ne!(actual.clone().project(fields[1]).computed_value(), &ExecutionCondition::boolean(true));
+
+        assert_ne!(
+            actual.clone().project(fields[1]).computed_value(),
+            &ExecutionCondition::boolean(true)
+        );
 
         assert_eq!(
             actual.clone().project(fields[2]).owner_identity(),
@@ -564,21 +590,31 @@ mod tests {
             "inline data and identity roles coexist on the same captured component"
         );
 
-        assert_ne!(inline.clone().project(fields[1]).computed_value(), &ExecutionCondition::boolean(true));
+        assert_ne!(
+            inline.clone().project(fields[1]).computed_value(),
+            &ExecutionCondition::boolean(true)
+        );
 
         assert_eq!(
             inline.clone().project(fields[2]).owner_identity(),
             source.clone().project(fields[2]).owner_identity()
         );
 
-        assert_ne!(inline.project(fields[2]).into_referent().computed_value(), &ExecutionCondition::boolean(true));
+        assert_ne!(
+            inline.project(fields[2]).into_referent().computed_value(),
+            &ExecutionCondition::boolean(true)
+        );
 
         let mut mask = ValuePreservation::default();
 
         mask.record(Kind::InlineBits);
 
         assert_eq!(mask.contents_preservation(), Mask::all());
-        assert_ne!(mask.apply(&input, Some(&root), mutation).computed_value(), input.computed_value());
+
+        assert_ne!(
+            mask.apply(&input, Some(&root), mutation).computed_value(),
+            input.computed_value()
+        );
 
         let mut nullable = ValuePreservation::default();
 
@@ -589,7 +625,11 @@ mod tests {
         nullable.at_mut(&[StorageProjection::NullableValue]).record(Kind::InlineBits);
 
         assert_eq!(nullable.contents_preservation(), Mask::all());
-        assert!(!nullable.preserves_value(), "portable inline preservation cannot freeze generic payload data");
+
+        assert!(
+            !nullable.preserves_value(),
+            "portable inline preservation cannot freeze generic payload data"
+        );
 
         let mut partial = ValuePreservation::default();
 
@@ -597,7 +637,11 @@ mod tests {
 
         let actual = partial.apply(&source, Some(&root), mutation);
 
-        assert_ne!(actual.clone().project(fields[0]).computed_value(), &ExecutionCondition::boolean(true));
+        assert_ne!(
+            actual.clone().project(fields[0]).computed_value(),
+            &ExecutionCondition::boolean(true)
+        );
+
         assert_eq!(actual.project(fields[3]), ExecutionCondition::boolean(true));
     }
 
@@ -619,7 +663,11 @@ mod tests {
             owner.clone(),
             ExecutionCondition::constructed(
                 owner,
-                [(field, reference.clone()), (data, ExecutionCondition::boolean(true))].into(),
+                [
+                    (field, reference.clone()),
+                    (data, ExecutionCondition::boolean(true)),
+                ]
+                .into(),
             ),
         );
 
@@ -668,7 +716,10 @@ mod tests {
                 "descriptor preservation stops at the stored reference boundary"
             );
 
-            assert_ne!(updated.clone().project(data).computed_value(), &ExecutionCondition::boolean(true));
+            assert_ne!(
+                updated.clone().project(data).computed_value(),
+                &ExecutionCondition::boolean(true)
+            );
 
             assert_eq!(
                 mask.frame(&mut state, &updated, &[], Some(&place), mutation, &Default::default()),
@@ -749,10 +800,17 @@ mod tests {
         let mut left = ExecutionState::default();
         let mut right = ExecutionState::default();
 
-        for (state, value, alias) in [(&mut left, source, alias), (&mut right, framed, framed_alias)] {
+        for (state, value, alias) in [
+            (&mut left, source, alias),
+            (&mut right, framed, framed_alias),
+        ] {
             let guarantee = held(value.clone().project(scope));
 
-            state.carry_guarantee(value.clone().project(scope).project(operation).project(payload), guarantee.clone());
+            state.carry_guarantee(
+                value.clone().project(scope).project(operation).project(payload),
+                guarantee.clone(),
+            );
+
             guarantee.assume(true, &mut state.trusted_assumptions);
             state.assign(place.clone(), value.clone());
             state.assign(alias_place.clone(), alias);
@@ -760,8 +818,11 @@ mod tests {
         }
 
         for (state, is_absent) in [(&mut left, true), (&mut right, false)] {
-            let selected =
-                place.value_in(&state.current).expect("current predecessor").project(scope).project(operation);
+            let selected = place
+                .value_in(&state.current)
+                .expect("current predecessor")
+                .project(scope)
+                .project(operation);
 
             ExecutionCondition::operation(BoundOperator::Equal, vec![selected, absent.clone()])
                 .assume(is_absent, &mut state.assumptions);
@@ -779,9 +840,16 @@ mod tests {
 
         let state = joined.expect("reachable owner join");
         let owned = place.value_in(&state.current).expect("current owner").project(scope);
-        let borrowed = alias_place.value_in(&state.current).expect("current shared alias").into_referent();
 
-        assert_eq!(owned.clone().project(marker).computed_value(), borrowed.clone().project(marker).computed_value());
+        let borrowed = alias_place
+            .value_in(&state.current)
+            .expect("current shared alias")
+            .into_referent();
+
+        assert_eq!(
+            owned.clone().project(marker).computed_value(),
+            borrowed.clone().project(marker).computed_value()
+        );
 
         assert_eq!(
             owned.computed_value(),
@@ -790,7 +858,12 @@ mod tests {
         );
 
         assert_eq!(
-            owned.clone().project(operation).project(payload).project(marker).computed_value(),
+            owned
+                .clone()
+                .project(operation)
+                .project(payload)
+                .project(marker)
+                .computed_value(),
             retained_marker.computed_value(),
             "joining an inactive path does not move the retained active payload"
         );
@@ -870,7 +943,10 @@ mod tests {
 
         guard.clone().assume(false, &mut selected.assumptions);
 
-        assert!(selected.owned_result(&value).is_empty(), "the other branch cannot claim the selected input");
+        assert!(
+            selected.owned_result(&value).is_empty(),
+            "the other branch cannot claim the selected input"
+        );
 
         let mut states = Vec::new();
 
@@ -909,7 +985,11 @@ mod tests {
                 "the original selected snapshot cannot revive after its selector expires"
             );
 
-            assert!(state.owned_result(&value).is_empty(), "a retained inactive child is no ownership proof");
+            assert!(
+                state.owned_result(&value).is_empty(),
+                "a retained inactive child is no ownership proof"
+            );
+
             state.assign(place.clone(), value.clone());
             states.push((state, value));
         }
@@ -925,7 +1005,10 @@ mod tests {
         let mut current = joined.expect("reachable current-value join");
         let value = place.value_in(&current.current).expect("joined value");
 
-        assert!(current.owned_result(&value).is_empty(), "current-value join retains explicit no-transfer information");
+        assert!(
+            current.owned_result(&value).is_empty(),
+            "current-value join retains explicit no-transfer information"
+        );
 
         let returned = super::super::joins::merge_returned(
             &mut current,
@@ -952,7 +1035,11 @@ mod tests {
 
         let source = ExecutionCondition::constructed(
             origin.clone(),
-            [(kept, origin.clone().project(kept)), (changed, origin.project(changed))].into(),
+            [
+                (kept, origin.clone().project(kept)),
+                (changed, origin.project(changed)),
+            ]
+            .into(),
         );
 
         let ownership = Layout::all([
@@ -978,8 +1065,10 @@ mod tests {
 
         assert_eq!(retained.transfers().count(), 2);
 
-        let root =
-            retained.transfers().find(|transfer| transfer.output().is_empty()).expect("retained aggregate identity");
+        let root = retained
+            .transfers()
+            .find(|transfer| transfer.output().is_empty())
+            .expect("retained aggregate identity");
 
         assert!(!root.preservation().preserves_value());
         assert!(root.preservation().projected(&kept).preserves_value());
@@ -991,7 +1080,11 @@ mod tests {
                 .any(|transfer| transfer.input() == input(1) && transfer.preservation().preserves_value())
         );
 
-        assert_eq!(state.owned_result(&source), ownership, "framing cannot rewrite a prior snapshot");
+        assert_eq!(
+            state.owned_result(&source),
+            ownership,
+            "framing cannot rewrite a prior snapshot"
+        );
 
         let replay = mask.frame(&mut state, &next, &[], Some(&place), mutation, &Default::default());
 
@@ -1031,10 +1124,18 @@ mod tests {
             assert_eq!(presence(updated.clone()), presence(source.clone()));
             assert_ne!(updated.clone().project(payload), owner);
 
-            assert!(ExecutionState::default().owned_values(&updated).all(|value| value.ownership_identity().is_none()));
+            assert!(
+                ExecutionState::default()
+                    .owned_values(&updated)
+                    .all(|value| value.ownership_identity().is_none())
+            );
 
             assert_eq!(mask.apply(&updated, Some(&place), mutation), updated);
-            assert_ne!(presence(ValuePreservation::default().apply(&source, Some(&place), mutation)), presence(source));
+
+            assert_ne!(
+                presence(ValuePreservation::default().apply(&source, Some(&place), mutation)),
+                presence(source)
+            );
         }
 
         let mut payload_mask = ValuePreservation { discriminant: true, ..Default::default() };
@@ -1047,10 +1148,19 @@ mod tests {
             "a nullable's retained tag and complete payload retain its whole value"
         );
 
-        assert_eq!(payload_mask.contents_preservation(), bray_symbols::DependencyValuePreservation::all());
+        assert_eq!(
+            payload_mask.contents_preservation(),
+            bray_symbols::DependencyValuePreservation::all()
+        );
 
         payload_mask.at_mut(&[payload]).value = false;
-        payload_mask.at_mut(&[payload, StorageProjection::TupleElement(SymbolOrdinal::new(0))]).value = true;
+
+        payload_mask
+            .at_mut(&[
+                payload,
+                StorageProjection::TupleElement(SymbolOrdinal::new(0)),
+            ])
+            .value = true;
 
         let framed = payload_mask.apply(&owner, Some(&place), mutation);
         let conditions = Default::default();
@@ -1092,7 +1202,10 @@ mod tests {
             );
         }
 
-        for source in [owner.clone(), ExecutionCondition::owned_value(owner.clone(), owner.clone())] {
+        for source in [
+            owner.clone(),
+            ExecutionCondition::owned_value(owner.clone(), owner.clone()),
+        ] {
             let join = |left: &ExecutionCondition, right: &ExecutionCondition| {
                 crate::execution_guarantees::common_components(
                     left,
@@ -1112,8 +1225,10 @@ mod tests {
                 joined = join(&joined, &updated);
                 joined = join(&joined, &source);
 
-                let marker =
-                    joined.clone().project(payload).project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+                let marker = joined
+                    .clone()
+                    .project(payload)
+                    .project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
                 assert_ne!(
                     marker,
@@ -1137,10 +1252,18 @@ mod tests {
         ] {
             let updated = mask.apply(&source, Some(&place), mutation);
 
-            assert_eq!(updated.clone().matches_variant(variant), source.clone().matches_variant(variant));
+            assert_eq!(
+                updated.clone().matches_variant(variant),
+                source.clone().matches_variant(variant)
+            );
+
             assert_eq!(updated.known_variant(), source.known_variant());
 
-            assert!(ExecutionState::default().owned_values(&updated).all(|value| value.ownership_identity().is_none()));
+            assert!(
+                ExecutionState::default()
+                    .owned_values(&updated)
+                    .all(|value| value.ownership_identity().is_none())
+            );
 
             assert_eq!(mask.apply(&updated, Some(&place), mutation), updated);
 
@@ -1184,9 +1307,10 @@ mod tests {
         let input = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let mut state = ExecutionState::default();
 
-        state
-            .owned_results
-            .insert(input.clone(), DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(input.clone(), [])));
+        state.owned_results.insert(
+            input.clone(),
+            DependencyOwnedResult::Transfer(DependencyOwnedTransfer::new(input.clone(), [])),
+        );
 
         let (_, sites) = crate::test_support::integer_expression_unit(BoundUnitId::new(0), 1);
 
@@ -1211,7 +1335,10 @@ mod tests {
         let retained = mask.apply(&input, Some(&place), mutation);
 
         assert!(
-            state.owned_result(&retained).transfers().any(|transfer| transfer.output().is_empty()),
+            state
+                .owned_result(&retained)
+                .transfers()
+                .any(|transfer| transfer.output().is_empty()),
             "an actual nullable input keeps its existing whole-owner context"
         );
     }
@@ -1233,7 +1360,11 @@ mod tests {
             .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(SymbolOrdinal::new(0)))
             .expect("the extraction's formal input");
 
-        for source in [owner.clone(), ExecutionCondition::owned_value(owner.clone(), previous.clone()), fresh] {
+        for source in [
+            owner.clone(),
+            ExecutionCondition::owned_value(owner.clone(), previous.clone()),
+            fresh,
+        ] {
             let mut state = ExecutionState::default();
 
             let layout = if matches!(source.kind(), crate::ExecutionConditionKind::Expression(_)) {
@@ -1255,7 +1386,12 @@ mod tests {
 
             assert_ne!(updated.computed_value(), &previous);
             assert_ne!(updated.computed_value(), &owner);
-            assert_eq!(mask.frame(&mut state, &updated, &[], Some(&place), mutation, &Default::default()), updated);
+
+            assert_eq!(
+                mask.frame(&mut state, &updated, &[], Some(&place), mutation, &Default::default()),
+                updated
+            );
+
             assert_eq!(state.owned_result(&source), layout, "framing leaves the prior snapshot intact");
 
             let child = StorageProjection::TupleElement(SymbolOrdinal::new(0));
@@ -1265,8 +1401,9 @@ mod tests {
 
             nested_mask.at_mut(&[child]);
 
-            let nested =
-                nested_mask.frame(&mut state, &nested, &[], Some(&place), mutation, &Default::default()).project(child);
+            let nested = nested_mask
+                .frame(&mut state, &nested, &[], Some(&place), mutation, &Default::default())
+                .project(child);
 
             assert_eq!(
                 nested.ownership_identity(),
@@ -1313,7 +1450,11 @@ mod tests {
                 "the vacated value cannot inherit the moved formal lineage"
             );
 
-            assert_eq!(extraction.owned_result(&source), layout, "the returned snapshot keeps its own lineage");
+            assert_eq!(
+                extraction.owned_result(&source),
+                layout,
+                "the returned snapshot keeps its own lineage"
+            );
         }
 
         let formal = ExecutionPlace::from(bray_bound_tree::BoundReferenceTarget::Surface(
@@ -1353,7 +1494,11 @@ mod tests {
             );
 
             assert!(returned.transfers().all(|transfer| transfer.input() == source));
-            assert!(state.owned_result(&next).is_empty(), "replacement contents cannot inherit the extracted origin");
+
+            assert!(
+                state.owned_result(&next).is_empty(),
+                "replacement contents cannot inherit the extracted origin"
+            );
         }
     }
 
@@ -1376,7 +1521,12 @@ mod tests {
 
         assert_eq!(left.ownership_identity(), source.ownership_identity());
         assert_eq!(right.ownership_identity(), source.ownership_identity());
-        assert_ne!(condition(left.clone()), condition(source.clone()), "owner retention cannot retain old contents");
+
+        assert_ne!(
+            condition(left.clone()),
+            condition(source.clone()),
+            "owner retention cannot retain old contents"
+        );
 
         assert_ne!(
             condition(left.clone()),
@@ -1417,7 +1567,11 @@ mod tests {
         assert_eq!(updated.copied_value().owner_identity(), &origin);
         assert_eq!(updated.computed_value(), &ExecutionCondition::post_state(mutation, origin));
 
-        assert!(ExecutionState::default().owned_values(&updated).all(|value| value.ownership_identity().is_none()));
+        assert!(
+            ExecutionState::default()
+                .owned_values(&updated)
+                .all(|value| value.ownership_identity().is_none())
+        );
     }
 
     #[test]
@@ -1431,7 +1585,10 @@ mod tests {
         let mut value = ExecutionCondition::constructed(
             ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&root))),
             [
-                (child, ExecutionCondition::constructed(owner.clone(), [(child, marker.clone())].into())),
+                (
+                    child,
+                    ExecutionCondition::constructed(owner.clone(), [(child, marker.clone())].into()),
+                ),
                 (progress, ExecutionCondition::boolean(true)),
             ]
             .into(),

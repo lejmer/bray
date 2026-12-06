@@ -95,10 +95,15 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let cursor = self.materialize(cursor);
         let cursor = self.record_evaluation(cursor);
 
-        let access =
-            self.storage.invocation_result(BoundExecutionSite::Iterate(id)).expect("checked iteration owns its cursor");
+        let access = self
+            .storage
+            .invocation_result(BoundExecutionSite::Iterate(id))
+            .expect("checked iteration owns its cursor");
 
-        let root = self.storage.root_identity(access).expect("iteration cursor has its own storage identity");
+        let root = self
+            .storage
+            .root_identity(access)
+            .expect("iteration cursor has its own storage identity");
 
         self.introduce_state(root, cursor);
 
@@ -112,12 +117,18 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<(CheckedTemplateNodeId, CheckedTemplateNodeId), FactQueryError> {
         let selected = self.iteration_selection(id);
 
-        let (next, witness, cursor_type, element) =
-            (selected.next(), selected.iterator_witness(), selected.cursor_type(), selected.element_type());
+        let (next, witness, cursor_type, element) = (
+            selected.next(),
+            selected.iterator_witness(),
+            selected.cursor_type(),
+            selected.element_type(),
+        );
 
         let result_type = self.context.semantic_values().intern_type(TypeData::Nullable(element))?;
 
-        let cursor = self.current_state(root).expect("iteration cursor is initialized before its step");
+        let cursor = self
+            .current_state(root)
+            .expect("iteration cursor is initialized before its step");
 
         let (next, state) = if self
             .context
@@ -130,15 +141,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         } else {
             let next = self.protocol_call(next, witness, cursor, result_type, true)?;
 
-            let state =
-                self.push_node(CheckedTemplateOperation::StateAfter { operation: next, ordinal: 0 }, cursor_type);
+            let state = self.push_node(
+                CheckedTemplateOperation::StateAfter { operation: next, ordinal: 0 },
+                cursor_type,
+            );
 
             (next, state)
         };
 
         self.assign_state(root, state);
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let condition = self.nullable_test(next, result_type, true)?;
         let condition = self.push_node(condition, boolean);
@@ -181,7 +197,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let evaluation = self.evaluation.take();
         let checkpoint = self.state_changes.len();
 
-        self.loops.push(LoopScope::new(CheckedTemplateNodeId::new(index(self.nodes.len()))));
+        self.loops
+            .push(LoopScope::new(CheckedTemplateNodeId::new(index(self.nodes.len()))));
 
         self.path = TemplatePath::Always;
 
@@ -213,7 +230,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let evaluation = self.evaluation.take();
         let checkpoint = self.state_changes.len();
 
-        self.loops.push(LoopScope::new(CheckedTemplateNodeId::new(index(self.nodes.len()))));
+        self.loops
+            .push(LoopScope::new(CheckedTemplateNodeId::new(index(self.nodes.len()))));
 
         self.path = TemplatePath::Always;
 
@@ -231,8 +249,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let stopped = self.boolean_constant(!all)?;
 
-        let stopped =
-            self.push_node(CheckedTemplateOperation::Convert { value: stopped, target: result_type }, result_type);
+        let stopped = self.push_node(
+            CheckedTemplateOperation::Convert { value: stopped, target: result_type },
+            result_type,
+        );
 
         let absent = self.nullable_absence_node(result_type)?;
 
@@ -254,8 +274,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let completed = self.boolean_constant(all)?;
 
-        let completed =
-            self.push_node(CheckedTemplateOperation::Convert { value: completed, target: result_type }, result_type);
+        let completed = self.push_node(
+            CheckedTemplateOperation::Convert { value: completed, target: result_type },
+            result_type,
+        );
 
         let operation = self.retire_loop(
             checkpoint,
@@ -288,7 +310,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let cursor_type = self.nodes[usize::try_from(component.raw()).expect("checked cursor fits host")].ty();
 
-        let result_type = self.types.expression(expression).expect("range next retains its nullable result").ty();
+        let result_type = self
+            .types
+            .expression(expression)
+            .expect("range next retains its nullable result")
+            .ty();
 
         let (result, value) = self.range_step(component, cursor_type, result_type)?;
 

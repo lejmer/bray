@@ -54,7 +54,10 @@ fn execute_callback_boundary(
 
     let thread = super::bridge::Scope::enter();
 
-    let execution = thread.as_ref().map_err(|status| *status).and_then(|_| super::scope::Scope::enter(true));
+    let execution = thread
+        .as_ref()
+        .map_err(|status| *status)
+        .and_then(|_| super::scope::Scope::enter(true));
 
     let outcome = match (&thread, &execution) {
         (Ok(_), Ok(_)) if !main_thread || crate::bootstrap::mark_current_runtime_thread_as_main() => {
@@ -245,7 +248,12 @@ mod tests {
         assert_eq!(outcome.state(), NativeRunState::PANICKED);
 
         assert_eq!(
-            outcome.take_report().take_parts().0.expect("callback panic owns a primary").cause(),
+            outcome
+                .take_report()
+                .take_parts()
+                .0
+                .expect("callback panic owns a primary")
+                .cause(),
             bray_runtime_abi::NativePanicCause::ALLOCATION_FAILURE
         );
     }

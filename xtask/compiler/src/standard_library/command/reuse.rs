@@ -51,12 +51,19 @@ pub(super) fn current(
         return Ok(false);
     };
 
-    if !targets.iter().all(|target| manifest.targets().iter().any(|artifacts| artifacts.target() == target)) {
+    if !targets
+        .iter()
+        .all(|target| manifest.targets().iter().any(|artifacts| artifacts.target() == target))
+    {
         return Ok(false);
     }
 
     // An installed bundle may contain more targets than this consumer requests.
-    let published_targets = manifest.targets().iter().map(|artifacts| artifacts.target().clone()).collect::<Vec<_>>();
+    let published_targets = manifest
+        .targets()
+        .iter()
+        .map(|artifacts| artifacts.target().clone())
+        .collect::<Vec<_>>();
 
     let input = input_identity(&published_targets)?;
 
@@ -136,7 +143,10 @@ mod tests {
     fn installed_superset_checks_published_target_identity_and_every_artifact() {
         let directory = xtask::workspace::temporary_directory();
 
-        let targets = [NativeTarget::Aarch64LinuxGnu.identity(), NativeTarget::X86_64LinuxGnu.identity()];
+        let targets = [
+            NativeTarget::Aarch64LinuxGnu.identity(),
+            NativeTarget::X86_64LinuxGnu.identity(),
+        ];
 
         let manifest = publish(directory.path(), &targets);
 

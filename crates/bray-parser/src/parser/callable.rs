@@ -16,8 +16,11 @@ pub(super) const CALLABLE_FORM_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const PARAMETER_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::PosKeyword, SyntaxKind::MutKeyword, SyntaxKind::IdentifierToken];
+const PARAMETER_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::PosKeyword,
+    SyntaxKind::MutKeyword,
+    SyntaxKind::IdentifierToken,
+];
 
 const PARAMETER_LIST_TERMINATORS: [SyntaxKind; 12] = [
     SyntaxKind::EllipsisToken,
@@ -323,14 +326,23 @@ mod tests {
         assert_eq!(list.full_text(), "(pos value: Int = 1, mut tail: Bool,)");
         assert_eq!(list.separator_tokens().count(), 2);
 
-        assert_eq!(first.parameter_modifiers().pos_token().map(|token| token.kind()), Some(SyntaxKind::PosKeyword));
+        assert_eq!(
+            first.parameter_modifiers().pos_token().map(|token| token.kind()),
+            Some(SyntaxKind::PosKeyword)
+        );
 
         assert!(first.equals_token().is_some());
         assert_eq!(first.type_expression().full_text(), "Int ");
 
-        assert_eq!(first.expression().map(|expression| expression.full_text()), Some(String::from("1")));
+        assert_eq!(
+            first.expression().map(|expression| expression.full_text()),
+            Some(String::from("1"))
+        );
 
-        assert_eq!(second.parameter_modifiers().mut_token().map(|token| token.kind()), Some(SyntaxKind::MutKeyword));
+        assert_eq!(
+            second.parameter_modifiers().mut_token().map(|token| token.kind()),
+            Some(SyntaxKind::MutKeyword)
+        );
 
         assert_eq!(second.type_expression().full_text(), "Bool");
 

@@ -17,13 +17,21 @@ impl Lowerer<'_> {
                 let ty = self.expression_type(id);
                 let value = self.unit_operand(ty);
 
-                Ok(LoweredExpression::continuing(current, Some(value), self.source(expression.origin())))
+                Ok(LoweredExpression::continuing(
+                    current,
+                    Some(value),
+                    self.source(expression.origin()),
+                ))
             }
             BoundStructuredExpressionKind::Absence => {
                 let ty = self.expression_type(id);
                 let value = Self::immediate_operand(ty, MirImmediateValue::NullableAbsent);
 
-                Ok(LoweredExpression::continuing(current, Some(value), self.source(expression.origin())))
+                Ok(LoweredExpression::continuing(
+                    current,
+                    Some(value),
+                    self.source(expression.origin()),
+                ))
             }
             BoundStructuredExpressionKind::Conditional => self.lower_conditional(id, expression, current),
             BoundStructuredExpressionKind::PatternTest => self.lower_pattern_test(id, expression, current),
@@ -91,9 +99,13 @@ impl Lowerer<'_> {
             let depth = self.active_scopes.len();
             let scope = self.begin_condition_scope(conditions[index]);
 
-            let then_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let then_entry = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let else_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let else_entry = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             if !self.lower_condition(conditions[index], current, then_entry, else_entry)? {
                 self.finish_unreachable_blocks(&[then_entry, else_entry], &source)?;
@@ -163,7 +175,10 @@ impl Lowerer<'_> {
         };
 
         let Some(left) = left.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *left_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *left_id
+            );
         };
 
         let source = self.expression_source(id);
@@ -182,9 +197,13 @@ impl Lowerer<'_> {
             };
         }
 
-        let right_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let right_entry = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let ty = self.expression_type(id);
 
@@ -209,7 +228,10 @@ impl Lowerer<'_> {
 
         if let Some(right_block) = right.block {
             let Some(right) = right.value else {
-                panic!("lowering contract violation: MissingOperationResult {value:?}", value = *right_id);
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = *right_id
+                );
             };
 
             self.set_terminator(

@@ -46,7 +46,9 @@ pub(in crate::compilation) fn implementation_requirement(
     let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
         .map_err(|cause| crate::compilation::SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    let substitution = values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
+    let substitution = values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
     let application = values
         .intern_trait_application(TraitApplicationData::new(definition, substitution))
@@ -152,25 +154,34 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
 ) -> Result<ImplementationFulfillments<'binding_context>, FactQueryError> {
     let source = match implementation {
         ImplementationSymbolId::Inherent(id) => {
-            binding_context.symbols().inherent_implementation(id).map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            })
+            binding_context
+                .symbols()
+                .inherent_implementation(id)
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                })
         }
         ImplementationSymbolId::UnnamedTrait(id) => {
-            binding_context.symbols().unnamed_trait_implementation(id).map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            })
+            binding_context
+                .symbols()
+                .unnamed_trait_implementation(id)
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                })
         }
         ImplementationSymbolId::NamedTrait(id) => {
-            binding_context.symbols().named_trait_implementation(id).map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            })
+            binding_context
+                .symbols()
+                .named_trait_implementation(id)
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                })
         }
     };
 
@@ -180,29 +191,30 @@ pub(in crate::compilation) fn implementation_fulfillments<'binding_context>(
 
     let imported = binding_context.imported_symbols().map_err(binding_query_error)?;
 
-    let imported = match implementation {
-        ImplementationSymbolId::Inherent(id) => {
-            imported.and_then(|symbols| symbols.inherent_implementation(id)).map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            })
-        }
-        ImplementationSymbolId::UnnamedTrait(id) => imported
-            .and_then(|symbols| symbols.unnamed_trait_implementation(id))
-            .map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            }),
-        ImplementationSymbolId::NamedTrait(id) => imported
-            .and_then(|symbols| symbols.named_trait_implementation(id))
-            .map(|symbol| ImplementationFulfillments {
-                callables: symbol.callable_fulfillments(),
-                types: symbol.type_fulfillments(),
-                constants: symbol.constant_fulfillments(),
-            }),
-    };
+    let imported =
+        match implementation {
+            ImplementationSymbolId::Inherent(id) => imported
+                .and_then(|symbols| symbols.inherent_implementation(id))
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                }),
+            ImplementationSymbolId::UnnamedTrait(id) => imported
+                .and_then(|symbols| symbols.unnamed_trait_implementation(id))
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                }),
+            ImplementationSymbolId::NamedTrait(id) => imported
+                .and_then(|symbols| symbols.named_trait_implementation(id))
+                .map(|symbol| ImplementationFulfillments {
+                    callables: symbol.callable_fulfillments(),
+                    types: symbol.type_fulfillments(),
+                    constants: symbol.constant_fulfillments(),
+                }),
+        };
 
     imported.ok_or_else(|| {
         crate::compilation::SemanticQueryFailure::contract(
@@ -325,7 +337,9 @@ pub(in crate::compilation) fn instantiate_implementation_member(
         .iter()
         .map(|parameter| match member_substitution.argument_for(*parameter) {
             Some(argument) => Ok(argument),
-            None => values.intern_generic_parameter_argument(*parameter).map_err(FactQueryError::SemanticValueStore),
+            None => values
+                .intern_generic_parameter_argument(*parameter)
+                .map_err(FactQueryError::SemanticValueStore),
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -339,7 +353,9 @@ pub(in crate::compilation) fn instantiate_implementation_member(
         cause,
     })?;
 
-    let substitution = values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
+    let substitution = values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
     callable_instance(values, selected.definition().symbol(), [selected.substitution(), substitution])
 }
@@ -396,14 +412,21 @@ pub(in crate::compilation) fn implementation_constant_instance(
                 return Ok(None);
             }
 
-            (bray_symbols::AnyConstantDefinitionId::TraitMember(member), vec![trait_substitution])
+            (
+                bray_symbols::AnyConstantDefinitionId::TraitMember(member),
+                vec![trait_substitution],
+            )
         }
     };
 
     let substitution =
         crate::compilation::substitution::substitution_for_owner(values, definition.into_any(), substitutions)?;
 
-    Ok(Some(bray_symbols::ConstantInstanceKey::new(definition, substitution, Some(witness))))
+    Ok(Some(bray_symbols::ConstantInstanceKey::new(
+        definition,
+        substitution,
+        Some(witness),
+    )))
 }
 
 fn fulfillment_name<'binding_context>(

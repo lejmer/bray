@@ -57,7 +57,10 @@ impl ExecutionCondition {
 
     /// Observes a checked constant value without introducing storage identity or authority.
     pub fn from_constant(values: &bray_symbols::SemanticValueStore, value: bray_symbols::ConstantValueId) -> Self {
-        let borrowed = matches!(values.constant_value_data(value).kind(), bray_symbols::ConstantValueKind::Borrowed(_));
+        let borrowed = matches!(
+            values.constant_value_data(value).kind(),
+            bray_symbols::ConstantValueKind::Borrowed(_)
+        );
 
         let value = values.shared_constant_value_data(values.observed_constant_value(value));
 
@@ -177,7 +180,10 @@ impl ExecutionCondition {
             return None;
         };
 
-        if !matches!((operator, holds), (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)) {
+        if !matches!(
+            (operator, holds),
+            (BoundOperator::Equal, true) | (BoundOperator::NotEqual, false)
+        ) {
             return None;
         }
 
@@ -240,8 +246,10 @@ impl ExecutionCondition {
             K::Unknown => ExecutionCondition::unknown(),
             K::Projection(bray_bound_tree::StorageProjection::NullableValue, value) => {
                 if let Some(snapshot) = self.nullable_payload_snapshot()
-                    && (matches!(snapshot.kind(), K::Projection(bray_bound_tree::StorageProjection::NullableValue, _))
-                        || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue)))
+                    && (matches!(
+                        snapshot.kind(),
+                        K::Projection(bray_bound_tree::StorageProjection::NullableValue, _)
+                    ) || matches!(snapshot.kind(), K::Input(name) if name.projections.last() == Some(&bray_bound_tree::StorageProjection::NullableValue)))
                 {
                     return snapshot.clone().present();
                 }
@@ -394,14 +402,19 @@ impl ExecutionCondition {
             K::Constructed(base, previous) => {
                 // Compose existing immutable snapshots once. Later fields replace
                 // earlier contents while preserving untouched components.
-                let fields =
-                    previous.iter().chain(fields.iter()).cloned().collect::<std::collections::BTreeMap<_, _>>();
+                let fields = previous
+                    .iter()
+                    .chain(fields.iter())
+                    .cloned()
+                    .collect::<std::collections::BTreeMap<_, _>>();
 
                 Self::constructed(base.as_ref().clone(), fields.into_iter().collect())
             }
-            K::Observation { owner, contents, kind } => {
-                Self::observation(owner.as_ref().clone(), Self::constructed(contents.as_ref().clone(), fields), *kind)
-            }
+            K::Observation { owner, contents, kind } => Self::observation(
+                owner.as_ref().clone(),
+                Self::constructed(contents.as_ref().clone(), fields),
+                *kind,
+            ),
             K::Borrowed(contents) => Self::reference_value(
                 ExecutionCondition::new(K::Borrowed(Arc::clone(contents))),
                 Self::constructed(contents.as_ref().clone(), fields),
@@ -595,15 +608,18 @@ impl ExecutionCondition {
     pub(crate) fn joined_source(&self) -> Option<(&Self, &Self)> {
         let (owner, contents) = self.storage_contents()?;
 
-        contents.observations().any(|value| matches!(value.kind(), K::Joined(..))).then(|| {
-            (
-                contents,
-                match owner.kind() {
-                    K::PostState(_, source) => source,
-                    _ => owner,
-                },
-            )
-        })
+        contents
+            .observations()
+            .any(|value| matches!(value.kind(), K::Joined(..)))
+            .then(|| {
+                (
+                    contents,
+                    match owner.kind() {
+                        K::PostState(_, source) => source,
+                        _ => owner,
+                    },
+                )
+            })
     }
 
     /// The immutable data retained by a scalar copy, independent of its source slot.
@@ -670,9 +686,11 @@ impl ExecutionCondition {
         }
 
         match self.kind() {
-            K::DeferredValue { value, frame } => {
-                value.as_ref().clone().argument_value(false).with_deferred_value(Arc::clone(frame))
-            }
+            K::DeferredValue { value, frame } => value
+                .as_ref()
+                .clone()
+                .argument_value(false)
+                .with_deferred_value(Arc::clone(frame)),
             K::CapturedValue { value, storage } => {
                 let actual = value.as_ref().clone().argument_value(false);
 
@@ -697,7 +715,10 @@ impl ExecutionCondition {
             K::Predicate(_, _, _) => ExecutionCondition::new(K::Trusted(Arc::new(self))),
             K::Operation(operator, operands) => Self::operation(
                 *operator,
-                operands.iter().map(|operand| operand.clone().requiring_trusted_predicates()).collect(),
+                operands
+                    .iter()
+                    .map(|operand| operand.clone().requiring_trusted_predicates())
+                    .collect(),
             ),
             _ => self,
         }
@@ -746,7 +767,9 @@ impl ExecutionCondition {
         }
 
         if let K::Observation { contents, kind: ObservationKind::Reference, .. } = argument.kind()
-            && (contents.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Owned)
+            && (contents
+                .ownership_identity()
+                .is_some_and(|(role, _)| role == ObservationKind::Owned)
                 || contents.is_reference_computation())
         {
             // Retain the actual referent or checked reference computation.
@@ -810,7 +833,9 @@ impl ExecutionCondition {
         }
 
         if let (K::Constructed(_, fields), StorageProjection::ElementFromEnd(index)) = (self.kind(), projection) {
-            let Some(index) = u32::try_from(fields.len()).ok().and_then(|length| length.checked_sub(index.raw() + 1))
+            let Some(index) = u32::try_from(fields.len())
+                .ok()
+                .and_then(|length| length.checked_sub(index.raw() + 1))
             else {
                 return ExecutionCondition::unknown();
             };
@@ -862,7 +887,10 @@ impl ExecutionCondition {
                     .find(|(field, _)| *field == StorageProjection::NullableValue)
                     .map(|(_, value)| value.clone().project(projection))
                     .unwrap_or_else(|| {
-                        base.as_ref().clone().project(StorageProjection::NullableValue).project(projection)
+                        base.as_ref()
+                            .clone()
+                            .project(StorageProjection::NullableValue)
+                            .project(projection)
                     })
             }
             K::Constructed(base, fields) => fields
@@ -948,7 +976,9 @@ impl ExecutionCondition {
         match (operator, operands.as_ref()) {
             (BoundOperator::LogicalNot, [operand]) => terms.contains(operand),
             (BoundOperator::NotEqual, [_, _]) => terms.contains(&ExecutionCondition::new(K::Operation(
-                operator.equality_complement().expect("inequality has an exact equality complement"),
+                operator
+                    .equality_complement()
+                    .expect("inequality has an exact equality complement"),
                 operands.clone(),
             ))),
             _ => false,
@@ -1036,8 +1066,10 @@ impl ExecutionCondition {
             }
         }
 
-        if !matches!(operator, BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
-            && operands.iter().any(Self::contains_unknown)
+        if !matches!(
+            operator,
+            BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
+        ) && operands.iter().any(Self::contains_unknown)
         {
             return Self::unknown();
         }
@@ -1185,15 +1217,20 @@ mod tests {
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let original = owner.clone().project(field);
         let replacement = ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(2))));
-        let template = ExecutionCondition::new(K::Input(root.clone())).project(field).descriptor(Kind::Value);
+
+        let template = ExecutionCondition::new(K::Input(root.clone()))
+            .project(field)
+            .descriptor(Kind::Value);
 
         for current in [original.clone(), replacement.clone()] {
             let contents = ExecutionCondition::constructed(owner.clone(), [(field, current.clone())].into());
             let actual = ExecutionCondition::reference_value(owner.clone().borrowed(), contents);
             let inputs: std::collections::BTreeMap<_, _> = [(root.clone(), actual)].into();
 
-            let observed = template
-                .substitute(&|place| place.value_in(&inputs).expect("selected input"), &ExecutionCondition::unknown());
+            let observed = template.substitute(
+                &|place| place.value_in(&inputs).expect("selected input"),
+                &ExecutionCondition::unknown(),
+            );
 
             assert_eq!(observed, current.descriptor(Kind::Value));
             assert_eq!(observed == original.descriptor(Kind::Value), current == original);
@@ -1215,7 +1252,10 @@ mod tests {
             for actual in [view, copied.clone(), copied.borrowed()] {
                 let observed = template.substitute(&|_| actual.clone(), &ExecutionCondition::unknown());
 
-                assert_eq!(observed, owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference));
+                assert_eq!(
+                    observed,
+                    owner.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference)
+                );
 
                 assert_eq!(
                     observed.descriptor(crate::execution_guarantees::ExecutionDescriptorKind::Reference),
@@ -1250,7 +1290,11 @@ mod tests {
         let contents = [(owner.clone(), input(2))].into();
         let identities = [(owner.clone(), input(4))].into();
 
-        assert_eq!(observed.with_equalities(&contents), observed, "equal data cannot equate descriptor identities");
+        assert_eq!(
+            observed.with_equalities(&contents),
+            observed,
+            "equal data cannot equate descriptor identities"
+        );
 
         assert_eq!(
             observed.with_joined_values(&contents, &Default::default()),
@@ -1273,9 +1317,10 @@ mod tests {
         let input = |ordinal| ExecutionCondition::new(K::Input(ValueName::argument(SymbolOrdinal::new(ordinal))));
         let predicate = ExecutionCondition::new(K::Trusted(Arc::new(input(2))));
 
-        for (operator, opposite) in
-            [(BoundOperator::Equal, BoundOperator::NotEqual), (BoundOperator::NotEqual, BoundOperator::Equal)]
-        {
+        for (operator, opposite) in [
+            (BoundOperator::Equal, BoundOperator::NotEqual),
+            (BoundOperator::NotEqual, BoundOperator::Equal),
+        ] {
             let compare = |operator| ExecutionCondition::operation(operator, vec![input(0), input(1)]);
 
             let premise = ExecutionCondition::operation(
@@ -1312,7 +1357,10 @@ mod tests {
         let qualify = |clause| {
             ExecutionCondition::operation(
                 BoundOperator::LogicalOr,
-                vec![ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]), clause],
+                vec![
+                    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
+                    clause,
+                ],
             )
         };
 
@@ -1326,7 +1374,10 @@ mod tests {
 
         for guard_value in [false, true] {
             for predicate_value in [false, true] {
-                let facts = BTreeSet::from([(guard.clone(), guard_value), (predicate.clone(), predicate_value)]);
+                let facts = BTreeSet::from([
+                    (guard.clone(), guard_value),
+                    (predicate.clone(), predicate_value),
+                ]);
 
                 assert_eq!(repeated.prove(&facts), Some(!guard_value || predicate_value));
             }
@@ -1373,9 +1424,10 @@ mod tests {
         for operator in [BoundOperator::LogicalAnd, BoundOperator::LogicalOr] {
             let absorbing = ExecutionCondition::boolean(operator == BoundOperator::LogicalOr);
 
-            for (positive, negative) in
-                [(input(0), negate(input(0))), (compare(BoundOperator::Equal), compare(BoundOperator::NotEqual))]
-            {
+            for (positive, negative) in [
+                (input(0), negate(input(0))),
+                (compare(BoundOperator::Equal), compare(BoundOperator::NotEqual)),
+            ] {
                 assert_eq!(
                     ExecutionCondition::operation(operator, vec![positive.clone(), trusted.clone(), negative.clone(),]),
                     absorbing
@@ -1384,7 +1436,10 @@ mod tests {
                 assert_eq!(
                     ExecutionCondition::operation(
                         operator,
-                        vec![negative, ExecutionCondition::operation(operator, vec![trusted.clone(), positive]),]
+                        vec![
+                            negative,
+                            ExecutionCondition::operation(operator, vec![trusted.clone(), positive]),
+                        ]
                     ),
                     absorbing
                 );
@@ -1397,7 +1452,10 @@ mod tests {
                 (compare(BoundOperator::Less), compare(BoundOperator::GreaterEqual)),
             ] {
                 assert!(
-                    !matches!(ExecutionCondition::operation(operator, vec![positive, negative]).kind(), K::Boolean(_)),
+                    !matches!(
+                        ExecutionCondition::operation(operator, vec![positive, negative]).kind(),
+                        K::Boolean(_)
+                    ),
                     "qualified, unknown and unordered pairs need evidence"
                 );
             }
@@ -1425,7 +1483,11 @@ mod tests {
 
         let loan = data.borrowed().project(StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
-        assert_eq!(loan.ownership_identity().map(|(role, _)| role), Some(ObservationKind::Reference));
+        assert_eq!(
+            loan.ownership_identity().map(|(role, _)| role),
+            Some(ObservationKind::Reference)
+        );
+
         assert!(!child.is_owned_projection_of(&loan));
         assert_eq!(loan.into_referent(), child);
 
@@ -1463,7 +1525,10 @@ mod tests {
         assert_ne!(before, after);
 
         assert_eq!(
-            before.into_referent().project(StorageProjection::NullableValue).matches_variant(variant),
+            before
+                .into_referent()
+                .project(StorageProjection::NullableValue)
+                .matches_variant(variant),
             ExecutionCondition::boolean(true)
         );
     }

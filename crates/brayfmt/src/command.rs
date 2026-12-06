@@ -53,8 +53,9 @@ fn run_with_io(
         FormatMode::Write
     };
 
-    let worker_count =
-        cli.cpu_count.unwrap_or_else(|| std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN));
+    let worker_count = cli
+        .cpu_count
+        .unwrap_or_else(|| std::thread::available_parallelism().unwrap_or(NonZeroUsize::MIN));
 
     let (diagnostics, formatted) = if cli.files.as_slice() == [PathBuf::from("-")] {
         let mut bytes = Vec::new();
@@ -89,7 +90,9 @@ fn write_result(
         return ExitCode::FAILURE;
     }
 
-    exit_code_from_diagnostics(&DiagnosticBag::merged_all(diagnostics.iter().map(|(diagnostics, _)| diagnostics)))
+    exit_code_from_diagnostics(&DiagnosticBag::merged_all(
+        diagnostics.iter().map(|(diagnostics, _)| diagnostics),
+    ))
 }
 
 fn write_clap_error(error: clap::Error, stdout: &mut impl Write, stderr: &mut impl Write) -> ExitCode {
@@ -235,7 +238,10 @@ func main()
         assert_eq!(exit_code, ExitCode::FAILURE);
         assert_syntax_errors_reported(&stderr, broken.path());
 
-        assert!(stderr.contains(&format!("source needs formatting: {}", unformatted.path().display())), "{stderr}");
+        assert!(
+            stderr.contains(&format!("source needs formatting: {}", unformatted.path().display())),
+            "{stderr}"
+        );
 
         assert_eq!(read(broken.path()), SOURCE_WITH_SYNTAX_ERRORS);
         assert_eq!(read(unformatted.path()), b"module unformatted;");
@@ -273,11 +279,18 @@ func main()
 
         let exit_code = run_with_io(arguments, &mut input, &mut stdout, &mut stderr);
 
-        (exit_code, String::from_utf8_lossy(&stdout).into_owned(), String::from_utf8_lossy(&stderr).into_owned())
+        (
+            exit_code,
+            String::from_utf8_lossy(&stdout).into_owned(),
+            String::from_utf8_lossy(&stderr).into_owned(),
+        )
     }
 
     fn assert_syntax_errors_reported(stderr: &str, path: &Path) {
-        assert!(stderr.contains(&format!("has syntax errors and was not formatted: {}", path.display())), "{stderr}");
+        assert!(
+            stderr.contains(&format!("has syntax errors and was not formatted: {}", path.display())),
+            "{stderr}"
+        );
 
         assert!(stderr.contains(&format!("{}:1:38", path.display())), "{stderr}");
     }

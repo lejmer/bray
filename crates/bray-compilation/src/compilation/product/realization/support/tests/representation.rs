@@ -34,7 +34,9 @@ fn nullable_and_union_codegen_use_checked_payload_layouts() {
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let nullable = values.intern_type(TypeData::Nullable(union)).expect("nullable union type must intern");
+    let nullable = values
+        .intern_type(TypeData::Nullable(union))
+        .expect("nullable union type must intern");
 
     let mut mappings = BTreeMap::new();
     let mut pending = BTreeSet::new();
@@ -70,8 +72,9 @@ fn compiler_known_pointers_retain_their_semantic_pointee_and_address_space() {
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let element =
-        compilation.compiler_known_type(RepresentationRole::ScalarU8).expect("byte representation must resolve");
+    let element = compilation
+        .compiler_known_type(RepresentationRole::ScalarU8)
+        .expect("byte representation must resolve");
 
     let pointer = |role| {
         compilation
@@ -126,7 +129,10 @@ fn panic_report_semantic_layout_matches_the_native_report() {
 
     assert_eq!(layout.size(), std::mem::size_of::<bray_runtime_abi::NativePanicReport>() as u64);
 
-    assert_eq!(layout.alignment().get(), std::mem::align_of::<bray_runtime_abi::NativePanicReport>() as u64);
+    assert_eq!(
+        layout.alignment().get(),
+        std::mem::align_of::<bray_runtime_abi::NativePanicReport>() as u64
+    );
 }
 
 #[test]
@@ -134,7 +140,9 @@ fn sized_boxes_preserve_the_storage_policy_representation() {
     let compilation = compilation("module app;");
     let target = baseline_codegen_target();
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let scalar = compilation
         .compiler_known_type(RepresentationRole::ScalarI64)
@@ -170,8 +178,9 @@ fn unsized_subjects_receive_layout_only_at_indirection_boundaries() {
 
     let owned_slice = intern_type(values, TypeData::OwnedIndirection { storage: scalar, target: slice });
 
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let marker = symbols
         .traits()
@@ -208,7 +217,10 @@ fn unsized_subjects_receive_layout_only_at_indirection_boundaries() {
     for boundary in [borrowed_slice, owned_slice, borrowed_view, owned_view] {
         let mapping = &mappings[&boundary];
 
-        assert_eq!(mapping.layout().map(TargetValueLayout::size), Some(pointer_layout(&target).size() * 2));
+        assert_eq!(
+            mapping.layout().map(TargetValueLayout::size),
+            Some(pointer_layout(&target).size() * 2)
+        );
 
         assert!(matches!(
             mapping.kind(),
@@ -248,7 +260,10 @@ fn special_values_use_component_and_metadata_layouts() {
     };
 
     assert_eq!(
-        complex_fields.iter().map(|field| (field.ty(), field.offset_bytes())).collect::<Vec<_>>(),
+        complex_fields
+            .iter()
+            .map(|field| (field.ty(), field.offset_bytes()))
+            .collect::<Vec<_>>(),
         [(real, 0), (real, 8)]
     );
 
@@ -258,11 +273,17 @@ fn special_values_use_component_and_metadata_layouts() {
         panic!("nullable values must map to state and payload");
     };
 
-    assert_eq!(nullable_fields.iter().map(CodegenFieldLayout::offset_bytes).collect::<Vec<_>>(), [0, 4]);
+    assert_eq!(
+        nullable_fields.iter().map(CodegenFieldLayout::offset_bytes).collect::<Vec<_>>(),
+        [0, 4]
+    );
 
     assert_eq!(mappings[&nullable].layout().map(TargetValueLayout::size), Some(8));
 
-    assert_eq!(mappings[&generator].layout().map(TargetValueLayout::size), Some(pointer_layout(&target).size() * 3));
+    assert_eq!(
+        mappings[&generator].layout().map(TargetValueLayout::size),
+        Some(pointer_layout(&target).size() * 3)
+    );
 }
 
 #[test]
@@ -279,8 +300,9 @@ fn union_realization_uses_checked_tags_and_payload_layouts() {
 
     let target = baseline_codegen_target();
 
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let union = symbols
         .unions()
@@ -303,14 +325,23 @@ fn union_realization_uses_checked_tags_and_payload_layouts() {
     };
 
     assert_eq!(
-        variants.iter().map(|variant| variant.tag().and_then(|tag| tag.to_u64())).collect::<Vec<_>>(),
+        variants
+            .iter()
+            .map(|variant| variant.tag().and_then(|tag| tag.to_u64()))
+            .collect::<Vec<_>>(),
         [Some(0), Some(1), Some(2)]
     );
 
     assert_eq!(
         variants
             .iter()
-            .map(|variant| { variant.fields().iter().map(CodegenFieldLayout::offset_bytes).collect::<Vec<_>>() })
+            .map(|variant| {
+                variant
+                    .fields()
+                    .iter()
+                    .map(CodegenFieldLayout::offset_bytes)
+                    .collect::<Vec<_>>()
+            })
             .collect::<Vec<_>>(),
         [vec![], vec![8], vec![8, 16]]
     );
@@ -335,9 +366,13 @@ fn empty_acquisition_permit_does_not_enlarge_guard_layout() {
 
     let target = baseline_codegen_target();
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let source_type = |name: &str| {
         let symbol = symbols
@@ -345,7 +380,9 @@ fn empty_acquisition_permit_does_not_enlarge_guard_layout() {
             .iter()
             .find(|symbol| {
                 symbol.origin() == SymbolOrigin::Source
-                    && symbols.member_name(symbol.id().into()).is_some_and(|actual| actual.as_str() == name)
+                    && symbols
+                        .member_name(symbol.id().into())
+                        .is_some_and(|actual| actual.as_str() == name)
             })
             .expect("fixture declares named type");
 
@@ -373,12 +410,23 @@ fn empty_acquisition_permit_does_not_enlarge_guard_layout() {
 fn exact_integer_storage_layout_excludes_allocation_padding() {
     let compilation = compilation("module app;");
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     for native in bray_target::NativeTarget::ALL {
         let target = bray_codegen::CodegenTarget::for_native(native);
 
-        for (width, bytes) in [(1, 1), (7, 1), (9, 2), (17, 3), (33, 5), (65, 9), (129, 17), (257, 33)] {
+        for (width, bytes) in [
+            (1, 1),
+            (7, 1),
+            (9, 2),
+            (17, 3),
+            (33, 5),
+            (65, 9),
+            (129, 17),
+            (257, 33),
+        ] {
             for signed in [false, true] {
                 let bits = std::num::NonZeroU16::new(width).expect("fixture non zero u16 must be valid");
 

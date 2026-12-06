@@ -71,7 +71,9 @@ impl ImplementationStorage {
     }
 
     pub(super) fn authenticated(&self, encoded: usize, decoded: u64, compressed: bool) {
-        self.counters.payload_bytes_hashed.fetch_add(encoded as u64 + decoded, Ordering::Relaxed);
+        self.counters
+            .payload_bytes_hashed
+            .fetch_add(encoded as u64 + decoded, Ordering::Relaxed);
 
         if compressed {
             self.counters.bytes_decompressed.fetch_add(decoded, Ordering::Relaxed);
@@ -166,8 +168,10 @@ impl ImplementationStorage {
 
         self.verify_length()?;
 
-        let actual_metadata =
-            *metadata.expect("validated artifact storage contains a complete header").finalize().as_bytes();
+        let actual_metadata = *metadata
+            .expect("validated artifact storage contains a complete header")
+            .finalize()
+            .as_bytes();
 
         if actual_metadata != metadata_digest {
             return Err(InterfaceValidationError::ArtifactHashMismatch {
@@ -237,11 +241,13 @@ impl ImplementationStorage {
             StorageSource::File { path, file, .. } => {
                 let mut bytes = Vec::new();
 
-                bytes.try_reserve_exact(range.len()).map_err(|_| InterfaceValidationError::AllocationUnavailable {
-                    context: crate::InterfaceValidationContext::Artifact,
-                    field: crate::InterfaceValidationField::RecordPayload,
-                    requested: range.len() as u64,
-                })?;
+                bytes
+                    .try_reserve_exact(range.len())
+                    .map_err(|_| InterfaceValidationError::AllocationUnavailable {
+                        context: crate::InterfaceValidationContext::Artifact,
+                        field: crate::InterfaceValidationField::RecordPayload,
+                        requested: range.len() as u64,
+                    })?;
 
                 bytes.resize(range.len(), 0);
 

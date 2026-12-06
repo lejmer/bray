@@ -66,7 +66,13 @@ mod tests {
                 for stride in [0, 1, 8, u64::MAX] {
                     let limit = allocation_count_limit(prefix, stride, maximum);
 
-                    for count in [0, 1, maximum, limit.unwrap_or(0), limit.unwrap_or(0).saturating_add(1)] {
+                    for count in [
+                        0,
+                        1,
+                        maximum,
+                        limit.unwrap_or(0),
+                        limit.unwrap_or(0).saturating_add(1),
+                    ] {
                         let exact = u128::from(prefix) + u128::from(stride) * u128::from(count);
 
                         assert_eq!(

@@ -417,7 +417,8 @@ where
         source: &SourceSnapshot,
         token: SyntaxToken,
     ) -> BindingQueryResult<NameLookupResult<ResolvedName>, C::UpstreamError> {
-        self.reference_identifier_lookup(context, source, token).map(|(_, result)| result)
+        self.reference_identifier_lookup(context, source, token)
+            .map(|(_, result)| result)
     }
 
     fn reference_identifier_lookup(
@@ -597,7 +598,11 @@ fn bind_path_with_ordinary<Upstream>(
         let components = references.iter().map(NameReference::text).collect::<Vec<_>>();
 
         if !super::dependency::lookup_dependency_declared(symbols, declarations, module, &components, &result) {
-            return Ok(path_lookup(MemberLookupResult::UndeclaredDependency, references, consumed.saturating_sub(1)));
+            return Ok(path_lookup(
+                MemberLookupResult::UndeclaredDependency,
+                references,
+                consumed.saturating_sub(1),
+            ));
         }
     }
 
@@ -759,7 +764,10 @@ mod tests {
             Ok(MemberLookupResult::Found(ResolvedTypeName::Named(_)))
         ));
 
-        assert!(matches!(binder.bind_trait_path(context, &path("Display")), Ok(MemberLookupResult::Found(_))));
+        assert!(matches!(
+            binder.bind_trait_path(context, &path("Display")),
+            Ok(MemberLookupResult::Found(_))
+        ));
 
         assert!(matches!(
             binder.bind_value_path(context, &path("size")),
@@ -927,7 +935,9 @@ mod tests {
 
         assert_eq!(
             binder.bind_value_path(context, &path("value")),
-            Ok(MemberLookupResult::Found(ResolvedValueName::Local(AnyLocalSymbolId::from(local))))
+            Ok(MemberLookupResult::Found(ResolvedValueName::Local(AnyLocalSymbolId::from(
+                local
+            ))))
         );
 
         assert!(finish(binder).diagnostics().is_empty());
@@ -952,10 +962,17 @@ mod tests {
             Ok(MemberLookupResult::Found(ResolvedTypeName::Named(_)))
         ));
 
-        assert!(matches!(binder.bind_type_path(context, &path("Unit")), Ok(MemberLookupResult::NotFound)));
+        assert!(matches!(
+            binder.bind_type_path(context, &path("Unit")),
+            Ok(MemberLookupResult::NotFound)
+        ));
 
         assert_eq!(
-            finish(binder).diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            finish(binder)
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [DiagnosticKind::BindingUnresolvedName]
         );
     }
@@ -975,7 +992,10 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(binder.bind_module_path(context, &path("core.memory")), Ok(MemberLookupResult::Found(_))));
+        assert!(matches!(
+            binder.bind_module_path(context, &path("core.memory")),
+            Ok(MemberLookupResult::Found(_))
+        ));
 
         assert!(matches!(
             binder.bind_value_path(context, &path("core.memory.copy")),
@@ -1026,7 +1046,11 @@ mod tests {
         let result = finish(binder);
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [DiagnosticKind::BindingMalformedName]
         );
     }
@@ -1058,7 +1082,11 @@ mod tests {
         let result = finish(binder);
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [DiagnosticKind::BindingMalformedName]
         );
     }
@@ -1087,15 +1115,30 @@ mod tests {
         let public = PathBindingContext::new(root, module, owner, NameAccess::Public);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert_eq!(binder.bind_type_path(public, &path("Missing")), Ok(MemberLookupResult::NotFound));
+        assert_eq!(
+            binder.bind_type_path(public, &path("Missing")),
+            Ok(MemberLookupResult::NotFound)
+        );
 
-        assert!(matches!(binder.bind_type_path(public, &path("size")), Ok(MemberLookupResult::WrongKind(_))));
+        assert!(matches!(
+            binder.bind_type_path(public, &path("size")),
+            Ok(MemberLookupResult::WrongKind(_))
+        ));
 
-        assert!(matches!(binder.bind_value_path(public, &path("secret")), Ok(MemberLookupResult::Inaccessible(_))));
+        assert!(matches!(
+            binder.bind_value_path(public, &path("secret")),
+            Ok(MemberLookupResult::Inaccessible(_))
+        ));
 
-        assert!(matches!(binder.bind_value_path(public, &path("duplicate")), Ok(MemberLookupResult::Ambiguous(_))));
+        assert!(matches!(
+            binder.bind_value_path(public, &path("duplicate")),
+            Ok(MemberLookupResult::Ambiguous(_))
+        ));
 
-        assert!(matches!(binder.bind_value_path(public, &path("broken")), Ok(MemberLookupResult::Malformed(_))));
+        assert!(matches!(
+            binder.bind_value_path(public, &path("broken")),
+            Ok(MemberLookupResult::Malformed(_))
+        ));
 
         let result = finish(binder);
 
@@ -1119,7 +1162,11 @@ mod tests {
 
         bray_testing::assert_goal_state_diagnostic_kind(&malformed, DiagnosticKind::BindingMalformedName);
 
-        let kinds = result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>();
+        let kinds = result
+            .diagnostics()
+            .iter()
+            .map(|diagnostic| diagnostic.kind())
+            .collect::<Vec<_>>();
 
         assert_eq!(
             kinds,
@@ -1205,7 +1252,10 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(binder.bind_value_path(context, &path("app.Point")), Ok(MemberLookupResult::Ambiguous(_))));
+        assert!(matches!(
+            binder.bind_value_path(context, &path("app.Point")),
+            Ok(MemberLookupResult::Ambiguous(_))
+        ));
 
         assert_eq!(
             bray_testing::diagnostic_at(finish(binder).diagnostics(), 0).kind(),
@@ -1238,9 +1288,15 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Ambiguous(_))));
+        assert!(matches!(
+            binder.bind_module_path(context, &path("foo.bar")),
+            Ok(MemberLookupResult::Ambiguous(_))
+        ));
 
-        assert!(matches!(binder.bind_value_path(context, &path("foo.bar")), Ok(MemberLookupResult::Ambiguous(_))));
+        assert!(matches!(
+            binder.bind_value_path(context, &path("foo.bar")),
+            Ok(MemberLookupResult::Ambiguous(_))
+        ));
     }
 
     #[test]
@@ -1250,7 +1306,13 @@ mod tests {
 
         let binding_context = query_fixture.context();
 
-        assert!(!binding_context.symbols().modules().iter().any(|module| { module.path().segments().eq(["foo"]) }));
+        assert!(
+            !binding_context
+                .symbols()
+                .modules()
+                .iter()
+                .any(|module| { module.path().segments().eq(["foo"]) })
+        );
 
         let unit_fixture = fixture();
         let unit = builder(&unit_fixture, LocalSymbolRegionId::new(43));
@@ -1261,7 +1323,10 @@ mod tests {
         let context = PathBindingContext::new(root, module, owner, NameAccess::Internal);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert_eq!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Found(module)));
+        assert_eq!(
+            binder.bind_module_path(context, &path("foo.bar")),
+            Ok(MemberLookupResult::Found(module))
+        );
 
         assert!(finish(binder).diagnostics().is_empty());
     }
@@ -1300,7 +1365,10 @@ mod tests {
         let context = PathBindingContext::new(root, public_module.id(), owner, NameAccess::Public);
         let mut binder = Binder::new(&binding_context, unit);
 
-        assert!(matches!(binder.bind_module_path(context, &path("foo.bar")), Ok(MemberLookupResult::Inaccessible(_))));
+        assert!(matches!(
+            binder.bind_module_path(context, &path("foo.bar")),
+            Ok(MemberLookupResult::Inaccessible(_))
+        ));
 
         let acknowledged = PathBindingContext::new(root, public_module.id(), owner, NameAccess::Internal);
 
@@ -1310,7 +1378,11 @@ mod tests {
         );
 
         assert_eq!(
-            finish(binder).diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            finish(binder)
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [bray_diagnostics::DiagnosticKind::BindingInaccessibleName]
         );
     }

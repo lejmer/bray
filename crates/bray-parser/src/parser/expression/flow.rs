@@ -121,7 +121,10 @@ mod tests {
 
     #[test]
     fn parser_parses_with_expressions() {
-        let cases = [("with value: Item = source { yield value; }", "with value: Item = source { yield value; }")];
+        let cases = [(
+            "with value: Item = source { yield value; }",
+            "with value: Item = source { yield value; }",
+        )];
 
         assert_expression_cases_to_eof_for_test(&cases);
     }

@@ -30,8 +30,13 @@ pub(super) fn runtime_function_type<'context>(
         let physical = parameter_type(context, target, *kind)?;
 
         if expands_parameter(target, *kind) {
-            parameters
-                .extend(physical.into_struct_type().get_field_types().into_iter().map(BasicMetadataTypeEnum::from));
+            parameters.extend(
+                physical
+                    .into_struct_type()
+                    .get_field_types()
+                    .into_iter()
+                    .map(BasicMetadataTypeEnum::from),
+            );
         } else {
             parameters.push(physical.into());
         }
@@ -128,14 +133,19 @@ fn parameter_type<'context>(
 }
 
 fn parameter_is_indirect(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
-    matches!(kind, RuntimeAbiType::PanicReport | RuntimeAbiType::InactiveFrame | RuntimeAbiType::Configuration)
-        || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
+    matches!(
+        kind,
+        RuntimeAbiType::PanicReport | RuntimeAbiType::InactiveFrame | RuntimeAbiType::Configuration
+    ) || uses_microsoft_x64_abi(target) && aggregate_is_indirect(kind)
 }
 
 fn expands_parameter(target: &CodegenTarget, kind: RuntimeAbiType) -> bool {
     target.machine().architecture() == TargetArchitecture::X86_64
         && !uses_microsoft_x64_abi(target)
-        && !matches!(kind, RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration)
+        && !matches!(
+            kind,
+            RuntimeAbiType::InactiveFrame | RuntimeAbiType::PanicReport | RuntimeAbiType::Configuration
+        )
         && aggregate_is_indirect(kind)
 }
 
@@ -204,9 +214,9 @@ pub(crate) fn invoke_runtime_into<'context>(
 
     let storage = match destination {
         Some(destination) => Some(destination),
-        None => {
-            result.map(|result| crate::translation::allocate_temporary(context, builder, result, name)).transpose()?
-        }
+        None => result
+            .map(|result| crate::translation::allocate_temporary(context, builder, result, name))
+            .transpose()?,
     };
 
     let mut native_arguments = storage.into_iter().map(Into::into).collect::<Vec<_>>();
@@ -252,7 +262,9 @@ pub(crate) fn invoke_runtime_into<'context>(
         }
     }
 
-    let call = builder.build_call(function, &native_arguments, name).map_err(CodegenFailure::backend_library)?;
+    let call = builder
+        .build_call(function, &native_arguments, name)
+        .map_err(CodegenFailure::backend_library)?;
 
     for (location, attribute) in runtime_attributes(context, target, role)? {
         call.add_attribute(location, attribute);
@@ -263,7 +275,10 @@ pub(crate) fn invoke_runtime_into<'context>(
     }
 
     if let (Some(result), Some(storage)) = (result, storage) {
-        return builder.build_load(result, storage, name).map(Some).map_err(CodegenFailure::backend_library);
+        return builder
+            .build_load(result, storage, name)
+            .map(Some)
+            .map_err(CodegenFailure::backend_library);
     }
 
     let Some(value) = call.try_as_basic_value().basic() else {
@@ -337,9 +352,17 @@ mod tests {
 
             let cold = inkwell::attributes::Attribute::get_named_enum_kind_id("cold");
 
-            assert!(constructor.get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold).is_some());
+            assert!(
+                constructor
+                    .get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold)
+                    .is_some()
+            );
 
-            assert!(merge.get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold).is_none());
+            assert!(
+                merge
+                    .get_enum_attribute(inkwell::attributes::AttributeLoc::Function, cold)
+                    .is_none()
+            );
 
             let caller = module.add_function("construct", context.void_type().fn_type(&[], false), None);
 
@@ -353,7 +376,10 @@ mod tests {
                 .parameters()
                 .iter()
                 .map(|kind| {
-                    runtime_value_type(&context, &target, *kind).expect("native parameter type").const_zero().into()
+                    runtime_value_type(&context, &target, *kind)
+                        .expect("native parameter type")
+                        .const_zero()
+                        .into()
                 })
                 .collect::<Vec<_>>();
 
@@ -525,7 +551,10 @@ mod tests {
 
             let mut expected_root_parameters = match native {
                 NativeTarget::X86_64WindowsMsvc => {
-                    vec![context.ptr_type(inkwell::AddressSpace::default()).into(), context.i64_type().into()]
+                    vec![
+                        context.ptr_type(inkwell::AddressSpace::default()).into(),
+                        context.i64_type().into(),
+                    ]
                 }
                 NativeTarget::X86_64LinuxGnu
                 | NativeTarget::X86_64MacOs
@@ -591,8 +620,10 @@ mod tests {
 
             module.verify().unwrap_or_else(|error| panic!("{native:?}: {error}"));
 
-            let extends_bytes =
-                matches!(native, NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs);
+            let extends_bytes = matches!(
+                native,
+                NativeTarget::X86_64LinuxGnu | NativeTarget::X86_64MacOs | NativeTarget::Aarch64MacOs
+            );
 
             let ir = module.print_to_string().to_string();
 
@@ -601,8 +632,10 @@ mod tests {
                     continue;
                 };
 
-                let symbol =
-                    format!("@{}(", role.native_symbol().expect("fixture runtime role must have a native symbol"));
+                let symbol = format!(
+                    "@{}(",
+                    role.native_symbol().expect("fixture runtime role must have a native symbol")
+                );
 
                 if native == NativeTarget::X86_64WindowsMsvc {
                     let name = format!("%{}.argument", role.as_str());
@@ -649,7 +682,11 @@ mod tests {
                     .find(|line| line.contains(" call ") && line.contains(&symbol))
                     .expect("fixture lookup must find its expected value");
 
-                assert_eq!(declaration.matches("zeroext").count(), expected, "{native:?} {role:?} declaration");
+                assert_eq!(
+                    declaration.matches("zeroext").count(),
+                    expected,
+                    "{native:?} {role:?} declaration"
+                );
 
                 assert_eq!(call.matches("zeroext").count(), expected, "{native:?} {role:?} call");
 
@@ -671,7 +708,11 @@ mod tests {
                 };
 
                 for (kind, instruction) in [("declaration", declaration), ("call", call)] {
-                    assert_eq!(instruction.matches("byval(").count(), indirect_values, "{native:?} {role:?} {kind}");
+                    assert_eq!(
+                        instruction.matches("byval(").count(),
+                        indirect_values,
+                        "{native:?} {role:?} {kind}"
+                    );
                 }
             }
         }

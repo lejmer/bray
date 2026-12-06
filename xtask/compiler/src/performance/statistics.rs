@@ -64,15 +64,19 @@ pub(super) fn summarize(
     let maximum_picoseconds = samples_picoseconds[samples_picoseconds.len() - 1];
     let median_picoseconds = median(&samples_picoseconds);
 
-    let mut deviations =
-        samples_picoseconds.iter().map(|sample| sample.abs_diff(median_picoseconds)).collect::<Vec<_>>();
+    let mut deviations = samples_picoseconds
+        .iter()
+        .map(|sample| sample.abs_diff(median_picoseconds))
+        .collect::<Vec<_>>();
 
     deviations.sort_unstable();
 
     let median_absolute_deviation_picoseconds = median(&deviations);
 
-    let median_units_per_second =
-        units.saturating_mul(1_000_000_000_000).checked_div(median_picoseconds.max(1)).unwrap_or(u64::MAX);
+    let median_units_per_second = units
+        .saturating_mul(1_000_000_000_000)
+        .checked_div(median_picoseconds.max(1))
+        .unwrap_or(u64::MAX);
 
     Some(ExecutionStatistics {
         scope: scope.to_owned(),

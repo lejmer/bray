@@ -109,7 +109,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     projections,
                     kind,
                     access_type,
-                } => (reference, true, !projections.is_empty() || !reads.is_empty(), *kind, *access_type, *addressed),
+                } => (
+                    reference,
+                    true,
+                    !projections.is_empty() || !reads.is_empty(),
+                    *kind,
+                    *access_type,
+                    *addressed,
+                ),
             };
 
             let path = storage.subject(subject).map(|(_, path)| path);
@@ -133,7 +140,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 && !addressed
                 && !indirect
                 && subject.projections().contains(&bray_symbols::DependencyProjection::OwnedTarget)
-                && !subject.projections().contains(&bray_symbols::DependencyProjection::AddressTarget);
+                && !subject
+                    .projections()
+                    .contains(&bray_symbols::DependencyProjection::AddressTarget);
 
             let values = self.request.semantic_values();
 
@@ -171,7 +180,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if static_subject
                     && !matches!(subject.subject_root(), bray_symbols::DependencySubjectRoot::StaticInstance(..))
                 {
-                    finish_route(self.static_route_targets(memory, subject, static_backing, indirect)?, continuation)
+                    finish_route(
+                        self.static_route_targets(memory, subject, static_backing, indirect)?,
+                        continuation,
+                    )
                 } else {
                     resolve_subject(path, indirect, continuation)
                 }
@@ -241,7 +253,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let value = entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(ordinal)));
 
-            value.and_then(|value| self.evaluated_element(value)).unwrap_or(StorageProjection::AnyElement)
+            value
+                .and_then(|value| self.evaluated_element(value))
+                .unwrap_or(StorageProjection::AnyElement)
         }))
     }
 
@@ -331,11 +345,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             inputs.push((root.clone(), bray_base::sorted_unique_shared_slice(rebound)));
         }
 
-        Some(DependencyStorageEffect::Invocation(std::sync::Arc::new(bray_symbols::DependencyEffectInvocation {
-            callable: invocation.callable,
-            requirement: invocation.requirement,
-            inputs: inputs.into(),
-        })))
+        Some(DependencyStorageEffect::Invocation(std::sync::Arc::new(
+            bray_symbols::DependencyEffectInvocation {
+                callable: invocation.callable,
+                requirement: invocation.requirement,
+                inputs: inputs.into(),
+            },
+        )))
     }
 }
 
@@ -353,13 +369,17 @@ fn unresolved_route_effects(
 ) -> Vec<Effect> {
     if kind == DependencyMutationKind::Escape
         && let Some(path) = path
-        && let Some((step, index, _, _)) =
-            path.reads().find(|(_, _, _, kind)| *kind == bray_symbols::DependencyReferenceKind::Address)
+        && let Some((step, index, _, _)) = path
+            .reads()
+            .find(|(_, _, _, kind)| *kind == bray_symbols::DependencyReferenceKind::Address)
         && let Some(reached) = resolve_subject(Some(&path.prefix(index + 1, step + 1)), false, None)
     {
         // Unknown contents below an admitted raw address can publish
         // addresses carried by that region. The outer loan is no new root.
-        return reached.into_iter().map(|target| Effect::bounded(target.footprint, kind, access_type)).collect();
+        return reached
+            .into_iter()
+            .map(|target| Effect::bounded(target.footprint, kind, access_type))
+            .collect();
     }
 
     match kind {

@@ -67,7 +67,11 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
 
     let product = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"committed", None)]);
 
-    let store = product.generation().expect("fixture `generation` call must succeed").store().to_owned();
+    let store = product
+        .generation()
+        .expect("fixture `generation` call must succeed")
+        .store()
+        .to_owned();
 
     let public = output.path().join("application.brayd");
     let extra = output.path().join("unfinished.brayd");
@@ -94,7 +98,9 @@ fn interrupted_publication_recovery_restarts_before_removing_uncommitted_compani
     assert!(journal.exists());
     assert!(extra.exists());
 
-    managed.maintain(crate::StoragePolicy::default(), &never_cancelled).expect("fixture `maintain` call must succeed");
+    managed
+        .maintain(crate::StoragePolicy::default(), &never_cancelled)
+        .expect("fixture `maintain` call must succeed");
 
     assert!(!journal.exists());
     assert!(!extra.exists());
@@ -134,11 +140,18 @@ fn concurrent_product_publishers_leave_one_complete_visible_generation() {
         ]
     });
 
-    assert!(outcomes.iter().all(|outcome| matches!(outcome.status(), EmissionStatus::Complete)));
+    assert!(
+        outcomes
+            .iter()
+            .all(|outcome| matches!(outcome.status(), EmissionStatus::Complete))
+    );
 
     let visible = file_bytes(&output.path().join("application.brayd"));
 
-    assert!(matches!(visible.as_slice(), b"first concurrent product" | b"second concurrent product"));
+    assert!(matches!(
+        visible.as_slice(),
+        b"first concurrent product" | b"second concurrent product"
+    ));
 
     let resolved =
         crate::resolve_published_artifact(output.path(), plan.request().product(), ArtifactKind::DependencyMetadata, 0)

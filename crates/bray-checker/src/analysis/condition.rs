@@ -35,8 +35,9 @@ where
             let completion = self.build_result_branch(expression, branch, entry, join, depth)?;
 
             if let Some(completion) = completion {
-                let completion = scope
-                    .map_or(completion, |scope| self.push_scope_exit(completion, scope.into(), branch.into(), None));
+                let completion = scope.map_or(completion, |scope| {
+                    self.push_scope_exit(completion, scope.into(), branch.into(), None)
+                });
 
                 self.push_edge(completion, join, AnalysisEdgeKind::Sequential, None);
             }
@@ -182,7 +183,9 @@ where
         }
 
         if pattern.is_none()
-            && let Some(value) = self.completion_semantics.and_then(|expressions| expressions.literals().expression(id))
+            && let Some(value) = self
+                .completion_semantics
+                .and_then(|expressions| expressions.literals().expression(id))
         {
             let value = self.request().semantic_values().constant_value_data(value);
 
@@ -243,7 +246,12 @@ where
         let outcome = self.push_block();
         let completed = self.push_block();
 
-        self.push_edge(outcome, completed, destination.1, Some(AnalysisRefinement::Condition { expression, value }));
+        self.push_edge(
+            outcome,
+            completed,
+            destination.1,
+            Some(AnalysisRefinement::Condition { expression, value }),
+        );
 
         self.push_result(completed, expression, AnalysisResultPhase::Completion);
         self.push_edge(completed, destination.0, AnalysisEdgeKind::Sequential, None);

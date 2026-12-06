@@ -173,8 +173,9 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 
     for (ordinal, node) in template.nodes().iter().enumerate() {
         if let CheckedTemplateOperation::Temporary(temporary) = node.operation() {
-            temporary_nodes[usize::try_from(temporary.raw()).expect("checked temporary fits host")]
-                .get_or_insert(CheckedTemplateNodeId::new(u32::try_from(ordinal).expect("checked node fits its ID")));
+            temporary_nodes[usize::try_from(temporary.raw()).expect("checked temporary fits host")].get_or_insert(
+                CheckedTemplateNodeId::new(u32::try_from(ordinal).expect("checked node fits its ID")),
+            );
         }
     }
 
@@ -199,7 +200,11 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
 
     let (block, value) = lowerer.node(entry, result)?;
 
-    assert_eq!(lowerer.builder.operand_type(&value), boolean, "checked runtime predicate returns Boolean");
+    assert_eq!(
+        lowerer.builder.operand_type(&value),
+        boolean,
+        "checked runtime predicate returns Boolean"
+    );
 
     lowerer.terminate(block, MirTerminatorKind::Return { value: Some(value), report: None })?;
 
@@ -237,9 +242,14 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     ) -> Result<MirOperand, C::Error> {
         let operation = self.local_operation(block, operation)?;
 
-        let result = self.builder.push_operation(block, self.source.clone(), operation, Some(ty)).map_err(capacity)?;
+        let result = self
+            .builder
+            .push_operation(block, self.source.clone(), operation, Some(ty))
+            .map_err(capacity)?;
 
-        let value = result.result().expect("value-producing predicate operation retains its SSA result");
+        let value = result
+            .result()
+            .expect("value-producing predicate operation retains its SSA result");
 
         self.value_blocks.insert(value, block);
 

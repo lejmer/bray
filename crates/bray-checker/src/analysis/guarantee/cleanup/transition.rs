@@ -62,11 +62,16 @@ impl<'a> LifecycleInvocation<'a> {
         kind: bray_symbols::DependencyFailureKind,
         selected: Option<usize>,
     ) -> impl Iterator<Item = &'a bray_symbols::CapturedFailureOutcome> + Clone + '_ {
-        self.contract.failure_outcomes().into_iter().flatten().enumerate().filter_map(move |(index, outcome)| {
-            (outcome.covers(kind)
-                && selected.map_or_else(|| self.entry.admits_failure(index), |selected| selected == index))
-            .then_some(outcome)
-        })
+        self.contract
+            .failure_outcomes()
+            .into_iter()
+            .flatten()
+            .enumerate()
+            .filter_map(move |(index, outcome)| {
+                (outcome.covers(kind)
+                    && selected.map_or_else(|| self.entry.admits_failure(index), |selected| selected == index))
+                .then_some(outcome)
+            })
     }
 }
 
@@ -120,7 +125,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         call: &'rows LifecycleInvocation<'_>,
         mutation: StorageMutation,
-    ) -> Vec<(&'rows bray_symbols::DependencySubject, &'rows bray_symbols::CapturedValueTemplate)> {
+    ) -> Vec<(
+        &'rows bray_symbols::DependencySubject,
+        &'rows bray_symbols::CapturedValueTemplate,
+    )> {
         use bray_symbols::DependencySubjectRoot;
 
         match mutation {
@@ -216,7 +224,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         mut observe: Option<&mut Observer<'_>>,
     ) -> bool {
         let operation = point.kind();
-        let flow = self.checked_body.expect("cleanup replay retains its reached storage flow").storage_flow();
+
+        let flow = self
+            .checked_body
+            .expect("cleanup replay retains its reached storage flow")
+            .storage_flow();
 
         match operation {
             AnalysisOperationKind::ScopeExit { scope, exit, phase, .. } => {
@@ -348,8 +360,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             })
             .collect::<Vec<_>>();
 
-        let mut viable =
-            entry.orders().iter().filter(|order| required.iter().all(|access| order.contains(access))).peekable();
+        let mut viable = entry
+            .orders()
+            .iter()
+            .filter(|order| required.iter().all(|access| order.contains(access)))
+            .peekable();
 
         let Some(first) = viable.next() else {
             return false;
@@ -401,8 +416,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let requirements = &self.disposal.requirements;
 
-        for identity in
-            requirements.scope_candidates(scope).rev().filter(|identity| state.initialization.is_live(*identity))
+        for identity in requirements
+            .scope_candidates(scope)
+            .rev()
+            .filter(|identity| state.initialization.is_live(*identity))
         {
             let requirement = requirements.get(identity).expect("scope candidate has a checked requirement");
 
@@ -440,7 +457,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let accesses = match schedule {
             Ok(order) => Some(order.into()),
             Err(access) => {
-                let identity = self.storage.root_identity(access).expect("lifecycle cleanup has a checked root");
+                let identity = self
+                    .storage
+                    .root_identity(access)
+                    .expect("lifecycle cleanup has a checked root");
 
                 assert!(
                     dependencies.is_recovered() || state.recovered,
@@ -597,7 +617,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     let mut completion = None;
 
                     assert!(
-                        mutate(CleanupTransition::Action(state, mutation, CleanupMutation::Recovery, &mut completion,)),
+                        mutate(CleanupTransition::Action(
+                            state,
+                            mutation,
+                            CleanupMutation::Recovery,
+                            &mut completion,
+                        )),
                         "a recovered order has no admitted action"
                     );
                 } else {

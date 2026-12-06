@@ -54,8 +54,9 @@ pub(in crate::compilation) fn symbol_diagnostic_identity(
 
     if let Some(name) = symbols.member_name(symbol)
         && let Some(owner) = symbols.containing_symbol(symbol)
-        && let Some(owner_key) =
-            symbols.symbol_key(owner).or_else(|| imported.and_then(|imported| imported.symbol_key(owner)))
+        && let Some(owner_key) = symbols
+            .symbol_key(owner)
+            .or_else(|| imported.and_then(|imported| imported.symbol_key(owner)))
     {
         return Ok(DiagnosticInterfaceSymbolIdentity::Declaration {
             owner: Box::new(diagnostic_symbol_identity(owner_key)),

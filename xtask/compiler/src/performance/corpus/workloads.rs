@@ -576,7 +576,10 @@ func main() -> Result<unit, std.io.IoError>
 "#,
         expected_output: ExpectedOutput::Empty,
         expected_side_effects: ExpectedSideEffects::None,
-        platform_operations: &["platform.context.working_directory", "platform.path.metadata"],
+        platform_operations: &[
+            "platform.context.working_directory",
+            "platform.path.metadata",
+        ],
         retention: NO_RETENTION_CONTRACT,
         storage: None,
     },
@@ -963,7 +966,10 @@ mod tests {
             );
         }
 
-        for target in [NativeTarget::X86_64WindowsMsvc, NativeTarget::Aarch64WindowsMsvc] {
+        for target in [
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::Aarch64WindowsMsvc,
+        ] {
             assert_eq!(
                 workload.storage_expectation(target),
                 Some(super::StorageExpectation {
@@ -990,10 +996,15 @@ mod tests {
     }
 
     fn workload(identity: &str) -> &super::Workload {
-        WORKLOADS.iter().find(|workload| workload.id == identity).unwrap_or_else(|| panic!("{identity} must exist"))
+        WORKLOADS
+            .iter()
+            .find(|workload| workload.id == identity)
+            .unwrap_or_else(|| panic!("{identity} must exist"))
     }
 
     fn storage(identity: &str) -> super::StorageExpectation {
-        workload(identity).storage.unwrap_or_else(|| panic!("{identity} must define storage work"))
+        workload(identity)
+            .storage
+            .unwrap_or_else(|| panic!("{identity} must define storage work"))
     }
 }

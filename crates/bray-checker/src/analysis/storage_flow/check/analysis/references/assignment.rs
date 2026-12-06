@@ -17,8 +17,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<(&'target Target, bray_symbols::TypeId)> {
         let (target, plan) = target.zip(plan)?;
 
-        let ty =
-            self.storage.access(plan.access()).expect("an assignment target has its checked access").reached_type();
+        let ty = self
+            .storage
+            .access(plan.access())
+            .expect("an assignment target has its checked access")
+            .reached_type();
 
         Some((target, ty))
     }
@@ -44,16 +47,28 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let site = operation.occurrence();
 
-        let operator_result = matches!(operation, AnalysisOperationKind::AssignmentInstall(_))
-            .then(|| self.storage.invocation_result(site).expect("operator has its checked output slot"));
+        let operator_result = matches!(operation, AnalysisOperationKind::AssignmentInstall(_)).then(|| {
+            self.storage
+                .invocation_result(site)
+                .expect("operator has its checked output slot")
+        });
 
         let (owner, place, source) = if let Some(result) = operator_result {
-            let place = self.storage.logical_path(result).expect("operator result has a complete storage path").clone();
+            let place = self
+                .storage
+                .logical_path(result)
+                .expect("operator result has a complete storage path")
+                .clone();
+
             let source = Source::Value(Target::storage(place.clone()));
 
             (site, Some(place), Some(source))
         } else {
-            ((*operand).into(), self.argument_storage(*operand), self.expression_reference(state, *operand))
+            (
+                (*operand).into(),
+                self.argument_storage(*operand),
+                self.expression_reference(state, *operand),
+            )
         };
 
         let roots = self.assignment_escape_regions(state, owner, place, source.as_ref());
@@ -67,11 +82,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     state.memory.weaken_transition(site);
                 }
 
-                let ty = self.storage.access(access).expect("assignment destination is planned").reached_type();
+                let ty = self
+                    .storage
+                    .access(access)
+                    .expect("assignment destination is planned")
+                    .reached_type();
 
                 let projections = if let Some(result) = operator_result {
-                    let source_type =
-                        self.storage.access(result).expect("operator result retains its type").reached_type();
+                    let source_type = self
+                        .storage
+                        .access(result)
+                        .expect("operator result retains its type")
+                        .reached_type();
 
                     crate::storage::nullable_wrapping(self.request.semantic_values(), source_type, ty)
                 } else if assignment.operator() == BoundAssignmentOperator::Assign {
@@ -90,7 +112,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     let (complete, references) = self.input.footprint.reference_shape(ty);
 
                     for destination in destinations {
-                        state.memory.stage_unresolved_value(site, destination, complete, references.iter().copied());
+                        state
+                            .memory
+                            .stage_unresolved_value(site, destination, complete, references.iter().copied());
                     }
                 }
             }
@@ -109,12 +133,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let mut roots = Vec::new();
         let regions = source.and_then(|source| source.regions(&state.memory));
 
-        let kind = source
-            .map_or(bray_symbols::DependencyReferenceKind::Address, |source| source.reference_kind(&state.memory));
+        let kind = source.map_or(bray_symbols::DependencyReferenceKind::Address, |source| {
+            source.reference_kind(&state.memory)
+        });
 
         if regions.is_none()
-            && let Some(regions) =
-                place.as_ref().and_then(|place| self.input.inline_reference_regions(&state.memory, self.storage, place))
+            && let Some(regions) = place
+                .as_ref()
+                .and_then(|place| self.input.inline_reference_regions(&state.memory, self.storage, place))
         {
             return ReachedReferenceRegions::new(regions);
         }

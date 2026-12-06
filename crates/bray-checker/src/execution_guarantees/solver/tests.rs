@@ -31,7 +31,9 @@ fn value(slot: u32) -> Condition {
 }
 
 fn integer(value: i64) -> Condition {
-    literal(ConstantValueKind::Integer(crate::constant::from_big_integer(BigInt::from(value))))
+    literal(ConstantValueKind::Integer(crate::constant::from_big_integer(BigInt::from(
+        value,
+    ))))
 }
 
 fn literal(value: ConstantValueKind) -> Condition {
@@ -112,7 +114,11 @@ fn conditions_follow_from_and_or_and_not() {
     assert_eq!(decide(&[either.clone(), not(a.clone())], &b), Some(true));
     assert_eq!(decide(&[not(either.clone())], &b), Some(false));
     assert_eq!(decide(&[either.clone()], &or([c.clone(), either])), Some(true));
-    assert_eq!(decide(&[or([not(a.clone()), b.clone()]), or([not(b), c.clone()]), a], &c), Some(true));
+
+    assert_eq!(
+        decide(&[or([not(a.clone()), b.clone()]), or([not(b), c.clone()]), a], &c),
+        Some(true)
+    );
 }
 
 #[test]
@@ -148,9 +154,12 @@ fn equal_values_replace_each_other_unless_they_are_real_numbers() {
 fn values_that_equal_the_same_constant_replace_each_other() {
     let text = |value: &str| literal(ConstantValueKind::String(value.into()));
 
-    for (first, constant) in
-        [(SMALL, integer(3)), (LARGE, integer(3)), (OTHER, text("x")), (BOOLEAN, Condition::boolean(true))]
-    {
+    for (first, constant) in [
+        (SMALL, integer(3)),
+        (LARGE, integer(3)),
+        (OTHER, text("x")),
+        (BOOLEAN, Condition::boolean(true)),
+    ] {
         let [a, b] = [first, first + 1].map(value);
 
         let [a_is_constant, b_is_constant] = [&a, &b].map(|value| is(Equal, value, &constant));
@@ -161,8 +170,18 @@ fn values_that_equal_the_same_constant_replace_each_other() {
             "{constant:?}"
         );
 
-        assert_eq!(decide(&[a_is_constant.clone(), holds_for(&a)], &holds_for(&constant)), Some(true), "{constant:?}");
-        assert_eq!(decide(&[a_is_constant, holds_for(&constant)], &holds_for(&a)), Some(true), "{constant:?}");
+        assert_eq!(
+            decide(&[a_is_constant.clone(), holds_for(&a)], &holds_for(&constant)),
+            Some(true),
+            "{constant:?}"
+        );
+
+        assert_eq!(
+            decide(&[a_is_constant, holds_for(&constant)], &holds_for(&a)),
+            Some(true),
+            "{constant:?}"
+        );
+
         assert_eq!(decide(&[holds_for(&a)], &holds_for(&b)), None, "{constant:?}");
     }
 
@@ -170,15 +189,27 @@ fn values_that_equal_the_same_constant_replace_each_other() {
 
     let [flag, other] = [BOOLEAN, BOOLEAN + 1].map(value);
 
-    let between = |value: &Condition| [is(LessEqual, value, &integer(3)), is(GreaterEqual, value, &integer(3))];
+    let between = |value: &Condition| {
+        [
+            is(LessEqual, value, &integer(3)),
+            is(GreaterEqual, value, &integer(3)),
+        ]
+    };
 
     let [quotient, other_quotient] = [&a, &b].map(|value| is(Divide, &c, value));
 
     for (facts, goal) in [
-        (between(&a).into_iter().chain(between(&b)).chain([holds_for(&a)]).collect(), holds_for(&b)),
+        (
+            between(&a).into_iter().chain(between(&b)).chain([holds_for(&a)]).collect(),
+            holds_for(&b),
+        ),
         (vec![flag.clone(), other.clone(), holds_for(&flag)], holds_for(&other)),
         (
-            vec![is(Equal, &quotient, &integer(7)), is(Equal, &a, &integer(3)), is(Equal, &b, &integer(3))],
+            vec![
+                is(Equal, &quotient, &integer(7)),
+                is(Equal, &a, &integer(3)),
+                is(Equal, &b, &integer(3)),
+            ],
             is(Equal, &other_quotient, &integer(7)),
         ),
     ] {
@@ -195,7 +226,14 @@ fn a_union_has_only_one_variant() {
     assert_eq!(decide(&[first.clone()], &second), Some(false));
 
     assert_eq!(
-        decide(&[or([first.clone(), second.clone(), third.clone()]), not(first), not(second)], &third),
+        decide(
+            &[
+                or([first.clone(), second.clone(), third.clone()]),
+                not(first),
+                not(second)
+            ],
+            &third
+        ),
         Some(true)
     );
 }
@@ -204,7 +242,11 @@ fn a_union_has_only_one_variant() {
 fn real_numbers_are_not_always_ordered() {
     let [a, b, c] = [REAL, REAL + 1, REAL + 2].map(value);
 
-    assert_eq!(decide(&[is(Less, &a, &b), is(LessEqual, &b, &c)], &is(Less, &a, &c)), Some(true));
+    assert_eq!(
+        decide(&[is(Less, &a, &b), is(LessEqual, &b, &c)], &is(Less, &a, &c)),
+        Some(true)
+    );
+
     assert_eq!(decide(&[is(LessEqual, &a, &b), is(LessEqual, &b, &c)], &is(Less, &a, &c)), None);
     assert_eq!(decide(&[is(Less, &a, &b)], &is(GreaterEqual, &a, &b)), Some(false));
     assert_eq!(decide(&[not(is(Greater, &a, &b))], &is(LessEqual, &a, &b)), None);
@@ -217,11 +259,26 @@ fn real_numbers_are_not_always_ordered() {
     assert_eq!(decide(&[below(1.0)], &below(2.0)), Some(true));
     assert_eq!(decide(&[below(2.0)], &below(1.0)), None);
     assert_eq!(decide(&[below(1.0)], &is(Less, &number(2.0), &a)), Some(false));
-    assert_eq!(decide(&[is(LessEqual, &a, &number(-0.0))], &is(LessEqual, &a, &number(0.0))), Some(true));
-    assert_eq!(decide(&[is(LessEqual, &a, &number(0.0))], &is(LessEqual, &a, &number(-0.0))), Some(true));
 
     assert_eq!(
-        decide(&[below(-2.0), is(Less, &b, &number(-1.0)), is(Less, &c, &number(0.5))], &below(1.0)),
+        decide(&[is(LessEqual, &a, &number(-0.0))], &is(LessEqual, &a, &number(0.0))),
+        Some(true)
+    );
+
+    assert_eq!(
+        decide(&[is(LessEqual, &a, &number(0.0))], &is(LessEqual, &a, &number(-0.0))),
+        Some(true)
+    );
+
+    assert_eq!(
+        decide(
+            &[
+                below(-2.0),
+                is(Less, &b, &number(-1.0)),
+                is(Less, &c, &number(0.5))
+            ],
+            &below(1.0)
+        ),
         Some(true)
     );
 
@@ -236,14 +293,22 @@ fn integer_comparisons_combine_in_chains() {
     let plus = |value: &Condition, count| is(Add, value, &integer(count));
 
     for (facts, goal, expected) in [
-        (vec![is(Less, &a, &b), is(LessEqual, &plus(&b, 2), &c)], is(LessEqual, &plus(&a, 3), &c), true),
+        (
+            vec![is(Less, &a, &b), is(LessEqual, &plus(&b, 2), &c)],
+            is(LessEqual, &plus(&a, 3), &c),
+            true,
+        ),
         (vec![is(LessEqual, &a, &b), is(NotEqual, &a, &b)], is(Less, &a, &b), true),
         (vec![is(NotEqual, &a, &b)], is(Less, &a, &b), false),
         (vec![not(is(Greater, &a, &b))], is(LessEqual, &a, &b), true),
         (vec![], is(LessEqual, &a, &a), true),
         (vec![], is(GreaterEqual, &a, &integer(0)), true),
         (vec![is(Less, &a, &integer(1))], is(Equal, &a, &integer(0)), true),
-        (vec![or([is(Equal, &a, &integer(1)), is(Equal, &a, &integer(2))])], is(Less, &a, &integer(10)), true),
+        (
+            vec![or([is(Equal, &a, &integer(1)), is(Equal, &a, &integer(2))])],
+            is(Less, &a, &integer(10)),
+            true,
+        ),
     ] {
         assert_eq!(decide(&facts, &goal) == Some(true), expected, "{facts:?} {goal:?}");
     }
@@ -264,41 +329,95 @@ fn arithmetic_goes_level_by_level() {
 
     for (facts, goal, expected) in [
         // Chains and both sides.
-        (vec![is(LessEqual, &b, &c), is(LessEqual, &c, &is(Subtract, &x, &a))], is(LessEqual, &sum, &x), true),
-        (vec![is(LessEqual, &b, &is(Subtract, &x, &c)), is(Equal, &a, &c)], is(LessEqual, &sum, &x), true),
+        (
+            vec![
+                is(LessEqual, &b, &c),
+                is(LessEqual, &c, &is(Subtract, &x, &a)),
+            ],
+            is(LessEqual, &sum, &x),
+            true,
+        ),
+        (
+            vec![is(LessEqual, &b, &is(Subtract, &x, &c)), is(Equal, &a, &c)],
+            is(LessEqual, &sum, &x),
+            true,
+        ),
         (vec![], is(LessEqual, &difference, &a), true),
         (vec![], is(Equal, &is(Subtract, &sum, &b), &a), true),
         (vec![small_a.clone(), up_to(&b, 5)], up_to(&sum, 15), true),
         // Levels.
-        (vec![small_a.clone(), small_b.clone(), small_c.clone()], up_to(&is(Multiply, &product, &c), 1000), true),
+        (
+            vec![small_a.clone(), small_b.clone(), small_c.clone()],
+            up_to(&is(Multiply, &product, &c), 1000),
+            true,
+        ),
         (
             vec![small_a.clone(), small_b.clone(), small_c.clone()],
             up_to(&halved(&is(Multiply, &product, &c)), 500),
             true,
         ),
-        (vec![is(Equal, &x, &product), small_a.clone(), small_b.clone()], up_to(&x, 100), true),
         (
-            vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
+            vec![is(Equal, &x, &product), small_a.clone(), small_b.clone()],
+            up_to(&x, 100),
+            true,
+        ),
+        (
+            vec![
+                is(Equal, &x, &product),
+                small_a.clone(),
+                small_b.clone(),
+                small_c.clone(),
+            ],
             up_to(&is(Multiply, &x, &c), 1000),
             true,
         ),
         (
-            vec![is(Equal, &x, &product), small_a.clone(), small_b.clone(), small_c.clone()],
+            vec![
+                is(Equal, &x, &product),
+                small_a.clone(),
+                small_b.clone(),
+                small_c.clone(),
+            ],
             up_to(&halved(&is(Multiply, &x, &c)), 500),
             false,
         ),
         // Products.
-        (vec![is(LessEqual, &a, &is(Divide, &c, &b)), is(Less, &integer(0), &b)], is(LessEqual, &product, &c), true),
         (
-            vec![or([is(Equal, &b, &integer(0)), is(LessEqual, &a, &is(Divide, &c, &b))])],
+            vec![
+                is(LessEqual, &a, &is(Divide, &c, &b)),
+                is(Less, &integer(0), &b),
+            ],
             is(LessEqual, &product, &c),
             true,
         ),
-        (vec![is(LessEqual, &product, &c), is(Less, &integer(0), &b)], is(LessEqual, &a, &is(Divide, &c, &b)), true),
-        // Conditions that other rules establish.
-        (vec![or([is(Less, &a, &integer(0)), small_a.clone()]), small_b.clone()], up_to(&product, 100), true),
         (
-            vec![small_a, small_b, or([is(Less, &integer(100), &product), up_to(&c, 3)])],
+            vec![or([
+                is(Equal, &b, &integer(0)),
+                is(LessEqual, &a, &is(Divide, &c, &b)),
+            ])],
+            is(LessEqual, &product, &c),
+            true,
+        ),
+        (
+            vec![is(LessEqual, &product, &c), is(Less, &integer(0), &b)],
+            is(LessEqual, &a, &is(Divide, &c, &b)),
+            true,
+        ),
+        // Conditions that other rules establish.
+        (
+            vec![
+                or([is(Less, &a, &integer(0)), small_a.clone()]),
+                small_b.clone(),
+            ],
+            up_to(&product, 100),
+            true,
+        ),
+        (
+            vec![
+                small_a,
+                small_b,
+                or([is(Less, &integer(100), &product), up_to(&c, 3)]),
+            ],
             up_to(&is(Multiply, &c, &c), 9),
             true,
         ),
@@ -313,10 +432,19 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
 
     let promise = or([not(guard.clone()), trusted(claim.clone())]);
 
-    assert_eq!(decide_trusted(&[promise.clone()], &[guard.clone()], &trusted(claim.clone())), Some(true));
+    assert_eq!(
+        decide_trusted(&[promise.clone()], &[guard.clone()], &trusted(claim.clone())),
+        Some(true)
+    );
+
     assert_eq!(decide_trusted(&[promise.clone()], &[guard.clone()], &claim), Some(true));
     assert_eq!(decide_trusted(&[promise.clone()], &[], &trusted(claim.clone())), None);
-    assert_eq!(decide_trusted(&[promise.clone()], &[], &or([promise.clone(), trusted(other.clone())])), Some(true));
+
+    assert_eq!(
+        decide_trusted(&[promise.clone()], &[], &or([promise.clone(), trusted(other.clone())])),
+        Some(true)
+    );
+
     assert_eq!(decide_trusted(&[], &[promise, guard.clone()], &trusted(claim.clone())), None);
     assert_eq!(decide_trusted(&[], &[claim.clone()], &trusted(claim.clone())), None);
     assert_eq!(decide_trusted(&[], &[trusted(claim.clone())], &trusted(claim.clone())), None);
@@ -327,9 +455,19 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
     let guarded =
         |guard: &Condition, value| trusted(Condition::operation(LogicalAnd, vec![guard.clone(), holds_for(value)]));
 
-    let facts = [guard.clone(), other.clone(), holds_for(&guard), holds_for(&other), is(Equal, &a, &b)];
+    let facts = [
+        guard.clone(),
+        other.clone(),
+        holds_for(&guard),
+        holds_for(&other),
+        is(Equal, &a, &b),
+    ];
 
-    assert_eq!(decide_trusted(&[trusted(holds_for(&a))], &facts, &trusted(holds_for(&b))), Some(true));
+    assert_eq!(
+        decide_trusted(&[trusted(holds_for(&a))], &facts, &trusted(holds_for(&b))),
+        Some(true)
+    );
+
     assert_eq!(decide_trusted(&[guarded(&guard, &a)], &facts, &guarded(&guard, &b)), Some(true));
     assert_eq!(decide_trusted(&[guarded(&guard, &a)], &facts, &guarded(&other, &b)), None);
 
@@ -337,13 +475,21 @@ fn only_trusted_evidence_establishes_trusted_conditions() {
     let alias = Condition::value_alias(guard.clone(), other.clone());
     let promise = or([not(other), trusted(claim.clone())]);
 
-    assert_eq!(decide_trusted(&[promise.clone()], &[guard.clone(), alias], &trusted(claim.clone())), Some(true));
+    assert_eq!(
+        decide_trusted(&[promise.clone()], &[guard.clone(), alias], &trusted(claim.clone())),
+        Some(true)
+    );
+
     assert_eq!(decide_trusted(&[promise], &[guard.clone()], &trusted(claim.clone())), None);
 
     // Evidence against a condition must be trusted too.
     let refused = not(Condition::operation(LogicalAnd, vec![guard.clone(), trusted(claim.clone())]));
 
-    assert_eq!(decide_trusted(&[refused.clone()], &[guard.clone()], &trusted(claim.clone())), Some(false));
+    assert_eq!(
+        decide_trusted(&[refused.clone()], &[guard.clone()], &trusted(claim.clone())),
+        Some(false)
+    );
+
     assert_eq!(decide_trusted(&[], &[refused, guard], &trusted(claim)), None);
 }
 
@@ -353,7 +499,11 @@ fn a_promise_can_depend_on_several_guards() {
 
     let guards = Condition::operation(LogicalAnd, vec![first.clone(), second.clone()]);
     let promise = or([not(guards), trusted(claim.clone())]);
-    let required = or([not(first.clone()), or([not(second), trusted(claim.clone())])]);
+
+    let required = or([
+        not(first.clone()),
+        or([not(second), trusted(claim.clone())]),
+    ]);
 
     assert_eq!(decide_trusted(&[promise.clone()], &[], &required), Some(true));
     assert_eq!(decide_trusted(&[promise], &[], &or([not(first), trusted(claim)])), None);
@@ -367,7 +517,11 @@ fn a_copy_has_the_value_of_its_original() {
     let free = |used: &Condition| is(LessEqual, &count, &is(Subtract, &capacity, used));
     let fits = is(LessEqual, &is(Add, &copy, &count), &capacity);
 
-    assert_eq!(decide(&[is(Less, &original, &integer(10))], &is(Less, &copy, &integer(10))), Some(true));
+    assert_eq!(
+        decide(&[is(Less, &original, &integer(10))], &is(Less, &copy, &integer(10))),
+        Some(true)
+    );
+
     assert_eq!(decide(&[free(&original)], &fits), Some(true));
     assert_eq!(decide(&[free(&value(LARGE + 3))], &fits), None);
 }
@@ -379,8 +533,19 @@ fn the_complement_of_an_unsigned_integer_keeps_its_width() {
     let complement = Condition::operation(BitwiseNot, vec![a.clone()]);
 
     assert_eq!(decide(&[], &is(GreaterEqual, &complement, &integer(0))), Some(true));
-    assert_eq!(decide(&[is(LessEqual, &a, &integer(1))], &is(GreaterEqual, &complement, &integer(1022))), Some(true));
-    assert_eq!(decide(&[is(LessEqual, &a, &integer(1))], &is(Equal, &complement, &integer(1023))), None);
+
+    assert_eq!(
+        decide(
+            &[is(LessEqual, &a, &integer(1))],
+            &is(GreaterEqual, &complement, &integer(1022))
+        ),
+        Some(true)
+    );
+
+    assert_eq!(
+        decide(&[is(LessEqual, &a, &integer(1))], &is(Equal, &complement, &integer(1023))),
+        None
+    );
 }
 
 #[test]
@@ -442,7 +607,10 @@ fn calculate(condition: &Condition, values: [i64; 3]) -> Option<i64> {
             .find(|slot| *name == ValueName::slot(SMALL + slot))
             .map(|slot| values[usize::try_from(slot).expect("the slot is small")]),
         K::Operation(operator, operands) => {
-            let operands = operands.iter().map(|operand| calculate(operand, values)).collect::<Option<Vec<_>>>()?;
+            let operands = operands
+                .iter()
+                .map(|operand| calculate(operand, values))
+                .collect::<Option<Vec<_>>>()?;
 
             Some(match (operator, operands.as_slice()) {
                 (Add, [left, right]) => left + right,

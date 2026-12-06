@@ -22,13 +22,14 @@ impl InterfaceSemantics {
         let mut graph = BTreeMap::new();
 
         for (index, contract) in self.callable_contracts.iter().enumerate() {
-            self.validate_execution_contract(contract, surface, &mut graph).map_err(|error| {
-                super::context::semantic_record_error(
-                    error,
-                    crate::InterfaceSemanticRecordKind::CallableContracts,
-                    index,
-                )
-            })?;
+            self.validate_execution_contract(contract, surface, &mut graph)
+                .map_err(|error| {
+                    super::context::semantic_record_error(
+                        error,
+                        crate::InterfaceSemanticRecordKind::CallableContracts,
+                        index,
+                    )
+                })?;
         }
 
         if let Some(((owner, _), failure)) = check_execution_proof_dependencies(&graph).into_iter().next() {
@@ -119,7 +120,11 @@ impl InterfaceSemantics {
             }
         }
 
-        if !execution.evidence.windows(2).all(|pair| pair[0].obligation < pair[1].obligation) {
+        if !execution
+            .evidence
+            .windows(2)
+            .all(|pair| pair[0].obligation < pair[1].obligation)
+        {
             return Err(invalid());
         }
 
@@ -267,8 +272,11 @@ impl InterfaceSemantics {
                         return Err(invalid());
                     }
 
-                    let Some(InterfaceType::Callable(callable)) =
-                        signature.signature().callable_type().to_index().and_then(|index| self.types.get(index))
+                    let Some(InterfaceType::Callable(callable)) = signature
+                        .signature()
+                        .callable_type()
+                        .to_index()
+                        .and_then(|index| self.types.get(index))
                     else {
                         return Err(invalid());
                     };
@@ -296,7 +304,12 @@ impl InterfaceSemantics {
 
         let requirements = precondition_terms(contract);
 
-        for promise in contract.contract.phase_behaviors().phases().flat_map(|behavior| behavior.execution_promises()) {
+        for promise in contract
+            .contract
+            .phase_behaviors()
+            .phases()
+            .flat_map(|behavior| behavior.execution_promises())
+        {
             let mut entry = requirements.clone();
 
             for predicate in promise.entry() {
@@ -326,8 +339,11 @@ impl InterfaceSemantics {
         &self,
         signature: &InterfaceCallableSignature,
     ) -> Result<(), InterfaceValidationError> {
-        let Some(InterfaceType::Callable(callable)) =
-            signature.signature().callable_type().to_index().and_then(|index| self.types.get(index))
+        let Some(InterfaceType::Callable(callable)) = signature
+            .signature()
+            .callable_type()
+            .to_index()
+            .and_then(|index| self.types.get(index))
         else {
             return Err(invalid());
         };
@@ -411,7 +427,11 @@ impl InterfaceSemantics {
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match term.to_index().and_then(|index| self.constant_terms.get(index)).ok_or_else(invalid)? {
+            match term
+                .to_index()
+                .and_then(|index| self.constant_terms.get(index))
+                .ok_or_else(invalid)?
+            {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
                     return if usize::try_from(ordinal.raw()).is_ok_and(|index| index < inputs) {
                         Ok(())
@@ -464,8 +484,10 @@ impl InterfaceSemantics {
                     }
                 }
                 InterfaceConstantTerm::Call { callable, .. } => {
-                    let instance =
-                        callable.to_index().and_then(|index| self.callable_instances.get(index)).ok_or_else(invalid)?;
+                    let instance = callable
+                        .to_index()
+                        .and_then(|index| self.callable_instances.get(index))
+                        .ok_or_else(invalid)?;
 
                     let substitution = instance
                         .substitution()
@@ -538,7 +560,10 @@ impl InterfaceSemantics {
                 return Err(invalid());
             }
 
-            let term = id.to_index().and_then(|index| self.constant_terms.get(index)).ok_or_else(invalid)?;
+            let term = id
+                .to_index()
+                .and_then(|index| self.constant_terms.get(index))
+                .ok_or_else(invalid)?;
 
             pending.push((id, true));
             visit(term, &mut |child| pending.push((child, false)))?;
@@ -556,7 +581,12 @@ impl InterfaceSemantics {
 
 /// Returns the terms a caller establishes before every invocation.
 fn precondition_terms(contract: &InterfaceCallableContract) -> BTreeSet<InterfaceConstantTermId> {
-    contract.contract.invocation_preconditions().iter().filter_map(|clause| clause.predicate()?.condition()).collect()
+    contract
+        .contract
+        .invocation_preconditions()
+        .iter()
+        .filter_map(|clause| clause.predicate()?.condition())
+        .collect()
 }
 
 fn invalid() -> InterfaceValidationError {
@@ -597,7 +627,10 @@ mod tests {
     #[test]
     fn execution_guards_visit_shared_terms_once_and_reject_cycles() {
         let bundle = crate::test_support::package_interface_export_bundle();
-        let mut terms = vec![InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))];
+
+        let mut terms = vec![InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
+            0,
+        ))];
 
         for index in 0..8 {
             let previous = InterfaceConstantTermId::new(index);

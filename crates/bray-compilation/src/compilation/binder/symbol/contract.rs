@@ -359,7 +359,10 @@ fn bind_generic_constraints(
             })
             .collect::<BindingQueryResult<Vec<_>>>()?;
 
-        return Ok(DiagnosticResult::new(GenericConstraintSet::new(constraints), template_diagnostics));
+        return Ok(DiagnosticResult::new(
+            GenericConstraintSet::new(constraints),
+            template_diagnostics,
+        ));
     }
 
     let catalog_sources = if context.symbols.declaration_syntax_anchor(owner).is_none()
@@ -564,7 +567,10 @@ fn bind_callable_contracts(
         )
     })?;
 
-    let body_key = context.compilation().callable_body_key(definition).map_err(super::binding::binder_error)?;
+    let body_key = context
+        .compilation()
+        .callable_body_key(definition)
+        .map_err(super::binding::binder_error)?;
 
     let body_behavior = match &body_key {
         Some(key) => {
@@ -588,12 +594,18 @@ fn bind_callable_contracts(
     let dependency = extend_dependency_contract_with_statics(
         context,
         empty_dependency,
-        body_behavior.as_ref().map_or(&[], |body| body.result().value().static_dependencies()),
+        body_behavior
+            .as_ref()
+            .map_or(&[], |body| body.result().value().static_dependencies()),
     )?;
 
-    let used_capabilities = body_behavior.as_ref().map(|behavior| behavior.result().value().trusted_capability_uses());
+    let used_capabilities = body_behavior
+        .as_ref()
+        .map(|behavior| behavior.result().value().trusted_capability_uses());
 
-    let capability_recovered = body_behavior.as_ref().is_some_and(|behavior| behavior.result().value().is_recovered());
+    let capability_recovered = body_behavior
+        .as_ref()
+        .is_some_and(|behavior| behavior.result().value().is_recovered());
 
     let (mut invocation_behavior, mut deferred_execution_behavior) = callable_phase_behaviors(
         execution,
@@ -619,8 +631,10 @@ fn bind_callable_contracts(
     }
 
     let may_unwind = if let Some(key) = body_key {
-        let unwind =
-            context.compilation().unwind_behavior(key, context.cancellation()).map_err(super::binding::binder_error)?;
+        let unwind = context
+            .compilation()
+            .unwind_behavior(key, context.cancellation())
+            .map_err(super::binding::binder_error)?;
 
         unwind.result().value().may_unwind()
     } else {
@@ -760,16 +774,26 @@ fn callable_phase_behaviors(
     declared_execution_requirements: impl IntoIterator<Item = CallableExecutionRequirement>,
     body: Option<&bray_bound_tree::CheckedBodyBehavior>,
 ) -> (CallablePhaseBehavior, Option<CallablePhaseBehavior>) {
-    let effects = body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::effects).copied();
-
-    let capabilities = body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::capabilities).copied();
-
-    let execution_requirements = declared_execution_requirements
+    let effects = body
         .into_iter()
-        .chain(body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements).copied());
+        .flat_map(bray_bound_tree::CheckedBodyBehavior::effects)
+        .copied();
 
-    let lifecycle_obligations =
-        body.into_iter().flat_map(bray_bound_tree::CheckedBodyBehavior::lifecycle_obligations).copied();
+    let capabilities = body
+        .into_iter()
+        .flat_map(bray_bound_tree::CheckedBodyBehavior::capabilities)
+        .copied();
+
+    let execution_requirements = declared_execution_requirements.into_iter().chain(
+        body.into_iter()
+            .flat_map(bray_bound_tree::CheckedBodyBehavior::execution_requirements)
+            .copied(),
+    );
+
+    let lifecycle_obligations = body
+        .into_iter()
+        .flat_map(bray_bound_tree::CheckedBodyBehavior::lifecycle_obligations)
+        .copied();
 
     let current_run_cancellation = body.map_or_else(
         || {
@@ -812,11 +836,17 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
     let mut declared_by_capability = BTreeMap::<_, BTreeSet<_>>::new();
 
     for capability in declared {
-        declared_by_capability.entry(capability.capability()).or_default().insert(capability.source());
+        declared_by_capability
+            .entry(capability.capability())
+            .or_default()
+            .insert(capability.source());
     }
 
-    let used_by_capability =
-        used.unwrap_or_default().iter().map(|use_| (use_.capability(), use_)).collect::<BTreeMap<_, _>>();
+    let used_by_capability = used
+        .unwrap_or_default()
+        .iter()
+        .map(|use_| (use_.capability(), use_))
+        .collect::<BTreeMap<_, _>>();
 
     let declared = declared_by_capability.keys().copied().collect::<BTreeSet<_>>();
 
@@ -880,7 +910,10 @@ pub(in crate::compilation) fn validate_trusted_capabilities(
     for capability in declared.difference(&used) {
         diagnostics.add(trusted_capability_diagnostic(
             context,
-            declared_by_capability.get(capability).into_iter().flat_map(|origins| origins.iter().copied()),
+            declared_by_capability
+                .get(capability)
+                .into_iter()
+                .flat_map(|origins| origins.iter().copied()),
             anchor,
             DiagnosticKind::CheckingUnusedTrustedCapability,
             *capability,
@@ -910,7 +943,10 @@ fn trusted_capability_diagnostic(
 
     let mut diagnostic = source_diagnostic(anchor, kind)
         .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&name)))
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTrustedCapabilityRequirement, span));
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::InvalidTrustedCapabilityRequirement,
+            span,
+        ));
 
     for origin in origins.into_iter().skip(1) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -931,7 +967,11 @@ fn trusted_capability_origins<'a>(
         .get(&capability)
         .into_iter()
         .flat_map(|origins| origins.iter().copied())
-        .chain(used.get(&capability).into_iter().flat_map(|use_| use_.sources().iter().map(|source| source.syntax())))
+        .chain(
+            used.get(&capability)
+                .into_iter()
+                .flat_map(|use_| use_.sources().iter().map(|source| source.syntax())),
+        )
 }
 
 pub(in crate::compilation) enum ContractClauseSyntax {
@@ -1000,7 +1040,11 @@ fn bind_callable_predicates(
         execution_requirements.extend(checked.execution_requirements);
     }
 
-    assert_eq!(ordinals.len(), checked.predicates.len(), "checked predicate clauses retain source identities");
+    assert_eq!(
+        ordinals.len(),
+        checked.predicates.len(),
+        "checked predicate clauses retain source identities"
+    );
 
     for (predicate, ordinal) in checked.predicates.into_iter().zip(ordinals) {
         predicates.push(CallableContractClause::new(ordinal, kind, predicate));
@@ -1096,7 +1140,10 @@ pub(in crate::compilation) fn contract_entry_predicate(
         contract_clause_key(context, owner.into_any(), entry.unit_syntax())?,
     )?;
 
-    Ok(DiagnosticResult::new(checked.predicates.get(index).copied(), checked.diagnostics))
+    Ok(DiagnosticResult::new(
+        checked.predicates.get(index).copied(),
+        checked.diagnostics,
+    ))
 }
 
 fn contract_clause_key(
@@ -1112,7 +1159,10 @@ fn contract_clause_key(
         )
     })?;
 
-    let source = context.compilation().bound_source(syntax).map_err(super::binding::binder_error)?;
+    let source = context
+        .compilation()
+        .bound_source(syntax)
+        .map_err(super::binding::binder_error)?;
 
     bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source)
         .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))
@@ -1135,7 +1185,11 @@ fn resolve_trait_satisfaction_constraint(
     let (subject, application) =
         resolve_trait_satisfaction_templates(context, subject, application, query_context, diagnostics)?;
 
-    Ok(CheckedConstraint::trait_satisfaction(constraint.ordinal(), subject, application))
+    Ok(CheckedConstraint::trait_satisfaction(
+        constraint.ordinal(),
+        subject,
+        application,
+    ))
 }
 
 fn resolve_type_equality_constraint(
@@ -1192,7 +1246,11 @@ fn resolve_trait_satisfaction_templates(
 ) -> BindingQueryResult<(bray_symbols::TypeId, bray_symbols::TraitApplicationId)> {
     let mut terms = BTreeMap::new();
 
-    for occurrence in subject.constant_expressions().into_iter().chain(application.constant_expressions()) {
+    for occurrence in subject
+        .constant_expressions()
+        .into_iter()
+        .chain(application.constant_expressions())
+    {
         let result = context
             .compilation()
             .embedded_constant_term_with_cancellation(occurrence, context.cancellation())
@@ -1364,7 +1422,9 @@ mod tests {
         assert_eq!(predicates.len(), 1);
 
         let condition = bray_checker::execution_condition_from_type_term(
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+            compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store"),
             predicates[0].condition().expect("fixture `condition` call must succeed"),
             2,
         )
@@ -1380,8 +1440,10 @@ mod tests {
 
         assert!(!matches!(operands[0].kind(), bray_checker::ExecutionConditionKind::Trusted(_)));
 
-        assert!(matches!(operands[1].kind(), bray_checker::ExecutionConditionKind::Trusted(condition)
-            if matches!(condition.as_ref().kind(), bray_checker::ExecutionConditionKind::Predicate(..))));
+        assert!(
+            matches!(operands[1].kind(), bray_checker::ExecutionConditionKind::Trusted(condition)
+            if matches!(condition.as_ref().kind(), bray_checker::ExecutionConditionKind::Predicate(..)))
+        );
     }
 
     #[test]
@@ -1390,11 +1452,19 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "outer");
 
-        assert_eq!(diagnostic_kinds(contracts.diagnostics()), [DiagnosticKind::CheckingUndeclaredTrustedCapability]);
+        assert_eq!(
+            diagnostic_kinds(contracts.diagnostics()),
+            [DiagnosticKind::CheckingUndeclaredTrustedCapability]
+        );
 
         let diagnostic = bray_testing::single_diagnostic(contracts.diagnostics());
 
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("foreign_call"))]);
+        assert_eq!(
+            diagnostic.args(),
+            &[DiagnosticArg::referenced_name(
+                bray_testing::diagnostic_name("foreign_call")
+            )]
+        );
 
         assert!(diagnostic.primary_span().is_some());
 
@@ -1425,7 +1495,10 @@ mod tests {
 
             let contracts = callable_contracts(&compilation, "outer");
 
-            assert_eq!(diagnostic_kinds(contracts.diagnostics()), expected.into_iter().collect::<Vec<_>>());
+            assert_eq!(
+                diagnostic_kinds(contracts.diagnostics()),
+                expected.into_iter().collect::<Vec<_>>()
+            );
         }
     }
 
@@ -1442,7 +1515,10 @@ mod tests {
 
         let contracts = callable_contracts(&compilation, "unused");
 
-        assert_eq!(diagnostic_kinds(contracts.diagnostics()), [DiagnosticKind::CheckingUnusedTrustedCapability]);
+        assert_eq!(
+            diagnostic_kinds(contracts.diagnostics()),
+            [DiagnosticKind::CheckingUnusedTrustedCapability]
+        );
 
         assert_goal_state_diagnostic_kind(contracts.diagnostics(), DiagnosticKind::CheckingUnusedTrustedCapability);
 
@@ -1658,7 +1734,9 @@ mod tests {
         };
 
         assert_eq!(
-            compilation.available_compiler_known_symbols().symbol_implementation(requirement.declaration()),
+            compilation
+                .available_compiler_known_symbols()
+                .symbol_implementation(requirement.declaration()),
             Some(expected)
         );
     }
@@ -1774,7 +1852,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("binder queries must be available: {error:?}"));
 
         binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(CallableSymbolId::from(function)))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(CallableSymbolId::from(
+                function,
+            )))
             .unwrap_or_else(|error| panic!("callable contracts must publish: {error:?}"))
     }
 

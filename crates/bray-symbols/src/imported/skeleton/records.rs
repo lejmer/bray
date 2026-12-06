@@ -182,7 +182,9 @@ macro_rules! push_default_provider {
             return missing_containment($assigned.id);
         };
 
-        $records.$collection.push($record::new_imported($id, $key, container, subject, $backing));
+        $records
+            .$collection
+            .push($record::new_imported($id, $key, container, subject, $backing));
     }};
 }
 
@@ -227,7 +229,9 @@ pub(super) fn build_records(
                     return invalid_record(assigned.id);
                 };
 
-                records.receiver_parameters.push(ReceiverParameterSymbol::new_imported(id, key, owner, backing));
+                records
+                    .receiver_parameters
+                    .push(ReceiverParameterSymbol::new_imported(id, key, owner, backing));
             }
             AnySymbolId::CallableParameterDefaultProvider(id) => {
                 push_default_provider!(

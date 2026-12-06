@@ -158,7 +158,10 @@ impl NativeUnitResolver {
                 if let NativeUnitSummary::LazyArchive { members, imports, .. } = unit.summary() {
                     for (member_index, member) in members.iter().enumerate() {
                         for symbol in member.provided() {
-                            archive_providers.entry(symbol.clone()).or_default().push((unit_index, member_index));
+                            archive_providers
+                                .entry(symbol.clone())
+                                .or_default()
+                                .push((unit_index, member_index));
                         }
                     }
 
@@ -229,13 +232,21 @@ impl NativeUnitResolver {
     pub fn select(&self, demands: impl IntoIterator<Item = NativeSymbolContract>) -> SelectionResult {
         let demands = demands.into_iter().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>();
 
-        if let Some(selection) = self.selections.lock().expect("native selection cache mutex poisoned").get(&demands) {
+        if let Some(selection) = self
+            .selections
+            .lock()
+            .expect("native selection cache mutex poisoned")
+            .get(&demands)
+        {
             return selection.clone();
         }
 
         let selection = self.select_uncached(&demands, &BTreeMap::new(), &[], [], false).map(Arc::new);
 
-        self.selections.lock().expect("native selection cache mutex poisoned").insert(demands, selection.clone());
+        self.selections
+            .lock()
+            .expect("native selection cache mutex poisoned")
+            .insert(demands, selection.clone());
 
         selection
     }
@@ -302,7 +313,9 @@ impl NativeUnitResolver {
         }
 
         for identity in static_demands {
-            let entry = self.static_entry(&identity).ok_or(NativeResolutionError::MissingStatic(identity))?;
+            let entry = self
+                .static_entry(&identity)
+                .ok_or(NativeResolutionError::MissingStatic(identity))?;
 
             self.retain_static(entry, None, &mut state)?;
         }
@@ -387,11 +400,16 @@ impl NativeUnitResolver {
                 continue;
             }
 
-            let identity = state.pending_statics.pop_first().expect("pending native work must have a unit or static");
+            let identity = state
+                .pending_statics
+                .pop_first()
+                .expect("pending native work must have a unit or static");
 
             let from = Some(SelectionDependency::Static(identity));
 
-            let entry = self.static_entry(&identity).expect("scheduled native static must have indexed metadata");
+            let entry = self
+                .static_entry(&identity)
+                .expect("scheduled native static must have indexed metadata");
 
             if state.statics.insert(identity, entry.clone()).is_some() {
                 continue;
@@ -401,7 +419,10 @@ impl NativeUnitResolver {
                 entry
                     .dependencies()
                     .iter()
-                    .map(|identity| self.static_entry(identity).ok_or(NativeResolutionError::MissingStatic(*identity)))
+                    .map(|identity| {
+                        self.static_entry(identity)
+                            .ok_or(NativeResolutionError::MissingStatic(*identity))
+                    })
                     .collect::<Result<Vec<_>, _>>()?,
             ) {
                 self.retain_static(provider, from, &mut state)?;
@@ -454,14 +475,22 @@ impl NativeUnitResolver {
                     .expect("retained static host symbol must be nonempty"),
             );
 
-            state.roots.entry(symbol_key(&symbol)).or_default().insert(SelectionDependency::Static(entry.identity()));
+            state
+                .roots
+                .entry(symbol_key(&symbol))
+                .or_default()
+                .insert(SelectionDependency::Static(entry.identity()));
         }
 
         let (order, static_accesses) = state.close_dependencies();
 
         let units = order.into_iter().map(|index| self.location(index)).collect();
 
-        let reasons = state.reasons.into_iter().map(|(index, reasons)| (self.location(index), reasons)).collect();
+        let reasons = state
+            .reasons
+            .into_iter()
+            .map(|(index, reasons)| (self.location(index), reasons))
+            .collect();
 
         Ok(NativeUnitSelection {
             units,
@@ -482,7 +511,11 @@ impl NativeUnitResolver {
         }
 
         if let Some(from) = from {
-            state.edges.entry(from).or_default().insert(SelectionDependency::Static(entry.identity()));
+            state
+                .edges
+                .entry(from)
+                .or_default()
+                .insert(SelectionDependency::Static(entry.identity()));
         }
 
         if !state.statics.contains_key(&entry.identity()) {
@@ -512,14 +545,20 @@ impl NativeUnitResolver {
             && let Some(identities) = self.static_symbols.get(symbol.identity())
         {
             for identity in identities {
-                let entry = self.static_entry(identity).expect("indexed static host must have lifecycle metadata");
+                let entry = self
+                    .static_entry(identity)
+                    .expect("indexed static host must have lifecycle metadata");
 
                 self.retain_static(entry, from, state)?;
                 state.connect(symbol, from, SelectionDependency::Static(*identity));
             }
         }
 
-        let provided_binding = symbol.version().is_none().then(|| provided.get(symbol.identity()).copied()).flatten();
+        let provided_binding = symbol
+            .version()
+            .is_none()
+            .then(|| provided.get(symbol.identity()).copied())
+            .flatten();
 
         if provided_binding == Some(NativeSymbolBinding::Strong) {
             return Ok(());
@@ -544,8 +583,10 @@ impl NativeUnitResolver {
             if !precise {
                 // The linker extracts one lazy definition, so archive members that provide the
                 // same symbol are interchangeable. Prefer an archive the selection already links.
-                let &(archive, member) =
-                    archives.iter().find(|(archive, _)| state.reasons.contains_key(archive)).unwrap_or(&archives[0]);
+                let &(archive, member) = archives
+                    .iter()
+                    .find(|(archive, _)| state.reasons.contains_key(archive))
+                    .unwrap_or(&archives[0]);
 
                 state.include(archive, reason, from);
                 state.include_member(archive, member);
@@ -935,13 +976,21 @@ mod tests {
         )
         .with_statics([contribution(1, "first.host", vec![[2; 32]])]);
 
-        let second =
-            unit(2, &[("second.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-                .with_statics([contribution(2, "second.host", vec![[3; 32]])]);
+        let second = unit(
+            2,
+            &[("second.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(2, "second.host", vec![[3; 32]])]);
 
-        let third =
-            unit(3, &[("third.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-                .with_statics([contribution(3, "third.host", vec![])]);
+        let third = unit(
+            3,
+            &[("third.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(3, "third.host", vec![])]);
 
         let resolver = NativeUnitResolver::new([index([first, second, third], [])]);
 
@@ -965,9 +1014,15 @@ mod tests {
             [[1; 32], [2; 32], [3; 32]]
         );
 
-        assert_eq!(selected.statics()[2].cleanup_lanes(), [bray_runtime_model::ExecutionLaneRequirement::MainThread]);
+        assert_eq!(
+            selected.statics()[2].cleanup_lanes(),
+            [bray_runtime_model::ExecutionLaneRequirement::MainThread]
+        );
 
-        assert_eq!(selected.static_accesses(&required("caller")), Some([[1; 32], [2; 32], [3; 32]].as_slice()));
+        assert_eq!(
+            selected.static_accesses(&required("caller")),
+            Some([[1; 32], [2; 32], [3; 32]].as_slice())
+        );
 
         let selected = resolver
             .select_with_provided([], [provided("second.host")], [], [[2; 32]], &[])
@@ -1014,9 +1069,13 @@ mod tests {
             &[],
         );
 
-        let state =
-            unit(3, &[("state.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-                .with_statics([entry]);
+        let state = unit(
+            3,
+            &[("state.host", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([entry]);
 
         let observer = unit(
             4,
@@ -1036,8 +1095,9 @@ mod tests {
             )
         };
 
-        let selected =
-            resolver.select([required("caller"), required("observer")]).expect("fixture selection must succeed");
+        let selected = resolver
+            .select([required("caller"), required("observer")])
+            .expect("fixture selection must succeed");
 
         assert_eq!(selected.static_accesses(&required("caller")), Some([[3; 32]].as_slice()));
 
@@ -1088,33 +1148,61 @@ mod tests {
             )
         };
 
-        let first = unit(1, &[("first", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-            .with_statics([contribution(1, "first", vec![[2; 32]])]);
+        let first = unit(
+            1,
+            &[("first", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(1, "first", vec![[2; 32]])]);
 
-        let second = unit(2, &[("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-            .with_statics([contribution(2, "second", vec![])]);
+        let second = unit(
+            2,
+            &[("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(2, "second", vec![])]);
 
         let resolver = NativeUnitResolver::new([index([first.clone()], []), index([second], [])]);
 
         let selected = resolver.select([required("first")]).expect("fixture selection must succeed");
 
-        assert_eq!(selected.static_accesses(&required("first")), Some([[1; 32], [2; 32]].as_slice()));
+        assert_eq!(
+            selected.static_accesses(&required("first")),
+            Some([[1; 32], [2; 32]].as_slice())
+        );
 
         assert_eq!(selected.static_accesses(&required("second")), Some([[2; 32]].as_slice()));
 
-        assert_eq!(selected.units(), [location(1), NativeUnitLocation { artifact: 1, digest: digest(2) }]);
+        assert_eq!(
+            selected.units(),
+            [
+                location(1),
+                NativeUnitLocation { artifact: 1, digest: digest(2) }
+            ]
+        );
 
         assert_eq!(
             NativeUnitResolver::new([index([first], [])]).select([required("first")]),
             Err(NativeResolutionError::MissingStatic([2; 32]))
         );
 
-        let first = unit(1, &[("first", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-            .with_statics([contribution(1, "first", vec![])]);
+        let first = unit(
+            1,
+            &[("first", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(1, "first", vec![])]);
 
-        let conflicting =
-            unit(2, &[("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[])
-                .with_statics([contribution(1, "second", vec![])]);
+        let conflicting = unit(
+            2,
+            &[("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        )
+        .with_statics([contribution(1, "second", vec![])]);
 
         assert_eq!(
             NativeUnitResolver::new([index([first], []), index([conflicting], [])])
@@ -1146,11 +1234,18 @@ mod tests {
             &[],
         );
 
-        let unused = unit(4, &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let unused = unit(
+            4,
+            &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let index = index([unused, callback, first, data], []);
 
-        let selected = NativeUnitResolver::new([index]).select([required("entry")]).expect("cyclic closure");
+        let selected = NativeUnitResolver::new([index])
+            .select([required("entry")])
+            .expect("cyclic closure");
 
         assert_eq!(
             selected.units().iter().copied().collect::<std::collections::BTreeSet<_>>(),
@@ -1174,9 +1269,19 @@ mod tests {
             &[],
         );
 
-        let callee = unit(2, &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let callee = unit(
+            2,
+            &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let unused = unit(3, &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let unused = unit(
+            3,
+            &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let dependency =
             NativeArtifactIndex::try_new(NativeTarget::X86_64WindowsMsvc, digest(98), [callee, unused], [])
@@ -1186,10 +1291,20 @@ mod tests {
 
         let selected = resolver.select([required("caller")]).expect("cross-package closure");
 
-        assert_eq!(selected.units(), [location(1), NativeUnitLocation { artifact: 1, digest: digest(2) }]);
+        assert_eq!(
+            selected.units(),
+            [
+                location(1),
+                NativeUnitLocation { artifact: 1, digest: digest(2) }
+            ]
+        );
 
         assert_eq!(
-            resolver.artifacts().iter().map(NativeArtifactIndex::producer).collect::<Vec<_>>(),
+            resolver
+                .artifacts()
+                .iter()
+                .map(NativeArtifactIndex::producer)
+                .collect::<Vec<_>>(),
             [digest(99), digest(98)]
         );
 
@@ -1203,7 +1318,12 @@ mod tests {
 
     #[test]
     fn identical_payload_identity_does_not_erase_artifact_ownership() {
-        let first = unit(1, &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let first = unit(
+            1,
+            &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let resolver = NativeUnitResolver::new([index([first.clone()], []), index([first], [])]);
 
@@ -1222,10 +1342,16 @@ mod tests {
             &[],
         );
 
-        let callee = unit(2, &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let callee = unit(
+            2,
+            &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let selection =
-            NativeUnitResolver::new([index([callee, caller], [])]).select([required("caller")]).expect("linked pair");
+        let selection = NativeUnitResolver::new([index([callee, caller], [])])
+            .select([required("caller")])
+            .expect("linked pair");
 
         assert_eq!(selection.units(), [location(1), location(2)]);
     }
@@ -1239,10 +1365,19 @@ mod tests {
             &[],
         );
 
-        let support =
-            unit(2, &[("support", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let support = unit(
+            2,
+            &[("support", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let unused = unit(3, &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let unused = unit(
+            3,
+            &[("unused", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let resolver = NativeUnitResolver::new([index([unused, support, owner], [])]);
 
@@ -1276,7 +1411,12 @@ mod tests {
             &[],
         );
 
-        let callee = unit(2, &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let callee = unit(
+            2,
+            &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let provided = NativeSymbolIdentity::Name(NonEmptySharedStr::try_new("callee").expect("test name"));
 
@@ -1296,12 +1436,26 @@ mod tests {
             &[],
         );
 
-        let strong = unit(2, &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let strong = unit(
+            2,
+            &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let weak = unit(3, &[("callee", NativeSymbolBinding::Weak, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let weak = unit(
+            3,
+            &[("callee", NativeSymbolBinding::Weak, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let fallback =
-            unit(4, &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Fallback)], &[], &[]);
+        let fallback = unit(
+            4,
+            &[("callee", NativeSymbolBinding::Strong, NativeDefinitionSelection::Fallback)],
+            &[],
+            &[],
+        );
 
         let provided = || {
             (
@@ -1310,9 +1464,12 @@ mod tests {
             )
         };
 
-        let selected = NativeUnitResolver::new([index([caller.clone(), strong, weak.clone(), fallback.clone()], [])])
-            .select_with_provided([required("caller")], [provided()], [], [], &[])
-            .expect("strong provider overrides weak product definition");
+        let selected = NativeUnitResolver::new([index(
+            [caller.clone(), strong, weak.clone(), fallback.clone()],
+            [],
+        )])
+        .select_with_provided([required("caller")], [provided()], [], [], &[])
+        .expect("strong provider overrides weak product definition");
 
         assert_eq!(selected.units(), [location(1), location(2)]);
 
@@ -1327,8 +1484,12 @@ mod tests {
 
     #[test]
     fn declared_native_links_terminate_unknown_roots_but_keep_indexed_providers() {
-        let provider =
-            unit(1, &[("known", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let provider = unit(
+            1,
+            &[("known", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let resolver = NativeUnitResolver::new([index([provider], [])]);
 
@@ -1353,10 +1514,19 @@ mod tests {
 
     #[test]
     fn retains_initializers_groups_and_opaque_units_in_stable_order() {
-        let entry = unit(1, &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let entry = unit(
+            1,
+            &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let grouped =
-            unit(2, &[("grouped", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let grouped = unit(
+            2,
+            &[("grouped", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let initializer = unit(
             3,
@@ -1369,13 +1539,23 @@ mod tests {
 
         let group = NativeCoRetentionGroup::try_new([digest(1), digest(2)]).expect("group");
 
-        let first = index([entry.clone(), grouped.clone(), initializer.clone(), opaque.clone()], [group.clone()]);
+        let first = index(
+            [
+                entry.clone(),
+                grouped.clone(),
+                initializer.clone(),
+                opaque.clone(),
+            ],
+            [group.clone()],
+        );
 
         let reversed = index([opaque, initializer, grouped, entry], [group]);
 
         let selected = NativeUnitResolver::new([first]).select([required("entry")]).expect("closure");
 
-        let reordered = NativeUnitResolver::new([reversed]).select([required("entry")]).expect("closure");
+        let reordered = NativeUnitResolver::new([reversed])
+            .select([required("entry")])
+            .expect("closure");
 
         assert_eq!(selected, reordered);
         assert_eq!(selected.units().len(), 4);
@@ -1394,20 +1574,32 @@ mod tests {
                 .contains(&NativeUnitInclusion::Lifecycle(NativeRoot::Initialization))
         );
 
-        assert!(selected.reasons(location(4)).expect("opaque reason").contains(&NativeUnitInclusion::Opaque));
+        assert!(
+            selected
+                .reasons(location(4))
+                .expect("opaque reason")
+                .contains(&NativeUnitInclusion::Opaque)
+        );
     }
 
     #[test]
     fn optional_reference_never_demands_a_provider() {
         let optional = symbol("absent", NativeSymbolBinding::Weak, NativeSymbolPresence::Optional);
 
-        let entry =
-            unit(1, &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[optional], &[]);
+        let entry = unit(
+            1,
+            &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[optional],
+            &[],
+        );
 
         let index = index([entry], []);
 
         assert_eq!(
-            NativeUnitResolver::new([index]).select([required("entry")]).expect("optional reference").units(),
+            NativeUnitResolver::new([index])
+                .select([required("entry")])
+                .expect("optional reference")
+                .units(),
             [location(1)]
         );
     }
@@ -1424,11 +1616,19 @@ mod tests {
             &[],
         );
 
-        let strong =
-            unit(2, &[("provider", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let strong = unit(
+            2,
+            &[("provider", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let fallback_only =
-            unit(3, &[("provider", NativeSymbolBinding::Weak, NativeDefinitionSelection::Fallback)], &[], &[]);
+        let fallback_only = unit(
+            3,
+            &[("provider", NativeSymbolBinding::Weak, NativeDefinitionSelection::Fallback)],
+            &[],
+            &[],
+        );
 
         for units in [
             vec![mixed.clone(), strong.clone(), fallback_only.clone()],
@@ -1462,7 +1662,10 @@ mod tests {
             .expect("fixture selection must succeed");
 
         // The mixed unit is already live, so its fallback serves the demand alone.
-        assert_eq!(selected.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>(), [digest(1)].into());
+        assert_eq!(
+            selected.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>(),
+            [digest(1)].into()
+        );
     }
 
     #[test]
@@ -1483,7 +1686,11 @@ mod tests {
         );
 
         let resolver = NativeUnitResolver::new([index(
-            [archive, unit(2, &[ordinary("needed")], &[], &[]), unit(3, &[ordinary("unneeded")], &[], &[])],
+            [
+                archive,
+                unit(2, &[ordinary("needed")], &[], &[]),
+                unit(3, &[ordinary("unneeded")], &[], &[]),
+            ],
             [],
         )]);
 
@@ -1503,7 +1710,10 @@ mod tests {
             NativeUnitKind::OpaqueArchive,
             NativeUnitSummary::lazy_archive(
                 [],
-                [required("WaitOnAddress").identity().clone(), required("__imp_WaitOnAddress").identity().clone()],
+                [
+                    required("WaitOnAddress").identity().clone(),
+                    required("__imp_WaitOnAddress").identity().clone(),
+                ],
             ),
             [],
         );
@@ -1546,7 +1756,11 @@ mod tests {
             "the caller's own native library binds the same export"
         );
 
-        assert_eq!(selected(caller(&[]), &links), [digest(2)].into(), "a product native library binds the same export");
+        assert_eq!(
+            selected(caller(&[]), &links),
+            [digest(2)].into(),
+            "a product native library binds the same export"
+        );
     }
 
     #[test]
@@ -1565,38 +1779,68 @@ mod tests {
 
             let second = unit(
                 2,
-                &[shared.clone(), ("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+                &[
+                    shared.clone(),
+                    ("second", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary),
+                ],
                 &[required("shared")],
                 &[],
             );
 
-            let first_only =
-                unit(3, &[("first_only", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+            let first_only = unit(
+                3,
+                &[("first_only", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+                &[],
+                &[],
+            );
 
-            let resolver = NativeUnitResolver::new([index([first.clone(), second.clone(), first_only.clone()], [])]);
+            let resolver = NativeUnitResolver::new([index(
+                [first.clone(), second.clone(), first_only.clone()],
+                [],
+            )]);
 
-            let selected = resolver.select([required("shared")]).expect("one provider must resolve the demand");
+            let selected = resolver
+                .select([required("shared")])
+                .expect("one provider must resolve the demand");
 
             assert_eq!(
                 selected.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>(),
                 [digest(1), digest(3)].into()
             );
 
-            let selected =
-                resolver.select([required("second")]).expect("the selected copy must serve its own reference");
+            let selected = resolver
+                .select([required("second")])
+                .expect("the selected copy must serve its own reference");
 
-            assert_eq!(selected.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>(), [digest(2)].into());
+            assert_eq!(
+                selected.units().iter().map(|unit| unit.digest).collect::<BTreeSet<_>>(),
+                [digest(2)].into()
+            );
         }
     }
 
     #[test]
     fn strong_wins_weak_and_fallback_while_duplicate_strong_is_reported() {
-        let weak = unit(1, &[("value", NativeSymbolBinding::Weak, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let weak = unit(
+            1,
+            &[("value", NativeSymbolBinding::Weak, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let strong = unit(2, &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let strong = unit(
+            2,
+            &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let fallback =
-            unit(3, &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Fallback)], &[], &[]);
+        let fallback = unit(
+            3,
+            &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Fallback)],
+            &[],
+            &[],
+        );
 
         let selected = NativeUnitResolver::new([index([weak, strong, fallback], [])])
             .select([required("value")])
@@ -1606,8 +1850,18 @@ mod tests {
 
         let duplicate = index(
             [
-                unit(2, &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]),
-                unit(4, &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]),
+                unit(
+                    2,
+                    &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+                    &[],
+                    &[],
+                ),
+                unit(
+                    4,
+                    &[("value", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+                    &[],
+                    &[],
+                ),
             ],
             [],
         );
@@ -1637,7 +1891,11 @@ mod tests {
         );
 
         assert_eq!(
-            NativeUnitResolver::new([index]).select([required("value")]).expect("COMDAT choice").units().len(),
+            NativeUnitResolver::new([index])
+                .select([required("value")])
+                .expect("COMDAT choice")
+                .units()
+                .len(),
             2
         );
     }
@@ -1695,7 +1953,10 @@ mod tests {
 
         let resolver = NativeUnitResolver::new([index([entry, archive], [])]);
 
-        assert_eq!(resolver.select([required("entry")]).expect("opaque terminal").units(), [location(1), location(2)]);
+        assert_eq!(
+            resolver.select([required("entry")]).expect("opaque terminal").units(),
+            [location(1), location(2)]
+        );
     }
 
     #[test]
@@ -1713,7 +1974,12 @@ mod tests {
             [],
         );
 
-        let bridge = unit(2, &[("bridge", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let bridge = unit(
+            2,
+            &[("bridge", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let artifact = index([archive, bridge], []);
 
@@ -1727,7 +1993,10 @@ mod tests {
 
         assert!(resolver.select([]).expect("unused provider").units().is_empty());
 
-        assert_eq!(resolver.select([required("missing")]), Err(NativeResolutionError::Unresolved(required("missing"))));
+        assert_eq!(
+            resolver.select([required("missing")]),
+            Err(NativeResolutionError::Unresolved(required("missing")))
+        );
 
         let selected = resolver.select([required("service")]).expect("demanded provider");
 
@@ -1746,7 +2015,10 @@ mod tests {
                 digest(1),
                 NativeUnitKind::OpaqueArchive,
                 NativeUnitSummary::lazy_archive(
-                    [NativeArchiveMember::new([required("service").identity().clone()], [])],
+                    [NativeArchiveMember::new(
+                        [required("service").identity().clone()],
+                        [],
+                    )],
                     [],
                 ),
                 [],
@@ -1762,7 +2034,10 @@ mod tests {
                 location(1)
             };
 
-            assert_eq!(resolver.select([required("service")]).expect("exact provider").units(), &[expected]);
+            assert_eq!(
+                resolver.select([required("service")]).expect("exact provider").units(),
+                &[expected]
+            );
 
             assert!(
                 resolver
@@ -1787,7 +2062,10 @@ mod tests {
                 digest(id),
                 NativeUnitKind::OpaqueArchive,
                 NativeUnitSummary::lazy_archive(
-                    [NativeArchiveMember::new([required("builtin").identity().clone()], [])],
+                    [NativeArchiveMember::new(
+                        [required("builtin").identity().clone()],
+                        [],
+                    )],
                     [],
                 ),
                 [],
@@ -1829,19 +2107,40 @@ mod tests {
             &[],
         );
 
-        let dependency =
-            unit(3, &[("dependency", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let dependency = unit(
+            3,
+            &[("dependency", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let unrelated =
-            unit(4, &[("unrelated", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let unrelated = unit(
+            4,
+            &[("unrelated", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let resolver = NativeUnitResolver::new([index([opaque, bridge], []), index([dependency, unrelated], [])]);
+        let resolver = NativeUnitResolver::new([
+            index([opaque, bridge], []),
+            index([dependency, unrelated], []),
+        ]);
 
-        let selected = resolver.select([]).expect("known opaque dependencies must close across producers");
+        let selected = resolver
+            .select([])
+            .expect("known opaque dependencies must close across producers");
 
         let units = selected.units().iter().copied().collect::<std::collections::BTreeSet<_>>();
 
-        assert_eq!(units, [location(1), location(2), NativeUnitLocation { artifact: 1, digest: digest(3) }].into());
+        assert_eq!(
+            units,
+            [
+                location(1),
+                location(2),
+                NativeUnitLocation { artifact: 1, digest: digest(3) }
+            ]
+            .into()
+        );
     }
 
     #[test]
@@ -1850,7 +2149,10 @@ mod tests {
             digest(1),
             NativeUnitKind::Bitcode,
             NativeUnitSummary::Exact {
-                definitions: Arc::from([NativeDefinition::new(required("entry"), NativeDefinitionSelection::Ordinary)]),
+                definitions: Arc::from([NativeDefinition::new(
+                    required("entry"),
+                    NativeDefinitionSelection::Ordinary,
+                )]),
                 references: Arc::from([required("external_support")]),
                 roots: Arc::from([]),
             },
@@ -1862,18 +2164,33 @@ mod tests {
 
         let resolver = NativeUnitResolver::new([index([entry], [])]);
 
-        assert_eq!(resolver.select([required("entry")]).expect("native terminal").units(), [location(1)]);
+        assert_eq!(
+            resolver.select([required("entry")]).expect("native terminal").units(),
+            [location(1)]
+        );
     }
 
     #[test]
     fn repeated_roots_share_one_cached_selection() {
-        let entry = unit(1, &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let entry = unit(
+            1,
+            &[("entry", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
-        let other = unit(2, &[("other", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)], &[], &[]);
+        let other = unit(
+            2,
+            &[("other", NativeSymbolBinding::Strong, NativeDefinitionSelection::Ordinary)],
+            &[],
+            &[],
+        );
 
         let resolver = NativeUnitResolver::new([index([entry, other], [])]);
 
-        let first = resolver.select([required("entry"), required("other"), required("entry")]).expect("first closure");
+        let first = resolver
+            .select([required("entry"), required("other"), required("entry")])
+            .expect("first closure");
 
         let second = resolver.select([required("other"), required("entry")]).expect("cached closure");
 

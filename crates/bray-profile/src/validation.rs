@@ -124,14 +124,18 @@ impl CompilationProfileReport {
             CompilationProfileDescriptorKind::Metric,
         )?;
 
-        if let Some(index) =
-            self.runtime_artifacts.iter().position(|artifact| artifact.identity.as_str().trim().is_empty())
+        if let Some(index) = self
+            .runtime_artifacts
+            .iter()
+            .position(|artifact| artifact.identity.as_str().trim().is_empty())
         {
             return Err(CompilationProfileValidationError::InvalidRuntimeArtifactIdentity { index });
         }
 
-        if let Some(entries) =
-            self.runtime_artifacts.windows(2).find(|entries| entries[0].identity >= entries[1].identity)
+        if let Some(entries) = self
+            .runtime_artifacts
+            .windows(2)
+            .find(|entries| entries[0].identity >= entries[1].identity)
         {
             return Err(CompilationProfileValidationError::NonCanonicalRuntimeArtifacts {
                 first: entries[0].identity.clone(),
@@ -142,7 +146,11 @@ impl CompilationProfileReport {
         validate_runtime_roles(&self.runtime_roles)?;
         validate_native_callback_entries(&self.native_callback_entries)?;
 
-        if self.native_codegen.as_ref().is_some_and(|inventory| !valid_native_codegen_inventory(inventory)) {
+        if self
+            .native_codegen
+            .as_ref()
+            .is_some_and(|inventory| !valid_native_codegen_inventory(inventory))
+        {
             return Err(CompilationProfileValidationError::InvalidNativeCodegenInventory);
         }
 
@@ -217,8 +225,11 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
         .filter_map(|demand| demand.predecessor.map(|predecessor| (predecessor, demand.target)))
         .collect::<BTreeSet<_>>();
 
-    let dependency_edges =
-        inventory.dependencies.iter().map(|dependency| (dependency.source, dependency.target)).collect::<BTreeSet<_>>();
+    let dependency_edges = inventory
+        .dependencies
+        .iter()
+        .map(|dependency| (dependency.source, dependency.target))
+        .collect::<BTreeSet<_>>();
 
     if demand_edges != dependency_edges {
         return false;
@@ -248,7 +259,9 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
             || !valid_canonical_strings(&unit.linkages)
             || !valid_canonical_strings(&unit.visibilities)
             || unit.instances.windows(2).any(|ids| ids[0] >= ids[1])
-            || !unit.instances.contains(&demand_path_target(inventory, &unit.inclusion_path).unwrap_or(u32::MAX))
+            || !unit
+                .instances
+                .contains(&demand_path_target(inventory, &unit.inclusion_path).unwrap_or(u32::MAX))
         {
             return false;
         }
@@ -268,11 +281,20 @@ fn valid_native_codegen_inventory(inventory: &crate::CompilationProfileNativeCod
         }
     }
 
-    if inventory.instances.iter().zip(unit_membership).any(|(instance, in_unit)| instance.external == in_unit) {
+    if inventory
+        .instances
+        .iter()
+        .zip(unit_membership)
+        .any(|(instance, in_unit)| instance.external == in_unit)
+    {
         return false;
     }
 
-    if inventory.library_artifacts.windows(2).any(|entries| entries[0].path >= entries[1].path) {
+    if inventory
+        .library_artifacts
+        .windows(2)
+        .any(|entries| entries[0].path >= entries[1].path)
+    {
         return false;
     }
 
@@ -556,7 +578,10 @@ mod tests {
 
         invalid_role.runtime_roles = vec![crate::test_support::text(" ")];
 
-        assert_eq!(invalid_role.validate(), Err(CompilationProfileValidationError::InvalidRuntimeRole { index: 0 }));
+        assert_eq!(
+            invalid_role.validate(),
+            Err(CompilationProfileValidationError::InvalidRuntimeRole { index: 0 })
+        );
 
         let mut duplicate_role = report(1_000_000);
 
@@ -678,7 +703,10 @@ mod tests {
         invalid_inventory.library_artifacts[0].bytes = 0;
         invalid_bytes.native_codegen = Some(invalid_inventory);
 
-        assert_eq!(invalid_bytes.validate(), Err(CompilationProfileValidationError::InvalidNativeCodegenInventory));
+        assert_eq!(
+            invalid_bytes.validate(),
+            Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
+        );
 
         let mut native_root = report(1_000_000);
 
@@ -708,13 +736,20 @@ mod tests {
             .runtime_demands[0]
             .predecessor = Some(u32::MAX);
 
-        assert_eq!(native_root.validate(), Err(CompilationProfileValidationError::InvalidNativeCodegenInventory));
+        assert_eq!(
+            native_root.validate(),
+            Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
+        );
 
         let mut invalid_role_provider = report(1_000_000);
 
         invalid_role_provider.native_codegen = Some(inventory.clone());
 
-        invalid_role_provider.native_codegen.as_mut().expect("test inventory must exist").runtime_demands[0]
+        invalid_role_provider
+            .native_codegen
+            .as_mut()
+            .expect("test inventory must exist")
+            .runtime_demands[0]
             .provider
             .clear();
 
@@ -727,29 +762,42 @@ mod tests {
 
         fabricated_demand.native_codegen = Some(inventory.clone());
 
-        fabricated_demand.native_codegen.as_mut().expect("test inventory must exist").demands.insert(
-            1,
-            crate::CompilationProfileNativeDemand {
-                predecessor: Some(0),
-                target: 0,
-                kind: crate::CompilationProfileNativeDemandKind::DirectCall,
-            },
-        );
+        fabricated_demand
+            .native_codegen
+            .as_mut()
+            .expect("test inventory must exist")
+            .demands
+            .insert(
+                1,
+                crate::CompilationProfileNativeDemand {
+                    predecessor: Some(0),
+                    target: 0,
+                    kind: crate::CompilationProfileNativeDemandKind::DirectCall,
+                },
+            );
 
-        assert_eq!(fabricated_demand.validate(), Err(CompilationProfileValidationError::InvalidNativeCodegenInventory));
+        assert_eq!(
+            fabricated_demand.validate(),
+            Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
+        );
 
         let mut unexplained_dependency = report(1_000_000);
 
         unexplained_dependency.native_codegen = Some(inventory.clone());
 
-        unexplained_dependency.native_codegen.as_mut().expect("test inventory must exist").dependencies.insert(
-            0,
-            crate::CompilationProfileCodegenDependency {
-                source: 0,
-                target: 0,
-                kind: "definition".to_owned(),
-            },
-        );
+        unexplained_dependency
+            .native_codegen
+            .as_mut()
+            .expect("test inventory must exist")
+            .dependencies
+            .insert(
+                0,
+                crate::CompilationProfileCodegenDependency {
+                    source: 0,
+                    target: 0,
+                    kind: "definition".to_owned(),
+                },
+            );
 
         assert_eq!(
             unexplained_dependency.validate(),
@@ -760,9 +808,14 @@ mod tests {
 
         duplicate.native_codegen = Some(inventory);
 
-        duplicate.native_codegen.as_mut().expect("test inventory must exist").units[0].instances.push(0);
+        duplicate.native_codegen.as_mut().expect("test inventory must exist").units[0]
+            .instances
+            .push(0);
 
-        assert_eq!(duplicate.validate(), Err(CompilationProfileValidationError::InvalidNativeCodegenInventory));
+        assert_eq!(
+            duplicate.validate(),
+            Err(CompilationProfileValidationError::InvalidNativeCodegenInventory)
+        );
     }
 
     #[test]
@@ -771,7 +824,10 @@ mod tests {
 
         invalid.scheduler.maximum_active_workers = 2;
 
-        assert_eq!(invalid.validate(), Err(CompilationProfileValidationError::InvalidSchedulerStatistics));
+        assert_eq!(
+            invalid.validate(),
+            Err(CompilationProfileValidationError::InvalidSchedulerStatistics)
+        );
     }
 
     #[test]
@@ -801,7 +857,10 @@ mod tests {
         invalid.scheduler.maximum_ready_width = 1;
         invalid.scheduler.wave_classes = vec![class.clone(), class];
 
-        assert_eq!(invalid.validate(), Err(CompilationProfileValidationError::InvalidSchedulerStatistics));
+        assert_eq!(
+            invalid.validate(),
+            Err(CompilationProfileValidationError::InvalidSchedulerStatistics)
+        );
     }
 
     #[test]

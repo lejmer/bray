@@ -97,7 +97,9 @@ impl<'a> SelectedEffectRows<'a> {
             .sources
             .iter()
             .filter_map(|(&effect, rows)| {
-                rows.iter().any(|row| !matches!(row, StorageEffectRow::Normal(_))).then_some(effect)
+                rows.iter()
+                    .any(|row| !matches!(row, StorageEffectRow::Normal(_)))
+                    .then_some(effect)
             })
             .collect::<Vec<_>>();
 

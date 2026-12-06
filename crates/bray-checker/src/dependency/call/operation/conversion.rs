@@ -70,7 +70,10 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                     }
 
                     let cells = bray_base::sorted_unique_shared_slice(
-                        cells?.iter().map(project_effect).filter(DependencyStorageEffect::is_cell_change),
+                        cells?
+                            .iter()
+                            .map(project_effect)
+                            .filter(DependencyStorageEffect::is_cell_change),
                     );
 
                     (!cells.is_empty()).then_some(cells)
@@ -142,8 +145,10 @@ pub(in crate::dependency::call) fn conversion_dependencies<C: CheckerRequestCont
                         .collect::<Vec<_>>()
                 });
 
-                let child =
-                    child.with_captured_values(outcomes).with_failure_outcomes(failures).with_possible_effects(effects);
+                let child = child
+                    .with_captured_values(outcomes)
+                    .with_failure_outcomes(failures)
+                    .with_possible_effects(effects);
 
                 let child = if matches!(shape, TypeData::Nullable(_)) {
                     child
@@ -364,8 +369,9 @@ pub(super) fn sequence_dependencies(
         outcomes.extend(failures(&next).into_iter().map(|mut row| {
             let effects = row.effects.as_deref().unwrap_or(next.effects());
 
-            row.effects =
-                Some(bray_base::sorted_unique_shared_slice(first.normal_effects().iter().chain(effects).cloned()));
+            row.effects = Some(bray_base::sorted_unique_shared_slice(
+                first.normal_effects().iter().chain(effects).cloned(),
+            ));
 
             if let Some(completed) = &reports[0] {
                 row.report = Some(bray_base::sorted_unique_shared_slice(

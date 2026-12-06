@@ -316,7 +316,10 @@ impl FactScheduler {
             return Ok(operation());
         }
 
-        let queue_span = self.profile.as_deref().map(|profile| profile.start(ProfileOperation::SchedulerQueue, None));
+        let queue_span = self
+            .profile
+            .as_deref()
+            .map(|profile| profile.start(ProfileOperation::SchedulerQueue, None));
 
         let _slot = self.slots.acquire(priority)?;
 
@@ -411,7 +414,10 @@ fn record_scheduler_error(storage: &Mutex<Option<(usize, FactQueryError)>>, item
 
 fn publish_scheduled_result<T>(slot: &Mutex<Option<T>>, item: usize, value: T) -> Result<(), FactQueryError> {
     let mut slot = slot.lock().unwrap_or_else(|_| {
-        panic!("query runtime SchedulerResultStatePoisoned contract failed: item={:?}", Some(item))
+        panic!(
+            "query runtime SchedulerResultStatePoisoned contract failed: item={:?}",
+            Some(item)
+        )
     });
 
     *slot = Some(value);
@@ -425,7 +431,10 @@ fn collect_scheduled_results<T>(slots: Vec<Mutex<Option<T>>>) -> Result<Vec<T>, 
         .enumerate()
         .map(|(index, slot)| {
             let result = slot.into_inner().unwrap_or_else(|_| {
-                panic!("query runtime SchedulerResultStatePoisoned contract failed: item={:?}", Some(index))
+                panic!(
+                    "query runtime SchedulerResultStatePoisoned contract failed: item={:?}",
+                    Some(index)
+                )
             });
 
             result.ok_or_else(|| panic!("query runtime WorkerTerminated contract failed: item={:?}", Some(index)))
@@ -469,7 +478,10 @@ impl Drop for ActiveSchedulerGuard {
     fn drop(&mut self) {
         let result = ACTIVE_SCHEDULERS.try_with(|active| {
             let Ok(mut active) = active.try_borrow_mut() else {
-                assert!(std::thread::panicking(), "active scheduler stack must be exclusively accessible at exit");
+                assert!(
+                    std::thread::panicking(),
+                    "active scheduler stack must be exclusively accessible at exit"
+                );
 
                 return;
             };
@@ -479,11 +491,18 @@ impl Drop for ActiveSchedulerGuard {
             if matches {
                 active.pop();
             } else {
-                assert!(std::thread::panicking(), "active scheduler exit must match entry identity {}", self.identity);
+                assert!(
+                    std::thread::panicking(),
+                    "active scheduler exit must match entry identity {}",
+                    self.identity
+                );
             }
         });
 
-        assert!(result.is_ok() || std::thread::panicking(), "active scheduler stack must remain available at exit");
+        assert!(
+            result.is_ok() || std::thread::panicking(),
+            "active scheduler stack must remain available at exit"
+        );
     }
 }
 
@@ -617,10 +636,13 @@ mod tests {
         let (order_sender, order_receiver) = mpsc::channel();
 
         std::thread::scope(|scope| {
-            let first = slots.acquire(&occupied).unwrap_or_else(|error| panic!("test must occupy one slot: {error:?}"));
+            let first = slots
+                .acquire(&occupied)
+                .unwrap_or_else(|error| panic!("test must occupy one slot: {error:?}"));
 
-            let second =
-                slots.acquire(&occupied).unwrap_or_else(|error| panic!("test must occupy another slot: {error:?}"));
+            let second = slots
+                .acquire(&occupied)
+                .unwrap_or_else(|error| panic!("test must occupy another slot: {error:?}"));
 
             let background_slots = Arc::clone(&slots);
             let background_sender = order_sender.clone();
@@ -732,7 +754,9 @@ mod tests {
         let scheduler = FactScheduler::new(WorkerBudget::serial());
 
         let results = scheduler
-            .run(QueryPriority::Normal, || scheduler.map_indexed(QueryPriority::Normal, 8, |index| index))
+            .run(QueryPriority::Normal, || {
+                scheduler.map_indexed(QueryPriority::Normal, 8, |index| index)
+            })
             .unwrap_or_else(|error| panic!("outer work must complete: {error:?}"))
             .unwrap_or_else(|error| panic!("nested indexed work must complete: {error:?}"));
 
@@ -938,7 +962,12 @@ mod tests {
 
         assert_eq!(scheduler.slots.state().expect("fixture `state` call must succeed").active, 0);
 
-        assert_eq!(scheduler.run(QueryPriority::Normal, || 42).expect("fixture `run` call must succeed"), 42);
+        assert_eq!(
+            scheduler
+                .run(QueryPriority::Normal, || 42)
+                .expect("fixture `run` call must succeed"),
+            42
+        );
     }
 
     #[test]
@@ -1012,7 +1041,9 @@ mod tests {
         let slot = Mutex::new(None);
 
         let _ = std::panic::catch_unwind(|| {
-            let _guard = slot.lock().unwrap_or_else(|_| panic!("test result slot must initially be available"));
+            let _guard = slot
+                .lock()
+                .unwrap_or_else(|_| panic!("test result slot must initially be available"));
 
             panic!("poison test result slot");
         });
@@ -1090,7 +1121,10 @@ mod tests {
         let deadline = std::time::Instant::now() + Duration::from_secs(5);
 
         while !condition() {
-            assert!(std::time::Instant::now() < deadline, "fixture condition must hold before the deadline");
+            assert!(
+                std::time::Instant::now() < deadline,
+                "fixture condition must hold before the deadline"
+            );
 
             std::thread::yield_now();
         }
@@ -1105,9 +1139,12 @@ mod tests {
         priority: QueryPriorityDemand,
         sender: mpsc::Sender<QueryPriority>,
     ) {
-        let _slot =
-            slots.acquire(&priority).unwrap_or_else(|error| panic!("scheduled priority work must run: {error:?}"));
+        let _slot = slots
+            .acquire(&priority)
+            .unwrap_or_else(|error| panic!("scheduled priority work must run: {error:?}"));
 
-        sender.send(priority.current()).unwrap_or_else(|_| panic!("test must observe scheduled priority work"));
+        sender
+            .send(priority.current())
+            .unwrap_or_else(|_| panic!("test must observe scheduled priority work"));
     }
 }

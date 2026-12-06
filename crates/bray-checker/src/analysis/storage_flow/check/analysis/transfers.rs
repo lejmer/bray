@@ -65,7 +65,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.storage.effective_purpose(*plan) == bray_bound_tree::StorageAccessPurpose::Move
                 && !self.storage.access_is_produced_at(plan.access(), kind.occurrence())
         }) {
-            let ty = self.storage.access(plan.access()).expect("a checked move retains its type").reached_type();
+            let ty = self
+                .storage
+                .access(plan.access())
+                .expect("a checked move retains its type")
+                .reached_type();
+
             let targets = accesses.get(&plan).expect("input transfer retains its resolved access");
 
             effects.extend(location_effects(
@@ -366,7 +371,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             StorageInvalidation::Unchanged => unreachable!("physical preservation follows flow resolution"),
         };
 
-        for (target, ty) in memory.typed_storage().filter(|(target, _)| target.value_observation_path().is_none()) {
+        for (target, ty) in memory
+            .typed_storage()
+            .filter(|(target, _)| target.value_observation_path().is_none())
+        {
             let mut observations = self
                 .input
                 .footprint

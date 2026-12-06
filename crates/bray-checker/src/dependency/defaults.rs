@@ -89,8 +89,12 @@ fn expand<C: CheckerRequestContext + ?Sized>(
     let mut result = Vec::new();
     let mut escaping_evaluation_inputs = std::collections::BTreeSet::new();
 
-    let mut pending =
-        template.requirements().iter().cloned().map(|requirement| (requirement, from_default)).collect::<Vec<_>>();
+    let mut pending = template
+        .requirements()
+        .iter()
+        .cloned()
+        .map(|requirement| (requirement, from_default))
+        .collect::<Vec<_>>();
 
     let mut visited = std::collections::BTreeSet::new();
 
@@ -138,7 +142,13 @@ fn expand<C: CheckerRequestContext + ?Sized>(
 
         let DependencyRequirement::Direct { subject, kind } = &requirement else {
             if let DependencyRequirement::Guarded(guarded) = requirement {
-                pending.extend(guarded.requirements().iter().cloned().map(|requirement| (requirement, from_default)));
+                pending.extend(
+                    guarded
+                        .requirements()
+                        .iter()
+                        .cloned()
+                        .map(|requirement| (requirement, from_default)),
+                );
             }
 
             continue;

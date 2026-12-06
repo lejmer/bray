@@ -22,12 +22,16 @@ pub fn reusable_build_identity_mismatch_diagnostics(
     part: ProductBuildIdentityPart,
 ) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::ReusableBuildIdentityMismatch {
-                    product: bray_diagnostics::DiagnosticName::of(product),
-                    part: diagnostic_part(part),
-                },
-            )),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(
+            DiagnosticProjectSelectionProblem::ReusableBuildIdentityMismatch {
+                product: bray_diagnostics::DiagnosticName::of(product),
+                part: diagnostic_part(part),
+            },
+        )),
     )
 }

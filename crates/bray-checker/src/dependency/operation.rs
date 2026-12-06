@@ -12,7 +12,10 @@ pub(super) fn operation_requirements(
         .map(|kind| BoundDependencyRequirement::direct(BoundDependencySubject::StorageAccess(operation.access()), kind))
         .collect::<Vec<_>>();
 
-    let capabilities = storage.borrow_for_plan(operation).into_iter().chain(access_borrow(storage, operation.access()));
+    let capabilities = storage
+        .borrow_for_plan(operation)
+        .into_iter()
+        .chain(access_borrow(storage, operation.access()));
 
     for capability in capabilities {
         let Some(capability_record) = storage.borrow_capability(capability) else {
@@ -130,7 +133,9 @@ fn requirement_kinds(purpose: StorageAccessPurpose) -> impl Iterator<Item = Boun
     )
     .then_some(BoundDependencyRequirementKind::ExclusiveMutationAuthority);
 
-    std::iter::once(BoundDependencyRequirementKind::StorageAlive).chain(initialized).chain(exclusive)
+    std::iter::once(BoundDependencyRequirementKind::StorageAlive)
+        .chain(initialized)
+        .chain(exclusive)
 }
 
 #[cfg(test)]
@@ -173,20 +178,30 @@ mod tests {
             panic!("union payload requirements must be guarded");
         };
 
-        assert_eq!(guarded.guard(), BoundDependencyGuard::ActiveUnionVariant { access: parent, variant });
+        assert_eq!(
+            guarded.guard(),
+            BoundDependencyGuard::ActiveUnionVariant { access: parent, variant }
+        );
     }
 
     fn projected_storage(
         projections: impl IntoIterator<Item = StorageProjection>,
-    ) -> (StoragePlan, BoundExpressionId, bray_bound_tree::StorageAccessId, bray_bound_tree::StorageAccessId) {
+    ) -> (
+        StoragePlan,
+        BoundExpressionId,
+        bray_bound_tree::StorageAccessId,
+        bray_bound_tree::StorageAccessId,
+    ) {
         let unit = BoundUnitId::new(17);
         let source = test_source_origins()[0].source_anchor();
         let origin = BoundNodeOrigin::source(source);
 
         let mut tree = BoundTreeBuilder::new(unit);
 
-        let expression =
-            push_expression(&mut tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
+        let expression = push_expression(
+            &mut tree,
+            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+        );
 
         let mut builder = StoragePlanBuilder::new(unit, BoundUnitKind::RuntimeDefault);
 
@@ -195,7 +210,13 @@ mod tests {
             .unwrap_or_else(|error| panic!("test storage identity must build: {error:?}"));
 
         let parent = builder
-            .push_access(StorageAccess::new(StorageAccessRoot::Storage(storage), [], error_type(), source, false))
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(storage),
+                [],
+                error_type(),
+                source,
+                false,
+            ))
             .unwrap_or_else(|error| panic!("test parent access must build: {error:?}"));
 
         let projected = builder

@@ -55,7 +55,9 @@ impl Compilation {
             ));
         }
 
-        let source_graph = self.product_source_graph().map_err(super::super::super::fact_query_export_error)?;
+        let source_graph = self
+            .product_source_graph()
+            .map_err(super::super::super::fact_query_export_error)?;
 
         if self.source_diagnostics().has_errors()
             || self.syntax_tree_result().diagnostics().has_errors()

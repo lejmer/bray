@@ -19,11 +19,16 @@ pub(in crate::compilation) fn native_product_preparation_diagnostic(
 ) -> Diagnostic {
     let missing_standard_library = failure == DiagnosticNativeProductFailureKind::MissingStandardLibrary;
 
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::NativeProductPreparationFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-            .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-            .with_arg(DiagnosticArg::native_product_failure_kind(failure));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::NativeProductPreparationFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+        &product,
+    )))
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+    .with_arg(DiagnosticArg::native_product_failure_kind(failure));
 
     if missing_standard_library {
         diagnostic.with_note(DiagnosticNote::new(DiagnosticNoteKind::StandardLibraryDependencyRequired))
@@ -50,7 +55,10 @@ pub(super) fn native_product_failure_kind(
         NativeProductPlanningError::ConflictingNativeArtifacts { first, second } => {
             Kind::NativeResolution(failure_detail(
                 "native_variant_conflict",
-                [path_failure_field("first_artifact", first), path_failure_field("second_artifact", second)],
+                [
+                    path_failure_field("first_artifact", first),
+                    path_failure_field("second_artifact", second),
+                ],
             ))
         }
         NativeProductPlanningError::NativeResolution(error) => {

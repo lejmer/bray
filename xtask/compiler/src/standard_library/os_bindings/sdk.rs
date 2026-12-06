@@ -14,8 +14,9 @@ pub(super) fn configure(
     root: &Path,
     compiler_root: Option<&Path>,
 ) -> Result<(), String> {
-    let root =
-        root.canonicalize().map_err(|error| format!("could not resolve SDK root {}: {error}", root.display()))?;
+    let root = root
+        .canonicalize()
+        .map_err(|error| format!("could not resolve SDK root {}: {error}", root.display()))?;
 
     match &description.sdk.revision {
         SdkRevision::Linux { distribution, release, .. } => {
@@ -123,8 +124,11 @@ fn configure_windows(
     let library = root.join("Lib").join(version);
 
     // Model validation requires one compiler runtime for every Windows SDK.
-    let runtime =
-        description.sdk.compiler_runtime.as_ref().expect("validated Windows SDKs identify a compiler runtime");
+    let runtime = description
+        .sdk
+        .compiler_runtime
+        .as_ref()
+        .expect("validated Windows SDKs identify a compiler runtime");
 
     let compiler_root = compiler_root
         .ok_or_else(|| "Windows SDK probes require --compiler-root".to_owned())?
@@ -132,7 +136,11 @@ fn configure_windows(
         .map_err(|error| format!("could not resolve compiler root: {error}"))?;
 
     if compiler_root.file_name().and_then(|name| name.to_str()) != Some(&runtime.revision) {
-        return Err(format!("{} is not compiler runtime revision {}", compiler_root.display(), runtime.revision));
+        return Err(format!(
+            "{} is not compiler runtime revision {}",
+            compiler_root.display(),
+            runtime.revision
+        ));
     }
 
     let resource_include = compiler_resource_include(compiler)?;
@@ -190,7 +198,10 @@ fn compiler_resource_include(compiler: &Path) -> Result<PathBuf, String> {
     let directory = String::from_utf8(output.stdout)
         .map_err(|error| format!("the C compiler resource directory is not UTF-8: {error}"))?;
 
-    required_directory(PathBuf::from(directory.trim()).join("include"), "C compiler resource include root")
+    required_directory(
+        PathBuf::from(directory.trim()).join("include"),
+        "C compiler resource include root",
+    )
 }
 
 fn required_directory(path: PathBuf, role: &str) -> Result<PathBuf, String> {

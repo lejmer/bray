@@ -100,8 +100,9 @@ pub(super) fn lock_product_destination(
     destination: &ManagedFilesystemDestination,
     product: &bray_symbols::ProductIdentity,
 ) -> Result<PublishedProductReadGuard, PublishedGenerationReadError> {
-    let public_directory =
-        destination.relative_directory().map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
+    let public_directory = destination
+        .relative_directory()
+        .map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
 
     let store = product_store(destination.root(), &public_directory, product);
 
@@ -110,7 +111,10 @@ pub(super) fn lock_product_destination(
             .map_err(|error| PublishedGenerationReadError::Storage(Box::new(error)))?;
 
         managed
-            .pin_product(&product_store_relative(&public_directory, product), crate::StoragePolicy::default())
+            .pin_product(
+                &product_store_relative(&public_directory, product),
+                crate::StoragePolicy::default(),
+            )
             .map_err(|error| PublishedGenerationReadError::Storage(Box::new(error)))?
     };
 
@@ -151,8 +155,9 @@ pub fn resolve_published_artifact(
 ) -> Result<PublishedArtifact, PublishedGenerationReadError> {
     let destination = destination.into();
 
-    let public_directory =
-        destination.relative_directory().map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
+    let public_directory = destination
+        .relative_directory()
+        .map_or_else(PathBuf::new, ManagedOutputDirectory::to_path_buf);
 
     let store = product_store(destination.root(), &public_directory, product);
     let guard = lock_product_destination(&destination, product)?;
@@ -172,8 +177,10 @@ pub fn resolve_published_artifact(
         return Err(PublishedGenerationReadError::ProductMismatch);
     }
 
-    let mut matching =
-        manifest.artifacts.iter().filter(|artifact| artifact.kind == kind && artifact.ordinal == ordinal);
+    let mut matching = manifest
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.kind == kind && artifact.ordinal == ordinal);
 
     let artifact = matching.next().ok_or(PublishedGenerationReadError::ArtifactUnavailable)?;
 

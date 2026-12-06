@@ -240,8 +240,11 @@ impl NativePanicPrimary {
 
     /// Creates an empty primary for an unpublished destination.
     pub const fn empty() -> Self {
-        let mut primary =
-            Self::new(NativePanicCause::MESSAGE, NativeSourceAnchor::unavailable(), NativePanicMessage::empty());
+        let mut primary = Self::new(
+            NativePanicCause::MESSAGE,
+            NativeSourceAnchor::unavailable(),
+            NativePanicMessage::empty(),
+        );
 
         primary.present = 0;
 
@@ -280,7 +283,9 @@ impl NativePanicPrimary {
 
     /// Transfers opaque message backing back to its matching provider.
     pub fn take_provider_handle(&mut self, provider: NativePanicMessageRelease) -> Option<usize> {
-        self.message.release.filter(|release| std::ptr::fn_addr_eq(*release, provider))?;
+        self.message
+            .release
+            .filter(|release| std::ptr::fn_addr_eq(*release, provider))?;
 
         self.message.release = None;
 
@@ -300,7 +305,10 @@ impl NativePanicPrimary {
     /// Publishes the originating provider before this primary leaves its producer.
     /// The provider covers the message, callbacks and product statics together.
     pub fn retain_provider(&mut self, provider: crate::NativeProviderOwner) {
-        assert!(!self.provider.reference().is_retained(), "primary provider ownership publishes once");
+        assert!(
+            !self.provider.reference().is_retained(),
+            "primary provider ownership publishes once"
+        );
 
         self.provider = provider;
     }
@@ -407,7 +415,9 @@ impl NativePanicReport {
         // A native caller holds this guard outside the image callback and its local cleanup.
         let _provider = self.primary.provider.retain();
 
-        self.consume.take().map_or(NativeRuntimeStatus::SUCCESS, |consume| consume(self, u32::from(report)))
+        self.consume
+            .take()
+            .map_or(NativeRuntimeStatus::SUCCESS, |consume| consume(self, u32::from(report)))
     }
 
     /// Publishes the originating provider for a primary or a chain-only report.
@@ -476,7 +486,10 @@ mod tests {
         assert!(absent.take_parts().0.is_none());
         assert!(panic.has_primary());
 
-        assert_eq!(panic.take_parts().0.expect("explicit panic").cause(), super::NativePanicCause::MESSAGE);
+        assert_eq!(
+            panic.take_parts().0.expect("explicit panic").cause(),
+            super::NativePanicCause::MESSAGE
+        );
 
         assert!(!panic.has_primary());
     }

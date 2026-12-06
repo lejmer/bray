@@ -586,7 +586,10 @@ mod tests {
     #[test]
     fn validation_failures_publish_exact_structured_diagnostic_kinds() {
         let cases = [
-            (InterfaceValidationError::InvalidMagic { actual: [0; 8] }, DiagnosticKind::InterfaceInvalidMagic),
+            (
+                InterfaceValidationError::InvalidMagic { actual: [0; 8] },
+                DiagnosticKind::InterfaceInvalidMagic,
+            ),
             (
                 InterfaceValidationError::UnsupportedFormatRevision { actual: InterfaceFormatRevision::new(9) },
                 DiagnosticKind::InterfaceUnsupportedFormatRevision,

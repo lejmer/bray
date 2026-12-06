@@ -41,10 +41,14 @@ fn main() -> ExitCode {
 
     let Some(target) = target else {
         return write_failure(DiagnosticBag::single(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-                .with_arg(DiagnosticArg::project_selection_problem(DiagnosticProjectSelectionProblem::UnknownTarget(
-                    bray_diagnostics::DiagnosticSnippet::of(&cli.target),
-                ))),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::ProjectCommandSelectionInvalid,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::project_selection_problem(
+                DiagnosticProjectSelectionProblem::UnknownTarget(bray_diagnostics::DiagnosticSnippet::of(&cli.target)),
+            )),
         ));
     };
 

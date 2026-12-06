@@ -18,15 +18,24 @@ mod tests {
     fn civil_dates_validate_and_apply_explicit_month_adjustment() {
         let mut outcome = 0;
 
-        assert_eq!(bray_platform_time_date_validate(2000, 2, 29, &mut outcome), NativePlatformStatus::SUCCESS);
+        assert_eq!(
+            bray_platform_time_date_validate(2000, 2, 29, &mut outcome),
+            NativePlatformStatus::SUCCESS
+        );
 
         assert_eq!(outcome, 0);
 
-        assert_eq!(bray_platform_time_date_validate(1900, 2, 29, &mut outcome), NativePlatformStatus::SUCCESS);
+        assert_eq!(
+            bray_platform_time_date_validate(1900, 2, 29, &mut outcome),
+            NativePlatformStatus::SUCCESS
+        );
 
         assert_eq!(outcome, 2);
 
-        assert_eq!(bray_platform_time_date_validate(65_536, 1, 1, &mut outcome), NativePlatformStatus::SUCCESS);
+        assert_eq!(
+            bray_platform_time_date_validate(65_536, 1, 1, &mut outcome),
+            NativePlatformStatus::SUCCESS
+        );
 
         assert_eq!(outcome, 4);
 

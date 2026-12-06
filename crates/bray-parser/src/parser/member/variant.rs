@@ -26,14 +26,25 @@ const VARIANT_DIRECTIVE_ARGUMENT_RECOVERY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const UNION_VARIANT_AFTER_NAME_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenParenToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const UNION_VARIANT_AFTER_NAME_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenParenToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const UNION_VARIANT_PAYLOAD_TERMINATORS: [SyntaxKind; 4] =
-    [SyntaxKind::CloseParenToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const UNION_VARIANT_PAYLOAD_TERMINATORS: [SyntaxKind; 4] = [
+    SyntaxKind::CloseParenToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const UNION_PAYLOAD_FIELD_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::PosKeyword, SyntaxKind::MutKeyword, SyntaxKind::IdentifierToken];
+const UNION_PAYLOAD_FIELD_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::PosKeyword,
+    SyntaxKind::MutKeyword,
+    SyntaxKind::IdentifierToken,
+];
 
 const UNION_PAYLOAD_FIELD_TYPE_BOUNDARY_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::EqualsToken,
@@ -183,9 +194,12 @@ impl Parser {
     }
 
     fn recover_until_union_variant_declaration_end(&mut self, builder: &mut UnionVariantDeclarationSyntaxBuilder) {
-        let recovery_set =
-            RecoverySet::new(&[SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken])
-                .with_additional(&MEMBER_ITEM_RECOVERY_KINDS);
+        let recovery_set = RecoverySet::new(&[
+            SyntaxKind::SemicolonToken,
+            SyntaxKind::CloseBraceToken,
+            SyntaxKind::EndOfFileToken,
+        ])
+        .with_additional(&MEMBER_ITEM_RECOVERY_KINDS);
 
         self.recover_until_set(builder, recovery_set);
     }

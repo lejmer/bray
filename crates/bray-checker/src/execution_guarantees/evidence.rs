@@ -107,11 +107,20 @@ impl ExecutionCallEvidence {
     /// Whether reusing an evaluation can change this reached admission.
     pub(crate) fn observes_retiring_evaluation(&self, stale: &impl Fn(&Condition) -> bool) -> bool {
         (self.pending_execution
-            && self.assumptions.iter().chain(&self.trusted_assumptions).any(|(condition, _)| stale(condition)))
+            && self
+                .assumptions
+                .iter()
+                .chain(&self.trusted_assumptions)
+                .any(|(condition, _)| stale(condition)))
             || self.witness_support_revoked(&|owner, _| stale(owner), &|_, condition, support, _| {
                 stale(condition) || support.addresses.keys().any(stale)
             })
-            || self.arguments.values().chain(self.outputs.conditions()).chain(self.extracted_values.values()).any(stale)
+            || self
+                .arguments
+                .values()
+                .chain(self.outputs.conditions())
+                .chain(self.extracted_values.values())
+                .any(stale)
     }
 
     /// Expires observations of a reused name within this one admission.
@@ -185,7 +194,8 @@ impl ExecutionCallEvidence {
             !witness.conditions.is_empty() || !witness.dependencies.is_empty()
         });
 
-        self.witness_allocations.retain(|_, owner| self.witness_inputs.contains_key(owner));
+        self.witness_allocations
+            .retain(|_, owner| self.witness_inputs.contains_key(owner));
     }
 
     pub(crate) fn select_failure_rows<Report, Write>(
@@ -260,7 +270,10 @@ impl ExecutionCallEvidence {
     }
 
     pub(crate) fn bind_condition(&self, formal: &Condition, result: &Condition) -> Condition {
-        formal.substitute(&|name| name.value_in(&self.arguments).unwrap_or_else(Condition::unknown), result)
+        formal.substitute(
+            &|name| name.value_in(&self.arguments).unwrap_or_else(Condition::unknown),
+            result,
+        )
     }
 
     pub(crate) fn formal_condition(
@@ -298,7 +311,11 @@ impl ExecutionCallEvidence {
         self.arguments
             .values()
             .chain(self.outputs.conditions())
-            .chain(self.failure_rows.iter().flat_map(|rows| rows.iter().filter_map(|row| row.guard.as_ref())))
+            .chain(
+                self.failure_rows
+                    .iter()
+                    .flat_map(|rows| rows.iter().filter_map(|row| row.guard.as_ref())),
+            )
             .chain(self.witness_inputs.keys())
             .chain(self.witness_inputs.values().flat_map(|witness| {
                 witness
@@ -326,7 +343,9 @@ impl ExecutionCallEvidence {
         &self,
         ordinal: bray_symbols::SymbolOrdinal,
     ) -> Option<&bray_bound_tree::StorageCapturedValue> {
-        self.arguments.get(&super::ValueName::argument(ordinal))?.inline_captured_storage()
+        self.arguments
+            .get(&super::ValueName::argument(ordinal))?
+            .inline_captured_storage()
     }
 
     /// The checked outer borrow authority used to evaluate this argument.
@@ -415,15 +434,19 @@ impl ExecutionCallEvidence {
             borrowed.extend(argument_borrowed);
         }
 
-        arguments
-            .next()
-            .is_none()
-            .then(|| (bray_base::sorted_unique_shared_slice(raw), bray_base::sorted_unique_shared_slice(borrowed)))
+        arguments.next().is_none().then(|| {
+            (
+                bray_base::sorted_unique_shared_slice(raw),
+                bray_base::sorted_unique_shared_slice(borrowed),
+            )
+        })
     }
 
     /// Actual values moved into the receiver-first noncopying input slots.
     pub(crate) fn owned_arguments(&self) -> impl Iterator<Item = super::ExecutionCondition> + '_ {
-        self.owned_inputs.iter().filter_map(|ordinal| super::ValueName::argument(*ordinal).value_in(&self.arguments))
+        self.owned_inputs
+            .iter()
+            .filter_map(|ordinal| super::ValueName::argument(*ordinal).value_in(&self.arguments))
     }
 
     /// Values whose existing evidence is admitted independently of result publication.
@@ -440,7 +463,9 @@ impl ExecutionCallEvidence {
     pub(crate) fn proof_facts(
         facts: &std::collections::BTreeSet<(super::ExecutionCondition, bool)>,
     ) -> impl Iterator<Item = (super::ExecutionCondition, bool)> + '_ {
-        facts.iter().map(|(condition, holds)| (condition.without_captured_storage(), *holds))
+        facts
+            .iter()
+            .map(|(condition, holds)| (condition.without_captured_storage(), *holds))
     }
 
     /// Captures only constant argument values, with no trusted authority or runtime execution lane.
@@ -516,15 +541,21 @@ impl ExecutionCallEvidence {
             .map(|(condition, owner)| Ok((map(condition)?, map(owner)?)))
             .collect::<Result<_, E>>()?;
 
-        mapped.extracted_values =
-            self.extracted_values.iter().map(|(term, value)| Ok((*term, map(value)?))).collect::<Result<_, E>>()?;
+        mapped.extracted_values = self
+            .extracted_values
+            .iter()
+            .map(|(term, value)| Ok((*term, map(value)?)))
+            .collect::<Result<_, E>>()?;
 
         // Proof queries retain the physical dependencies of each independently mapped address.
         for (place, addresses) in &self.addresses {
             let mapped_addresses = mapped.addresses.entry(place.clone()).or_default();
 
             for (address, owners) in addresses {
-                mapped_addresses.entry(map(address)?).or_default().extend(owners.iter().cloned());
+                mapped_addresses
+                    .entry(map(address)?)
+                    .or_default()
+                    .extend(owners.iter().cloned());
             }
         }
 
@@ -555,7 +586,10 @@ impl ExecutionCallEvidence {
             "a selected invocation retains its implementation choices across control flow"
         );
 
-        assert_eq!(self.owned_inputs, other.owned_inputs, "one checked invocation retains its input ownership modes");
+        assert_eq!(
+            self.owned_inputs, other.owned_inputs,
+            "one checked invocation retains its input ownership modes"
+        );
 
         assert_eq!(
             self.input_borrow_kinds, other.input_borrow_kinds,
@@ -693,15 +727,18 @@ impl ExecutionCallEvidence {
             assumptions_changed |= self.assumptions.insert(fact);
         }
 
-        self.trusted_assumptions.retain(|condition| other.trusted_assumptions.contains(condition));
+        self.trusted_assumptions
+            .retain(|condition| other.trusted_assumptions.contains(condition));
 
-        self.witness_inputs.retain(|owner, witness| other.witness_inputs.get(owner) == Some(&*witness));
+        self.witness_inputs
+            .retain(|owner, witness| other.witness_inputs.get(owner) == Some(&*witness));
 
         self.witness_allocations.retain(|condition, owner| {
             other.witness_allocations.get(condition) == Some(&*owner) && self.witness_inputs.contains_key(owner)
         });
 
-        self.extracted_values.retain(|term, value| other.extracted_values.get(term) == Some(value));
+        self.extracted_values
+            .retain(|term, value| other.extracted_values.get(term) == Some(value));
 
         let failures = match (self.failure_rows.as_deref(), other.failure_rows.as_deref()) {
             (Some(left), Some(right)) if left == right => self.failure_rows.clone(),
@@ -842,7 +879,11 @@ mod tests {
         joined.assumptions.insert_bound(input(1));
         other.assumptions.insert_bound(input(0));
 
-        assert!(joined.intersect(&other, &cache), "dropping a bound that one side lacks is a change");
+        assert!(
+            joined.intersect(&other, &cache),
+            "dropping a bound that one side lacks is a change"
+        );
+
         assert_eq!(joined.assumptions.bounds(), &[(input(0), true)].into());
         assert!(joined.assumptions.is_empty(), "a joined bound stays out of the premises");
         assert!(!joined.intersect(&other, &cache));
@@ -862,9 +903,10 @@ mod tests {
         let mut entry = ExecutionCallEvidence::default();
         let cache = crate::execution_guarantees::ExecutionProofCache::default();
 
-        entry
-            .arguments
-            .insert(argument.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(owner)).borrowed());
+        entry.arguments.insert(
+            argument.clone(),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(owner)).borrowed(),
+        );
 
         entry.assumptions.insert((contents.clone(), true));
 
@@ -874,9 +916,9 @@ mod tests {
 
         assert!(
             entry
-                .prove_requirements([&ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(
-                    std::sync::Arc::new(required.clone())
-                ))])
+                .prove_requirements([&ExecutionCondition::new(
+                    crate::ExecutionConditionKind::Trusted(std::sync::Arc::new(required.clone()))
+                )])
                 .is_err()
         );
 
@@ -907,12 +949,17 @@ mod tests {
         let input = ValueName::argument(bray_symbols::SymbolOrdinal::new(0));
         let required = ExecutionCondition::new(crate::ExecutionConditionKind::Input(input.clone()));
 
-        for actual in [ExecutionCondition::boolean(false), ExecutionCondition::unknown()] {
+        for actual in [
+            ExecutionCondition::boolean(false),
+            ExecutionCondition::unknown(),
+        ] {
             let mut entry = ExecutionCallEvidence::default();
 
             entry.arguments.insert(input.clone(), actual.clone());
 
-            let failure = entry.prove_requirements([&required]).expect_err("unproven input cannot supply authority");
+            let failure = entry
+                .prove_requirements([&required])
+                .expect_err("unproven input cannot supply authority");
 
             assert_eq!(failure.required(), &required);
             assert_eq!(failure.actual(), &actual);

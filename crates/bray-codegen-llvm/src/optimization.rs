@@ -34,16 +34,25 @@ mod tests {
 
     #[test]
     fn optimization_intent_selects_canonical_llvm_pipelines() {
-        assert_eq!(optimization_pipeline(options(OptimizationLevel::None, SizePreference::None)), None);
+        assert_eq!(
+            optimization_pipeline(options(OptimizationLevel::None, SizePreference::None)),
+            None
+        );
 
-        assert_eq!(optimization_pipeline(options(OptimizationLevel::Basic, SizePreference::None)), None);
+        assert_eq!(
+            optimization_pipeline(options(OptimizationLevel::Basic, SizePreference::None)),
+            None
+        );
 
         assert_eq!(
             optimization_pipeline(options(OptimizationLevel::Full, SizePreference::None)),
             Some("default<O2>,hotcoldsplit")
         );
 
-        assert_eq!(optimization_pipeline(options(OptimizationLevel::Full, SizePreference::Size)), Some("default<Os>"));
+        assert_eq!(
+            optimization_pipeline(options(OptimizationLevel::Full, SizePreference::Size)),
+            Some("default<Os>")
+        );
 
         assert_eq!(
             optimization_pipeline(options(OptimizationLevel::Basic, SizePreference::MinimumSize)),

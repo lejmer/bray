@@ -75,9 +75,11 @@ impl ExecutionCondition {
             K::Discriminant(value) => map(value).discriminant(),
             K::Descriptor(kind, value) => map(value).descriptor(*kind),
             K::ValueAlias(left, right) => Self::value_alias(map(left), map(right)),
-            K::InitializedSnapshot(place, identity, extent) => {
-                Self::new(K::InitializedSnapshot(place.clone(), Arc::new(map(identity)), Arc::new(map(extent))))
-            }
+            K::InitializedSnapshot(place, identity, extent) => Self::new(K::InitializedSnapshot(
+                place.clone(),
+                Arc::new(map(identity)),
+                Arc::new(map(extent)),
+            )),
             K::Call(callable, implementation, witnesses, operands, returned) => Self::call(
                 *callable,
                 *implementation,
@@ -239,7 +241,11 @@ impl super::ExecutionConditionKind {
             | K::Unknown => (None, None, &[][..], &[][..]),
         };
 
-        first.into_iter().chain(second).chain(operands).chain(fields.iter().map(|(_, value)| value))
+        first
+            .into_iter()
+            .chain(second)
+            .chain(operands)
+            .chain(fields.iter().map(|(_, value)| value))
     }
 
     /// One bit for an identified value or storage root. Input paths share their

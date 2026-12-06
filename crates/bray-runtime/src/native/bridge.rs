@@ -114,9 +114,15 @@ impl Scope {
                 return false;
             };
 
-            assert_eq!(provider.thread, thread, "the native provider belongs to this live exact-thread epoch");
+            assert_eq!(
+                provider.thread, thread,
+                "the native provider belongs to this live exact-thread epoch"
+            );
 
-            provider.scopes = provider.scopes.checked_add(1).expect("live provider scope count fits its native word");
+            provider.scopes = provider
+                .scopes
+                .checked_add(1)
+                .expect("live provider scope count fits its native word");
 
             true
         });
@@ -137,7 +143,10 @@ impl Scope {
             PROVIDER.with(|provider| {
                 let replaced = provider.borrow_mut().replace(Provider { thread, previous, scopes: 1 });
 
-                assert!(replaced.is_none(), "provider registration publishes once before callbacks can reenter");
+                assert!(
+                    replaced.is_none(),
+                    "provider registration publishes once before callbacks can reenter"
+                );
             });
         }
 
@@ -164,9 +173,15 @@ impl Scope {
 
             let current = provider.as_mut().expect("every live scope retains its provider registration");
 
-            assert_eq!(current.thread, thread, "retirement resolves the provider from its acquired epoch");
+            assert_eq!(
+                current.thread, thread,
+                "retirement resolves the provider from its acquired epoch"
+            );
 
-            current.scopes = current.scopes.checked_sub(1).expect("each scope releases its provider claim once");
+            current.scopes = current
+                .scopes
+                .checked_sub(1)
+                .expect("each scope releases its provider claim once");
 
             if current.scopes == 0 {
                 provider.take()
@@ -188,7 +203,11 @@ impl Scope {
                 "the last provider scope restores its original callbacks"
             );
 
-            assert_eq!(replaced, Callbacks::selected(), "the retained provider remains installed through every scope");
+            assert_eq!(
+                replaced,
+                Callbacks::selected(),
+                "the retained provider remains installed through every scope"
+            );
         } else {
             assert_eq!(
                 provider.previous,
@@ -227,7 +246,10 @@ pub(in crate::native) extern "C" fn finish_provider(scope: &mut Scope) {
     let acquired = std::mem::replace(scope, Scope::empty());
     let incidents = acquired.finish();
 
-    assert_eq!(incidents, 0, "a Source-owned scope borrows its existing attachment through retirement");
+    assert_eq!(
+        incidents, 0,
+        "a Source-owned scope borrows its existing attachment through retirement"
+    );
 }
 
 impl Drop for Scope {
@@ -289,7 +311,10 @@ mod tests {
 
         let mut previous = super::Callbacks::default();
 
-        assert_eq!(super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous), 0);
+        assert_eq!(
+            super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous),
+            0
+        );
 
         assert_eq!(previous, super::Callbacks::default());
         drop(thread);
@@ -307,13 +332,21 @@ mod tests {
 
         assert_eq!(nested.finish(), 0);
 
-        assert_eq!(crate::bootstrap::current_runtime_thread().expect("outer attachment remains live").id(), identity);
+        assert_eq!(
+            crate::bootstrap::current_runtime_thread()
+                .expect("outer attachment remains live")
+                .id(),
+            identity
+        );
 
         assert_eq!(outer.finish(), 0);
 
         let mut previous = super::Callbacks::selected();
 
-        assert_eq!(super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous), 0);
+        assert_eq!(
+            super::bray_runtime_entry_context_registration(&super::Callbacks::default(), &mut previous),
+            0
+        );
 
         assert_eq!(previous, super::Callbacks::default());
         assert_eq!(thread.finish(), 0);

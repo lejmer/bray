@@ -104,7 +104,10 @@ impl Compilation {
         let value = match value {
             Some(value) => value,
             None => {
-                assert!(diagnostics.has_errors(), "static initialization without a value retains its source failure");
+                assert!(
+                    diagnostics.has_errors(),
+                    "static initialization without a value retains its source failure"
+                );
 
                 let value = self.semantic_value_store()?.intern_error_constant_value(result_type)?;
 

@@ -15,7 +15,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         };
 
         let proves = |operator, left, right| {
-            state.ordinary_proof().proves(&ExecutionCondition::operation(operator, vec![left, right]))
+            state
+                .ordinary_proof()
+                .proves(&ExecutionCondition::operation(operator, vec![left, right]))
         };
 
         if !index.operands().iter().skip(1).all(|operand| {
@@ -88,7 +90,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let upper = match bounds.upper() {
             Some(upper) => self.operand_value(state, upper),
-            None => self.sequence_extent(state, receiver).unwrap_or_else(ExecutionCondition::unknown),
+            None => self
+                .sequence_extent(state, receiver)
+                .unwrap_or_else(ExecutionCondition::unknown),
         };
 
         let extent = if let Some(lower) = bounds.lower() {
@@ -103,7 +107,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     fn sequence_extent(&self, state: &ExecutionState, receiver: BoundExpressionId) -> Option<ExecutionCondition> {
-        let ty = self.semantics.types().expression(receiver).expect("checked indexing receiver retains its type").ty();
+        let ty = self
+            .semantics
+            .types()
+            .expression(receiver)
+            .expect("checked indexing receiver retains its type")
+            .ty();
 
         let length = crate::representation::representation_type(
             self.request,

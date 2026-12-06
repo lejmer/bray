@@ -77,7 +77,9 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
     let loaded = files::load()?;
 
-    let probe = loaded.probe(requested).ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
+    let probe = loaded
+        .probe(requested)
+        .ok_or_else(|| format!("no OS binding probe exists for {requested}"))?;
 
     let directory = xtask::workspace::scratch_directory("bray-os-binding-probe-")
         .map_err(|error| format!("could not create native probe directory: {error}"))?;
@@ -88,7 +90,14 @@ fn probe(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
 
     let executable = directory.path().join(executable_name);
 
-    compile(&probe.source, &executable, host, probe.target, &sdk_root, compiler_root.as_deref())?;
+    compile(
+        &probe.source,
+        &executable,
+        host,
+        probe.target,
+        &sdk_root,
+        compiler_root.as_deref(),
+    )?;
 
     xtask::validation_process::success(subprocess::Exec::cmd(&executable), xtask::validation_process::TIMEOUT)
         .map(|_| ())

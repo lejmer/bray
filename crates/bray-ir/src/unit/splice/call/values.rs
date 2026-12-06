@@ -69,7 +69,9 @@ impl InlineValues {
         for value in retained {
             let ty = caller.value(value).expect("caller value").ty();
 
-            values.continuation.insert(value, builder.push_block_parameter(continuation.0, source.clone(), ty)?);
+            values
+                .continuation
+                .insert(value, builder.push_block_parameter(continuation.0, source.clone(), ty)?);
 
             if has_failure {
                 let storage = builder.push_storage(source.clone(), MirStorageKind::Local, ty)?;
@@ -120,7 +122,10 @@ fn continuation_values(
     };
 
     for operation in block.operations().iter().skip_while(|operation| **operation != site).skip(1) {
-        unit.operation(*operation).expect("valid suffix operation").kind().for_each_operand(&mut visit);
+        unit.operation(*operation)
+            .expect("valid suffix operation")
+            .kind()
+            .for_each_operand(&mut visit);
     }
 
     continuation.for_each_input(&mut visit);
@@ -204,7 +209,12 @@ mod tests {
             block.source().clone(),
             block.kind(),
             block.parameters().to_vec(),
-            vec![prefix.operation(), site.operation(), suffix.operation(), use_suffix.operation()],
+            vec![
+                prefix.operation(),
+                site.operation(),
+                suffix.operation(),
+                use_suffix.operation(),
+            ],
             block.terminator().clone(),
         );
 

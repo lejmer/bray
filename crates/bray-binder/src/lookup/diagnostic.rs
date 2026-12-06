@@ -54,7 +54,11 @@ impl NameReference {
         let spelling = tokens.iter().map(SyntaxToken::range).reduce(TextRange::cover).unwrap_or(range);
 
         Self {
-            text: tokens.iter().filter_map(|token| token.text(source.text())).collect::<Vec<_>>().join("."),
+            text: tokens
+                .iter()
+                .filter_map(|token| token.text(source.text()))
+                .collect::<Vec<_>>()
+                .join("."),
             span: SourceSpan::new(source.source_id(), range),
             spelling: ReferenceSpelling::Source { snapshot: source.clone(), range: spelling },
         }
@@ -130,11 +134,14 @@ pub(crate) fn lookup_diagnostic<T, C>(
         MemberLookupResult::Malformed(_) => DiagnosticKind::BindingMalformedName,
     };
 
-    let mut diagnostic =
-        Diagnostic::new(DiagnosticId::new(reference.span().range().start().bytes()), kind, SeverityKind::Error)
-            .with_primary_span(reference.span())
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, reference.span()))
-            .with_arg(reference.spelling_arg());
+    let mut diagnostic = Diagnostic::new(
+        DiagnosticId::new(reference.span().range().start().bytes()),
+        kind,
+        SeverityKind::Error,
+    )
+    .with_primary_span(reference.span())
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::NameReference, reference.span()))
+    .with_arg(reference.spelling_arg());
 
     if kind == DiagnosticKind::BindingUndeclaredDependency {
         diagnostic = diagnostic.with_note(bray_diagnostics::DiagnosticNote::new(

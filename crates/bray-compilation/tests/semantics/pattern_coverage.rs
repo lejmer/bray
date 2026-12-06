@@ -119,7 +119,12 @@ fn patterns_report_nullable_union_and_open_domain_missing_cases() {
         })
         .unwrap_or_else(|| panic!("union match must retain its missing case"));
 
-    assert_eq!(union_missing, &[DiagnosticPatternMissingCase::UnionVariant(bray_testing::diagnostic_name("Second"))]);
+    assert_eq!(
+        union_missing,
+        &[DiagnosticPatternMissingCase::UnionVariant(
+            bray_testing::diagnostic_name("Second")
+        )]
+    );
 
     let open = pattern_compilation(concat!("    let value: i32 = 1;\n", "    match value { case 1 {} }\n",));
 
@@ -293,8 +298,10 @@ fn byte_literal_patterns_reject_mismatched_fixed_extents() {
 
 #[test]
 fn integer_literal_patterns_reject_values_outside_the_subject_range() {
-    let compilation =
-        pattern_compilation(concat!("    let value: u8 = 1;\n", "    let mismatch: bool = value matches 256;\n",));
+    let compilation = pattern_compilation(concat!(
+        "    let value: u8 = 1;\n",
+        "    let mismatch: bool = value matches 256;\n",
+    ));
 
     let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 

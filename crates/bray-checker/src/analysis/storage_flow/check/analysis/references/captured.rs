@@ -43,7 +43,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         };
 
-        let path = reference.projections.iter().chain(projections.iter()).copied().collect::<Vec<_>>();
+        let path = reference
+            .projections
+            .iter()
+            .chain(projections.iter())
+            .copied()
+            .collect::<Vec<_>>();
 
         let Some(path) = crate::storage::dependency_projections(self.request, &path) else {
             return;
@@ -160,9 +165,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             });
 
             if destination == StorageValueDestination::Result {
-                snapshot = snapshot.with_observations(self.value_observations(
-                    target.storage_path().expect("a result publication has its planned storage coordinate"),
-                ));
+                snapshot = snapshot.with_observations(
+                    self.value_observations(
+                        target
+                            .storage_path()
+                            .expect("a result publication has its planned storage coordinate"),
+                    ),
+                );
             }
 
             // Publication and replay share the produced snapshot. Both apply physical retirements
@@ -171,7 +180,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             let value = value.captured_value(snapshot.clone());
 
             self.execution.publish_captured_output(
-                state.execution.as_mut().expect("publication retains its paired execution state"),
+                state
+                    .execution
+                    .as_mut()
+                    .expect("publication retains its paired execution state"),
                 invocation,
                 &destination,
                 value,
@@ -192,8 +204,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn value_observations<'a>(
         &'a self,
         coordinate: &'a bray_bound_tree::StoragePath,
-    ) -> impl Iterator<Item = (&'a [bray_bound_tree::StorageProjection], bray_bound_tree::StorageObservationKind)> + 'a
-    {
+    ) -> impl Iterator<
+        Item = (
+            &'a [bray_bound_tree::StorageProjection],
+            bray_bound_tree::StorageObservationKind,
+        ),
+    > + 'a {
         self.input
             .footprint
             .observations(coordinate)
@@ -350,7 +366,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         }
 
-        let execution = state.execution.as_mut().expect("storage retirement retains its paired execution state");
+        let execution = state
+            .execution
+            .as_mut()
+            .expect("storage retirement retains its paired execution state");
 
         execution.retire_captured_storage(&retirements);
 
@@ -422,7 +441,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                             .ty(),
                     };
 
-                    (bray_symbols::DependencySubjectRoot::Receiver, bray_symbols::SymbolOrdinal::new(0), ty)
+                    (
+                        bray_symbols::DependencySubjectRoot::Receiver,
+                        bray_symbols::SymbolOrdinal::new(0),
+                        ty,
+                    )
                 })
             }
             _ => self.storage.implicit_input_plan(invocation).map(|plan| {
@@ -498,7 +521,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let mut value = if let Some(site) = selection.invocation_input_site(invocation, root)
                 && (carries_frame
-                    || value.binding().is_none_or(|binding| !binding.whole_complete() && binding.address.is_none()))
+                    || value
+                        .binding()
+                        .is_none_or(|binding| !binding.whole_complete() && binding.address.is_none()))
             {
                 self.capture_operand_support(state, site, ty, value)
             } else {
@@ -543,7 +568,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let coordinate = bray_bound_tree::StorageTarget::storage(coordinate.clone());
 
-                Some((pointer, std::sync::Arc::new(state.memory.capture_element_bounds(&regions, &coordinate))))
+                Some((
+                    pointer,
+                    std::sync::Arc::new(state.memory.capture_element_bounds(&regions, &coordinate)),
+                ))
             });
 
             captures.push(bray_bound_tree::StorageValueCapture {
@@ -565,10 +593,15 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         ty: bray_symbols::TypeId,
         value: bray_bound_tree::StorageCapturedValue,
     ) -> bray_bound_tree::StorageCapturedValue {
-        let subjects = self.inferred_value_subjects(site, Some(ty)).collect::<std::collections::BTreeSet<_>>();
+        let subjects = self
+            .inferred_value_subjects(site, Some(ty))
+            .collect::<std::collections::BTreeSet<_>>();
 
-        let requirements =
-            state.result_dependencies.value_requirements(site).cloned().collect::<std::collections::BTreeSet<_>>();
+        let requirements = state
+            .result_dependencies
+            .value_requirements(site)
+            .cloned()
+            .collect::<std::collections::BTreeSet<_>>();
 
         if subjects.is_empty() && requirements.is_empty() {
             return value;
@@ -629,12 +662,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Arc::from([]);
         };
 
-        let ty =
-            self.execution.semantics.types().expression(operand).expect("checked await retains its operand type").ty();
+        let ty = self
+            .execution
+            .semantics
+            .types()
+            .expression(operand)
+            .expect("checked await retains its operand type")
+            .ty();
 
         let coordinate = bray_bound_tree::StorageTarget::storage(coordinate);
 
-        let source = self.expression_reference(state, operand).unwrap_or_else(|| Source::Value(coordinate.clone()));
+        let source = self
+            .expression_reference(state, operand)
+            .unwrap_or_else(|| Source::Value(coordinate.clone()));
 
         let value = state
             .memory
@@ -807,7 +847,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Vec::new();
         };
 
-        if kind.explicit_attempt_expression().is_some_and(|expression| self.memory.operation(expression).is_some())
+        if kind
+            .explicit_attempt_expression()
+            .is_some_and(|expression| self.memory.operation(expression).is_some())
             || self
                 .dependencies
                 .calls()
@@ -831,7 +873,10 @@ fn capture_input_referent<'path, C: CheckerRequestContext + ?Sized>(
     descriptor: &mut bray_bound_tree::StorageCapturedValue,
     ty: bray_symbols::TypeId,
     observations: impl Iterator<
-        Item = (&'path [bray_bound_tree::StorageProjection], bray_bound_tree::StorageObservationKind),
+        Item = (
+            &'path [bray_bound_tree::StorageProjection],
+            bray_bound_tree::StorageObservationKind,
+        ),
     >,
 ) -> crate::CheckerQueryResult<
     Option<(bray_symbols::TypeId, Arc<bray_bound_tree::StorageCapturedValue>)>,

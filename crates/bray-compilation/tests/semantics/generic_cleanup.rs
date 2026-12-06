@@ -330,9 +330,10 @@ fn recursive_generic_destructor_cleanup_reaches_a_finite_summary() {
 
 #[test]
 fn recursive_generic_cleanup_preserves_certified_finalizers() {
-    for (finalizer, valid) in
-        [("async finalize() executes(pure, total) {}", true), ("async finalize() { await pause(); }", false)]
-    {
+    for (finalizer, valid) in [
+        ("async finalize() executes(pure, total) {}", true),
+        ("async finalize() { await pause(); }", false),
+    ] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -362,7 +363,11 @@ fn recursive_generic_cleanup_preserves_certified_finalizers() {
 
 #[test]
 fn recursive_cleanup_normalizes_closed_constant_expressions() {
-    for (ty, expression, argument) in [("i32", "N + 0", "0"), ("usize", "N + 0", "0"), ("bool", "N && true", "true")] {
+    for (ty, expression, argument) in [
+        ("i32", "N + 0", "0"),
+        ("usize", "N + 0", "0"),
+        ("bool", "N && true", "true"),
+    ] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -806,7 +811,10 @@ fn certified_completion_omits_finalizer_body_cleanup_obligations() {
 
 #[test]
 fn recursive_cleanup_reports_the_configured_analysis_limit() {
-    for maximum in [32, bray_compilation::SemanticAnalysisLimits::default().recursion_depth()] {
+    for maximum in [
+        32,
+        bray_compilation::SemanticAnalysisLimits::default().recursion_depth(),
+    ] {
         let application = crate::test_support::compilation_with_options(
             r#"
         module app;
@@ -930,7 +938,10 @@ fn runtime_defaults_resolve_selected_associated_cleanup_types() {
 #[test]
 fn cleanup_reports_keep_borrows_only_when_cleanup_can_report() {
     // A destructor that retains a `with` exit error can report, so its borrow must stay live.
-    for drop in ["make_and_drop_guard(Guard { value = r });", "make_and_drop<Guard>(Guard { value = r });"] {
+    for drop in [
+        "make_and_drop_guard(Guard { value = r });",
+        "make_and_drop<Guard>(Guard { value = r });",
+    ] {
         let source = format!(
             r#"
             module app;

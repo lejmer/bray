@@ -35,7 +35,9 @@ pub(super) fn validate_static_dependency_duration(
         )
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidConstantExpression, span))
-        .with_arg(DiagnosticArg::dependency_subject_kind(DiagnosticDependencySubjectKind::ExactThreadStatic)),
+        .with_arg(DiagnosticArg::dependency_subject_kind(
+            DiagnosticDependencySubjectKind::ExactThreadStatic,
+        )),
     ])
 }
 
@@ -54,9 +56,13 @@ fn requirement_reaches_exact_thread(requirement: &bray_symbols::DependencyRequir
         | bray_symbols::DependencyRequirement::SynchronousInputCleanup { .. }
         | bray_symbols::DependencyRequirement::FinalizerBodyCleanup(_)
         | bray_symbols::DependencyRequirement::DefaultCleanup { .. } => false,
-        bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => inputs
-            .iter()
-            .any(|input| input.values().iter().chain(input.storage()).any(requirement_reaches_exact_thread)),
+        bray_symbols::DependencyRequirement::ResultCall { inputs, .. } => inputs.iter().any(|input| {
+            input
+                .values()
+                .iter()
+                .chain(input.storage())
+                .any(requirement_reaches_exact_thread)
+        }),
         bray_symbols::DependencyRequirement::Direct { subject, .. } => {
             subject.subject_root().static_duration() == Some(StaticStorageDuration::ExactThread)
         }
@@ -108,7 +114,13 @@ pub(super) fn witness_requirements_from_contract(
 
     Ok(witnesses
         .into_iter()
-        .map(|witness| context.semantic_values().implementation_instance_data(witness).definition().into_any())
+        .map(|witness| {
+            context
+                .semantic_values()
+                .implementation_instance_data(witness)
+                .definition()
+                .into_any()
+        })
         .collect())
 }
 

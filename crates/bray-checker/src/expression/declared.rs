@@ -177,7 +177,10 @@ where
 
     let component_types = inferred_types;
 
-    let unsupported = unsupported.into_iter().map(|term| components.representative(term)).collect::<BTreeSet<_>>();
+    let unsupported = unsupported
+        .into_iter()
+        .map(|term| components.representative(term))
+        .collect::<BTreeSet<_>>();
 
     let mut deferred = BTreeSet::new();
     let mut evidence = Vec::new();

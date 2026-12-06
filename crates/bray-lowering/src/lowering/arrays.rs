@@ -78,7 +78,10 @@ impl Lowerer<'_> {
 
                     let (guard, _) =
                         part_guard_for_place(part, boolean, &self.ownership_place(place)).unwrap_or_else(|| {
-                            panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = access)
+                            panic!(
+                                "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                                value = access
+                            )
                         });
 
                     (block, value) = if let Some(present) = present {
@@ -187,14 +190,20 @@ impl Lowerer<'_> {
                     .first()
                     .filter(|part| part.plan.release().is_some() && part.plan.projections().len() == depth)
                     .unwrap_or_else(|| {
-                        panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = access)
+                        panic!(
+                            "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                            value = access
+                        )
                     });
 
                 let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
                 let (guard, _) =
                     part_guard_for_place(release, boolean, &self.ownership_place(place)).unwrap_or_else(|| {
-                        panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = access)
+                        panic!(
+                            "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                            value = access
+                        )
                     });
 
                 self.guarded_cleanup_region(
@@ -220,7 +229,10 @@ impl Lowerer<'_> {
             }
             StorageCleanupProjectionKind::Component(_) | StorageCleanupProjectionKind::UnionPayloadElement { .. } => {
                 let kind = static_cleanup_projection_kind(projection.projection()).unwrap_or_else(|| {
-                    panic!("lowering contract violation: UnsupportedStorageAccess {value:?}", value = access)
+                    panic!(
+                        "lowering contract violation: UnsupportedStorageAccess {value:?}",
+                        value = access
+                    )
                 });
 
                 let projected = MirPlace::new(
@@ -377,6 +389,8 @@ impl Lowerer<'_> {
     ) -> Result<MirOperand, LoweringError> {
         let commit = self.push_operation(block, Self::retained_source(source), kind, Some(ty))?;
 
-        Ok(MirOperand::Value(commit.result().expect("value-producing MIR operation must publish a result")))
+        Ok(MirOperand::Value(
+            commit.result().expect("value-producing MIR operation must publish a result"),
+        ))
     }
 }

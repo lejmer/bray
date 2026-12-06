@@ -27,8 +27,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         bindings: &[bray_symbols::CapturedValueOutcome],
         resolve: &ResolveWrite<'_>,
     ) -> Vec<bray_bound_tree::StorageValueTransition> {
-        let selection =
-            invocation.expression().and_then(|expression| self.semantics.selections().expression(expression));
+        let selection = invocation
+            .expression()
+            .and_then(|expression| self.semantics.selections().expression(expression));
 
         let storage = self.dependencies.calls().get(&invocation).map(|call| call.storage());
 
@@ -108,7 +109,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let projections = &path.projections()[..first.index()];
 
-            let observed = projections.iter().fold(descriptor.clone(), |value, field| value.project(*field));
+            let observed = projections
+                .iter()
+                .fold(descriptor.clone(), |value, field| value.project(*field));
 
             if let [target] = targets.as_slice()
                 && let Some(address) = target.address.as_ref().filter(|target| target.is_exact())
@@ -164,21 +167,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let mut write_inputs = Vec::new();
 
-        let writes = writes.into_iter().enumerate().map(|(index, (subject, destination, value, input))| {
-            let destination = match destination {
-                StorageValueDestination::Current { target, .. } if conflicted.contains(&index) => {
-                    StorageValueDestination::Region { target, via: subject.clone() }
-                }
-                destination => {
-                    // The bound destination and input retain the same immutable address paths.
-                    write_inputs.extend(input);
+        let writes = writes
+            .into_iter()
+            .enumerate()
+            .map(|(index, (subject, destination, value, input))| {
+                let destination = match destination {
+                    StorageValueDestination::Current { target, .. } if conflicted.contains(&index) => {
+                        StorageValueDestination::Region { target, via: subject.clone() }
+                    }
+                    destination => {
+                        // The bound destination and input retain the same immutable address paths.
+                        write_inputs.extend(input);
 
-                    destination
-                }
-            };
+                        destination
+                    }
+                };
 
-            (destination, value)
-        });
+                (destination, value)
+            });
 
         let transition = bray_bound_tree::StorageValueTransition::new(guard, writes);
 
@@ -314,9 +320,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 receiver.clone()
             }
-            StorageValueInput::Term(term) => entry
-                .formal_condition(self.request.semantic_values(), *term)
-                .substitute(&|name| name.value_in(&arguments).unwrap_or_else(ExecutionCondition::unknown), &result),
+            StorageValueInput::Term(term) => entry.formal_condition(self.request.semantic_values(), *term).substitute(
+                &|name| name.value_in(&arguments).unwrap_or_else(ExecutionCondition::unknown),
+                &result,
+            ),
         };
 
         self.bind_transition_values(state, entry, mutation, &result, &transition.outcome.bindings, &argument, &mut 0)
@@ -394,10 +401,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let call = self.dependencies.calls().get(&occurrence)?;
 
-        let selection =
-            occurrence.expression().and_then(|expression| self.semantics.selections().expression(expression));
+        let selection = occurrence
+            .expression()
+            .and_then(|expression| self.semantics.selections().expression(expression));
 
-        let environment = (entry, call.storage(), |root| selection?.invocation_input_ordinal(occurrence, root));
+        let environment = (entry, call.storage(), |root| {
+            selection?.invocation_input_ordinal(occurrence, root)
+        });
 
         let resolved =
             self.resolve_abnormal_values(state, (kind, row), environment, call.reports().failures(), resolve)?;
@@ -566,7 +576,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let value = self.complete_captured_references(state, mutation, value).captured_value(snapshot.clone());
+            let value = self
+                .complete_captured_references(state, mutation, value)
+                .captured_value(snapshot.clone());
 
             self.publish_current_value(state, target, *ty, value);
         }
@@ -579,8 +591,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &mut crate::ExecutionCallEvidence,
         captures: &[bray_bound_tree::StorageValueCapture],
     ) {
-        let selection =
-            invocation.expression().and_then(|expression| self.semantics.selections().expression(expression));
+        let selection = invocation
+            .expression()
+            .and_then(|expression| self.semantics.selections().expression(expression));
 
         for capture in captures {
             let input = ValueName::argument(capture.input);
@@ -733,7 +746,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        let Some(contract) = self.request.trusted_contracts().and_then(|contracts| contracts.calls.get(&invocation))
+        let Some(contract) = self
+            .request
+            .trusted_contracts()
+            .and_then(|contracts| contracts.calls.get(&invocation))
         else {
             return;
         };
@@ -766,7 +782,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &mut ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) {
-        let Some(rows) = self.dependencies.calls().get(&invocation).and_then(|call| call.reports().failures()) else {
+        let Some(rows) = self
+            .dependencies
+            .calls()
+            .get(&invocation)
+            .and_then(|call| call.reports().failures())
+        else {
             return;
         };
 
@@ -824,7 +845,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                 let guard = row.guard.bind(entry, result);
 
-                self.admits_output(&state.assumptions, entry, result, &guard, &row.ownership).then_some(index)
+                self.admits_output(&state.assumptions, entry, result, &guard, &row.ownership)
+                    .then_some(index)
             })
             .collect()
     }
@@ -904,9 +926,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let term = |term| entry.bind_condition(&decode(term), &producer);
 
         let input = |input: &StorageValueInput| match input {
-            StorageValueInput::Argument(ordinal) => {
-                ValueName::argument(*ordinal).value_in(&entry.arguments).unwrap_or_else(ExecutionCondition::unknown)
-            }
+            StorageValueInput::Argument(ordinal) => ValueName::argument(*ordinal)
+                .value_in(&entry.arguments)
+                .unwrap_or_else(ExecutionCondition::unknown),
             StorageValueInput::Term(source) => term(*source),
         };
 
@@ -1005,7 +1027,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &crate::ExecutionCallEvidence,
         mutation: StorageMutation,
         producer: &ExecutionCondition,
-        bindings: &[(StorageValueDestination, Value<StorageValueInput, bray_bound_tree::StorageProjection>)],
+        bindings: &[(
+            StorageValueDestination,
+            Value<StorageValueInput, bray_bound_tree::StorageProjection>,
+        )],
         input: &impl Fn(&StorageValueInput) -> ExecutionCondition,
         alternative: &mut usize,
     ) -> std::collections::BTreeMap<StorageValueDestination, ExecutionCondition> {
@@ -1014,7 +1039,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .map(|(destination, recipe)| {
                 let value = self.bind_captured_value(state, entry, recipe, input, mutation, alternative);
 
-                (destination.clone(), self.prepare_output_value(mutation, destination, value, producer))
+                (
+                    destination.clone(),
+                    self.prepare_output_value(mutation, destination, value, producer),
+                )
             })
             .collect()
     }
@@ -1063,7 +1091,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut feasible = outputs.0.iter().filter_map(|row| {
             let guard = row.guard.bind(entry, result);
 
-            self.admits_output(&state.assumptions, entry, result, &guard, &row.ownership).then_some((row, guard))
+            self.admits_output(&state.assumptions, entry, result, &guard, &row.ownership)
+                .then_some((row, guard))
         });
 
         let first = feasible.next()?;
@@ -1149,7 +1178,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Some(complete(state, first));
         };
 
-        let expression = publication.expression().expect("normal call outcomes retain their publishing expression");
+        let expression = publication
+            .expression()
+            .expect("normal call outcomes retain their publishing expression");
 
         let mut completed = state.clone();
         let mut value = complete(&mut completed, first);
@@ -1315,7 +1346,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 fields
                     .iter()
                     .map(|(field, value)| {
-                        (*field, self.bind_captured_value(state, entry, value, input, mutation, alternative))
+                        (
+                            *field,
+                            self.bind_captured_value(state, entry, value, input, mutation, alternative),
+                        )
                     })
                     .collect(),
             ),
@@ -1401,7 +1435,9 @@ impl ExecutionState {
         invocation: bray_bound_tree::BoundExecutionSite,
         row: usize,
     ) {
-        let entry = self.admitted_call_mut(invocation).expect("selected output belongs to an admitted call");
+        let entry = self
+            .admitted_call_mut(invocation)
+            .expect("selected output belongs to an admitted call");
 
         entry.select_output(row);
     }

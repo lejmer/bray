@@ -57,9 +57,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             } else {
                 let captured = match invocation {
                     InvocationOutputs::Call { .. } => self.execution.invocation_capture(entry, occurrence, root),
-                    InvocationOutputs::Frame { has_receiver, .. } => {
-                        root.input_ordinal(*has_receiver).and_then(|ordinal| entry.argument_storage(ordinal))
-                    }
+                    InvocationOutputs::Frame { has_receiver, .. } => root
+                        .input_ordinal(*has_receiver)
+                        .and_then(|ordinal| entry.argument_storage(ordinal)),
                     InvocationOutputs::Lifecycle { .. } => unreachable!("cleanup has no returned owner"),
                 };
 
@@ -70,8 +70,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if route.is_borrowed() {
                     let input = input.strip_prefix(wrapping.as_slice()).unwrap_or_default();
 
-                    let captured =
-                        input.iter().fold(captured.clone(), |captured, projection| captured.project(*projection));
+                    let captured = input
+                        .iter()
+                        .fold(captured.clone(), |captured, projection| captured.project(*projection));
 
                     vec![Source::Captured(captured)]
                 } else if adaptation.is_empty() {
@@ -86,7 +87,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     };
 
                     let Some(sources) =
-                        state.memory.captured_reference_sources(self.request.semantic_values(), captured, &path)
+                        state
+                            .memory
+                            .captured_reference_sources(self.request.semantic_values(), captured, &path)
                     else {
                         continue;
                     };
@@ -116,7 +119,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let preservation = preservation.subtree(adaptation);
 
         for source in sources {
-            state.memory.stage_preserved_value(occurrence, &source, output.clone(), &preservation);
+            state
+                .memory
+                .stage_preserved_value(occurrence, &source, output.clone(), &preservation);
         }
     }
 
@@ -155,25 +160,31 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     }
                 };
 
-                let inputs = self.request.trusted_contracts().expect("owned transfer inference retains formal inputs");
+                let inputs = self
+                    .request
+                    .trusted_contracts()
+                    .expect("owned transfer inference retains formal inputs");
 
                 let input = inputs.inputs[usize::try_from(ordinal).expect("formal input ordinal fits the target")];
 
                 let target = bray_bound_tree::StorageBindingTarget::from_reference_target(input)
                     .expect("formal ownership input has a storage binding role");
 
-                let mut ty =
-                    match self.storage.binding(target).expect("formal ownership input retains its checked storage") {
-                        bray_bound_tree::StorageBinding::Identity(identity) => self
-                            .storage
-                            .storage_type(identity)
-                            .expect("formal ownership input retains its checked type"),
-                        bray_bound_tree::StorageBinding::Access(access) => self
-                            .storage
-                            .access(access)
-                            .expect("formal ownership input retains its checked access")
-                            .reached_type(),
-                    };
+                let mut ty = match self
+                    .storage
+                    .binding(target)
+                    .expect("formal ownership input retains its checked storage")
+                {
+                    bray_bound_tree::StorageBinding::Identity(identity) => self
+                        .storage
+                        .storage_type(identity)
+                        .expect("formal ownership input retains its checked type"),
+                    bray_bound_tree::StorageBinding::Access(access) => self
+                        .storage
+                        .access(access)
+                        .expect("formal ownership input retains its checked access")
+                        .reached_type(),
+                };
 
                 // A checked extraction owns the referent, not the loan descriptor.
                 ty = self.request.semantic_values().unborrowed_type(ty);
@@ -300,7 +311,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             _ => unreachable!("checked result has an independent storage identity"),
         };
 
-        let mut ty = self.storage.storage_type(result).expect("checked normal result retains its type");
+        let mut ty = self
+            .storage
+            .storage_type(result)
+            .expect("checked normal result retains its type");
 
         let mut subject = ExecutionCondition::result();
         let mut guard = None;

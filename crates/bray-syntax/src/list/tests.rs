@@ -49,7 +49,10 @@ macro_rules! test_token_list_syntax {
                 assert_eq!(list.full_text(), "a, b");
                 assert!(!list.is_recovered());
 
-                assert_eq!(list.tokens().collect::<Vec<_>>(), [first_token, separator.clone(), second_token]);
+                assert_eq!(
+                    list.tokens().collect::<Vec<_>>(),
+                    [first_token, separator.clone(), second_token]
+                );
 
                 assert_eq!(list.$separator_tokens_method().collect::<Vec<_>>(), [separator]);
 
@@ -298,7 +301,9 @@ macro_rules! test_token_list_syntax {
                 let snapshot = snapshot("@test");
                 let item = item(&snapshot, token(0, 5));
 
-                let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO).item(item.clone()).build();
+                let list = $list_syntax::builder(snapshot.clone(), TextSize::ZERO)
+                    .item(item.clone())
+                    .build();
                 let roundtrip = $list_syntax::from_green(snapshot, list.clone().into_green(), TextSize::ZERO);
 
                 assert_node_kind(&item, $item_kind);

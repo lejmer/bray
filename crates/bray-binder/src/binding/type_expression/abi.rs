@@ -24,8 +24,9 @@ pub fn bind_callable_abi(directives: impl IntoIterator<Item = AbiDirectiveSyntax
 
     let abi = parse_abi(&directive).unwrap_or_else(|| {
         diagnostics.add(
-            callable_abi_diagnostic(&directive, DiagnosticKind::BindingInvalidCallableAbi)
-                .with_note(DiagnosticNote::new(DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi)),
+            callable_abi_diagnostic(&directive, DiagnosticKind::BindingInvalidCallableAbi).with_note(
+                DiagnosticNote::new(DiagnosticNoteKind::CallableAbiDirectiveMustNameSupportedAbi),
+            ),
         );
 
         CallableAbi::Bray
@@ -92,10 +93,14 @@ mod tests {
 
     #[test]
     fn repeated_callable_abi_directives_publish_exact_structured_diagnostics() {
-        let sources =
-            test_source_store([
-                concat!("module app;\n", "@abi(c)\n", "@abi(system)\n", "func main()\n", "{\n", "}\n",),
-            ]);
+        let sources = test_source_store([concat!(
+            "module app;\n",
+            "@abi(c)\n",
+            "@abi(system)\n",
+            "func main()\n",
+            "{\n",
+            "}\n",
+        )]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
 
@@ -113,7 +118,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [DiagnosticKind::BindingDuplicateCallableAbi]
         );
     }

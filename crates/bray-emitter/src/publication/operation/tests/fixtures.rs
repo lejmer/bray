@@ -35,7 +35,10 @@ pub(super) fn assert_complete_artifact(outcome: &EmissionOutcome, expected: &[u8
         panic!("test artifact length must fit the publication contract");
     };
 
-    assert!(matches!(outcome.status(), EmissionStatus::Complete), "unexpected emission outcome: {outcome:#?}");
+    assert!(
+        matches!(outcome.status(), EmissionStatus::Complete),
+        "unexpected emission outcome: {outcome:#?}"
+    );
 
     assert!(outcome.diagnostics().is_empty());
 

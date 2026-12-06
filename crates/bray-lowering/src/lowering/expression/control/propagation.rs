@@ -75,7 +75,10 @@ impl Lowerer<'_> {
         };
 
         let Some(operand) = operand.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *operand_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *operand_id
+            );
         };
 
         let source = self.source(expression.origin());
@@ -161,7 +164,10 @@ impl Lowerer<'_> {
         };
 
         let Some(operand) = operand.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = operand_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = operand_id
+            );
         };
 
         let source = self.source(expression.origin());
@@ -231,7 +237,10 @@ impl Lowerer<'_> {
         };
 
         let Some(operand) = operand.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = operand_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = operand_id
+            );
         };
 
         let source = self.source(expression.origin());
@@ -343,7 +352,9 @@ impl Lowerer<'_> {
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let block = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let parameter = self.builder.push_block_parameter(block, Self::retained_source(source), operand_type)?;
+        let parameter = self
+            .builder
+            .push_block_parameter(block, Self::retained_source(source), operand_type)?;
 
         Ok((block, MirOperand::Value(parameter)))
     }
@@ -410,7 +421,10 @@ impl Lowerer<'_> {
                 _ => None,
             })
             .unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+                panic!(
+                    "lowering contract violation: MissingSemanticSelection {value:?}",
+                    value = expression
+                )
             })
     }
 }

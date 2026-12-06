@@ -15,12 +15,14 @@ pub fn generic_argument_count_diagnostic(
 ) -> Result<Diagnostic, bray_symbols::GenericSubstitutionShapeError> {
     let count = |value| u64::try_from(value).map_err(|_| bray_symbols::GenericSubstitutionShapeError::OrdinalOverflow);
 
-    Ok(generic_diagnostic(source, reference, DiagnosticKind::BindingGenericArgumentCountMismatch)
-        .with_arg(DiagnosticArg::expected_count(count(expected)?))
-        .with_arg(DiagnosticArg::actual_count(count(actual)?))
-        .with_note(bray_diagnostics::DiagnosticNote::new(
-            bray_diagnostics::DiagnosticNoteKind::GenericArgumentCountMustMatch,
-        )))
+    Ok(
+        generic_diagnostic(source, reference, DiagnosticKind::BindingGenericArgumentCountMismatch)
+            .with_arg(DiagnosticArg::expected_count(count(expected)?))
+            .with_arg(DiagnosticArg::actual_count(count(actual)?))
+            .with_note(bray_diagnostics::DiagnosticNote::new(
+                bray_diagnostics::DiagnosticNoteKind::GenericArgumentCountMustMatch,
+            )),
+    )
 }
 
 pub(super) fn callable_abi_diagnostic(syntax: &impl SourceSyntaxNode, kind: DiagnosticKind) -> Diagnostic {
@@ -58,6 +60,8 @@ pub(super) fn generic_diagnostic(source: &SourceSnapshot, reference: TextRange, 
     let span = SourceSpan::new(source.source_id(), reference);
 
     span_diagnostic(span, kind)
-        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(source, reference)))
+        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+            source, reference,
+        )))
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::GenericApplication, span))
 }

@@ -219,8 +219,15 @@ fn a_layout_in_a_result_loads_on_its_target_and_rejects_another_layout() {
         "{values:?}"
     );
 
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))), "{values:?}");
-    assert!(values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))), "{values:?}");
+    assert!(
+        values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(12))),
+        "{values:?}"
+    );
+
+    assert!(
+        values.contains(&&DiagnosticArgValue::TargetValue(DiagnosticTargetValue::Integer(16))),
+        "{values:?}"
+    );
 }
 
 #[test]
@@ -361,7 +368,13 @@ fn layout_provider() -> Compilation {
 
 /// Checks a provider whose source names the host system as `{system}`.
 fn provider(source: &str) -> Compilation {
-    let system = crate::SelectedTarget::baseline().profile().properties().identity().system().to_owned();
+    let system = crate::SelectedTarget::baseline()
+        .profile()
+        .properties()
+        .identity()
+        .system()
+        .to_owned();
+
     let provider = compilation(&format!("module api;\n{}", source.replace("{system}", &system)));
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
@@ -389,7 +402,10 @@ fn only_mismatch(consumer: &Compilation) -> bray_diagnostics::Diagnostic {
         .collect::<Vec<_>>();
 
     let [mismatch] = &mismatches[..] else {
-        panic!("another target must reject the callable once: {:?}", consumer.check_diagnostics());
+        panic!(
+            "another target must reject the callable once: {:?}",
+            consumer.check_diagnostics()
+        );
     };
 
     mismatch.clone()

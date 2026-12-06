@@ -123,9 +123,13 @@ impl ProfileOperation {
 
         match self {
             Self::CompilationLoad => &[Compilation],
-            Self::QueryEvaluation | Self::DependencyWait => {
-                &[Compilation, CompilationProfileSubjectKind::SourceUnit, SemanticUnit, CodegenUnit, Product]
-            }
+            Self::QueryEvaluation | Self::DependencyWait => &[
+                Compilation,
+                CompilationProfileSubjectKind::SourceUnit,
+                SemanticUnit,
+                CodegenUnit,
+                Product,
+            ],
             Self::SchedulerQueue => &[Compilation],
             Self::Lowering => &[SemanticUnit],
             Self::CodeGeneration => &[CodegenUnit],
@@ -628,7 +632,9 @@ mod tests {
     fn descriptor_ids_are_schema_locked() {
         assert_eq!(
             ProfileOperation::all().map(ProfileOperation::id),
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+            [
+                1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22
+            ]
         );
 
         assert_eq!(

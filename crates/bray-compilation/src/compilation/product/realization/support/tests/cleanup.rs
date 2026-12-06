@@ -14,8 +14,9 @@ fn string_release_collects_deallocation_failure_before_returning() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let string =
-        compilation.compiler_known_type(RepresentationRole::String).expect("string representation must resolve");
+    let string = compilation
+        .compiler_known_type(RepresentationRole::String)
+        .expect("string representation must resolve");
 
     let generated = generated_lifecycle(
         &compilation,
@@ -40,7 +41,10 @@ fn string_release_collects_deallocation_failure_before_returning() {
         })
         .expect("string destruction must release its backing");
 
-    assert!(matches!(release.terminator().kind(), MirTerminatorKind::CheckCallOutcome { .. }));
+    assert!(matches!(
+        release.terminator().kind(),
+        MirTerminatorKind::CheckCallOutcome { .. }
+    ));
 
     assert!(generated.blocks().iter().all(|block| !matches!(
         block.terminator().kind(),
@@ -53,10 +57,13 @@ fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
-    let unit =
-        compilation.compiler_known_type(RepresentationRole::Unit).expect("fixture compiler-known type must resolve");
+    let unit = compilation
+        .compiler_known_type(RepresentationRole::Unit)
+        .expect("fixture compiler-known type must resolve");
 
     let future = compilation
         .available_compiler_known_symbols()
@@ -73,7 +80,10 @@ fn inactive_frame_broadcast_and_destruction_keep_valid_outcome_checks() {
     ] {
         let generated = generated_lifecycle(&compilation, &target, reference, 130);
 
-        assert!(generated.is_valid(), "inactive frame cleanup preserves its checked failure continuation");
+        assert!(
+            generated.is_valid(),
+            "inactive frame cleanup preserves its checked failure continuation"
+        );
     }
 }
 
@@ -84,8 +94,9 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let unit =
-        compilation.compiler_known_type(RepresentationRole::Unit).expect("fixture compiler-known type must resolve");
+    let unit = compilation
+        .compiler_known_type(RepresentationRole::Unit)
+        .expect("fixture compiler-known type must resolve");
 
     let payload = compilation
         .available_compiler_known_symbols()
@@ -93,7 +104,9 @@ fn nullable_cancellation_branches_within_the_cleanup_phase() {
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    let nullable = values.intern_type(TypeData::Nullable(payload)).expect("nullable type must intern");
+    let nullable = values
+        .intern_type(TypeData::Nullable(payload))
+        .expect("nullable type must intern");
 
     let generated = generated_lifecycle(
         &compilation,
@@ -136,8 +149,9 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
-    let unit =
-        compilation.compiler_known_type(RepresentationRole::Unit).expect("generator leaf retains its completion type");
+    let unit = compilation
+        .compiler_known_type(RepresentationRole::Unit)
+        .expect("generator leaf retains its completion type");
 
     let leaf = compilation
         .available_compiler_known_symbols()
@@ -145,9 +159,13 @@ fn generator_cleanup_broadcast_reaches_exact_element_cleanup() {
         .expect("cancellable generator leaf type must intern")
         .expect("compiler-known Future retains its representation");
 
-    let element = values.intern_type(TypeData::Generator(leaf)).expect("nontrivial generator element type must intern");
+    let element = values
+        .intern_type(TypeData::Generator(leaf))
+        .expect("nontrivial generator element type must intern");
 
-    let generator = values.intern_type(TypeData::Generator(element)).expect("outer generator type must intern");
+    let generator = values
+        .intern_type(TypeData::Generator(element))
+        .expect("outer generator type must intern");
 
     let generated = generated_lifecycle(
         &compilation,
@@ -173,10 +191,13 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
     let compilation = compilation("module app;");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
-    let unit =
-        compilation.compiler_known_type(RepresentationRole::Unit).expect("fixture compiler-known type must resolve");
+    let unit = compilation
+        .compiler_known_type(RepresentationRole::Unit)
+        .expect("fixture compiler-known type must resolve");
 
     let task = compilation
         .available_compiler_known_symbols()
@@ -215,11 +236,17 @@ fn task_cleanup_checks_completed_payload_before_releasing_the_task() {
     let release = operations
         .iter()
         .position(|operation| {
-            matches!(operation.kind(), MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. }))
+            matches!(
+                operation.kind(),
+                MirOperationKind::Async(bray_ir::MirAsyncOperation::DestroyTerminalTask { .. })
+            )
         })
         .expect("the resolved task retains one terminal release");
 
-    assert!(payload < release, "payload cleanup finishes before its task storage is released");
+    assert!(
+        payload < release,
+        "payload cleanup finishes before its task storage is released"
+    );
 
     assert_eq!(
         operations
@@ -275,7 +302,12 @@ using std.memory;
 
     let cancellation = crate::CancellationToken::new();
 
-    assert_eq!(compilation.owner_outgoing_capacity(ty, &cancellation).expect("buffer allowance must resolve"), 0);
+    assert_eq!(
+        compilation
+            .owner_outgoing_capacity(ty, &cancellation)
+            .expect("buffer allowance must resolve"),
+        0
+    );
 
     let cleanup = generated_lifecycle(
         &compilation,
@@ -398,7 +430,11 @@ using core.memory;
     )
     .expect("imported storage consumer must load");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -430,7 +466,11 @@ fn imported_standard_buffer_accepts_live_generic_storage() {
         ", 0)],
     ).with_dependency_interfaces([dependency])).expect("imported storage consumer must load");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -471,7 +511,11 @@ fn imported_standard_buffer_requires_bounded_initialized_prefix() {
         .expect("imported storage consumer must load");
 
         if valid {
-            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{:?}",
+                compilation.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -530,7 +574,9 @@ fn cancellation_and_quiescence_retain_terminal_task_ownership() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let unit = compilation
         .codegen_representation_type(RepresentationRole::Unit)
@@ -589,7 +635,9 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let symbols = compilation.available_compiler_known_symbols();
 
@@ -631,7 +679,13 @@ fn resolved_task_results_receive_their_cancellation_broadcast_first() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(phases, [bray_ir::MirCleanupPhase::TaskCancellation, bray_ir::MirCleanupPhase::LifecycleResolution,]);
+    assert_eq!(
+        phases,
+        [
+            bray_ir::MirCleanupPhase::TaskCancellation,
+            bray_ir::MirCleanupPhase::LifecycleResolution,
+        ]
+    );
 
     assert!(generated.is_valid());
 }
@@ -643,7 +697,9 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let symbols = compilation.available_compiler_known_symbols();
 
@@ -691,16 +747,20 @@ fn implicit_task_resolution_propagates_an_unobserved_child_panic() {
         })
         .expect("task resolution must select the panicked run result");
 
-    let panicked = generated.block(branch).expect("the panicked branch belongs to the generated lifecycle");
+    let panicked = generated
+        .block(branch)
+        .expect("the panicked branch belongs to the generated lifecycle");
 
-    let report = panicked.operations().iter().filter_map(|id| generated.operation(*id)).find_map(|operation| {
-        match operation.kind() {
+    let report = panicked
+        .operations()
+        .iter()
+        .filter_map(|id| generated.operation(*id))
+        .find_map(|operation| match operation.kind() {
             MirOperationKind::Store { value: bray_ir::MirOperand::Move(report), .. } => {
                 report.projections().last().map(|projection| projection.kind().clone())
             }
             _ => None,
-        }
-    });
+        });
 
     assert_eq!(
         report,
@@ -716,7 +776,9 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let unit = compilation
         .codegen_representation_type(RepresentationRole::Unit)
@@ -728,9 +790,13 @@ fn incident_quiescence_visits_children_without_parent_finalization_or_destructio
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    let nullable = values.intern_type(TypeData::Nullable(task)).expect("fixture type must be interned");
+    let nullable = values
+        .intern_type(TypeData::Nullable(task))
+        .expect("fixture type must be interned");
 
-    let pair = values.intern_type(TypeData::tuple([task, nullable])).expect("fixture type must be interned");
+    let pair = values
+        .intern_type(TypeData::tuple([task, nullable]))
+        .expect("fixture type must be interned");
 
     let generated = generated_lifecycle(&compilation, &target, MirHelperReference::Quiesce(pair), 93);
 
@@ -784,7 +850,9 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
 
     assert!(!compilation.check_diagnostics().has_errors());
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let definition = symbols
         .structures()
@@ -793,7 +861,9 @@ fn incident_quiescence_does_not_select_declared_graceful_or_destructive_calls() 
         .expect("fixture lookup must find its expected value");
 
     let ty = crate::compilation::substitution::named_type(
-        compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+        compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store"),
         bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
     )
     .expect("fixture `crate::compilation::substitution::named_type` call must succeed");
@@ -812,7 +882,9 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
     let compilation = compilation("module app; func main() {}");
     let target = codegen_target(&compilation);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let unit = compilation
         .codegen_representation_type(RepresentationRole::Unit)
@@ -841,7 +913,10 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
         panic!("one synchronous quiescence: {:?}", generated.operations());
     };
 
-    assert!(matches!(frame, bray_ir::MirOperand::Copy(_)), "quiescence retains the future for its later destruction");
+    assert!(
+        matches!(frame, bray_ir::MirOperand::Copy(_)),
+        "quiescence retains the future for its later destruction"
+    );
 
     assert_eq!(runtime.role(), bray_runtime_interface::RuntimeAbiRole::InactiveFrameQuiescence);
 
@@ -853,7 +928,9 @@ fn synchronous_incident_quiescence_retains_the_inactive_future() {
 fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
     let compilation = compilation("module app; func main() {}");
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let unit = compilation
         .codegen_representation_type(RepresentationRole::Unit)
@@ -865,9 +942,13 @@ fn incident_quiescence_keeps_erased_capture_work_nontrivial() {
         .expect("fixture unary representation must resolve")
         .expect("successful fixture query must contain its expected result");
 
-    let nullable = values.intern_type(TypeData::Nullable(future)).expect("fixture type must be interned");
+    let nullable = values
+        .intern_type(TypeData::Nullable(future))
+        .expect("fixture type must be interned");
 
-    let pair = values.intern_type(TypeData::tuple([future, nullable])).expect("fixture type must be interned");
+    let pair = values
+        .intern_type(TypeData::tuple([future, nullable]))
+        .expect("fixture type must be interned");
 
     for ty in [future, nullable, pair] {
         assert!(
@@ -894,9 +975,11 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
         async func dispose(pos buffer: std.memory.RawBuffer<Task<u8>>) {}
     ";
 
-    let imported =
-        CompilationRequest::new(crate::test_support::package_identity(), crate::test_support::source_inputs(&[source]))
-            .with_dependency_interfaces([super::lifecycle_fixtures::standard_memory_dependency()]);
+    let imported = CompilationRequest::new(
+        crate::test_support::package_identity(),
+        crate::test_support::source_inputs(&[source]),
+    )
+    .with_dependency_interfaces([super::lifecycle_fixtures::standard_memory_dependency()]);
 
     let source_authority = CompilationRequest::new(
         bray_symbols::PackageIdentity::try_new("std").expect("fixture package identity must be valid"),
@@ -936,7 +1019,10 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
         assert!(!disposed.diagnostics().has_errors(), "{:?}", disposed.diagnostics());
 
         assert!(
-            crate::test_support::lowered_mir(&disposed).operations().iter().any(|operation| matches!(operation.kind(),
+            crate::test_support::lowered_mir(&disposed)
+                .operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(),
             MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } if place.ty() == buffer)),
             "scope broadcast must include task obligations stored in the buffer"
         );
@@ -1004,7 +1090,11 @@ fn buffer_child_cleanup_uses_the_retained_initialized_prefix() {
             assert_eq!(children.len(), 1, "one indexed body serves every initialized element");
 
             assert!(matches!(
-                children[0].projections().last().expect("fixture sequence must contain its last item").kind(),
+                children[0]
+                    .projections()
+                    .last()
+                    .expect("fixture sequence must contain its last item")
+                    .kind(),
                 MirProjectionKind::Index(_)
             ));
 
@@ -1032,7 +1122,11 @@ fn task_resolution_continues_the_region_that_requested_it() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 

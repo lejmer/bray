@@ -32,7 +32,11 @@ fn require_source_role_bindings<Role: Copy>(declarations: &DeclarationTable, bin
             })
         });
 
-        assert!(matched, "source role binding does not name a function: {}", binding.dotted_path());
+        assert!(
+            matched,
+            "source role binding does not name a function: {}",
+            binding.dotted_path()
+        );
     }
 }
 
@@ -42,7 +46,12 @@ pub(in crate::compilation) fn has_source_role(
 ) -> Result<bool, FactQueryError> {
     let runtime = source_role(compilation, function, compilation.runtime_roles(), ForeignSourceRole::Runtime)?;
 
-    let platform = source_role(compilation, function, compilation.platform_services(), ForeignSourceRole::Platform)?;
+    let platform = source_role(
+        compilation,
+        function,
+        compilation.platform_services(),
+        ForeignSourceRole::Platform,
+    )?;
 
     if let (Some(runtime), Some(platform)) = (runtime, platform) {
         return Err(ForeignQueryFailure::ConflictingSourceRoles { function, runtime, platform }.into());
@@ -120,7 +129,10 @@ mod tests {
 
         let request = CompilationRequest::new(
             crate::test_support::package_identity(),
-            vec![crate::test_support::source_input("trusted internal module app;", 0)],
+            vec![crate::test_support::source_input(
+                "trusted internal module app;",
+                0,
+            )],
         )
         .with_runtime_roles([binding]);
 

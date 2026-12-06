@@ -77,7 +77,10 @@ fn required_section(
     tag: InterfaceSectionTag,
 ) -> Result<ValidatedInterfaceSection<'_>, InterfaceValidationError> {
     interface.section(tag)?.ok_or_else(|| {
-        malformed(InterfaceValidationContext::Artifact, InterfaceMalformedCause::Missing { field: section_field(tag) })
+        malformed(
+            InterfaceValidationContext::Artifact,
+            InterfaceMalformedCause::Missing { field: section_field(tag) },
+        )
     })
 }
 
@@ -107,22 +110,28 @@ pub(crate) fn decode_strings(
             )
         })?;
 
-        budget.limits().check(InterfaceLimit::StringLength, u64::try_from(length).unwrap_or(u64::MAX))?;
+        budget
+            .limits()
+            .check(InterfaceLimit::StringLength, u64::try_from(length).unwrap_or(u64::MAX))?;
 
         budget.charge(length)?;
 
         let offset = reader.position();
 
-        let bytes = reader.read_bytes(length).map_err(wire_error(record_context, InterfaceValidationField::String))?;
+        let bytes = reader
+            .read_bytes(length)
+            .map_err(wire_error(record_context, InterfaceValidationField::String))?;
 
         let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
             context: record_context,
             field: InterfaceValidationField::String,
             offset: offset as u64,
             length: length as u64,
-            cause: cause.error_len().map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
-                InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
-            }),
+            cause: cause
+                .error_len()
+                .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
+                    InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
+                }),
         })?;
 
         if value.is_empty() {
@@ -143,7 +152,9 @@ pub(crate) fn decode_strings(
         strings.push(Arc::from(value));
     }
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(strings)
 }
@@ -174,7 +185,9 @@ pub(crate) fn decode_metadata(
     let kind = read_tag(&mut reader, context, InterfaceValidationField::Discriminant)?;
     let public_surface = read_string(&mut reader, strings, context)?;
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     PackageInterfaceIdentity::try_new(package, version, product, kind, Arc::clone(public_surface))
         .ok_or_else(|| invalid_value(context, InterfaceValidationField::Identity))
@@ -201,13 +214,17 @@ pub(crate) fn decode_dependencies(
         let product = product_identity(read_string(&mut reader, strings, record_context)?, record_context)?;
 
         let hash = InterfaceContentHash::from_bytes(
-            reader.read_array::<32>().map_err(wire_error(record_context, InterfaceValidationField::ContentHash))?,
+            reader
+                .read_array::<32>()
+                .map_err(wire_error(record_context, InterfaceValidationField::ContentHash))?,
         );
 
         dependencies.push(InterfaceDependency::new(package, product, hash));
     }
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(dependencies)
 }
@@ -246,13 +263,20 @@ pub(crate) fn decode_symbols(
         )?;
 
         let id = InterfaceSymbolId::try_from_index(index).ok_or_else(|| {
-            numeric_overflow(record_context, InterfaceValidationField::Index, index as u64, InterfaceIntegerTarget::U32)
+            numeric_overflow(
+                record_context,
+                InterfaceValidationField::Index,
+                index as u64,
+                InterfaceIntegerTarget::U32,
+            )
         })?;
 
         symbols.push(ImportedSymbolIdentityInput::new(id, key, kind, container, visibility));
     }
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(symbols)
 }
@@ -298,7 +322,9 @@ pub(crate) fn decode_relationships(
         relationships.push(relationship);
     }
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(relationships)
 }
@@ -352,14 +378,20 @@ pub(crate) fn decode_exports(
                 InterfaceSymbolReference::CompilerKnown(reference)
             }
             _ => {
-                return Err(invalid_discriminant(record_context, InterfaceValidationField::Discriminant, actual));
+                return Err(invalid_discriminant(
+                    record_context,
+                    InterfaceValidationField::Discriminant,
+                    actual,
+                ));
             }
         };
 
         exports.push(ExportedLookupEdge::new(owner, name, kind, target, visibility));
     }
 
-    reader.finish().map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
+    reader
+        .finish()
+        .map_err(wire_error(context, InterfaceValidationField::RecordPayload))?;
 
     Ok(exports)
 }
@@ -372,7 +404,12 @@ pub(super) fn read_string<'a>(
     let raw = read_u32(reader, context, InterfaceValidationField::StringIndex)?;
 
     let index = usize::try_from(raw).map_err(|_| {
-        numeric_overflow(context, InterfaceValidationField::StringIndex, u64::from(raw), InterfaceIntegerTarget::Usize)
+        numeric_overflow(
+            context,
+            InterfaceValidationField::StringIndex,
+            u64::from(raw),
+            InterfaceIntegerTarget::Usize,
+        )
     })?;
 
     strings.get(index).ok_or_else(|| {
@@ -491,7 +528,10 @@ pub(super) const fn invalid_discriminant(
     field: InterfaceValidationField,
     actual: u32,
 ) -> InterfaceValidationError {
-    malformed(context, InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 })
+    malformed(
+        context,
+        InterfaceMalformedCause::InvalidDiscriminant { field, actual: actual as u64 },
+    )
 }
 
 const fn numeric_overflow(

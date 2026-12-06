@@ -40,9 +40,15 @@ pub fn divide(format: BinaryFormat, left: [u128; 2], right: [u128; 2]) -> [u128;
     let numerator = decode(format, left, left_infinite);
     let denominator = decode(format, right, right_infinite);
 
-    let real = sum(&product(&numerator[0], &denominator[0]), &product(&numerator[1], &denominator[1]));
+    let real = sum(
+        &product(&numerator[0], &denominator[0]),
+        &product(&numerator[1], &denominator[1]),
+    );
 
-    let imaginary = difference(&product(&numerator[1], &denominator[0]), &product(&numerator[0], &denominator[1]));
+    let imaginary = difference(
+        &product(&numerator[1], &denominator[0]),
+        &product(&numerator[0], &denominator[1]),
+    );
 
     if left_infinite || right_infinite {
         let scale = if left_infinite {
@@ -54,7 +60,10 @@ pub fn divide(format: BinaryFormat, left: [u128; 2], right: [u128; 2]) -> [u128;
         return encode(format, [real, imaginary], Some(scale));
     }
 
-    let divisor = sum(&product(&denominator[0], &denominator[0]), &product(&denominator[1], &denominator[1]));
+    let divisor = sum(
+        &product(&denominator[0], &denominator[0]),
+        &product(&denominator[1], &denominator[1]),
+    );
 
     // Both exact operands contribute to midpoint separation. A tiny numerator
     // term can decide a subnormal tie even when the divisor is a power of two.
@@ -175,7 +184,9 @@ fn sum_precision(left: &BigFloat, right: &BigFloat) -> usize {
 
     let gap = left.exponent().unwrap_or(0).abs_diff(right.exponent().unwrap_or(0));
 
-    left.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION).max(right.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION))
+    left.mantissa_max_bit_len()
+        .unwrap_or(INPUT_PRECISION)
+        .max(right.mantissa_max_bit_len().unwrap_or(INPUT_PRECISION))
         + usize::try_from(gap).expect("IEEE exponent gap fits usize")
         + 1
 }

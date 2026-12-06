@@ -112,13 +112,22 @@ impl ExecutionProofCache {
         let proof = self.ordinary_proof(ordinary);
         let facts = proof.facts();
 
-        if let Some(result) = facts.equalities.lock().expect("equality cache lock is not poisoned").get(&expiring) {
+        if let Some(result) = facts
+            .equalities
+            .lock()
+            .expect("equality cache lock is not poisoned")
+            .get(&expiring)
+        {
             return Arc::clone(result);
         }
 
         let result = Arc::new(ExecutionCondition::equalities(ordinary.iter().chain(proof.known()), expiring));
 
-        facts.equalities.lock().expect("equality cache lock is not poisoned").insert(expiring, Arc::clone(&result));
+        facts
+            .equalities
+            .lock()
+            .expect("equality cache lock is not poisoned")
+            .insert(expiring, Arc::clone(&result));
 
         result
     }
@@ -148,8 +157,11 @@ impl ExecutionProofCache {
         let facts = proof.facts();
         let key = Arc::as_ptr(witness).addr();
 
-        if let Some((_, result)) =
-            facts.witnesses.lock().expect("witness refinement cache lock is not poisoned").get(&key)
+        if let Some((_, result)) = facts
+            .witnesses
+            .lock()
+            .expect("witness refinement cache lock is not poisoned")
+            .get(&key)
         {
             return Arc::clone(result);
         }
@@ -172,7 +184,10 @@ impl ExecutionProofCache {
         let mut facts = self.facts.lock().expect("analysis proof cache lock is not poisoned");
 
         let (_, prepared) = facts.entry(key).or_insert_with(|| {
-            (snapshots.map(Arc::downgrade), Arc::new(PreparedFacts::new(trusted, ordinary, ordinary.bounds())))
+            (
+                snapshots.map(Arc::downgrade),
+                Arc::new(PreparedFacts::new(trusted, ordinary, ordinary.bounds())),
+            )
         });
 
         Arc::clone(prepared)
@@ -224,7 +239,8 @@ impl<'a> ExecutionProof<'a> {
     }
 
     fn groups(&self) -> &FactGroups {
-        self.cache.map_or_else(|| self.groups.get_or_init(FactGroups::default), |(cache, _, _)| &cache.groups)
+        self.cache
+            .map_or_else(|| self.groups.get_or_init(FactGroups::default), |(cache, _, _)| &cache.groups)
     }
 
     fn facts(&self) -> &PreparedFacts {
@@ -278,7 +294,9 @@ impl<'a> ExecutionProof<'a> {
 
     /// Read ordinary consequences without publishing them as new flow premises.
     pub(crate) fn ordinary_facts(&self) -> impl Iterator<Item = &(ExecutionCondition, bool)> {
-        self.ordinary.union(self.known()).filter(|(condition, _)| !condition.contains_trusted())
+        self.ordinary
+            .union(self.known())
+            .filter(|(condition, _)| !condition.contains_trusted())
     }
 
     pub(in crate::execution_guarantees) fn ordinary_premises(&self) -> &Conditions {
@@ -300,7 +318,11 @@ impl<'a> ExecutionProof<'a> {
 
         cached_condition(&facts.refined, condition, || {
             let positive = facts.positive.get_or_init(|| {
-                self.known().iter().filter(|(_, holds)| *holds).map(|(condition, _)| condition.clone()).collect()
+                self.known()
+                    .iter()
+                    .filter(|(_, holds)| *holds)
+                    .map(|(condition, _)| condition.clone())
+                    .collect()
             });
 
             if !positive.contains(condition) {
@@ -358,7 +380,10 @@ mod tests {
 
         let clause = ExecutionCondition::operation(
             LogicalOr,
-            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), alias],
+            vec![
+                ExecutionCondition::operation(LogicalNot, vec![guard.clone()]),
+                alias,
+            ],
         );
 
         let cache = ExecutionProofCache::default();
@@ -387,7 +412,10 @@ mod tests {
             matches!(condition.kind(), crate::ExecutionConditionKind::Operation(LogicalOr, _))
         });
 
-        assert!(cache.equalities(&ordinary, None).is_empty(), "removed guard truth cannot reuse active bindings");
+        assert!(
+            cache.equalities(&ordinary, None).is_empty(),
+            "removed guard truth cannot reuse active bindings"
+        );
     }
 
     #[test]
@@ -398,7 +426,10 @@ mod tests {
 
         let clause = ExecutionCondition::operation(
             LogicalOr,
-            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), claim.clone()],
+            vec![
+                ExecutionCondition::operation(LogicalNot, vec![guard.clone()]),
+                claim.clone(),
+            ],
         );
 
         let facts = super::ExecutionAssumptions::from([(clause.clone(), true)]);
@@ -419,7 +450,11 @@ mod tests {
         let same = cache.proof(&copied, &ordinary);
 
         assert!(same.proves(&claim));
-        assert!(Arc::ptr_eq(prepared, same.prepared.get().expect("same inputs find preparation")));
+
+        assert!(Arc::ptr_eq(
+            prepared,
+            same.prepared.get().expect("same inputs find preparation")
+        ));
 
         let mut unchanged = copied.clone();
 
@@ -435,13 +470,25 @@ mod tests {
 
         assert!(!changed_inputs.shares_storage(&ordinary));
         assert!(!cache.proof(&facts, &changed_inputs).proves(&claim));
-        assert_eq!(proof.decide(&claim), Some(true), "updating a clone cannot mutate cached authority");
+
+        assert_eq!(
+            proof.decide(&claim),
+            Some(true),
+            "updating a clone cannot mutate cached authority"
+        );
 
         let mut extra_facts = facts.clone();
 
-        extra_facts.insert((ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(7)))), true));
+        extra_facts.insert((
+            ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(7)))),
+            true,
+        ));
 
-        for (trusted, ordinary) in [(&facts, &changed_inputs), (&extra_facts, &ordinary), (&ordinary, &facts)] {
+        for (trusted, ordinary) in [
+            (&facts, &changed_inputs),
+            (&extra_facts, &ordinary),
+            (&ordinary, &facts),
+        ] {
             for goal in [&clause, &claim, &guard] {
                 assert_eq!(
                     cache.proof(trusted, ordinary).decide(goal),
@@ -475,11 +522,20 @@ mod tests {
         let refined = cache.refined_witness(&witness, &facts, &ordinary);
 
         assert!(refined[&claim].witness);
-        assert_eq!(refined[&claim].addresses, [(address.clone(), BTreeSet::from([owner.clone()]))].into());
+
+        assert_eq!(
+            refined[&claim].addresses,
+            [(address.clone(), BTreeSet::from([owner.clone()]))].into()
+        );
+
         assert!(Arc::ptr_eq(&refined, &cache.refined_witness(&witness, &copied, &ordinary)));
 
         let mut changed = Arc::clone(&witness);
-        let metadata = Arc::make_mut(&mut changed).conditions.get_mut(&clause).expect("original carried clause");
+
+        let metadata = Arc::make_mut(&mut changed)
+            .conditions
+            .get_mut(&clause)
+            .expect("original carried clause");
 
         metadata.witness = false;
         metadata.addresses.clear();
@@ -488,7 +544,11 @@ mod tests {
 
         assert!(!changed_result[&claim].witness);
         assert!(changed_result[&claim].addresses.is_empty());
-        assert!(refined[&claim].witness, "changed witness metadata cannot mutate an earlier result");
+
+        assert!(
+            refined[&claim].witness,
+            "changed witness metadata cannot mutate an earlier result"
+        );
 
         std::thread::scope(|threads| {
             for active in [false, true] {
@@ -512,7 +572,10 @@ mod tests {
 
         let empty = super::ExecutionAssumptions::default();
 
-        assert!(!cache.proof(&empty, &ordinary).proves(&claim), "removing qualified evidence revokes authority");
+        assert!(
+            !cache.proof(&empty, &ordinary).proves(&claim),
+            "removing qualified evidence revokes authority"
+        );
 
         assert!(
             !cache.refined_witness(&witness, &empty, &ordinary).contains_key(&claim),
@@ -527,7 +590,9 @@ mod tests {
         assert!(
             !cache
                 .proof(&facts, &ordinary)
-                .proves(&ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))))),
+                .proves(&ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(
+                    input(2)
+                )))),
             "another owner has no matching evidence"
         );
 
@@ -535,7 +600,10 @@ mod tests {
 
         let other_clause = ExecutionCondition::operation(
             LogicalOr,
-            vec![ExecutionCondition::operation(LogicalNot, vec![guard.clone()]), other_claim.clone()],
+            vec![
+                ExecutionCondition::operation(LogicalNot, vec![guard.clone()]),
+                other_claim.clone(),
+            ],
         );
 
         let colliding = super::ExecutionAssumptions::from([(other_clause, true)]);
@@ -543,13 +611,21 @@ mod tests {
 
         assert!(other_owner.proves(&other_claim));
         assert!(!other_owner.proves(&claim), "same-shaped facts cannot merge owner evidence");
-        assert!(!Arc::ptr_eq(prepared, other_owner.prepared.get().expect("another owner prepares distinct evidence")));
+
+        assert!(!Arc::ptr_eq(
+            prepared,
+            other_owner.prepared.get().expect("another owner prepares distinct evidence")
+        ));
 
         let independent = ExecutionProofCache::default();
         let other = independent.proof(&facts, &ordinary);
 
         assert!(other.proves(&claim));
-        assert!(!Arc::ptr_eq(prepared, other.prepared.get().expect("independent analysis prepares its own evidence")));
+
+        assert!(!Arc::ptr_eq(
+            prepared,
+            other.prepared.get().expect("independent analysis prepares its own evidence")
+        ));
     }
 
     #[test]
@@ -571,11 +647,20 @@ mod tests {
 
         assert!(!joined.clone().intersect_with(&derived));
         assert!(joined.intersect_with(&branched));
-        assert!(joined.contains(&(bound.clone(), true)), "a branch on the same condition keeps its guard after a join");
+
+        assert!(
+            joined.contains(&(bound.clone(), true)),
+            "a branch on the same condition keeps its guard after a join"
+        );
+
         assert!(joined.bounds().is_empty());
 
         assert!(branched.intersect_with(&super::ExecutionAssumptions::default()));
-        assert!(!cache.ordinary_proof(&branched).proves(&bound), "a join with a path that lacks the bound drops it");
+
+        assert!(
+            !cache.ordinary_proof(&branched).proves(&bound),
+            "a join with a path that lacks the bound drops it"
+        );
 
         derived.retain(|(condition, _)| *condition != bound);
 

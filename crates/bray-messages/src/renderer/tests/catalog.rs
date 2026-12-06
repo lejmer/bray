@@ -91,8 +91,18 @@ fn render_every_diagnostic_kind(renderer: DiagnosticRenderer) {
         for (component, message) in std::iter::once(("primary", rendered.message()))
             .chain(rendered.labels().iter().map(|label| ("label", label.message())))
             .chain(rendered.notes().iter().map(|note| ("note", note.message())))
-            .chain(rendered.related_locations().iter().map(|location| ("related location", location.message())))
-            .chain(rendered.suggestions().iter().map(|suggestion| ("suggestion", suggestion.message())))
+            .chain(
+                rendered
+                    .related_locations()
+                    .iter()
+                    .map(|location| ("related location", location.message())),
+            )
+            .chain(
+                rendered
+                    .suggestions()
+                    .iter()
+                    .map(|suggestion| ("suggestion", suggestion.message())),
+            )
         {
             assert!(
                 !message.contains([';', '—']),

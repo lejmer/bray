@@ -24,7 +24,10 @@ pub(in crate::performance::command) fn build(
     std::fs::create_dir_all(&output).map_err(|error| format!("could not create {}: {error}", output.display()))?;
 
     let builds = [
-        (CompilationLanguage::Bray, super::bray::build(compiler, &output, kind, target, standard_library, runtime)?),
+        (
+            CompilationLanguage::Bray,
+            super::bray::build(compiler, &output, kind, target, standard_library, runtime)?,
+        ),
         (CompilationLanguage::Rust, super::rust::build(root, &output, kind, target)?),
         (CompilationLanguage::Cpp, super::cpp::build(root, &output, kind, target)?),
     ]

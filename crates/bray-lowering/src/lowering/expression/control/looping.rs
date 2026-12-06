@@ -22,7 +22,9 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.set_terminator(
             current,
@@ -30,9 +32,13 @@ impl Lowerer<'_> {
             MirTerminatorKind::Goto(MirEdge::new(header, [])),
         )?;
 
-        let body_entry = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let body_entry = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let exhausted = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let exhausted = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
@@ -110,7 +116,9 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let (join, result, result_type) = self.push_result_join(id, expression.origin())?;
 
@@ -176,7 +184,10 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = initializer.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *initializer_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *initializer_id
+            );
         };
 
         let [body] = expression.blocks() else {

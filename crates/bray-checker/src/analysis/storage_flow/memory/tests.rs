@@ -21,7 +21,12 @@ fn raw_escaped_regions(
     roots: impl IntoIterator<Item = Target>,
     occurrence: Option<bray_bound_tree::BoundExecutionSite>,
 ) -> BTreeSet<Target> {
-    state.escaped_regions(roots.into_iter().map(|target| (target, DependencyReferenceKind::Address)), occurrence).0
+    state
+        .escaped_regions(
+            roots.into_iter().map(|target| (target, DependencyReferenceKind::Address)),
+            occurrence,
+        )
+        .0
 }
 
 fn raw_escape_roots(
@@ -29,7 +34,10 @@ fn raw_escape_roots(
     roots: impl IntoIterator<Item = Target>,
     occurrence: Option<bray_bound_tree::BoundExecutionSite>,
 ) -> BTreeSet<Target> {
-    state.escape_roots(roots.into_iter().map(|target| (target, DependencyReferenceKind::Address)), occurrence)
+    state.escape_roots(
+        roots.into_iter().map(|target| (target, DependencyReferenceKind::Address)),
+        occurrence,
+    )
 }
 
 fn captured_frame(
@@ -64,7 +72,10 @@ fn report_payload_dependencies_survive_publication_move_and_join() {
     let moved_payload = moved_root.project(&[BUFFER_POINTER]);
 
     let report = Arc::new(bray_bound_tree::ReportDependencies {
-        subjects: [bray_bound_tree::BoundDependencySubject::Storage(dependency.root)].into(),
+        subjects: [bray_bound_tree::BoundDependencySubject::Storage(
+            dependency.root,
+        )]
+        .into(),
         ..Default::default()
     });
 
@@ -78,7 +89,9 @@ fn report_payload_dependencies_survive_publication_move_and_join() {
     state.transfer_value(&observed, moved);
     state.retire_region(&observed, Retirement::Storage);
 
-    let (transferred, complete) = state.report_dependencies(&moved_payload).expect("move retains the report payload");
+    let (transferred, complete) = state
+        .report_dependencies(&moved_payload)
+        .expect("move retains the report payload");
 
     assert!(Arc::ptr_eq(transferred, &report));
     assert!(complete);
@@ -140,13 +153,32 @@ fn returned_allocations_publish_once_and_keep_alias_groups_across_replay() {
     assert!(state.referenced_regions(&Target::storage(first.clone())).is_none());
     state.complete_transition(call);
 
-    let target = state.value_targets(&Target::storage(first.clone())).expect("first allocated address")[0].clone();
-    let alias = state.value_targets(&Target::storage(second.clone())).expect("aliased allocated address")[0].clone();
-    let distinct = state.value_targets(&Target::storage(other)).expect("separate allocated address")[0].clone();
+    let target = state
+        .value_targets(&Target::storage(first.clone()))
+        .expect("first allocated address")[0]
+        .clone();
+
+    let alias = state
+        .value_targets(&Target::storage(second.clone()))
+        .expect("aliased allocated address")[0]
+        .clone();
+
+    let distinct = state
+        .value_targets(&Target::storage(other))
+        .expect("separate allocated address")[0]
+        .clone();
 
     assert_eq!(target, alias);
-    assert_eq!(state.target_relationship(&target, &distinct), bray_bound_tree::StorageRelationship::Disjoint);
-    assert!(!state.initialized(&target, error_type()), "freshness grants no initialized-memory authority");
+
+    assert_eq!(
+        state.target_relationship(&target, &distinct),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
+
+    assert!(
+        !state.initialized(&target, error_type()),
+        "freshness grants no initialized-memory authority"
+    );
 
     let stale = Place {
         root: second.root,
@@ -169,19 +201,28 @@ fn returned_allocations_publish_once_and_keep_alias_groups_across_replay() {
 
     let fresh = state.value_targets(&Target::storage(first)).expect("new allocation")[0].clone();
 
-    let earlier =
-        state.referenced_regions(&Target::storage(stale.clone())).expect("old allocation has a finite region")[0]
-            .clone();
+    let earlier = state
+        .referenced_regions(&Target::storage(stale.clone()))
+        .expect("old allocation has a finite region")[0]
+        .clone();
 
     assert!(!fresh.previous);
     assert!(earlier.previous);
 
     state.write_target(fresh.clone(), error_type(), origins[1], None);
 
-    assert!(state.contents.get(&fresh).is_some_and(|contents| contents.is_initialized(error_type())));
+    assert!(
+        state
+            .contents
+            .get(&fresh)
+            .is_some_and(|contents| contents.is_initialized(error_type()))
+    );
 
     assert!(
-        !state.contents.get(&earlier).is_some_and(|contents| contents.is_initialized(error_type())),
+        !state
+            .contents
+            .get(&earlier)
+            .is_some_and(|contents| contents.is_initialized(error_type())),
         "initializing the fresh allocation cannot initialize its earlier incarnation"
     );
 
@@ -237,7 +278,11 @@ fn retained_address_bits_keep_their_targets_without_preserving_pointee_state() {
     state.apply_effects(None, &invalidation, origins[1].into());
 
     assert_eq!(state.value_targets(&target).as_deref(), Some(reached.as_slice()));
-    assert!(!state.initialized(&target, error_type()), "retaining pointer bits does not retain reached data");
+
+    assert!(
+        !state.initialized(&target, error_type()),
+        "retaining pointer bits does not retain reached data"
+    );
 
     assert!(
         invalidation.invalidates_path(&pointer),
@@ -254,12 +299,18 @@ fn cleanup_retains_its_value_scope_and_follows_actual_contained_references() {
 
         let left = Place {
             root: owner.root,
-            projections: [StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))].into(),
+            projections: [StorageProjection::TupleElement(
+                bray_symbols::SymbolOrdinal::new(0),
+            )]
+            .into(),
         };
 
         let right = Place {
             root: owner.root,
-            projections: [StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(1))].into(),
+            projections: [StorageProjection::TupleElement(
+                bray_symbols::SymbolOrdinal::new(1),
+            )]
+            .into(),
         };
 
         let mut state = State {
@@ -287,7 +338,11 @@ fn cleanup_retains_its_value_scope_and_follows_actual_contained_references() {
         );
 
         let protected = [left.clone()];
-        let stable = state.unexposed_storage(&protected, [Target::storage(right.clone())]).cloned().collect();
+
+        let stable = state
+            .unexposed_storage(&protected, [Target::storage(right.clone())])
+            .cloned()
+            .collect();
 
         let invalidation = bray_bound_tree::StorageInvalidation::All {
             stable_descriptors: stable,
@@ -325,22 +380,53 @@ fn projected_region_types_keep_array_elements_distinct_from_array_valued_cells()
 
     let backing = owner.project(&[StorageProjection::OwnedTarget]);
 
-    state.observe_effect_types(&[Effect::bounded(backing.clone(), DependencyMutationKind::Replace(array), None)], None);
-
-    assert_eq!(state.declared_type(&backing), None, "a possible typed write grants no backing layout");
-
     state.observe_effect_types(
-        &[super::Effect::at(backing.clone(), bray_symbols::DependencyMutationKind::Replace(array), None)],
+        &[Effect::bounded(
+            backing.clone(),
+            DependencyMutationKind::Replace(array),
+            None,
+        )],
         None,
     );
 
-    let cell = backing.project(&[StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0))]);
+    assert_eq!(
+        state.declared_type(&backing),
+        None,
+        "a possible typed write grants no backing layout"
+    );
 
-    let member = cell.project(&[StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(1))]);
+    state.observe_effect_types(
+        &[super::Effect::at(
+            backing.clone(),
+            bray_symbols::DependencyMutationKind::Replace(array),
+            None,
+        )],
+        None,
+    );
 
-    assert_eq!(state.projected_type(request, &backing).expect("checked backing type"), Some(array));
-    assert_eq!(state.projected_type(request, &cell).expect("checked array-valued cell type"), Some(array));
-    assert_eq!(state.projected_type(request, &member).expect("checked array member type"), Some(element));
+    let cell = backing.project(&[StorageProjection::ElementFromStart(
+        bray_symbols::SymbolOrdinal::new(0),
+    )]);
+
+    let member = cell.project(&[StorageProjection::ElementFromStart(
+        bray_symbols::SymbolOrdinal::new(1),
+    )]);
+
+    assert_eq!(
+        state.projected_type(request, &backing).expect("checked backing type"),
+        Some(array)
+    );
+
+    assert_eq!(
+        state.projected_type(request, &cell).expect("checked array-valued cell type"),
+        Some(array)
+    );
+
+    assert_eq!(
+        state.projected_type(request, &member).expect("checked array member type"),
+        Some(element)
+    );
+
     assert_eq!(state.declared_type(&cell), None);
 }
 
@@ -364,7 +450,11 @@ fn borrowed_places() -> ([Place; 4], Vec<BoundExpressionId>, bray_bound_tree::Bo
     let places = expressions
         .iter()
         .map(|expression| {
-            Place::root(storage.push_identity(StorageIdentity::Temporary(*expression)).expect("test storage"))
+            Place::root(
+                storage
+                    .push_identity(StorageIdentity::Temporary(*expression))
+                    .expect("test storage"),
+            )
         })
         .collect::<Vec<_>>();
 
@@ -428,7 +518,10 @@ fn a_checked_move_leaves_only_duties_that_already_existed_at_possible_aliases() 
             contents.pending.entry(ty).or_default().insert(origins[0]);
         }
 
-        assert_eq!(state.target_relationship(&first, &other), StorageRelationship::PotentiallyOverlapping);
+        assert_eq!(
+            state.target_relationship(&first, &other),
+            StorageRelationship::PotentiallyOverlapping
+        );
 
         assert_eq!(
             state.read(&pointer, ty, MemoryReadKind::Move, Some(origins[1]), None),
@@ -436,7 +529,11 @@ fn a_checked_move_leaves_only_duties_that_already_existed_at_possible_aliases() 
         );
 
         assert_eq!(state.contents[&first].consumed_types().collect::<Vec<_>>(), vec![ty]);
-        assert_eq!(state.retirement_obligations(&other, &[], None), has_existing_duty.then_some(vec![origins[0]]));
+
+        assert_eq!(
+            state.retirement_obligations(&other, &[], None),
+            has_existing_duty.then_some(vec![origins[0]])
+        );
     }
 }
 
@@ -468,7 +565,10 @@ fn an_exact_access_records_one_duty_visible_through_possible_aliases() {
         Arc::make_mut(&mut state.values).insert(pointer.clone(), AddressValue::one(written.clone()).into());
         state.contents.entry(possible_alias.clone()).or_default();
 
-        assert_eq!(state.target_relationship(&written, &possible_alias), StorageRelationship::PotentiallyOverlapping);
+        assert_eq!(
+            state.target_relationship(&written, &possible_alias),
+            StorageRelationship::PotentiallyOverlapping
+        );
 
         let status = if write {
             state.write(&pointer, ty, origins[0], None)
@@ -482,7 +582,11 @@ fn an_exact_access_records_one_duty_visible_through_possible_aliases() {
 
         let mut caller = state.clone();
 
-        assert_eq!(state.read(&pointer, ty, MemoryReadKind::Move, None, None), MemoryOperationStatus::Valid);
+        assert_eq!(
+            state.read(&pointer, ty, MemoryReadKind::Move, None, None),
+            MemoryOperationStatus::Valid
+        );
+
         assert_eq!(state.retirement_obligations(&possible_alias, &[], None), None);
 
         let prefix = state.retirement_discharges(&possible_alias, None).collect::<Vec<_>>();
@@ -502,15 +606,31 @@ fn an_exact_access_records_one_duty_visible_through_possible_aliases() {
         assert!(retirement.references(&written, Retirement::Producer));
         retirement.retire(&written, Retirement::Producer);
 
-        assert!(matches!(retirement, Effect::Mutation { address: Some(address), discharged: None, .. }
-            if address == possible_alias));
+        assert!(
+            matches!(retirement, Effect::Mutation { address: Some(address), discharged: None, .. }
+            if address == possible_alias)
+        );
 
-        caller.contents.get_mut(&possible_alias).unwrap().pending.entry(ty).or_default().insert(origins[1]);
+        caller
+            .contents
+            .get_mut(&possible_alias)
+            .unwrap()
+            .pending
+            .entry(ty)
+            .or_default()
+            .insert(origins[1]);
 
-        assert_eq!(caller.retirement_obligations(&possible_alias, &prefix, None), Some(vec![origins[1]]));
+        assert_eq!(
+            caller.retirement_obligations(&possible_alias, &prefix, None),
+            Some(vec![origins[1]])
+        );
 
         state.apply_effects(
-            Some(&[Effect::bounded(possible_alias.clone(), DependencyMutationKind::Consume, None)]),
+            Some(&[Effect::bounded(
+                possible_alias.clone(),
+                DependencyMutationKind::Consume,
+                None,
+            )]),
             &bray_bound_tree::StorageInvalidation::unknown(),
             origins[1].into(),
         );
@@ -540,14 +660,33 @@ fn typed_root_discharge_covers_nested_duties_after_source_retirement() {
     let unrelated = Target::storage(unrelated);
     let mut state = State::default();
 
-    state.contents.entry(child).or_default().pending.entry(error_type()).or_default().insert(origins[0]);
-    state.contents.entry(unrelated.clone()).or_default().pending.entry(error_type()).or_default().insert(origins[1]);
+    state
+        .contents
+        .entry(child)
+        .or_default()
+        .pending
+        .entry(error_type())
+        .or_default()
+        .insert(origins[0]);
+
+    state
+        .contents
+        .entry(unrelated.clone())
+        .or_default()
+        .pending
+        .entry(error_type())
+        .or_default()
+        .insert(origins[1]);
 
     let discharge = bray_bound_tree::StorageDischarge { cell: root.clone(), ty: tuple_type([]) };
 
     assert_eq!(state.retirement_obligations(&root, &[], None), Some(vec![origins[0]]));
     assert_eq!(state.retirement_obligations(&root, &[discharge.clone()], None), None);
-    assert_eq!(state.retirement_obligations(&unrelated, &[discharge], None), Some(vec![origins[1]]));
+
+    assert_eq!(
+        state.retirement_obligations(&unrelated, &[discharge], None),
+        Some(vec![origins[1]])
+    );
 }
 
 #[test]
@@ -561,7 +700,10 @@ fn consuming_and_deallocating_through_an_alias_updates_the_original_target() {
 
     state.transfer_value(&Target::storage(source.clone()), alias.clone());
 
-    assert_eq!(state.write(&Target::storage(source.clone()), ty, origins[1], None), MemoryOperationStatus::Valid);
+    assert_eq!(
+        state.write(&Target::storage(source.clone()), ty, origins[1], None),
+        MemoryOperationStatus::Valid
+    );
 
     assert_eq!(
         state.read(&Target::storage(alias.clone()), ty, MemoryReadKind::Copy, None, None),
@@ -573,7 +715,12 @@ fn consuming_and_deallocating_through_an_alias_updates_the_original_target() {
         MemoryOperationStatus::OutstandingObligations
     );
 
-    assert_eq!(state.initialization_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(), vec![origins[1]]);
+    assert_eq!(
+        state
+            .initialization_origins(&Target::storage(alias.clone()))
+            .collect::<Vec<_>>(),
+        vec![origins[1]]
+    );
 
     assert!(state.take_retirements().contains(&(allocation.clone(), Retirement::Producer)));
 
@@ -599,16 +746,25 @@ fn consuming_and_deallocating_through_an_alias_updates_the_original_target() {
 
     let maybe_discharged = conditional.retirement_discharges(&allocation, None).collect::<Vec<_>>();
 
-    assert_eq!(caller.retirement_obligations(&allocation, &maybe_discharged, None), Some(vec![origins[1]]));
+    assert_eq!(
+        caller.retirement_obligations(&allocation, &maybe_discharged, None),
+        Some(vec![origins[1]])
+    );
 
-    assert_eq!(state.deallocate_slot(&Target::storage(source.clone()), origins[2]), MemoryOperationStatus::Valid);
+    assert_eq!(
+        state.deallocate_slot(&Target::storage(source.clone()), origins[2]),
+        MemoryOperationStatus::Valid
+    );
 
     assert_eq!(
         state.write(&Target::storage(alias.clone()), ty, origins[3], None),
         MemoryOperationStatus::InvalidatedAllocation
     );
 
-    assert_eq!(state.allocation_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(), vec![origins[0]]);
+    assert_eq!(
+        state.allocation_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(),
+        vec![origins[0]]
+    );
 
     assert_eq!(
         state.invalidation_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(),
@@ -630,7 +786,13 @@ fn raw_copy_creates_independent_contents_and_preserves_its_source() {
     state.write(&Target::storage(source.clone()), ty, origins[0], None);
 
     assert_eq!(
-        state.copy(&Target::storage(source.clone()), &Target::storage(destination.clone()), ty, origins[1], None),
+        state.copy(
+            &Target::storage(source.clone()),
+            &Target::storage(destination.clone()),
+            ty,
+            origins[1],
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -658,7 +820,13 @@ fn empty_range_copy_has_no_scalar_effect_and_nonempty_copy_keeps_obligations() {
     state.fresh(destination.clone(), origins[1]);
 
     assert_eq!(
-        state.copy(&Target::storage(source.clone()), &Target::storage(destination.clone()), ty, origins[1], Some(true)),
+        state.copy(
+            &Target::storage(source.clone()),
+            &Target::storage(destination.clone()),
+            ty,
+            origins[1],
+            Some(true)
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -679,7 +847,13 @@ fn empty_range_copy_has_no_scalar_effect_and_nonempty_copy_keeps_obligations() {
     );
 
     assert_eq!(
-        state.copy(&Target::storage(source.clone()), &Target::storage(destination.clone()), ty, origins[1], Some(true)),
+        state.copy(
+            &Target::storage(source.clone()),
+            &Target::storage(destination.clone()),
+            ty,
+            origins[1],
+            Some(true)
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -691,7 +865,13 @@ fn empty_range_copy_has_no_scalar_effect_and_nonempty_copy_keeps_obligations() {
     state.deallocate_slot(&Target::storage(source.clone()), origins[2]);
 
     assert_eq!(
-        state.copy(&Target::storage(source.clone()), &Target::storage(destination.clone()), ty, origins[1], Some(true)),
+        state.copy(
+            &Target::storage(source.clone()),
+            &Target::storage(destination.clone()),
+            ty,
+            origins[1],
+            Some(true)
+        ),
         MemoryOperationStatus::InvalidatedAllocation
     );
 }
@@ -702,10 +882,19 @@ fn trusted_consumption_uses_checked_authority_without_inventing_initialized_stat
 
     let mut state = State::default();
 
-    assert_eq!(state.consume(&Target::storage(source.clone()), error_type()), MemoryOperationStatus::Valid);
+    assert_eq!(
+        state.consume(&Target::storage(source.clone()), error_type()),
+        MemoryOperationStatus::Valid
+    );
 
     assert_eq!(
-        state.read(&Target::storage(source.clone()), error_type(), MemoryReadKind::Copy, Some(origins[0]), None),
+        state.read(
+            &Target::storage(source.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            Some(origins[0]),
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -734,7 +923,10 @@ fn retiring_a_pointer_slot_keeps_the_contents_reached_by_surviving_aliases() {
         MemoryOperationStatus::Valid
     );
 
-    assert_eq!(state.allocation_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(), vec![origins[0]]);
+    assert_eq!(
+        state.allocation_origins(&Target::storage(alias.clone())).collect::<Vec<_>>(),
+        vec![origins[0]]
+    );
 
     state.retain_live(&Default::default());
     assert!(!state.has_stored_value(&alias));
@@ -836,7 +1028,12 @@ fn joined_targets_require_all_possible_contents_and_weak_writes_do_not_initializ
     );
 
     assert_eq!(
-        left.reference_locations(crate::test_support::semantic_values(), Target::storage(alias.clone()), &path, None),
+        left.reference_locations(
+            crate::test_support::semantic_values(),
+            Target::storage(alias.clone()),
+            &path,
+            None
+        ),
         Some(targets.clone())
     );
 
@@ -855,7 +1052,14 @@ fn joined_targets_require_all_possible_contents_and_weak_writes_do_not_initializ
     }
 
     staged.weaken_transition(transition);
-    staged.write_locations(&AddressValue::from_targets(targets.iter().cloned()), error_type(), origins[2], None);
+
+    staged.write_locations(
+        &AddressValue::from_targets(targets.iter().cloned()),
+        error_type(),
+        origins[2],
+        None,
+    );
+
     staged.complete_transition(transition);
 
     for target in &targets {
@@ -960,7 +1164,13 @@ fn nested_address_observes_the_reference_slot_and_follows_reassignment() {
     state.address(source.clone(), address.clone(), error_type(), origins[2]);
 
     assert_eq!(
-        state.read(&Target::storage(address.clone()), error_type(), MemoryReadKind::Copy, None, Some(result.clone())),
+        state.read(
+            &Target::storage(address.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            Some(result.clone())
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -971,7 +1181,13 @@ fn nested_address_observes_the_reference_slot_and_follows_reassignment() {
 
     state.transfer_value(&Target::storage(other.clone()), source.clone());
 
-    state.read(&Target::storage(address.clone()), error_type(), MemoryReadKind::Copy, None, Some(result.clone()));
+    state.read(
+        &Target::storage(address.clone()),
+        error_type(),
+        MemoryReadKind::Copy,
+        None,
+        Some(result.clone()),
+    );
 
     assert_eq!(
         state.read(&Target::storage(result.clone()), error_type(), MemoryReadKind::Copy, None, None),
@@ -998,7 +1214,8 @@ fn origin_join_unions_and_deduplicates_diagnostic_causes() {
     left.merge(&right, &Default::default(), &Default::default());
 
     assert_eq!(
-        left.initialization_origins(&Target::storage(source.clone())).collect::<Vec<_>>(),
+        left.initialization_origins(&Target::storage(source.clone()))
+            .collect::<Vec<_>>(),
         vec![origins[1], origins[2]]
     );
 
@@ -1016,12 +1233,16 @@ fn field_writes_invalidate_the_parent_but_preserve_siblings() {
 
     let left = Place {
         root: aggregate.root,
-        projections: Arc::from([StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]),
+        projections: Arc::from([StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]),
     };
 
     let right = Place {
         root: aggregate.root,
-        projections: Arc::from([StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(1))]),
+        projections: Arc::from([StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(1),
+        )]),
     };
 
     let mut state = State::default();
@@ -1038,19 +1259,37 @@ fn field_writes_invalidate_the_parent_but_preserve_siblings() {
     );
 
     assert_eq!(
-        state.read(&Target::storage(left_pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(left_pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
     assert_eq!(
-        state.read(&Target::storage(right_pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(right_pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
     state.consume(&Target::storage(left_pointer.clone()), error_type());
 
     assert_eq!(
-        state.read(&Target::storage(right_pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(right_pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 }
@@ -1061,7 +1300,9 @@ fn whole_value_transfer_retains_reference_fields_and_replaces_old_fields() {
 
     let field = |place: &Place| Place {
         root: place.root,
-        projections: Arc::from([StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]),
+        projections: Arc::from([StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]),
     };
 
     let mut state = State::default();
@@ -1073,12 +1314,24 @@ fn whole_value_transfer_retains_reference_fields_and_replaces_old_fields() {
     state.write(&Target::storage(allocation.clone()), error_type(), origins[1], None);
 
     assert_eq!(
-        state.read(&Target::storage(field(&destination)), error_type(), MemoryReadKind::Move, None, None),
+        state.read(
+            &Target::storage(field(&destination)),
+            error_type(),
+            MemoryReadKind::Move,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
     assert_eq!(
-        state.read(&Target::storage(field(&aggregate)), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(field(&aggregate)),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 
@@ -1102,7 +1355,13 @@ fn recreated_local_does_not_revive_a_pointer_to_its_previous_incarnation() {
     );
 
     assert_eq!(
-        state.read(&Target::storage(current.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(current.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 }
@@ -1120,7 +1379,13 @@ fn offset_retains_allocation_identity_without_claiming_base_contents() {
     state.offset(&Target::storage(allocation.clone()), interior.clone());
 
     assert_eq!(
-        state.read(&Target::storage(interior.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(interior.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 
@@ -1147,7 +1412,13 @@ fn checked_read_evidence_retains_cleanup_obligations() {
     state.fresh(source.clone(), origins[0]);
 
     assert_eq!(
-        state.read(&Target::storage(source.clone()), error_type(), MemoryReadKind::Copy, Some(origins[1]), None),
+        state.read(
+            &Target::storage(source.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            Some(origins[1]),
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -1156,7 +1427,12 @@ fn checked_read_evidence_retains_cleanup_obligations() {
         MemoryOperationStatus::OutstandingObligations
     );
 
-    assert_eq!(state.initialization_origins(&Target::storage(source.clone())).collect::<Vec<_>>(), vec![origins[1]]);
+    assert_eq!(
+        state
+            .initialization_origins(&Target::storage(source.clone()))
+            .collect::<Vec<_>>(),
+        vec![origins[1]]
+    );
 }
 
 #[test]
@@ -1169,12 +1445,24 @@ fn an_unresolved_stored_pointer_cannot_prove_disjointness() {
 
     state.write(&Target::storage(allocation.clone()), error_type(), origins[1], None);
 
-    state.read(&Target::storage(allocation.clone()), error_type(), MemoryReadKind::Copy, None, Some(loaded.clone()));
+    state.read(
+        &Target::storage(allocation.clone()),
+        error_type(),
+        MemoryReadKind::Copy,
+        None,
+        Some(loaded.clone()),
+    );
 
     state.write(&Target::storage(loaded.clone()), error_type(), origins[2], None);
 
     assert_eq!(
-        state.read(&Target::storage(allocation.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(allocation.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 }
@@ -1193,7 +1481,13 @@ fn dynamic_selectors_keep_unknown_locations_without_equating_evaluations() {
     state.address(element.clone(), pointer.clone(), error_type(), origins[1]);
 
     assert_eq!(
-        state.read(&Target::storage(pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 
@@ -1252,7 +1546,11 @@ fn reinterpreted_views_do_not_relabel_the_original_typed_storage() {
 
     assert_eq!(state.reached_storage(&Target::storage(alias.clone()))[0].1, Some(ty));
 
-    state.begin_borrow(capability, state.referent(&alias, ty).expect("fixture `referent` call must succeed"), other);
+    state.begin_borrow(
+        capability,
+        state.referent(&alias, ty).expect("fixture `referent` call must succeed"),
+        other,
+    );
 
     state.retain_borrow(capability, alias.clone());
     state.borrow_view(&alias, other);
@@ -1301,7 +1599,10 @@ fn joined_borrow_capabilities_require_one_current_target_on_every_path() {
         assert!(!joined.merge(&incoming_state, &Default::default(), &Default::default()));
         joined.retain_borrow(capability, alias.clone());
 
-        assert_eq!(joined.referent(&alias, error_type()), (incoming.as_ref() == Some(&source)).then(|| source.clone()));
+        assert_eq!(
+            joined.referent(&alias, error_type()),
+            (incoming.as_ref() == Some(&source)).then(|| source.clone())
+        );
     }
 }
 
@@ -1314,7 +1615,10 @@ fn opaque_mutation_forgets_stored_references_without_retargeting_live_borrows() 
     state.address(source.clone(), slot.clone(), error_type(), origins[0]);
     state.begin_borrow(capability, source.clone(), error_type());
 
-    state.invalidate(&bray_bound_tree::StorageInvalidation::unknown(), bray_symbols::DependencyMutationKind::Retire);
+    state.invalidate(
+        &bray_bound_tree::StorageInvalidation::unknown(),
+        bray_symbols::DependencyMutationKind::Retire,
+    );
 
     assert!(!state.has_stored_value(&slot));
     state.retain_borrow(capability, alias.clone());
@@ -1353,7 +1657,13 @@ fn call_entry_snapshots_do_not_restore_consumed_or_retired_contents() {
     state.begin_transition(call);
     state.stage_slot(call, &argument, result.clone());
 
-    state.read(&Target::storage(argument.clone()), error_type(), MemoryReadKind::Move, Some(expressions[1]), None);
+    state.read(
+        &Target::storage(argument.clone()),
+        error_type(),
+        MemoryReadKind::Move,
+        Some(expressions[1]),
+        None,
+    );
 
     state.complete_transition(call);
     assert_eq!(state.referent(&result, error_type()), Some(owner.clone()));
@@ -1401,7 +1711,11 @@ fn unresolved_replacement_discards_previous_reference_bounds_without_inventing_r
 
     let call = expressions[0].into();
 
-    for (complete, references) in [(true, vec![field_path.as_slice()]), (true, Vec::new()), (false, Vec::new())] {
+    for (complete, references) in [
+        (true, vec![field_path.as_slice()]),
+        (true, Vec::new()),
+        (false, Vec::new()),
+    ] {
         let mut state = State::default();
 
         state.address(owner.clone(), field.clone(), error_type(), expressions[0]);
@@ -1442,7 +1756,10 @@ fn original_entry_references_survive_slot_reassignment_without_proving_disjointn
 
     assert_eq!(
         exact,
-        vec![(&captured, &super::model::Origin::entry(first.clone(), bray_symbols::DependencyReferenceKind::Address))]
+        vec![(
+            &captured,
+            &super::model::Origin::entry(first.clone(), bray_symbols::DependencyReferenceKind::Address)
+        )]
     );
 
     state.write(&Target::storage(first.clone()), error_type(), origins[0], None);
@@ -1452,7 +1769,10 @@ fn original_entry_references_survive_slot_reassignment_without_proving_disjointn
         "writing through an input does not rebind another by-value parameter slot"
     );
 
-    assert!(state.has_stored_value(&captured), "overwriting an input slot does not rewrite a copied reference value");
+    assert!(
+        state.has_stored_value(&captured),
+        "overwriting an input slot does not rewrite a copied reference value"
+    );
 
     assert!(
         state.located_storage(&Target::storage(captured.clone())).is_none(),
@@ -1653,7 +1973,10 @@ fn opaque_frame_preserves_inactive_payload_only_while_its_tag_survives() {
     retained.no_payload(payload.clone());
     retained.invalidate(&stable, DependencyMutationKind::Write);
 
-    assert_eq!(retained.no_payload_paths(Some(payload.root)).collect::<Vec<_>>(), vec![&payload]);
+    assert_eq!(
+        retained.no_payload_paths(Some(payload.root)).collect::<Vec<_>>(),
+        vec![&payload]
+    );
 
     retained.invalidate(&bray_bound_tree::StorageInvalidation::unknown(), DependencyMutationKind::Write);
 
@@ -1694,7 +2017,12 @@ fn unresolved_nested_pointer_does_not_reuse_the_outer_pointer_region() {
 
     let paths = [
         bray_bound_tree::StorageReferencePath::new(
-            [BUFFER_POINTER, StorageProjection::AddressTarget, BUFFER_POINTER].into(),
+            [
+                BUFFER_POINTER,
+                StorageProjection::AddressTarget,
+                BUFFER_POINTER,
+            ]
+            .into(),
             [
                 bray_bound_tree::StorageReferenceStep::ReadBorrow {
                     index: 0,
@@ -1730,7 +2058,13 @@ fn unresolved_nested_pointer_does_not_reuse_the_outer_pointer_region() {
     for pointee in [Target::storage(external), Target::storage(local)] {
         let mut state = State::default();
 
-        state.point_at(Target::storage(owner.clone()), borrowed.clone(), error_type(), DependencyReferenceKind::Borrow);
+        state.point_at(
+            Target::storage(owner.clone()),
+            borrowed.clone(),
+            error_type(),
+            DependencyReferenceKind::Borrow,
+        );
+
         state.point_at(pointee.clone(), pointer.clone(), error_type(), DependencyReferenceKind::Address);
 
         Arc::make_mut(&mut state.values)
@@ -1769,13 +2103,22 @@ fn exposed_entry_reference_keeps_its_origin_without_claiming_a_physical_place() 
 
     assert_eq!(
         state.exact_references(&pointer).collect::<Vec<_>>(),
-        vec![(&pointer, &super::model::Origin::entry(source, bray_symbols::DependencyReferenceKind::Address))]
+        vec![(
+            &pointer,
+            &super::model::Origin::entry(source, bray_symbols::DependencyReferenceKind::Address)
+        )]
     );
 
     assert!(state.located_storage(&Target::storage(pointer.clone())).is_none());
 
     assert_eq!(
-        state.read(&Target::storage(pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 }
@@ -1809,28 +2152,49 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
 
     let projection = bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-    let target =
-        state.borrow_target(capability, ty).expect("fixture `borrow_target` call must succeed").project(&[projection]);
+    let target = state
+        .borrow_target(capability, ty)
+        .expect("fixture `borrow_target` call must succeed")
+        .project(&[projection]);
 
     let slot = Place {
         root: parameter.root,
         projections: [projection].into(),
     };
 
-    state.entry_reference_at(slot.clone(), 1, target.clone(), Some(ty), bray_symbols::DependencyReferenceKind::Address);
+    state.entry_reference_at(
+        slot.clone(),
+        1,
+        target.clone(),
+        Some(ty),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
+
     state.transfer_value(&target, field_reference.clone());
     state.borrow_target_storage(crate::test_support::semantic_values(), capability, [target], ty);
     state.retain_borrow(capability, address.clone());
     state.transfer_value(&Target::storage(address.clone()), copied.clone());
 
     assert_eq!(
-        state.exact_references(&field_reference).next().expect("fixture iterator must provide its expected item").1,
+        state
+            .exact_references(&field_reference)
+            .next()
+            .expect("fixture iterator must provide its expected item")
+            .1,
         &super::model::Origin::entry(slot, bray_symbols::DependencyReferenceKind::Address)
     );
 
     assert_ne!(
-        state.exact_references(&address).next().expect("fixture iterator must provide its expected item").1,
-        state.exact_references(&field_reference).next().expect("fixture iterator must provide its expected item").1
+        state
+            .exact_references(&address)
+            .next()
+            .expect("fixture iterator must provide its expected item")
+            .1,
+        state
+            .exact_references(&field_reference)
+            .next()
+            .expect("fixture iterator must provide its expected item")
+            .1
     );
 
     state.clear(&parameter);
@@ -1869,8 +2233,9 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
         .into(),
     );
 
-    let reached =
-        layered.reference_location(values, Target::storage(parameter.clone()), &route, Some(cell.clone())).unwrap();
+    let reached = layered
+        .reference_location(values, Target::storage(parameter.clone()), &route, Some(cell.clone()))
+        .unwrap();
 
     assert_eq!(
         reached.projections(),
@@ -1884,7 +2249,13 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
     );
 
     let operands = layered
-        .follow_effect_path(values, vec![bray_bound_tree::StorageMutationTarget::location(cell.clone())], &path)
+        .follow_effect_path(
+            values,
+            vec![bray_bound_tree::StorageMutationTarget::location(
+                cell.clone(),
+            )],
+            &path,
+        )
         .unwrap();
 
     assert_eq!(operands, [bray_bound_tree::StorageMutationTarget::location(reached)]);
@@ -1909,14 +2280,19 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
         bray_symbols::DependencyReferenceKind::Address,
     );
 
-    let location = state.reference_location(values, Target::storage(parameter.clone()), &path, None).unwrap();
+    let location = state
+        .reference_location(values, Target::storage(parameter.clone()), &path, None)
+        .unwrap();
 
     let field = Place {
         root: parameter.root,
         projections: [StorageProjection::AddressTarget, projection].into(),
     };
 
-    assert!(!field.is_inline(), "a raw-address load cannot be mistaken for inline owner storage");
+    assert!(
+        !field.is_inline(),
+        "a raw-address load cannot be mistaken for inline owner storage"
+    );
 
     state.entry_reference_at(
         field.clone(),
@@ -1931,7 +2307,10 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
     state.transfer_value(&location, copied.clone());
     state.write_target(location.clone(), stored, origins[0], None);
 
-    assert!(state.referenced_regions(&location).is_none(), "a write retires the entry field record");
+    assert!(
+        state.referenced_regions(&location).is_none(),
+        "a write retires the entry field record"
+    );
 
     assert_eq!(
         state.referenced_regions(&Target::storage(copied.clone())),
@@ -1939,7 +2318,10 @@ fn projected_entry_address_does_not_read_the_reference_held_in_that_field() {
         "the copied pointer retains its actual old referent"
     );
 
-    assert!(!state.initialized(&Target::storage(copied), ty), "provenance supplies no initialized authority");
+    assert!(
+        !state.initialized(&Target::storage(copied), ty),
+        "provenance supplies no initialized authority"
+    );
 
     let other = Target {
         previous: false,
@@ -1967,7 +2349,10 @@ fn entry_targets_alias_other_inputs_but_distinguish_fields_of_the_same_referent(
     let first = target(first);
     let second = target(second);
 
-    assert_eq!(first.relationship(&second), bray_bound_tree::StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        first.relationship(&second),
+        bray_bound_tree::StorageRelationship::PotentiallyOverlapping
+    );
 
     assert_eq!(
         first.project(&[field(0)]).relationship(&first.project(&[field(1)])),
@@ -2047,7 +2432,10 @@ fn aggregate_mutation_revokes_reference_fields_without_address_metadata() {
 
     let field = Place {
         root: aggregate.root,
-        projections: [StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))].into(),
+        projections: [StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]
+        .into(),
     };
 
     let mut state = State::default();
@@ -2081,10 +2469,21 @@ fn protected_payload_address_does_not_prove_initialization() {
 
     state.uninit(payload.clone(), error_type());
 
-    state.point_at(payload, pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload,
+        pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     assert_eq!(
-        state.read(&Target::storage(pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 }
@@ -2101,7 +2500,12 @@ fn whole_value_transfer_moves_inline_payload_facts_without_retargeting_pointers(
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[0], None);
 
-    state.point_at(payload.clone(), old_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload.clone(),
+        old_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let occurrence = origins[1].into();
 
@@ -2116,14 +2520,25 @@ fn whole_value_transfer_moves_inline_payload_facts_without_retargeting_pointers(
 
     let moved = super::Target::storage(destination).project(&[field, StorageProjection::UninitPayload]);
 
-    state.point_at(moved, new_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        moved,
+        new_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     assert!(state.initialized(&Target::storage(new_pointer.clone()), error_type()));
     assert!(!state.initialized(&Target::storage(old_pointer.clone()), error_type()));
     assert!(state.contents[&payload].pending.is_empty());
 
     assert_eq!(
-        state.read(&Target::storage(new_pointer.clone()), error_type(), MemoryReadKind::Move, None, None),
+        state.read(
+            &Target::storage(new_pointer.clone()),
+            error_type(),
+            MemoryReadKind::Move,
+            None,
+            None
+        ),
         MemoryOperationStatus::Valid
     );
 
@@ -2141,13 +2556,23 @@ fn reusing_inline_storage_does_not_revive_old_payload_pointers() {
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[0], None);
 
-    state.point_at(payload.clone(), old_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload.clone(),
+        old_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     state.begin(owner.root);
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[1], None);
 
-    state.point_at(payload, new_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload,
+        new_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     assert!(state.initialized(&Target::storage(new_pointer.clone()), error_type()));
     assert!(!state.initialized(&Target::storage(old_pointer.clone()), error_type()));
@@ -2175,7 +2600,11 @@ fn constructed_aggregate_and_return_transfer_the_evaluated_payload() {
 
     state.complete_transition(occurrence);
 
-    state.stage_value(occurrence, &super::Target::storage(aggregate), super::Target::storage(result.clone()));
+    state.stage_value(
+        occurrence,
+        &super::Target::storage(aggregate),
+        super::Target::storage(result.clone()),
+    );
 
     state.consume_target(super::Target::storage(owner), error_type());
     state.complete_transition(occurrence);
@@ -2201,18 +2630,33 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.seed_whole_source(destination.clone(), Target::storage(old.clone()));
     state.seed_whole_source(incoming_target.clone(), incoming_target.clone());
 
-    assert!(state.value_targets(&destination).is_none(), "a whole-value source is not a reference");
+    assert!(
+        state.value_targets(&destination).is_none(),
+        "a whole-value source is not a reference"
+    );
 
     let call = origins[0].into();
 
     state.begin_transition(call);
-    state.stage_whole_sources(call, destination.clone(), [super::Source::Value(incoming_target.clone())], true, true);
+
+    state.stage_whole_sources(
+        call,
+        destination.clone(),
+        [super::Source::Value(incoming_target.clone())],
+        true,
+        true,
+    );
+
     state.clear_value(&destination);
     state.complete_transition(call);
 
     let value = state.whole_sources().find(|(target, _, _)| **target == destination).unwrap();
 
-    assert_eq!(value.1, &BTreeSet::from([Target::storage(old.clone()), incoming_target.clone()]));
+    assert_eq!(
+        value.1,
+        &BTreeSet::from([Target::storage(old.clone()), incoming_target.clone()])
+    );
+
     assert!(value.2, "a complete weak union retains its complete prior and incoming sources");
 
     state.begin_transition(call);
@@ -2236,14 +2680,25 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     );
 
     assert!(
-        !escaped.contents.get(&Target::storage(old.clone())).is_some_and(|contents| contents.escaped),
+        !escaped
+            .contents
+            .get(&Target::storage(old.clone()))
+            .is_some_and(|contents| contents.escaped),
         "unknown references cannot publish an unexposed private owner"
     );
 
     let untracked = Target::storage(copied.clone());
 
     state.begin_transition(call);
-    state.stage_whole_sources(call, untracked.clone(), [super::Source::Value(incoming_target.clone())], true, true);
+
+    state.stage_whole_sources(
+        call,
+        untracked.clone(),
+        [super::Source::Value(incoming_target.clone())],
+        true,
+        true,
+    );
+
     state.complete_transition(call);
 
     assert!(
@@ -2261,7 +2716,15 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     );
 
     state.begin_transition(call);
-    state.stage_whole_sources(call, destination.clone(), [super::Source::Value(incoming_target.clone())], true, false);
+
+    state.stage_whole_sources(
+        call,
+        destination.clone(),
+        [super::Source::Value(incoming_target.clone())],
+        true,
+        false,
+    );
+
     state.complete_transition(call);
 
     let value = state.whole_sources().find(|(target, _, _)| **target == destination).unwrap();
@@ -2280,7 +2743,14 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
         &addressed_reference(error_type(), bray_symbols::DependencyReferenceKind::Borrow),
     );
 
-    state.stage_whole_sources(call, destination.clone(), [super::Source::Value(incoming_target.clone())], false, true);
+    state.stage_whole_sources(
+        call,
+        destination.clone(),
+        [super::Source::Value(incoming_target.clone())],
+        false,
+        true,
+    );
+
     state.complete_transition(call);
 
     assert_eq!(
@@ -2349,7 +2819,9 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
         assert_eq!(state.value_target(&destination, error_type()), known.then(|| exact.clone()));
 
         assert_eq!(
-            state.contained_reference_regions(&destination).any(|(target, _)| target == carried),
+            state
+                .contained_reference_regions(&destination)
+                .any(|(target, _)| target == carried),
             !known,
             "uncertain evaluated addresses retain explicit carried bounds in either staging order"
         );
@@ -2362,18 +2834,24 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     let second_target = destination.clone();
     let mut state = State::default();
 
-    Arc::make_mut(&mut state.values)
-        .insert(exact.project(&[element(0), first]), super::model::AddressValue::one(first_target.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        exact.project(&[element(0), first]),
+        super::model::AddressValue::one(first_target.clone()).into(),
+    );
 
-    Arc::make_mut(&mut state.values)
-        .insert(exact.project(&[element(1), second]), super::model::AddressValue::one(second_target.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        exact.project(&[element(1), second]),
+        super::model::AddressValue::one(second_target.clone()).into(),
+    );
 
     state.begin_transition(call);
 
     state.stage_whole_sources(
         call,
         copied.clone(),
-        [super::Source::Value(exact.project(&[StorageProjection::AnyElement]))],
+        [super::Source::Value(
+            exact.project(&[StorageProjection::AnyElement]),
+        )],
         true,
         false,
     );
@@ -2384,7 +2862,11 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
         let references = state.values[&copied.project(&[field])].reference().unwrap();
 
         assert!(references.targets.contains(&target));
-        assert!(references.is_bounded(), "an arbitrary element cannot establish an exact descriptor");
+
+        assert!(
+            references.is_bounded(),
+            "an arbitrary element cannot establish an exact descriptor"
+        );
     }
 
     state.begin_transition(call);
@@ -2403,15 +2885,20 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     for (index, field) in [(0, first), (1, second)] {
         let references = state.values[&exact.project(&[element(index), field])].address.as_ref().unwrap();
 
-        assert!(references.is_bounded(), "a possibly overwritten element is retained only as an alternative");
+        assert!(
+            references.is_bounded(),
+            "a possibly overwritten element is retained only as an alternative"
+        );
     }
 
     let mut state = State::default();
 
     Arc::make_mut(&mut state.values).insert(exact.clone(), super::model::AddressValue::one(exact.clone()).into());
 
-    Arc::make_mut(&mut state.values)
-        .insert(exact.project(&[element(0), first]), super::model::AddressValue::one(destination.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        exact.project(&[element(0), first]),
+        super::model::AddressValue::one(destination.clone()).into(),
+    );
 
     let source = state.capture_reached_value(&exact);
 
@@ -2429,7 +2916,15 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
     state.publish_captured_value(&copied, &bounds);
 
     assert!(state.values[&copied].address_bounds.as_ref().unwrap().targets.contains(&exact));
-    assert!(state.values[&copied.project(&[first])].address_bounds.as_ref().unwrap().targets.contains(&destination));
+
+    assert!(
+        state.values[&copied.project(&[first])]
+            .address_bounds
+            .as_ref()
+            .unwrap()
+            .targets
+            .contains(&destination)
+    );
 
     assert!(
         !state.values.contains_key(&copied.project(&[StorageProjection::AnyElement])),
@@ -2438,8 +2933,10 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
 
     let mut state = State::default();
 
-    Arc::make_mut(&mut state.values)
-        .insert(exact.project(&[element(0), first]), super::model::AddressValue::one(exact.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        exact.project(&[element(0), first]),
+        super::model::AddressValue::one(exact.clone()).into(),
+    );
 
     Arc::make_mut(&mut state.values).insert(
         exact.project(&[StorageProjection::AnyElement, first]),
@@ -2448,7 +2945,13 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
 
     state.begin_transition(call);
 
-    state.stage_whole_sources(call, copied.clone(), [super::Source::Value(exact.project(&[element(0)]))], true, false);
+    state.stage_whole_sources(
+        call,
+        copied.clone(),
+        [super::Source::Value(exact.project(&[element(0)]))],
+        true,
+        false,
+    );
 
     state.complete_transition(call);
 
@@ -2456,7 +2959,11 @@ fn stored_whole_sources_follow_transfers_and_weak_replay() {
 
     assert!(references.targets.contains(&exact));
     assert!(references.targets.contains(&destination));
-    assert!(references.is_bounded(), "a wildcard summary is only a possible exact-element value");
+
+    assert!(
+        references.is_bounded(),
+        "a wildcard summary is only a possible exact-element value"
+    );
 }
 
 #[test]
@@ -2535,13 +3042,23 @@ fn allocation_reuse_retires_addresses_into_nested_inline_payloads() {
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[1], None);
 
-    state.point_at(payload.clone(), pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload.clone(),
+        pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     state.fresh(allocation, origins[0]);
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[2], None);
 
-    state.point_at(payload, new_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload,
+        new_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     assert!(!state.initialized(&Target::storage(pointer.clone()), error_type()));
     assert!(state.initialized(&Target::storage(new_pointer.clone()), error_type()));
@@ -2558,7 +3075,12 @@ fn replacing_inline_storage_does_not_revalidate_a_pointer_to_its_old_contents() 
     state.uninit(payload.clone(), error_type());
     state.write_value(payload.clone(), error_type(), origins[0], None);
 
-    state.point_at(payload.clone(), pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload.clone(),
+        pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let replacement_payload = Target::storage(replacement.clone()).project(&[StorageProjection::UninitPayload]);
 
@@ -2566,7 +3088,12 @@ fn replacing_inline_storage_does_not_revalidate_a_pointer_to_its_old_contents() 
     state.write_value(replacement_payload, error_type(), origins[1], None);
     state.transfer_value(&Target::storage(replacement.clone()), first);
 
-    state.point_at(payload, new_pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload,
+        new_pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     assert!(!state.initialized(&Target::storage(pointer.clone()), error_type()));
     assert!(state.initialized(&Target::storage(new_pointer.clone()), error_type()));
@@ -2593,7 +3120,12 @@ fn memory_writes_capture_formed_borrows_and_reads_transfer_the_whole_value() {
             Some(super::Source::Borrow(capability)),
         );
 
-        state.point_at(payload, pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+        state.point_at(
+            payload,
+            pointer.clone(),
+            error_type(),
+            bray_symbols::DependencyReferenceKind::Address,
+        );
 
         // The opaque aggregate type needs checked whole-value initialization evidence.
         let proven = (!projections.is_empty()).then_some(origins[1]);
@@ -2618,7 +3150,9 @@ fn memory_writes_capture_formed_borrows_and_reads_transfer_the_whole_value() {
 
         if !projections.is_empty() {
             assert!(
-                state.observed_references().all(|(slot, _, _)| slot != &Target::storage(result.clone())),
+                state
+                    .observed_references()
+                    .all(|(slot, _, _)| slot != &Target::storage(result.clone())),
                 "the copied aggregate retains its field's loan without inventing a root alias"
             );
         }
@@ -2646,7 +3180,12 @@ fn ending_inline_storage_lifetime_expires_its_exposed_payload_address() {
 
     Arc::make_mut(&mut state.values).insert(field.clone(), AddressValue::one(referent.clone()).into());
 
-    state.point_at(payload, pointer.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        payload,
+        pointer.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     state.forget(owner.root);
     state.retain_live(&bray_bound_tree::StorageInitialization::created([pointer.root, sibling.root]));
@@ -2665,7 +3204,12 @@ fn ending_inline_storage_lifetime_expires_its_exposed_payload_address() {
     state.end_storage(&[owner.root]);
 
     assert!(!state.initialized(&Target::storage(pointer.clone()), error_type()));
-    assert!(state.value_targets(&field).is_none(), "physical storage end still expires the old field");
+
+    assert!(
+        state.value_targets(&field).is_none(),
+        "physical storage end still expires the old field"
+    );
+
     assert!(state.initialized_targets(&sibling_address, error_type()));
 }
 
@@ -2678,7 +3222,10 @@ fn unlocated_aggregate_writes_keep_possible_origins_without_growing_paths() {
 
     state.entry_reference(referent.clone());
 
-    state.transfer_value(&Target::storage(referent), Place { root: source.root, projections: [field].into() });
+    state.transfer_value(
+        &Target::storage(referent),
+        Place { root: source.root, projections: [field].into() },
+    );
 
     state.uninit(Target::storage(destination), error_type());
 
@@ -2693,10 +3240,18 @@ fn unlocated_aggregate_writes_keep_possible_origins_without_growing_paths() {
 
     assert!(state.values.keys().all(|target| target.projections().len() <= 1));
 
-    assert!(state.values.values().all(|value| value.reference().is_some_and(|references| references.is_unknown())));
+    assert!(
+        state
+            .values
+            .values()
+            .all(|value| value.reference().is_some_and(|references| references.is_unknown()))
+    );
 
     assert!(
-        state.values.values().all(|value| value.reference().is_some_and(|references| !references.targets.is_empty()))
+        state
+            .values
+            .values()
+            .all(|value| value.reference().is_some_and(|references| !references.targets.is_empty()))
     );
 
     assert!(state.contents.values().all(|contents| !contents.has_initialization()));
@@ -2710,11 +3265,23 @@ fn repeated_dereferences_have_distinct_entry_snapshots() {
     let mut state = State::default();
     let slot = Target::storage(root.clone());
 
-    state.entry_reference_at(root.clone(), 1, slot.clone(), Some(ty), bray_symbols::DependencyReferenceKind::Address);
+    state.entry_reference_at(
+        root.clone(),
+        1,
+        slot.clone(),
+        Some(ty),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let first = state.value_target(&slot, ty).expect("first entry target");
 
-    state.entry_reference_at(root.clone(), 2, first.clone(), Some(ty), bray_symbols::DependencyReferenceKind::Address);
+    state.entry_reference_at(
+        root.clone(),
+        2,
+        first.clone(),
+        Some(ty),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let second = state.value_target(&first, ty).expect("second entry target");
 
@@ -2732,7 +3299,10 @@ fn repeated_dereferences_have_distinct_entry_snapshots() {
         .into(),
     );
 
-    assert_eq!(state.reference_location(crate::test_support::semantic_values(), slot, &path, None), Some(second));
+    assert_eq!(
+        state.reference_location(crate::test_support::semantic_values(), slot, &path, None),
+        Some(second)
+    );
 }
 
 #[test]
@@ -2761,7 +3331,10 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
     let backing = owner.project(&[StorageProjection::OwnedTarget]);
     let selected = backing.project(&[projection, BUFFER_POINTER]);
 
-    assert_eq!(state.reference_location(values, view.clone(), &path, None), Some(selected.clone()));
+    assert_eq!(
+        state.reference_location(values, view.clone(), &path, None),
+        Some(selected.clone())
+    );
 
     assert!(!selected.is_exact());
     assert_eq!(state.contents[&backing].storage_type, Some(element));
@@ -2812,9 +3385,18 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     let mut region_only = state.clone();
 
-    Arc::make_mut(&mut region_only.values).get_mut(&admitted).unwrap().address.as_mut().unwrap().bound();
+    Arc::make_mut(&mut region_only.values)
+        .get_mut(&admitted)
+        .unwrap()
+        .address
+        .as_mut()
+        .unwrap()
+        .bound();
 
-    assert!(region_only.value_target(&admitted, element).is_none(), "a region bound alone supplies no typed layout");
+    assert!(
+        region_only.value_target(&admitted, element).is_none(),
+        "a region bound alone supplies no typed layout"
+    );
 
     let owners = state.referenced_regions(&admitted).unwrap();
 
@@ -2846,11 +3428,22 @@ fn slice_projection_retains_the_element_allocation_without_retyping_it() {
 
     assert!(state.reference_location(values, view.clone(), &wrong, None).is_none());
 
-    Arc::make_mut(&mut state.values).get_mut(&view).unwrap().address.as_mut().unwrap().bound();
+    Arc::make_mut(&mut state.values)
+        .get_mut(&view)
+        .unwrap()
+        .address
+        .as_mut()
+        .unwrap()
+        .bound();
 
     assert!(state.reference_location(values, view.clone(), &path, None).is_none());
 
-    let reference = Arc::make_mut(&mut state.values).get_mut(&view).unwrap().address.as_mut().unwrap();
+    let reference = Arc::make_mut(&mut state.values)
+        .get_mut(&view)
+        .unwrap()
+        .address
+        .as_mut()
+        .unwrap();
 
     reference.forget_value();
 
@@ -2893,7 +3486,11 @@ fn bounded_returned_regions_do_not_declare_or_initialize_a_cell() {
     let exact = addressed_reference(slice, DependencyReferenceKind::Address);
 
     let bounded = bray_bound_tree::BoundCallReference::new(
-        exact.relation().clone().with_exactness(false).with_target_projections([DependencyProjection::OwnedTarget]),
+        exact
+            .relation()
+            .clone()
+            .with_exactness(false)
+            .with_target_projections([DependencyProjection::OwnedTarget]),
         false,
         Some(slice),
     );
@@ -2953,9 +3550,15 @@ fn returned_references_snapshot_previously_published_inline_storage() {
 
     assert_eq!(state.target_relationship(&before, &allocation), StorageRelationship::Disjoint);
 
-    assert_eq!(state.target_relationship(&after, &allocation), StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        state.target_relationship(&after, &allocation),
+        StorageRelationship::PotentiallyOverlapping
+    );
 
-    assert_eq!(state.target_relationship(&before, &after), StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        state.target_relationship(&before, &after),
+        StorageRelationship::PotentiallyOverlapping
+    );
 }
 
 #[test]
@@ -2977,14 +3580,22 @@ fn bounded_owned_views_keep_alternative_regions_without_exact_pointer_identity()
 
     state.owned_region(&owners, destination.clone(), error_type(), BUFFER_POINTER, true);
 
-    let regions = state.referenced_regions(&destination).expect("bounded view retains both possible allocations");
+    let regions = state
+        .referenced_regions(&destination)
+        .expect("bounded view retains both possible allocations");
 
     assert_eq!(regions.len(), 2);
     assert!(state.value_targets(&destination).is_none());
 
     state.owned_region(&owners[..1], destination.clone(), error_type(), BUFFER_POINTER, true);
 
-    assert_eq!(state.referenced_regions(&destination).expect("bounded view retains its allocation").len(), 1);
+    assert_eq!(
+        state
+            .referenced_regions(&destination)
+            .expect("bounded view retains its allocation")
+            .len(),
+        1
+    );
 
     assert!(state.value_targets(&destination).is_none());
 }
@@ -3002,7 +3613,13 @@ fn owned_regions_keep_headers_disjoint_and_survive_owner_moves_without_exact_off
 
     state.declare_owned_buffer(header.clone(), header.project(&[BUFFER_POINTER]), error_type());
 
-    state.owned_region(&[header.clone()], Target::storage(pointer.clone()), error_type(), BUFFER_POINTER, false);
+    state.owned_region(
+        &[header.clone()],
+        Target::storage(pointer.clone()),
+        error_type(),
+        BUFFER_POINTER,
+        false,
+    );
 
     state.offset(&Target::storage(pointer.clone()), pointer.clone());
 
@@ -3012,18 +3629,33 @@ fn owned_regions_keep_headers_disjoint_and_survive_owner_moves_without_exact_off
 
     assert_eq!(regions.len(), 1);
 
-    assert_eq!(state.target_relationship(&header, &regions[0]), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&header, &regions[0]),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     assert!(state.value_targets(&Target::storage(pointer.clone())).is_none());
 
     assert_eq!(
-        state.read(&Target::storage(pointer.clone()), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(pointer.clone()),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 
     state.transfer_value(&header, moved.clone());
 
-    state.owned_region(&[Target::storage(moved)], Target::storage(other.clone()), error_type(), BUFFER_POINTER, false);
+    state.owned_region(
+        &[Target::storage(moved)],
+        Target::storage(other.clone()),
+        error_type(),
+        BUFFER_POINTER,
+        false,
+    );
 
     state.offset(&Target::storage(other.clone()), other.clone());
 
@@ -3066,8 +3698,16 @@ fn moved_structural_owner_keeps_its_backing_in_a_deferred_capture() {
 
     let values = crate::test_support::semantic_values();
 
-    assert_eq!(state.reference_locations(values, moved, &route, None), Some(vec![backing.clone()]));
-    assert_eq!(state.captured_dependency_targets(values, &captured, &route), Some((vec![backing], None)));
+    assert_eq!(
+        state.reference_locations(values, moved, &route, None),
+        Some(vec![backing.clone()])
+    );
+
+    assert_eq!(
+        state.captured_dependency_targets(values, &captured, &route),
+        Some((vec![backing], None))
+    );
+
     assert!(state.reference_locations(values, source, &route, None).is_none());
 }
 
@@ -3127,7 +3767,12 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     let slice = values.intern_type(bray_symbols::TypeData::Slice(error_type())).unwrap();
 
     let route = bray_bound_tree::StorageReferencePath::new(
-        [StorageProjection::OwnedTarget, StorageProjection::AnyElement, StorageProjection::OwnedTarget].into(),
+        [
+            StorageProjection::OwnedTarget,
+            StorageProjection::AnyElement,
+            StorageProjection::OwnedTarget,
+        ]
+        .into(),
         [
             bray_bound_tree::StorageReferenceStep::Backing { index: 0, target: slice, pointer: Some(pointer) },
             bray_bound_tree::StorageReferenceStep::Backing { index: 2, target: slice, pointer: Some(pointer) },
@@ -3135,7 +3780,10 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         .into(),
     );
 
-    assert_eq!(state.reference_locations(values, descriptor.clone(), &route, None), Some(vec![inner.clone()]));
+    assert_eq!(
+        state.reference_locations(values, descriptor.clone(), &route, None),
+        Some(vec![inner.clone()])
+    );
 
     state.contents.get_mut(&outer).unwrap().storage_type = None;
 
@@ -3145,12 +3793,18 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         "selecting actual backing precedes element layout and initialization"
     );
 
-    assert_eq!(state.contents[&outer].storage_type, None, "following a descriptor establishes no element layout");
+    assert_eq!(
+        state.contents[&outer].storage_type, None,
+        "following a descriptor establishes no element layout"
+    );
 
     state.contents.get_mut(&outer).unwrap().storage_type = Some(error_type());
 
     let mut bounded = state.clone();
-    let pointer_binding = Arc::make_mut(&mut bounded.values).get_mut(&descriptor.project(&[buffer_pointer])).unwrap();
+
+    let pointer_binding = Arc::make_mut(&mut bounded.values)
+        .get_mut(&descriptor.project(&[buffer_pointer]))
+        .unwrap();
 
     pointer_binding.address_bounds = pointer_binding.address.take();
 
@@ -3163,7 +3817,11 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     let bound = bray_bound_tree::StorageMutationTarget::bounded(outer.clone());
     let captured_bound = bounded.capture_reached_value(&descriptor);
 
-    assert!(bounded.reference_locations(values, descriptor.clone(), &terminal, None).is_none());
+    assert!(
+        bounded
+            .reference_locations(values, descriptor.clone(), &terminal, None)
+            .is_none()
+    );
 
     assert_eq!(
         bounded.reference_effect_targets(values, descriptor.clone(), Some(&terminal), false),
@@ -3189,7 +3847,10 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         "backing records alone do not retain their descriptor"
     );
 
-    assert_eq!(state.owned_regions(&Target::storage(moved.clone()), buffer_pointer), Some(vec![outer.clone()]));
+    assert_eq!(
+        state.owned_regions(&Target::storage(moved.clone()), buffer_pointer),
+        Some(vec![outer.clone()])
+    );
 
     assert_eq!(
         state.reference_locations(values, Target::storage(moved.clone()), &route, None),
@@ -3225,8 +3886,13 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     let absent = outer.project(&[selected, StorageProjection::NullableValue]);
 
     let optional_route = bray_bound_tree::StorageReferencePath::new(
-        [StorageProjection::OwnedTarget, selected, StorageProjection::NullableValue, StorageProjection::OwnedTarget]
-            .into(),
+        [
+            StorageProjection::OwnedTarget,
+            selected,
+            StorageProjection::NullableValue,
+            StorageProjection::OwnedTarget,
+        ]
+        .into(),
         [
             bray_bound_tree::StorageReferenceStep::Backing { index: 0, target: slice, pointer: Some(pointer) },
             bray_bound_tree::StorageReferenceStep::Backing { index: 3, target: slice, pointer: Some(pointer) },
@@ -3235,14 +3901,19 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
     );
 
     assert!(
-        state.captured_effect_targets(values, &captured, &optional_route, false).is_none(),
+        state
+            .captured_effect_targets(values, &captured, &optional_route, false)
+            .is_none(),
         "a missing pointer is unresolved while the selected owner may be active"
     );
 
     Arc::make_mut(&mut state.values).insert(absent.clone(), super::model::ValueBinding::no_payload());
 
     assert_eq!(
-        state.owned_mutation_targets(&bray_bound_tree::StorageMutationTarget::location(absent.clone()), buffer_pointer),
+        state.owned_mutation_targets(
+            &bray_bound_tree::StorageMutationTarget::location(absent.clone()),
+            buffer_pointer
+        ),
         Some(Vec::new()),
         "an inactive buffer contributes no effects to an intrinsic release"
     );
@@ -3268,12 +3939,16 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
 
     assert_eq!(
         state.captured_effect_targets(values, &captured, &route, false),
-        Some(vec![bray_bound_tree::StorageMutationTarget::bounded(inner.clone())]),
+        Some(vec![bray_bound_tree::StorageMutationTarget::bounded(
+            inner.clone()
+        )]),
         "activation uses the captured descriptor and keeps the selected element region inexact",
     );
 
     assert!(
-        state.captured_effect_targets(values, &captured.bounded(), &route, false).is_none(),
+        state
+            .captured_effect_targets(values, &captured.bounded(), &route, false)
+            .is_none(),
         "a bound on the captured descriptor cannot name a location for the next read"
     );
 
@@ -3316,14 +3991,26 @@ fn nested_backing_survives_descriptor_moves_and_pruning() {
         "retiring an element descriptor does not free its owned allocation"
     );
 
-    assert_eq!(state.referenced_regions(&Target::storage(alias.clone())), Some(vec![inner.clone()]));
+    assert_eq!(
+        state.referenced_regions(&Target::storage(alias.clone())),
+        Some(vec![inner.clone()])
+    );
 
     state.retire_region(&inner, Retirement::Storage);
 
-    assert!(state.contents.get(&inner).is_none_or(|contents| !contents.is_initialized(error_type())));
+    assert!(
+        state
+            .contents
+            .get(&inner)
+            .is_none_or(|contents| !contents.is_initialized(error_type()))
+    );
 
     assert!(
-        state.referenced_regions(&Target::storage(alias)).unwrap().iter().all(|target| target.previous),
+        state
+            .referenced_regions(&Target::storage(alias))
+            .unwrap()
+            .iter()
+            .all(|target| target.previous),
         "actual backing retirement must invalidate saved aliases"
     );
 }
@@ -3351,7 +4038,13 @@ fn displaced_regions_require_a_known_allocation_boundary() {
 
     state.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), error_type());
 
-    state.owned_region(&[owner.clone()], Target::storage(pointer.clone()), error_type(), BUFFER_POINTER, false);
+    state.owned_region(
+        &[owner.clone()],
+        Target::storage(pointer.clone()),
+        error_type(),
+        BUFFER_POINTER,
+        false,
+    );
 
     state.offset(&Target::storage(pointer), displaced.clone());
 
@@ -3383,7 +4076,10 @@ fn raw_memory_reads_pointer_values_held_behind_an_entry_borrow() {
 
     state.complete_transition(origins[1].into());
 
-    assert_eq!(state.write(&indirect, error_type(), origins[2], None), MemoryOperationStatus::Valid);
+    assert_eq!(
+        state.write(&indirect, error_type(), origins[2], None),
+        MemoryOperationStatus::Valid
+    );
 
     assert_eq!(
         state.read(&indirect, error_type(), MemoryReadKind::Move, None, Some(result)),
@@ -3406,7 +4102,10 @@ fn dynamic_element_writes_keep_reference_descriptors_but_revoke_possible_element
 
     let fixed = Place {
         root: array.root,
-        projections: [StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0))].into(),
+        projections: [StorageProjection::ElementFromStart(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]
+        .into(),
     };
 
     state.address(fixed.clone(), element_pointer.clone(), error_type(), origins[1]);
@@ -3421,7 +4120,13 @@ fn dynamic_element_writes_keep_reference_descriptors_but_revoke_possible_element
     assert_eq!(state.referent(&pointer, error_type()), Some(array));
 
     assert_eq!(
-        state.read(&Target::storage(element_pointer), error_type(), MemoryReadKind::Copy, None, None),
+        state.read(
+            &Target::storage(element_pointer),
+            error_type(),
+            MemoryReadKind::Copy,
+            None,
+            None
+        ),
         MemoryOperationStatus::UninitializedRawStorage
     );
 }
@@ -3444,7 +4149,13 @@ fn incoming_aliases_can_reach_allocations_under_invocation_owned_headers() {
 
     state.declare_owned_buffer(header.clone(), header.project(&[BUFFER_POINTER]), error_type());
 
-    state.owned_region(&[header.clone()], Target::storage(pointer.clone()), error_type(), BUFFER_POINTER, false);
+    state.owned_region(
+        &[header.clone()],
+        Target::storage(pointer.clone()),
+        error_type(),
+        BUFFER_POINTER,
+        false,
+    );
 
     let region = state
         .referenced_regions(&Target::storage(pointer))
@@ -3457,7 +4168,10 @@ fn incoming_aliases_can_reach_allocations_under_invocation_owned_headers() {
     }
 
     for (left, right) in [(&region, &incoming), (&incoming, &region)] {
-        assert_eq!(state.target_relationship(left, right), StorageRelationship::PotentiallyOverlapping);
+        assert_eq!(
+            state.target_relationship(left, right),
+            StorageRelationship::PotentiallyOverlapping
+        );
     }
 
     state.contents.entry(incoming.clone()).or_default();
@@ -3473,9 +4187,15 @@ fn incoming_aliases_can_reach_allocations_under_invocation_owned_headers() {
     assert!(!payload_write.contains(&header));
     state.transfer_value(&header, moved.clone());
 
-    assert_eq!(state.target_relationship(&region, &incoming), StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        state.target_relationship(&region, &incoming),
+        StorageRelationship::PotentiallyOverlapping
+    );
 
-    assert_eq!(state.target_relationship(&Target::storage(moved), &incoming), StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&Target::storage(moved), &incoming),
+        StorageRelationship::Disjoint
+    );
 }
 
 #[test]
@@ -3493,7 +4213,9 @@ fn opaque_effects_preserve_unexposed_reference_slots_but_revoke_contents() {
             projections: owned_target
                 .then_some(StorageProjection::OwnedTarget)
                 .into_iter()
-                .chain([StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))])
+                .chain([StorageProjection::TupleElement(
+                    bray_symbols::SymbolOrdinal::new(0),
+                )])
                 .collect(),
         };
 
@@ -3519,7 +4241,10 @@ fn opaque_effects_preserve_unexposed_reference_slots_but_revoke_contents() {
             bray_symbols::DependencyMutationKind::Retire,
         );
 
-        assert_eq!(state.referent(&component, error_type()), (!exposed && !owned_target).then_some(source));
+        assert_eq!(
+            state.referent(&component, error_type()),
+            (!exposed && !owned_target).then_some(source)
+        );
 
         assert!(!state.initialized(&Target::storage(component), error_type()));
     }
@@ -3540,9 +4265,13 @@ fn replaced_reference_reads_retire_retained_pointer_identity() {
 
     let saved = Target::storage(saved);
 
-    let previous = state.referenced_regions(&saved).expect("retained pointer keeps its possible referent");
+    let previous = state
+        .referenced_regions(&saved)
+        .expect("retained pointer keeps its possible referent");
 
-    let current = state.value_targets(&location).expect("replacement read establishes its current referent");
+    let current = state
+        .value_targets(&location)
+        .expect("replacement read establishes its current referent");
 
     assert!(previous[0].previous);
     assert_eq!(state.value_targets(&saved), None);
@@ -3565,15 +4294,23 @@ fn typed_writes_keep_protected_reference_slots_until_exact_replacement() {
 
     let projection = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-    let target =
-        state.borrow_target(capability, ty).expect("entry borrow identifies its referent").project(&[projection]);
+    let target = state
+        .borrow_target(capability, ty)
+        .expect("entry borrow identifies its referent")
+        .project(&[projection]);
 
     let slot = Place {
         root: parameter.root,
         projections: [projection].into(),
     };
 
-    state.entry_reference_at(slot, 1, target.clone(), Some(ty), bray_symbols::DependencyReferenceKind::Address);
+    state.entry_reference_at(
+        slot,
+        1,
+        target.clone(),
+        Some(ty),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let expected = state.value_targets(&target);
 
@@ -3673,7 +4410,11 @@ fn effects_preserve_protected_entry_reference_slots_without_referent_authority()
 
             if resolved {
                 state.apply_effects(
-                    Some(&[super::Effect::at(target.clone(), bray_symbols::DependencyMutationKind::Retire, None)]),
+                    Some(&[super::Effect::at(
+                        target.clone(),
+                        bray_symbols::DependencyMutationKind::Retire,
+                        None,
+                    )]),
                     &invalidation,
                     origins[0].into(),
                 );
@@ -3728,7 +4469,10 @@ fn opaque_reachability_distinguishes_safe_borrows_raw_escape_and_nested_argument
 
     let holder = Target::storage(holder);
 
-    let reached = state.contained_reference_regions(&holder).map(|(target, _)| target).collect::<Vec<_>>();
+    let reached = state
+        .contained_reference_regions(&holder)
+        .map(|(target, _)| target)
+        .collect::<Vec<_>>();
 
     let unexposed = state.unexposed_storage(&candidates, reached).collect::<BTreeSet<_>>();
 
@@ -3751,12 +4495,18 @@ fn opaque_payload_borrows_preserve_disjoint_markers_but_raw_exposure_does_not() 
 
     let marker = Place {
         root: owner.root,
-        projections: [StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))].into(),
+        projections: [StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]
+        .into(),
     };
 
     let payload = Place {
         root: owner.root,
-        projections: [StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(1))].into(),
+        projections: [StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(1),
+        )]
+        .into(),
     };
 
     let mut state = State {
@@ -3771,9 +4521,15 @@ fn opaque_payload_borrows_preserve_disjoint_markers_but_raw_exposure_does_not() 
 
     let reference_target = Target::storage(reference.clone());
 
-    let reached = state.contained_reference_regions(&reference_target).map(|(target, _)| target).collect::<Vec<_>>();
+    let reached = state
+        .contained_reference_regions(&reference_target)
+        .map(|(target, _)| target)
+        .collect::<Vec<_>>();
 
-    assert_eq!(state.unexposed_storage(&candidates, reached).cloned().collect::<Vec<_>>(), vec![marker]);
+    assert_eq!(
+        state.unexposed_storage(&candidates, reached).cloned().collect::<Vec<_>>(),
+        vec![marker]
+    );
 
     state.expose_address(&reference, error_type(), origins[0]);
     assert_eq!(state.unexposed_storage(&candidates, []).count(), 3);
@@ -3803,8 +4559,9 @@ fn returned_borrow_regions_bound_aliases_without_claiming_argument_identity() {
 
         state.complete_transition(call);
 
-        let returned =
-            state.value_target(&Target::storage(result.clone()), error_type()).expect("returned reference identity");
+        let returned = state
+            .value_target(&Target::storage(result.clone()), error_type())
+            .expect("returned reference identity");
 
         assert_ne!(returned, Target::storage(first.clone()));
 
@@ -3820,7 +4577,10 @@ fn returned_borrow_regions_bound_aliases_without_claiming_argument_identity() {
 
         let candidates = [first.clone(), second.clone()];
 
-        assert_eq!(state.unexposed_storage(&candidates, [returned.clone()]).collect::<Vec<_>>(), vec![&candidates[1]],);
+        assert_eq!(
+            state.unexposed_storage(&candidates, [returned.clone()]).collect::<Vec<_>>(),
+            vec![&candidates[1]],
+        );
 
         state.transfer_value(&Target::storage(result.clone()), copied.clone());
         state.begin_transition(call);
@@ -3835,7 +4595,9 @@ fn returned_borrow_regions_bound_aliases_without_claiming_argument_identity() {
 
         state.complete_transition(call);
 
-        let current = state.value_target(&Target::storage(result), error_type()).expect("current returned reference");
+        let current = state
+            .value_target(&Target::storage(result), error_type())
+            .expect("current returned reference");
 
         let previous = state
             .referenced_regions(&Target::storage(copied))
@@ -3843,7 +4605,10 @@ fn returned_borrow_regions_bound_aliases_without_claiming_argument_identity() {
             .pop()
             .expect("fixture `pop` call must succeed");
 
-        assert_eq!(state.target_relationship(&current, &previous), StorageRelationship::PotentiallyOverlapping);
+        assert_eq!(
+            state.target_relationship(&current, &previous),
+            StorageRelationship::PotentiallyOverlapping
+        );
 
         assert_eq!(
             state.target_relationship(&current, &Target::storage(first.clone())),
@@ -3895,7 +4660,12 @@ fn retired_local_reference_slots_do_not_expose_their_former_targets() {
 
     let candidates = [owner.clone()];
 
-    assert_eq!(state.unexposed_storage(&candidates, [Target::storage(reference.clone())]).count(), 0);
+    assert_eq!(
+        state
+            .unexposed_storage(&candidates, [Target::storage(reference.clone())])
+            .count(),
+        0
+    );
 
     state.end_storage(&[reference.root]);
     assert_eq!(state.unexposed_storage(&candidates, []).count(), 1);
@@ -3921,12 +4691,20 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
 
     let call = origins[0].into();
 
-    state.stage_returned_reference(call, Target::storage(view.clone()), view.clone(), error_type(), [target.clone()]);
+    state.stage_returned_reference(
+        call,
+        Target::storage(view.clone()),
+        view.clone(),
+        error_type(),
+        [target.clone()],
+    );
+
     state.complete_transition(call);
     Arc::make_mut(&mut state.values).insert(Target::storage(opaque.clone()), AddressValue::unknown().into());
 
-    let returned =
-        state.value_target(&Target::storage(view), error_type()).expect("returned view retains its bounded identity");
+    let returned = state
+        .value_target(&Target::storage(view), error_type())
+        .expect("returned view retains its bounded identity");
 
     assert!(
         !raw_escaped_regions(&state, [Target::storage(opaque.clone())], None).contains(&target),
@@ -3957,7 +4735,9 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
 
     state.begin_entry_borrow(capability, parameter.clone(), error_type());
 
-    let borrowed = state.borrow_target(capability, error_type()).expect("entry borrow retains its referent");
+    let borrowed = state
+        .borrow_target(capability, error_type())
+        .expect("entry borrow retains its referent");
 
     assert_eq!(
         state.ambient_regions(&[Effect::Ambient], None),
@@ -3971,7 +4751,13 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
     );
 
     assert_eq!(
-        state.ambient_regions(&[Effect::Ambient, Effect::Escape(Some([borrowed.clone()].into()))], None),
+        state.ambient_regions(
+            &[
+                Effect::Ambient,
+                Effect::Escape(Some([borrowed.clone()].into()))
+            ],
+            None
+        ),
         Some((BTreeSet::from([borrowed.clone()]), false)),
         "a bounded escape supplies the evaluated invocation region",
     );
@@ -3981,13 +4767,24 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
     shared.entry_borrows = Arc::new([(parameter.root, BorrowKind::Shared)].into());
 
     assert!(
-        shared.ambient_regions(&[Effect::Ambient], None).expect("shared external region").0.contains(&borrowed),
+        shared
+            .ambient_regions(&[Effect::Ambient], None)
+            .expect("shared external region")
+            .0
+            .contains(&borrowed),
         "shared interior state remains externally reachable"
     );
 
     let call = origins[0].into();
 
-    state.stage_reference_regions(call, Target::storage(view.clone()), Some(&view), error_type(), [borrowed.clone()]);
+    state.stage_reference_regions(
+        call,
+        Target::storage(view.clone()),
+        Some(&view),
+        error_type(),
+        [borrowed.clone()],
+    );
+
     state.complete_transition(call);
 
     let forwarded = state.value_targets(&Target::storage(view)).expect("bounded forwarded view")[0].clone();
@@ -4003,14 +4800,25 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
     let mut escaped = state.clone();
 
     escaped.escape_targets([borrowed.clone()]);
-    assert!(escaped.ambient_regions(&[Effect::Ambient], None).expect("finite escaped region").0.contains(&borrowed));
+
+    assert!(
+        escaped
+            .ambient_regions(&[Effect::Ambient], None)
+            .expect("finite escaped region")
+            .0
+            .contains(&borrowed)
+    );
 
     state.declare_owned_buffer(borrowed.clone(), borrowed.project(&[BUFFER_POINTER]), error_type());
 
     let backing = borrowed.project(&[StorageProjection::OwnedTarget]);
 
     assert!(
-        state.ambient_regions(&[Effect::Ambient], None).expect("finite backing region").0.contains(&backing),
+        state
+            .ambient_regions(&[Effect::Ambient], None)
+            .expect("finite backing region")
+            .0
+            .contains(&backing),
         "a raw buffer keeps its separate backing reachable through its stored pointer"
     );
 
@@ -4018,7 +4826,13 @@ fn ambient_reachability_requires_raw_publication_of_an_owned_slot() {
 
     let alias = state.value_targets(&Target::storage(raw)).expect("incoming raw alias")[0].clone();
 
-    assert!(state.ambient_regions(&[Effect::Ambient], None).expect("finite raw region").0.contains(&alias));
+    assert!(
+        state
+            .ambient_regions(&[Effect::Ambient], None)
+            .expect("finite raw region")
+            .0
+            .contains(&alias)
+    );
 
     assert_ne!(
         state.target_relationship(&alias, &borrowed),
@@ -4060,7 +4874,13 @@ fn escaping_language_borrow_publishes_only_raw_addresses_carried_by_its_referent
     state.escape_borrowed_regions(borrowed_reach, None);
 
     let (ambient, unknown) = state
-        .ambient_regions(&[Effect::Ambient, Effect::BorrowedReach([borrowed.clone()].into())], None)
+        .ambient_regions(
+            &[
+                Effect::Ambient,
+                Effect::BorrowedReach([borrowed.clone()].into()),
+            ],
+            None,
+        )
         .expect("bounded raw publication retains a finite ambient region");
 
     assert!(!unknown);
@@ -4114,12 +4934,15 @@ fn generic_cleanup_retains_original_and_transferred_sources_after_join() {
     let source = Target::storage(incoming.clone());
     let values = semantic_values();
     let parameter = bray_symbols::GenericTypeParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(1));
-    let ty = values.intern_type(TypeData::TypeParameter(parameter)).expect("open operand type");
+
+    let ty = values
+        .intern_type(TypeData::TypeParameter(parameter))
+        .expect("open operand type");
 
     let mut original = State {
-        storage_slots: [StorageIdentity::Parameter(bray_symbols::CallableParameterSymbolId::from_symbol_id(
-            bray_symbols::SymbolId::new(2),
-        ))]
+        storage_slots: [StorageIdentity::Parameter(
+            bray_symbols::CallableParameterSymbolId::from_symbol_id(bray_symbols::SymbolId::new(2)),
+        )]
         .into(),
         ..State::default()
     };
@@ -4129,7 +4952,11 @@ fn generic_cleanup_retains_original_and_transferred_sources_after_join() {
 
     assert_eq!(
         original.cleanup_effects(values, Some(&owner), ty),
-        [Effect::at(owner.clone(), DependencyMutationKind::Dispose(ty), Some(ty))]
+        [Effect::at(
+            owner.clone(),
+            DependencyMutationKind::Dispose(ty),
+            Some(ty)
+        )]
     );
 
     let mut transferred = original.clone();
@@ -4143,7 +4970,11 @@ fn generic_cleanup_retains_original_and_transferred_sources_after_join() {
     assert!(matches!(effects.as_slice(), [Effect::CapturedCleanup { sources, .. }]
         if sources.len() == 2 && sources.contains(&owner) && sources.contains(&source)));
 
-    Arc::make_mut(&mut original.values).get_mut(&owner).expect("joined operand").completeness.lose_completeness();
+    Arc::make_mut(&mut original.values)
+        .get_mut(&owner)
+        .expect("joined operand")
+        .completeness
+        .lose_completeness();
 
     let effects = original.cleanup_effects(values, Some(&owner), ty);
 
@@ -4175,7 +5006,11 @@ fn captured_cleanup_selects_activity_before_reading_the_payload() {
         [].into(),
     );
 
-    assert_eq!(state.captured_cleanup_effects(semantic_values(), &capture, &nested, ty, false), Some(Vec::new()));
+    assert_eq!(
+        state.captured_cleanup_effects(semantic_values(), &capture, &nested, ty, false),
+        Some(Vec::new())
+    );
+
     assert_eq!(state.capture_cleanup(&target.project(nested.projections()), ty, false), None);
 
     let backing = state.fresh(allocation, origins[0]);
@@ -4230,11 +5065,17 @@ fn captured_cleanup_weakens_only_the_reached_backing() {
 
     let _ = state.take_retirements();
 
-    let reached = state.ambient_regions(&effects, None).expect("the disposition has a finite footprint");
+    let reached = state
+        .ambient_regions(&effects, None)
+        .expect("the disposition has a finite footprint");
 
     assert!(state.retains_allocation_address(&unrelated, &reached, &state.raw_exposed_regions()));
 
-    state.apply_effects(Some(&effects), &bray_bound_tree::StorageInvalidation::unknown(), origins[1].into());
+    state.apply_effects(
+        Some(&effects),
+        &bray_bound_tree::StorageInvalidation::unknown(),
+        origins[1].into(),
+    );
 
     assert_eq!(state.reached_dependency_storage(&backing, ty), None);
 
@@ -4270,7 +5111,11 @@ fn captured_cleanup_weakens_backing_acquired_before_entry() {
 
     assert_eq!(state.reached_dependency_storage(&backing, ty), Some((true, true)));
 
-    state.apply_effects(Some(&[effect]), &bray_bound_tree::StorageInvalidation::unknown(), origins[0].into());
+    state.apply_effects(
+        Some(&[effect]),
+        &bray_bound_tree::StorageInvalidation::unknown(),
+        origins[0].into(),
+    );
 
     assert_eq!(state.reached_dependency_storage(&backing, ty), None);
     assert!(state.take_retirements().is_empty());
@@ -4288,7 +5133,11 @@ fn losing_the_cleanup_route_preserves_its_possible_retirement() {
 
     let _ = state.take_retirements();
 
-    state.apply_effects(Some(&effects), &bray_bound_tree::StorageInvalidation::unknown(), origins[1].into());
+    state.apply_effects(
+        Some(&effects),
+        &bray_bound_tree::StorageInvalidation::unknown(),
+        origins[1].into(),
+    );
 
     assert_eq!(state.reached_dependency_storage(&backing, ty), None);
     assert!(state.take_retirements().is_empty());
@@ -4325,7 +5174,9 @@ fn opaque_effect_preserves_backing_only_while_its_allocation_is_private() {
     carried.stage_reference_regions(call, destination.clone(), Some(&alias), error_type(), [backing.clone()]);
     carried.complete_transition(call);
 
-    let returned = carried.value_target(&destination, error_type()).expect("returned alias retains a region bound");
+    let returned = carried
+        .value_target(&destination, error_type())
+        .expect("returned alias retains a region bound");
 
     assert!(survives(&carried, None));
     carried.contents.entry(returned).or_default().exposed = true;
@@ -4366,13 +5217,28 @@ fn unknown_references_cannot_reach_unaddressed_inline_storage() {
         MemoryOperationStatus::Valid,
     );
 
-    assert_eq!(state.values.get(&Target::storage(local.clone())).and_then(|value| value.reference()), Some(&retained));
+    assert_eq!(
+        state
+            .values
+            .get(&Target::storage(local.clone()))
+            .and_then(|value| value.reference()),
+        Some(&retained)
+    );
 
     assert!(state.values[&Target::storage(borrowed)].address.as_ref().unwrap().is_unknown());
 
-    state.invalidate(&bray_bound_tree::StorageInvalidation::unknown(), bray_symbols::DependencyMutationKind::Write);
+    state.invalidate(
+        &bray_bound_tree::StorageInvalidation::unknown(),
+        bray_symbols::DependencyMutationKind::Write,
+    );
 
-    assert_eq!(state.values.get(&Target::storage(local.clone())).and_then(|value| value.reference()), Some(&retained));
+    assert_eq!(
+        state
+            .values
+            .get(&Target::storage(local.clone()))
+            .and_then(|value| value.reference()),
+        Some(&retained)
+    );
 
     Arc::make_mut(&mut state.values).insert(
         Target::storage(pointer.clone()),
@@ -4388,7 +5254,13 @@ fn unknown_references_cannot_reach_unaddressed_inline_storage() {
 
     state.write(&Target::storage(pointer), error_type(), origins[0], None);
 
-    assert!(state.values[&Target::storage(local.clone())].address.as_ref().unwrap().is_unknown());
+    assert!(
+        state.values[&Target::storage(local.clone())]
+            .address
+            .as_ref()
+            .unwrap()
+            .is_unknown()
+    );
 
     // A known target remains authoritative even when its slot is otherwise private.
     state.write_value(Target::storage(local.clone()), error_type(), origins[1], None);
@@ -4411,8 +5283,11 @@ fn local_mutation_does_not_publish_an_invocation_address() {
         None,
     );
 
-    let external_write =
-        super::Effect::at(Target::storage(external), bray_symbols::DependencyMutationKind::Replace(error_type()), None);
+    let external_write = super::Effect::at(
+        Target::storage(external),
+        bray_symbols::DependencyMutationKind::Replace(error_type()),
+        None,
+    );
 
     let heap_write = super::Effect::at(
         Target::storage(local.clone()).project(&[StorageProjection::OwnedTarget]),
@@ -4443,7 +5318,11 @@ fn targeted_atomic_effects_preserve_reference_slots_under_possible_aliasing() {
     };
 
     state.apply_effects(
-        Some(&[super::Effect::at(external.clone(), bray_symbols::DependencyMutationKind::Atomic, None)]),
+        Some(&[super::Effect::at(
+            external.clone(),
+            bray_symbols::DependencyMutationKind::Atomic,
+            None,
+        )]),
         &bray_bound_tree::StorageInvalidation::unknown(),
         origins[0].into(),
     );
@@ -4451,7 +5330,11 @@ fn targeted_atomic_effects_preserve_reference_slots_under_possible_aliasing() {
     assert_eq!(state.referent(&slot, error_type()), Some(source));
 
     state.apply_effects(
-        Some(&[super::Effect::at(external.clone(), bray_symbols::DependencyMutationKind::Write, None)]),
+        Some(&[super::Effect::at(
+            external.clone(),
+            bray_symbols::DependencyMutationKind::Write,
+            None,
+        )]),
         &bray_bound_tree::StorageInvalidation::unknown(),
         origins[0].into(),
     );
@@ -4469,7 +5352,12 @@ fn private_production_retains_captures_until_normal_completion() {
     let output_target = Target::storage(output.clone());
     let source_target = Target::storage(source);
 
-    state.point_at(source_target.clone(), input.clone(), error_type(), bray_symbols::DependencyReferenceKind::Address);
+    state.point_at(
+        source_target.clone(),
+        input.clone(),
+        error_type(),
+        bray_symbols::DependencyReferenceKind::Address,
+    );
 
     let captured = state.capture_reached_value(&input_target);
 
@@ -4481,8 +5369,12 @@ fn private_production_retains_captures_until_normal_completion() {
         (DependencyFailureKind::Panic, None),
         super::CapturedEffects {
             cell_changes: None,
-            mutations: [super::Effect::at(source_target.clone(), bray_symbols::DependencyMutationKind::Write, None)]
-                .into(),
+            mutations: [super::Effect::at(
+                source_target.clone(),
+                bray_symbols::DependencyMutationKind::Write,
+                None,
+            )]
+            .into(),
             escaped: [source_target.clone()].into(),
             borrowed: Default::default(),
             escape_prefix: Default::default(),
@@ -4491,7 +5383,10 @@ fn private_production_retains_captures_until_normal_completion() {
         .into(),
     );
 
-    assert!(state.value_targets(&output_target).is_none(), "staged output has not been produced");
+    assert!(
+        state.value_targets(&output_target).is_none(),
+        "staged output has not been produced"
+    );
 
     state.produce_transition(occurrence);
 
@@ -4501,7 +5396,11 @@ fn private_production_retains_captures_until_normal_completion() {
     state.null(output);
     state.produce_transition(occurrence);
 
-    assert_eq!(state.value_targets(&output_target), Some(Vec::new()), "cleanup changes survive repeated production");
+    assert_eq!(
+        state.value_targets(&output_target),
+        Some(Vec::new()),
+        "cleanup changes survive repeated production"
+    );
 
     assert_eq!(
         captured.known_address(),
@@ -4511,7 +5410,12 @@ fn private_production_retains_captures_until_normal_completion() {
 
     let mut failed = state.clone();
 
-    assert!(failed.clone().fail_transition(occurrence, (DependencyFailureKind::Cancellation, None), false).is_none());
+    assert!(
+        failed
+            .clone()
+            .fail_transition(occurrence, (DependencyFailureKind::Cancellation, None), false)
+            .is_none()
+    );
 
     let effects = failed
         .fail_transition(occurrence, (DependencyFailureKind::Panic, None), false)
@@ -4520,13 +5424,19 @@ fn private_production_retains_captures_until_normal_completion() {
     assert_eq!(effects.escaped.as_slice(), &[source_target]);
 
     assert!(
-        failed.fail_transition(occurrence, (DependencyFailureKind::Panic, None), false).is_none(),
+        failed
+            .fail_transition(occurrence, (DependencyFailureKind::Panic, None), false)
+            .is_none(),
         "an outcome consumes its capture once"
     );
 
     state.complete_transition(occurrence);
 
-    assert!(state.fail_transition(occurrence, (DependencyFailureKind::Panic, None), false).is_none());
+    assert!(
+        state
+            .fail_transition(occurrence, (DependencyFailureKind::Panic, None), false)
+            .is_none()
+    );
 
     assert_eq!(
         state.value_targets(&output_target),
@@ -4584,8 +5494,11 @@ fn captured_failure_targets_follow_storage_retirement() {
         (DependencyFailureKind::Cancellation, None),
         super::CapturedEffects {
             cell_changes: None,
-            mutations: [super::Effect::at(previous.clone(), bray_symbols::DependencyMutationKind::Write, None), saved]
-                .into(),
+            mutations: [
+                super::Effect::at(previous.clone(), bray_symbols::DependencyMutationKind::Write, None),
+                saved,
+            ]
+            .into(),
             escaped: [previous, Target::storage(source.clone())].into(),
             borrowed: Default::default(),
             escape_prefix: Default::default(),
@@ -4604,11 +5517,20 @@ fn captured_failure_targets_follow_storage_retirement() {
 
     assert_eq!(
         effects.mutations.as_ref(),
-        &[super::Effect::at(previous.clone(), bray_symbols::DependencyMutationKind::Write, None)]
+        &[super::Effect::at(
+            previous.clone(),
+            bray_symbols::DependencyMutationKind::Write,
+            None
+        )]
     );
 
     assert_eq!(effects.escaped.as_slice(), &[previous]);
-    assert!(state.fail_transition(occurrence, (DependencyFailureKind::Cancellation, None), false).is_none());
+
+    assert!(
+        state
+            .fail_transition(occurrence, (DependencyFailureKind::Cancellation, None), false)
+            .is_none()
+    );
 }
 
 #[test]
@@ -4620,7 +5542,9 @@ fn null_join_retains_bounds_without_exact_identity_or_initialization() {
 
     state.begin_entry_borrow(capability, slot.clone(), ty);
 
-    let target = state.borrow_target(capability, ty).expect("fixture `borrow_target` call must succeed");
+    let target = state
+        .borrow_target(capability, ty)
+        .expect("fixture `borrow_target` call must succeed");
 
     let mut absent = state.clone();
 
@@ -4640,14 +5564,18 @@ fn raw_exposure_of_an_entry_referent_revokes_its_shared_protection() {
 
     let field = StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0));
 
-    for reference in [parameter.clone(), Place { root: parameter.root, projections: [field].into() }] {
+    for reference in [
+        parameter.clone(),
+        Place { root: parameter.root, projections: [field].into() },
+    ] {
         let ty = error_type();
         let mut state = State::default();
 
         state.begin_entry_borrow(capability, reference, ty);
 
-        let target =
-            state.borrow_target(capability, ty).expect("fixture entry borrow retains its physical reference identity");
+        let target = state
+            .borrow_target(capability, ty)
+            .expect("fixture entry borrow retains its physical reference identity");
 
         state.stage_address(
             origins[0].into(),
@@ -4674,16 +5602,23 @@ fn returned_references_capture_external_exposure_when_they_are_created() {
     state.stage_returned_references(call, [(result.clone(), error_type())], |_| []);
     state.complete_transition(call);
 
-    let pointer =
-        state.value_target(&Target::storage(result), error_type()).expect("fixture `value_target` call must succeed");
+    let pointer = state
+        .value_target(&Target::storage(result), error_type())
+        .expect("fixture `value_target` call must succeed");
 
     let local = Target::storage(local);
 
-    assert_eq!(state.target_relationship(&pointer, &local), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&pointer, &local),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     state.escape_targets([local.clone()]);
 
-    assert_eq!(state.target_relationship(&pointer, &local), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&pointer, &local),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     assert!(
         state.effect_origins(&pointer).0.next().is_none(),
@@ -4697,7 +5632,10 @@ fn returned_references_capture_external_exposure_when_they_are_created() {
         .value_target(&Target::storage(later_result), error_type())
         .expect("a later opaque reference retains the current exposure bound");
 
-    assert_ne!(state.target_relationship(&later, &local), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_ne!(
+        state.target_relationship(&later, &local),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     assert!(state.effect_origins(&later).0.any(|target| target == &local));
 }
@@ -4711,7 +5649,9 @@ fn published_returned_aliases_survive_repeated_reference_reads() {
 
     state.observe_reference(slot.clone(), reference.clone(), error_type(), []);
 
-    let original = state.value_target(&slot, error_type()).expect("the first read retains an established reference");
+    let original = state
+        .value_target(&slot, error_type())
+        .expect("the first read retains an established reference");
 
     state.stage_address(
         origins[0].into(),
@@ -4722,7 +5662,9 @@ fn published_returned_aliases_survive_repeated_reference_reads() {
 
     state.observe_reference(slot.clone(), reference, error_type(), []);
 
-    let current = state.value_target(&slot, error_type()).expect("the repeated read retains a current reference");
+    let current = state
+        .value_target(&slot, error_type())
+        .expect("the repeated read retains a current reference");
 
     let exposed = state.raw_exposed_regions();
 
@@ -4748,7 +5690,9 @@ fn native_escape_of_owned_payload_does_not_publish_the_owner_header() {
     let header = Target::storage(owner.clone());
     let payload = header.project(&[StorageProjection::OwnedTarget]);
 
-    let element = payload.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(1))]);
+    let element = payload.project(&[StorageProjection::TupleElement(
+        bray_symbols::SymbolOrdinal::new(1),
+    )]);
 
     state.escape_targets([element]);
 
@@ -4757,7 +5701,10 @@ fn native_escape_of_owned_payload_does_not_publish_the_owner_header() {
     assert!(reached.contains(&payload));
     assert!(!reached.contains(&header));
 
-    assert_eq!(state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(), vec![&owner]);
+    assert_eq!(
+        state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(),
+        vec![&owner]
+    );
 }
 
 #[test]
@@ -4777,14 +5724,21 @@ fn returned_pointer_bounds_do_not_merge_owned_payloads_with_their_headers() {
     state.stage_returned_references(call, [(result.clone(), error_type())], |_| [payload.clone()]);
     state.complete_transition(call);
 
-    let pointer =
-        state.value_target(&Target::storage(result), error_type()).expect("fixture `value_target` call must succeed");
+    let pointer = state
+        .value_target(&Target::storage(result), error_type())
+        .expect("fixture `value_target` call must succeed");
 
-    assert_eq!(state.target_relationship(&pointer, &header), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&pointer, &header),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     state.escape_targets([pointer]);
 
-    assert_eq!(state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(), vec![&owner]);
+    assert_eq!(
+        state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(),
+        vec![&owner]
+    );
 
     assert!(state.reachable_targets([]).iter().any(|target| {
         state.target_relationship(target, &payload) != bray_bound_tree::StorageRelationship::Disjoint
@@ -4798,7 +5752,13 @@ fn observed_pointer_fields_keep_scope_without_initialization_authority() {
     let call = origins[0].into();
 
     let mut state = State {
-        owned_storage: [payload.root, parent_slot.root, observed_slot.root, unrelated.root].into(),
+        owned_storage: [
+            payload.root,
+            parent_slot.root,
+            observed_slot.root,
+            unrelated.root,
+        ]
+        .into(),
         ..State::default()
     };
 
@@ -4816,13 +5776,17 @@ fn observed_pointer_fields_keep_scope_without_initialization_authority() {
         .value_target(&Target::storage(parent_slot), error_type())
         .expect("native object retains its opaque reference");
 
-    let field = parent.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]);
+    let field = parent.project(&[StorageProjection::TupleElement(
+        bray_symbols::SymbolOrdinal::new(0),
+    )]);
 
     let inputs = state.reachable_targets([parent]);
 
     state.observe_reference(field.clone(), observed_slot, error_type(), inputs);
 
-    let pointer = state.value_target(&field, error_type()).expect("native pointer field retains its observed value");
+    let pointer = state
+        .value_target(&field, error_type())
+        .expect("native pointer field retains its observed value");
 
     assert_ne!(
         state.target_relationship(&pointer, &Target::storage(payload)),
@@ -4847,7 +5811,10 @@ fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_addres
     let reference = addressed_reference(error_type(), DependencyReferenceKind::Borrow);
 
     let reference = bray_bound_tree::BoundCallReference::new(
-        reference.relation().clone().with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives),
+        reference
+            .relation()
+            .clone()
+            .with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives),
         false,
         Some(error_type()),
     );
@@ -4931,7 +5898,10 @@ fn forwarded_borrow_choices_read_current_descriptors_without_claiming_one_addres
 
     let capture = state.capture_reached_value(&destination);
 
-    assert_eq!(state.captured_effect_targets(semantic_values(), &capture, &route, true), Some(regions));
+    assert_eq!(
+        state.captured_effect_targets(semantic_values(), &capture, &route, true),
+        Some(regions)
+    );
 
     Arc::make_mut(&mut state.values).remove(&descriptors[0]);
 
@@ -4970,7 +5940,10 @@ fn exact_sibling_forward_retains_the_admitted_incarnation_through_publication() 
     state.complete_transition(call);
 
     let captured = super::Source::Captured(state.capture_reached_value(&source));
-    let old = state.value_target(&source, ty).expect("first publication retains its symbolic target");
+
+    let old = state
+        .value_target(&source, ty)
+        .expect("first publication retains its symbolic target");
 
     captured.stage(&mut state, call, sibling.clone());
     state.stage_reference_regions(call, source.clone(), Some(&reference), ty, [fresh.clone()]);
@@ -4981,7 +5954,12 @@ fn exact_sibling_forward_retains_the_admitted_incarnation_through_publication() 
         .staged_effect_targets(call, semantic_values(), &root, (&route, None), true)
         .expect("the sibling has a reached address");
 
-    assert_eq!(selected, [bray_bound_tree::StorageMutationTarget::location(old.clone())]);
+    assert_eq!(
+        selected,
+        [bray_bound_tree::StorageMutationTarget::location(
+            old.clone()
+        )]
+    );
 
     state.complete_transition(call);
 
@@ -5023,19 +6001,42 @@ fn typed_cell_updates_follow_the_producing_incarnation() {
             earlier.clone()
         };
 
-        branch.stage_cell_changes(call, &[Effect::at(target, DependencyMutationKind::Discharge(ty), None)]);
+        branch.stage_cell_changes(
+            call,
+            &[Effect::at(
+                target,
+                DependencyMutationKind::Discharge(ty),
+                None,
+            )],
+        );
+
         branch.complete_transition(call);
 
-        assert_eq!(branch.reached_dependency_storage(&fresh.commit_producer(), ty), Some((true, !update_fresh)));
+        assert_eq!(
+            branch.reached_dependency_storage(&fresh.commit_producer(), ty),
+            Some((true, !update_fresh))
+        );
     }
 
     let fresh = state.stage_owned_backing(call, owner, slot, None, true).unwrap();
 
-    state.stage_cell_changes(call, &[Effect::at(earlier.clone(), DependencyMutationKind::Replace(ty), None)]);
+    state.stage_cell_changes(
+        call,
+        &[Effect::at(
+            earlier.clone(),
+            DependencyMutationKind::Replace(ty),
+            None,
+        )],
+    );
+
     state.complete_transition(call);
 
     assert!(state.contents[&fresh.commit_producer()].pending.is_empty());
-    assert_eq!(state.contents[&Target { previous: true, ..earlier }].pending[&ty], [origins[0]].into());
+
+    assert_eq!(
+        state.contents[&Target { previous: true, ..earlier }].pending[&ty],
+        [origins[0]].into()
+    );
 }
 
 #[test]
@@ -5049,16 +6050,34 @@ fn input_writes_stay_with_the_retiring_allocation_when_the_same_call_produces_an
     let ty = error_type();
 
     let mut state = State::default();
-    let old = state.stage_owned_backing(call, owner.clone(), slot.clone(), None, true).unwrap();
+
+    let old = state
+        .stage_owned_backing(call, owner.clone(), slot.clone(), None, true)
+        .unwrap();
 
     state.complete_transition(call);
-    state.point_at(pointee.clone(), admitted.storage_path().unwrap().clone(), ty, DependencyReferenceKind::Address);
+
+    state.point_at(
+        pointee.clone(),
+        admitted.storage_path().unwrap().clone(),
+        ty,
+        DependencyReferenceKind::Address,
+    );
 
     let field = old.commit_producer().project(&[BUFFER_POINTER]);
     let fresh = state.stage_owned_backing(call, owner, slot, None, true).unwrap();
 
     state.stage_value(call, &admitted, field.clone());
-    state.pending.get_mut(&call).unwrap().payloads.entry(field.clone()).or_default().record_write(ty);
+
+    state
+        .pending
+        .get_mut(&call)
+        .unwrap()
+        .payloads
+        .entry(field.clone())
+        .or_default()
+        .record_write(ty);
+
     state.complete_transition(call);
 
     assert!(!state.values.contains_key(&field));
@@ -5086,25 +6105,53 @@ fn effects_on_private_result_backing_are_published_with_that_backing() {
     let ty = error_type();
     let mut state = State::default();
 
-    let earlier = state.stage_owned_backing(call, owner.clone(), slot.clone(), Some(ty), true).unwrap();
+    let earlier = state
+        .stage_owned_backing(call, owner.clone(), slot.clone(), Some(ty), true)
+        .unwrap();
 
     state.complete_transition(call);
 
     let fresh = state.stage_owned_backing(call, owner, slot, Some(ty), true).unwrap();
 
-    let field =
-        fresh.project(&[StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0)), BUFFER_POINTER]);
+    let field = fresh.project(&[
+        StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0)),
+        BUFFER_POINTER,
+    ]);
 
-    state.stage_address(call, input.clone(), field, &addressed_reference(ty, DependencyReferenceKind::Address));
+    state.stage_address(
+        call,
+        input.clone(),
+        field,
+        &addressed_reference(ty, DependencyReferenceKind::Address),
+    );
 
-    state.pending.get_mut(&call).unwrap().payloads.get_mut(&fresh).unwrap().pending.insert(ty, [origins[0]].into());
+    state
+        .pending
+        .get_mut(&call)
+        .unwrap()
+        .payloads
+        .get_mut(&fresh)
+        .unwrap()
+        .pending
+        .insert(ty, [origins[0]].into());
 
     assert_eq!(state.retirement_obligations(&fresh, &[], Some(call)), Some(vec![origins[0]]));
-    assert_eq!(state.retirement_obligations(&earlier.clone().commit_producer(), &[], Some(call)), None);
+
+    assert_eq!(
+        state.retirement_obligations(&earlier.clone().commit_producer(), &[], Some(call)),
+        None
+    );
 
     let mut completed = state.clone();
 
-    completed.pending.get_mut(&call).unwrap().payloads.get_mut(&fresh).unwrap().record_consumption(ty);
+    completed
+        .pending
+        .get_mut(&call)
+        .unwrap()
+        .payloads
+        .get_mut(&fresh)
+        .unwrap()
+        .record_consumption(ty);
 
     let discharges = completed.retirement_discharges(&fresh, Some(call)).collect::<Vec<_>>();
 
@@ -5118,7 +6165,11 @@ fn effects_on_private_result_backing_are_published_with_that_backing() {
     state.escape_regions(escaped, Some(call));
 
     state.apply_effects(
-        Some(&[Effect::at(fresh.clone(), DependencyMutationKind::Retire, None)]),
+        Some(&[Effect::at(
+            fresh.clone(),
+            DependencyMutationKind::Retire,
+            None,
+        )]),
         &bray_bound_tree::StorageInvalidation::unknown(),
         call,
     );
@@ -5187,7 +6238,10 @@ fn same_site_reference_alternatives_keep_the_admitted_bounds() {
     let reference = addressed_reference(ty, DependencyReferenceKind::Borrow);
 
     let reference = bray_bound_tree::BoundCallReference::new(
-        reference.relation().clone().with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives),
+        reference
+            .relation()
+            .clone()
+            .with_provenance(bray_symbols::DependencyReferenceProvenance::Alternatives),
         false,
         Some(ty),
     );
@@ -5198,7 +6252,11 @@ fn same_site_reference_alternatives_keep_the_admitted_bounds() {
     state.complete_transition(call);
 
     let captured = super::Source::Captured(state.capture_reached_value(&destination));
-    let previous = state.value_target(&destination, ty).expect("the earlier completion recorded a bounded referent");
+
+    let previous = state
+        .value_target(&destination, ty)
+        .expect("the earlier completion recorded a bounded referent");
+
     let bound = [first, second, fresh.clone()].into_iter().collect::<BTreeSet<_>>();
 
     for projected in [false, true] {
@@ -5207,7 +6265,9 @@ fn same_site_reference_alternatives_keep_the_admitted_bounds() {
         state.stage_address(call, fresh.clone(), destination.clone(), &reference);
 
         if projected {
-            let component = previous.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]);
+            let component = previous.project(&[StorageProjection::TupleElement(
+                bray_symbols::SymbolOrdinal::new(0),
+            )]);
 
             state.stage_address(call, component, destination.clone(), &reference);
         } else {
@@ -5277,7 +6337,11 @@ fn bounded_borrowed_choices_do_not_read_possible_regions_as_addresses() {
 
     assert!(matches!(read.as_slice(), [Target { origin: Origin::Returned { .. }, .. }]));
     assert!(!state.initialized(&location, error_type()));
-    assert_eq!(state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(), vec![&owner]);
+
+    assert_eq!(
+        state.unexposed_storage(std::slice::from_ref(&owner), []).collect::<Vec<_>>(),
+        vec![&owner]
+    );
 }
 
 #[test]
@@ -5293,7 +6357,9 @@ fn retired_returned_projection_keeps_its_bound_after_a_new_publication() {
     state.stage_returned_reference(call, output.clone(), result.clone(), error_type(), [first.clone()]);
     state.complete_transition(call);
 
-    let parent = state.value_target(&output, error_type()).expect("the call produces a bounded reference");
+    let parent = state
+        .value_target(&output, error_type())
+        .expect("the call produces a bounded reference");
 
     assert!(
         !state.take_retirements().contains(&(parent.clone(), Retirement::Producer)),
@@ -5310,7 +6376,9 @@ fn retired_returned_projection_keeps_its_bound_after_a_new_publication() {
 
     state.retire_region(&field, Retirement::Storage);
 
-    let historical = state.referenced_regions(&retained_slot).expect("the retired view retains an input region");
+    let historical = state
+        .referenced_regions(&retained_slot)
+        .expect("the retired view retains an input region");
 
     let [historical] = historical.as_slice() else {
         panic!("the view retains a single origin");
@@ -5323,12 +6391,15 @@ fn retired_returned_projection_keeps_its_bound_after_a_new_publication() {
     state.stage_returned_reference(call, output.clone(), result, error_type(), [second.clone()]);
     state.complete_transition(call);
 
-    let captured =
-        captured.retired(&[(field, Retirement::Storage)]).expect("the evaluated view reaches the retired field");
+    let captured = captured
+        .retired(&[(field, Retirement::Storage)])
+        .expect("the evaluated view reaches the retired field");
 
     state.publish_captured_value(&retained_slot, &captured);
 
-    let historical = state.referenced_regions(&retained_slot).expect("publication retains the captured view");
+    let historical = state
+        .referenced_regions(&retained_slot)
+        .expect("publication retains the captured view");
 
     assert_eq!(state.effect_origins(&historical[0]).0.cloned().collect::<Vec<_>>(), [first]);
     assert_eq!(state.effect_origins(&parent).0.cloned().collect::<Vec<_>>(), [second]);
@@ -5359,7 +6430,10 @@ fn rewritten_returned_references_keep_flat_input_bounds() {
             .expect("opaque output retains its symbolic reference");
 
         assert!(
-            state.effect_origins(&input).0.all(|target| !matches!(target.origin, super::Origin::Returned { .. })),
+            state
+                .effect_origins(&input)
+                .0
+                .all(|target| !matches!(target.origin, super::Origin::Returned { .. })),
             "effect bounds contain physical input regions"
         );
 
@@ -5392,8 +6466,9 @@ fn independent_returned_references_may_alias_and_merge_with_input_alternatives()
         .value_target(&Target::storage(first.clone()), error_type())
         .expect("fixture `value_target` call must succeed");
 
-    let second_target =
-        state.value_target(&Target::storage(second), error_type()).expect("fixture `value_target` call must succeed");
+    let second_target = state
+        .value_target(&Target::storage(second), error_type())
+        .expect("fixture `value_target` call must succeed");
 
     assert_ne!(
         state.target_relationship(&first_target, &second_target),
@@ -5411,11 +6486,17 @@ fn independent_returned_references_may_alias_and_merge_with_input_alternatives()
 
     state.complete_transition(call);
 
-    let alternatives = state.value_targets(&Target::storage(first)).expect("fixture `value_targets` call must succeed");
+    let alternatives = state
+        .value_targets(&Target::storage(first))
+        .expect("fixture `value_targets` call must succeed");
 
     assert!(alternatives.iter().any(|target| target == &Target::storage(owner.clone())));
 
-    assert!(alternatives.iter().any(|target| matches!(target.origin, bray_bound_tree::StorageOrigin::Returned { .. })));
+    assert!(
+        alternatives
+            .iter()
+            .any(|target| matches!(target.origin, bray_bound_tree::StorageOrigin::Returned { .. }))
+    );
 }
 
 #[test]
@@ -5451,12 +6532,16 @@ fn opaque_owned_values_keep_their_backing_identity_without_claiming_initializati
 
     state.owned_region(&[owner.clone()], Target::storage(pointer.clone()), ty, BUFFER_POINTER, false);
 
-    let regions =
-        state.owned_regions(&owner, BUFFER_POINTER).expect("an owning value retains its physical backing region");
+    let regions = state
+        .owned_regions(&owner, BUFFER_POINTER)
+        .expect("an owning value retains its physical backing region");
 
     assert_eq!(regions.len(), 1);
 
-    assert_eq!(state.target_relationship(&owner, &regions[0]), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&owner, &regions[0]),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     assert!(!state.initialized(&regions[0], ty));
 
@@ -5484,7 +6569,13 @@ fn bounded_address_views_preserve_the_allocation_type_without_initializing_the_r
 
     state.declare_owned_buffer(owner.clone(), owner.project(&[BUFFER_POINTER]), region_type);
 
-    state.owned_region(&[owner.clone()], Target::storage(pointer.clone()), region_type, BUFFER_POINTER, false);
+    state.owned_region(
+        &[owner.clone()],
+        Target::storage(pointer.clone()),
+        region_type,
+        BUFFER_POINTER,
+        false,
+    );
 
     state.offset(&Target::storage(pointer.clone()), pointer.clone());
     state.expose_address(&pointer, view_type, origins[0]);
@@ -5495,7 +6586,10 @@ fn bounded_address_views_preserve_the_allocation_type_without_initializing_the_r
         .pop()
         .expect("fixture `pop` call must succeed");
 
-    let contents = state.contents.get(&region).expect("fixture lookup must contain its requested entry");
+    let contents = state
+        .contents
+        .get(&region)
+        .expect("fixture lookup must contain its requested entry");
 
     assert_eq!(contents.storage_type, Some(region_type));
     assert!(!contents.is_initialized(view_type));
@@ -5548,8 +6642,9 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
 
     assert!(state.returned_inputs[&result].is_bounded());
 
-    let target =
-        state.value_target(&destination, view_type).expect("a bounded returned cell retains its declared view type");
+    let target = state
+        .value_target(&destination, view_type)
+        .expect("a bounded returned cell retains its declared view type");
 
     assert_eq!(state.effect_origins(&target).0.collect::<Vec<_>>(), vec![&payload]);
 
@@ -5562,12 +6657,18 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
 
     state.escape_targets([owner.clone()]);
 
-    assert_eq!(state.target_relationship(&target, &owner), bray_bound_tree::StorageRelationship::Disjoint);
+    assert_eq!(
+        state.target_relationship(&target, &owner),
+        bray_bound_tree::StorageRelationship::Disjoint
+    );
 
     assert!(!state.initialized(&destination, view_type));
 
     let exported = state.exit_references(
-        destination.storage_path().expect("fixture `storage_path` call must succeed").root,
+        destination
+            .storage_path()
+            .expect("fixture `storage_path` call must succeed")
+            .root,
         &Default::default(),
     );
 
@@ -5588,7 +6689,11 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
             .is_exact()
     );
 
-    let nested = payload.project(&[StorageProjection::AnyElement, BUFFER_POINTER, StorageProjection::OwnedTarget]);
+    let nested = payload.project(&[
+        StorageProjection::AnyElement,
+        BUFFER_POINTER,
+        StorageProjection::OwnedTarget,
+    ]);
 
     let actual = payload.project(&[
         StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(0)),
@@ -5601,7 +6706,13 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
         ..State::default()
     };
 
-    checked.stage_reference_regions(call, destination.clone(), destination.storage_path(), view_type, [nested.clone()]);
+    checked.stage_reference_regions(
+        call,
+        destination.clone(),
+        destination.storage_path(),
+        view_type,
+        [nested.clone()],
+    );
 
     checked.complete_transition(call);
 
@@ -5624,7 +6735,10 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
         "nested backing does not overlap its inline owner header"
     );
 
-    assert!(!checked.initialized(&destination, view_type), "region bounds grant no initialized authority");
+    assert!(
+        !checked.initialized(&destination, view_type),
+        "region bounds grant no initialized authority"
+    );
 
     let exit = checked.exit_references(destination.storage_path().unwrap().root, &Default::default());
 
@@ -5661,7 +6775,9 @@ fn bounded_forwarding_retains_a_typed_result_and_the_call_input_regions() {
     checked.complete_transition(call);
 
     assert!(
-        checked.effect_origins(&checked.value_target(&destination, view_type).unwrap()).1,
+        checked
+            .effect_origins(&checked.value_target(&destination, view_type).unwrap())
+            .1,
         "an additional owned indirection is not bounded by its descriptor's region"
     );
 }
@@ -5718,13 +6834,29 @@ fn unresolved_owning_backing_cannot_alias_published_inline_storage() {
     };
 
     assert_eq!(state.target_relationship(backing, &owner), StorageRelationship::Disjoint);
-    assert_eq!(state.target_relationship(backing, &external), StorageRelationship::PotentiallyOverlapping);
-    assert_eq!(state.target_relationship(backing, backing), StorageRelationship::PotentiallyOverlapping);
-    assert_eq!(staged, vec![bray_bound_tree::StorageMutationTarget::bounded(backing.clone())]);
+
+    assert_eq!(
+        state.target_relationship(backing, &external),
+        StorageRelationship::PotentiallyOverlapping
+    );
+
+    assert_eq!(
+        state.target_relationship(backing, backing),
+        StorageRelationship::PotentiallyOverlapping
+    );
+
+    assert_eq!(
+        staged,
+        vec![bray_bound_tree::StorageMutationTarget::bounded(
+            backing.clone()
+        )]
+    );
 
     assert_eq!(
         super::Source::Value(destination.clone()).mutation_targets(&state),
-        Some(vec![bray_bound_tree::StorageMutationTarget::bounded(backing.clone())])
+        Some(vec![bray_bound_tree::StorageMutationTarget::bounded(
+            backing.clone()
+        )])
     );
 
     assert!(!state.initialized(&destination, ty));
@@ -5769,7 +6901,13 @@ fn returned_null_does_not_invent_an_outside_origin() {
         "arithmetic from a null address cannot supply an empty allocation footprint"
     );
 
-    assert_eq!(displaced.exit_references(result.root, &Default::default()).empty_slots().count(), 0);
+    assert_eq!(
+        displaced
+            .exit_references(result.root, &Default::default())
+            .empty_slots()
+            .count(),
+        0
+    );
 
     let target = Target::storage(input);
 
@@ -5793,7 +6931,10 @@ fn returned_null_does_not_invent_an_outside_origin() {
     assert_eq!(state.referenced_regions(&Target::storage(result.clone())), Some(vec![target]));
 
     assert_eq!(
-        state.exit_references(result.root, &Default::default()).empty_slots().collect::<Vec<_>>(),
+        state
+            .exit_references(result.root, &Default::default())
+            .empty_slots()
+            .collect::<Vec<_>>(),
         vec![&result],
         "an empty alternative survives alongside its possible nonempty target"
     );
@@ -5807,7 +6948,10 @@ fn returned_null_does_not_invent_an_outside_origin() {
     assert!(state.value_targets(&Target::storage(result.clone())).is_none());
 
     assert_eq!(
-        state.exit_references(result.root, &Default::default()).empty_slots().collect::<Vec<_>>(),
+        state
+            .exit_references(result.root, &Default::default())
+            .empty_slots()
+            .collect::<Vec<_>>(),
         vec![&result],
         "capturing an imprecise returned pointer retains its known empty alternative"
     );
@@ -5845,7 +6989,10 @@ fn bounded_returned_references_preserve_input_exclusivity() {
             previous: false,
             origin: StorageOrigin::entry(left.clone(), bray_symbols::DependencyReferenceKind::Address),
         }
-        .project(&[StorageProjection::OwnedTarget, StorageProjection::Element(expressions[0])]);
+        .project(&[
+            StorageProjection::OwnedTarget,
+            StorageProjection::Element(expressions[0]),
+        ]);
 
         let right = Target {
             previous: false,
@@ -5872,8 +7019,9 @@ fn bounded_returned_references_preserve_input_exclusivity() {
 
         state.complete_transition(call);
 
-        let mut returned =
-            state.value_target(&destination, error_type()).expect("a returned view has a physical identity");
+        let mut returned = state
+            .value_target(&destination, error_type())
+            .expect("a returned view has a physical identity");
 
         if previous {
             state.stage_returned_reference(call, destination.clone(), result.clone(), error_type(), [left.clone()]);
@@ -5942,7 +7090,10 @@ fn input_exclusivity_follows_mutable_ownership_and_preserves_shared_aliases() {
 
     assert_eq!(state.target_relationship(&left, &left), StorageRelationship::Identical);
 
-    assert_eq!(state.target_relationship(&left, &raw), StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        state.target_relationship(&left, &raw),
+        StorageRelationship::PotentiallyOverlapping
+    );
 
     assert_eq!(
         state.target_relationship(&left.project(&[StorageProjection::OwnedTarget]), &right),
@@ -5975,7 +7126,10 @@ fn input_exclusivity_follows_mutable_ownership_and_preserves_shared_aliases() {
         *layer = 2;
     }
 
-    assert_eq!(state.target_relationship(&nested, &right), StorageRelationship::PotentiallyOverlapping);
+    assert_eq!(
+        state.target_relationship(&nested, &right),
+        StorageRelationship::PotentiallyOverlapping
+    );
 }
 
 #[test]
@@ -6001,17 +7155,29 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
     ] {
         let mut state = State::default();
 
-        state.point_at(target.clone(), input.clone(), error_type(), bray_symbols::DependencyReferenceKind::Borrow);
+        state.point_at(
+            target.clone(),
+            input.clone(),
+            error_type(),
+            bray_symbols::DependencyReferenceKind::Borrow,
+        );
 
         let captured = state.capture_reached_value(&root);
         let value = captured_frame(producer, Arc::new(bray_bound_tree::StorageDeferredTransition::default()));
         let mut frame_value = Arc::clone(value.deferred_value().unwrap());
-        let producer = &mut Arc::make_mut(&mut frame_value).producers.get_mut(&producer.into()).unwrap().entry;
+
+        let producer = &mut Arc::make_mut(&mut frame_value)
+            .producers
+            .get_mut(&producer.into())
+            .unwrap()
+            .entry;
+
         let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
-        Arc::make_mut(producer)
-            .arguments
-            .insert(crate::ValueName::argument(ordinal), crate::ExecutionCondition::unknown().captured_value(captured));
+        Arc::make_mut(producer).arguments.insert(
+            crate::ValueName::argument(ordinal),
+            crate::ExecutionCondition::unknown().captured_value(captured),
+        );
 
         state.clear(&input);
 
@@ -6027,7 +7193,15 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
         state.clear(&frame);
         state.complete_transition(movement);
 
-        let captured = frame_value.producers.values().next().unwrap().entry.argument_storage(ordinal).unwrap();
+        let captured = frame_value
+            .producers
+            .values()
+            .next()
+            .unwrap()
+            .entry
+            .argument_storage(ordinal)
+            .unwrap();
+
         let sources = state.captured_reference_sources(semantic_values(), captured, &path).unwrap();
 
         let [actual] = sources.as_slice() else {
@@ -6046,7 +7220,10 @@ fn deferred_input_references_survive_frame_moves_without_following_replaced_inpu
             .retired(&[(target, Retirement::Storage)])
             .expect("the captured descriptor reaches the retired storage");
 
-        assert!(retired.known_address().is_none(), "retired referents cannot become current input observations");
+        assert!(
+            retired.known_address().is_none(),
+            "retired referents cannot become current input observations"
+        );
     }
 }
 
@@ -6075,7 +7252,10 @@ fn completing_staged_result_keeps_its_published_descriptor() {
 
     assert_eq!(
         state.owned_mutation_targets(&super::MutationTarget::location(result), BUFFER_POINTER),
-        Some(vec![super::MutationTarget::location(owner), super::MutationTarget::location(alternative)])
+        Some(vec![
+            super::MutationTarget::location(owner),
+            super::MutationTarget::location(alternative)
+        ])
     );
 }
 
@@ -6102,11 +7282,17 @@ fn staged_future_moves_retain_completion_effects_and_references() {
 
     let outcomes = super::EffectOutcomes::new([effect.clone(), retirement]).with_normal([]);
 
-    let captured_cleanup =
-        super::Effect::at(Target::storage(payload.clone()), bray_symbols::DependencyMutationKind::Clear, None);
+    let captured_cleanup = super::Effect::at(
+        Target::storage(payload.clone()),
+        bray_symbols::DependencyMutationKind::Clear,
+        None,
+    );
 
-    let result_cleanup =
-        super::Effect::at(Target::storage(payload.clone()), bray_symbols::DependencyMutationKind::Escape, None);
+    let result_cleanup = super::Effect::at(
+        Target::storage(payload.clone()),
+        bray_symbols::DependencyMutationKind::Escape,
+        None,
+    );
 
     let captured = state.capture_reached_value(&Target::storage(frame.clone()));
 
@@ -6133,7 +7319,10 @@ fn staged_future_moves_retain_completion_effects_and_references() {
     let entry = &mut Arc::make_mut(&mut outer).producers.get_mut(&producer.into()).unwrap().entry;
     let ordinal = bray_symbols::SymbolOrdinal::new(0);
 
-    Arc::make_mut(entry).arguments.insert(crate::ValueName::argument(ordinal), child.captured_value(captured));
+    Arc::make_mut(entry)
+        .arguments
+        .insert(crate::ValueName::argument(ordinal), child.captured_value(captured));
+
     Arc::make_mut(entry).owned_inputs = [ordinal].into();
 
     let value = value.with_deferred_value(outer);
@@ -6148,7 +7337,10 @@ fn staged_future_moves_retain_completion_effects_and_references() {
 
     assert_eq!(value.deferred_value().unwrap().effects(&proof), Some(outcomes));
 
-    assert_eq!(value.deferred_value().unwrap().cleanup_effects(false, &proof), Some(vec![captured_cleanup.clone()]));
+    assert_eq!(
+        value.deferred_value().unwrap().cleanup_effects(false, &proof),
+        Some(vec![captured_cleanup.clone()])
+    );
 
     let mut discarded = vec![captured_cleanup, result_cleanup];
 
@@ -6156,7 +7348,10 @@ fn staged_future_moves_retain_completion_effects_and_references() {
 
     assert_eq!(value.deferred_value().unwrap().cleanup_effects(true, &proof), Some(discarded));
 
-    let captured = value.deferred_value().unwrap().producers[&producer.into()].entry.argument_storage(ordinal).unwrap();
+    let captured = value.deferred_value().unwrap().producers[&producer.into()]
+        .entry
+        .argument_storage(ordinal)
+        .unwrap();
 
     state.begin_transition(observation);
     super::Source::Captured(captured.clone()).stage(&mut state, observation, Target::storage(output.clone()));
@@ -6166,7 +7361,12 @@ fn staged_future_moves_retain_completion_effects_and_references() {
     state.complete_transition(observation);
 
     assert!(
-        state.values[&Target::storage(output)].address.as_ref().unwrap().targets.contains(&Target::storage(payload))
+        state.values[&Target::storage(output)]
+            .address
+            .as_ref()
+            .unwrap()
+            .targets
+            .contains(&Target::storage(payload))
     );
 }
 
@@ -6186,19 +7386,27 @@ fn fresh_allocation_publication_follows_only_the_references_stored_in_it() {
 
     assert_eq!(entry.relationship(&allocation), bray_bound_tree::StorageRelationship::Disjoint);
 
-    assert_eq!(raw_escaped_regions(&memory, [allocation.clone()], None), BTreeSet::from([allocation.clone()]));
+    assert_eq!(
+        raw_escaped_regions(&memory, [allocation.clone()], None),
+        BTreeSet::from([allocation.clone()])
+    );
 
     let call = origins[1].into();
 
     memory.stage_value(
         call,
         &Target::storage(input),
-        allocation.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]),
+        allocation.project(&[StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]),
     );
 
     memory.complete_transition(call);
 
-    assert_eq!(raw_escaped_regions(&memory, [allocation.clone()], None), BTreeSet::from([allocation, entry]));
+    assert_eq!(
+        raw_escaped_regions(&memory, [allocation.clone()], None),
+        BTreeSet::from([allocation, entry])
+    );
 }
 
 #[test]
@@ -6235,7 +7443,9 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
     memory.stage_value(
         call,
         &Target::storage(owner.clone()),
-        left.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))]),
+        left.project(&[StorageProjection::TupleElement(
+            bray_symbols::SymbolOrdinal::new(0),
+        )]),
     );
 
     memory.complete_transition(call);
@@ -6243,11 +7453,16 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
     // Aliased pointer-containing inputs still expose newly stored allocations.
     assert!(raw_escaped_regions(&memory, [right.clone()], None).contains(&allocation));
 
-    let word = right.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(1))]);
+    let word = right.project(&[StorageProjection::TupleElement(
+        bray_symbols::SymbolOrdinal::new(1),
+    )]);
 
     memory.contents.entry(word.clone()).or_default().storage_type = Some(scalar);
 
-    assert_eq!(raw_escaped_regions(&memory, [word.clone()], None), BTreeSet::from([word.clone()]));
+    assert_eq!(
+        raw_escaped_regions(&memory, [word.clone()], None),
+        BTreeSet::from([word.clone()])
+    );
 
     // Known stored references remain authoritative across typed layout views.
     let call = origins[2].into();
@@ -6260,11 +7475,16 @@ fn typed_scalar_publication_does_not_load_aliased_pointer_slots() {
     assert!(raw_escaped_regions(&memory, [word], None).contains(&allocation));
 
     // Explicit raw exposure retains conservative allocation reachability.
-    let other = right.project(&[StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(2))]);
+    let other = right.project(&[StorageProjection::TupleElement(
+        bray_symbols::SymbolOrdinal::new(2),
+    )]);
 
     memory.contents.entry(other.clone()).or_default().storage_type = Some(scalar);
 
-    assert_eq!(raw_escaped_regions(&memory, [other.clone()], None), BTreeSet::from([other.clone()]));
+    assert_eq!(
+        raw_escaped_regions(&memory, [other.clone()], None),
+        BTreeSet::from([other.clone()])
+    );
 
     memory.point_at(other.clone(), raw, scalar, bray_symbols::DependencyReferenceKind::Address);
 
@@ -6303,10 +7523,19 @@ fn mutation_summaries_preserve_initialization_only_for_complete_typed_cells() {
     // Identical types do not imply that two possible aliases name a complete cell.
     for (effect, valid) in [
         (Effect::at(target.clone(), DependencyMutationKind::Replace(ty), None), true),
-        (Effect::bounded(target.clone(), DependencyMutationKind::Replace(ty), None), false),
+        (
+            Effect::bounded(target.clone(), DependencyMutationKind::Replace(ty), None),
+            false,
+        ),
         (Effect::at(alias.clone(), DependencyMutationKind::Replace(ty), None), false),
-        (Effect::at(target.clone(), DependencyMutationKind::Replace(ty), Some(other)), false),
-        (Effect::at(target.clone(), DependencyMutationKind::Replace(other), Some(other)), false),
+        (
+            Effect::at(target.clone(), DependencyMutationKind::Replace(ty), Some(other)),
+            false,
+        ),
+        (
+            Effect::at(target.clone(), DependencyMutationKind::Replace(other), Some(other)),
+            false,
+        ),
         (
             Effect::UnboundedMutation {
                 kind: DependencyMutationKind::Replace(ty),
@@ -6374,7 +7603,12 @@ fn unresolved_deallocation_distinguishes_inline_slots_from_backing() {
         },
     };
 
-    for (access_type, ambient) in [(Some(ty), false), (Some(ty), true), (None, false), (None, true)] {
+    for (access_type, ambient) in [
+        (Some(ty), false),
+        (Some(ty), true),
+        (None, false),
+        (None, true),
+    ] {
         let mut state = State {
             owned_storage: [owner.root].into(),
             ..State::default()
@@ -6387,7 +7621,11 @@ fn unresolved_deallocation_distinguishes_inline_slots_from_backing() {
         state.escape_regions([local.clone(), allocation.clone()], None);
 
         state.apply_effects(
-            Some(&[Effect::unbounded(DependencyMutationKind::Retire, access_type, ambient)]),
+            Some(&[Effect::unbounded(
+                DependencyMutationKind::Retire,
+                access_type,
+                ambient,
+            )]),
             &bray_bound_tree::StorageInvalidation::unknown(),
             expressions[0].into(),
         );
@@ -6424,7 +7662,11 @@ fn address_free_retirement_weakens_backing_without_publishing_a_retirement() {
         Effect::unbounded(DependencyMutationKind::Retire, None, false),
     ] {
         let mut state = initial.clone();
-        let effects = [Effect::bounded(backing.clone(), DependencyMutationKind::Consume, None), retirement];
+
+        let effects = [
+            Effect::bounded(backing.clone(), DependencyMutationKind::Consume, None),
+            retirement,
+        ];
 
         state.apply_effects(Some(&effects), &bray_bound_tree::StorageInvalidation::unknown(), origin);
 
@@ -6500,7 +7742,11 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
         bray_symbols::DependencyReferenceProvenance::Alternatives,
     );
 
-    assert!(state.referenced_regions(&Target::storage(pointer.clone())).is_none(), "preparation publishes no result");
+    assert!(
+        state.referenced_regions(&Target::storage(pointer.clone())).is_none(),
+        "preparation publishes no result"
+    );
+
     state.complete_transition(call);
     state.stage_slot(call, &owner, moved.clone());
     state.complete_transition(call);
@@ -6519,7 +7765,10 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
         bray_bound_tree::StorageRelationship::Disjoint
     );
 
-    assert!(!state.initialized(&pointer, error_type()), "allocation alone supplies no initialization proof");
+    assert!(
+        !state.initialized(&pointer, error_type()),
+        "allocation alone supplies no initialization proof"
+    );
 
     let nested = pointer.project(&[StorageProjection::AnyElement]);
 
@@ -6560,14 +7809,19 @@ fn produced_buffer_allocation_survives_transport_without_publishing_early() {
     );
 
     assert!(
-        state.referenced_regions(&Target::storage(produced_pointer)).unwrap().iter().all(|target| !target.previous)
+        state
+            .referenced_regions(&Target::storage(produced_pointer))
+            .unwrap()
+            .iter()
+            .all(|target| !target.previous)
     );
 
     state.stage_returned_reference(call, Target::storage(raw.clone()), raw.clone(), error_type(), []);
     state.complete_transition(call);
 
-    let raw =
-        state.value_target(&Target::storage(raw), error_type()).expect("ordinary returned address remains represented");
+    let raw = state
+        .value_target(&Target::storage(raw), error_type())
+        .expect("ordinary returned address remains represented");
 
     assert_ne!(
         state.target_relationship(&raw, &Target::storage(exposed)),
@@ -6637,8 +7891,10 @@ fn escape_roots_keep_stored_values_without_exporting_possible_aliases() {
         ),
     };
 
-    Arc::make_mut(&mut state.values)
-        .insert(pointer.project(&[field]), super::model::AddressValue::one(incoming_field.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        pointer.project(&[field]),
+        super::model::AddressValue::one(incoming_field.clone()).into(),
+    );
 
     assert_eq!(
         raw_escape_roots(&state, [pointer.clone()], None),
@@ -6666,8 +7922,10 @@ fn escape_roots_keep_stored_values_without_exporting_possible_aliases() {
         "possible origins do not prove the source field still holds its evaluated entry value"
     );
 
-    Arc::make_mut(&mut state.values)
-        .insert(pointer.project(&[field]), super::model::AddressValue::one(stored.clone()).into());
+    Arc::make_mut(&mut state.values).insert(
+        pointer.project(&[field]),
+        super::model::AddressValue::one(stored.clone()).into(),
+    );
 
     let escaped = raw_escape_roots(&state, [pointer.clone(), Target::storage(local.clone())], None);
 
@@ -6676,7 +7934,10 @@ fn escape_roots_keep_stored_values_without_exporting_possible_aliases() {
         "a captured old field pointer survives replacement of its original slot"
     );
 
-    assert!(escaped.contains(&stored), "a replacement's actual incoming pointer remains an escape root");
+    assert!(
+        escaped.contains(&stored),
+        "a replacement's actual incoming pointer remains an escape root"
+    );
 
     let local = Target::storage(local);
 

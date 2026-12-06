@@ -33,7 +33,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
             let root = request.semantic_values().unborrowed_type(root);
 
-            demands.entry(root).or_default().insert((Arc::clone(&path.projections), reached.reached_type()));
+            demands
+                .entry(root)
+                .or_default()
+                .insert((Arc::clone(&path.projections), reached.reached_type()));
         }
 
         self.prepare_summary_demands(request, storage, selections, dependencies, &mut demands)?;
@@ -162,7 +165,12 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         }
 
         let components = bray_base::strongly_connected_components(parents.keys().copied(), |ty| {
-            parents.get(&ty).into_iter().flatten().map(|(parent, _)| *parent).collect::<Vec<_>>()
+            parents
+                .get(&ty)
+                .into_iter()
+                .flatten()
+                .map(|(parent, _)| *parent)
+                .collect::<Vec<_>>()
         })
         .into_iter()
         .enumerate()
@@ -207,8 +215,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
     ) {
         let mut references = self.entry_references.iter().collect::<Vec<_>>();
 
-        let mut backings =
-            self.owned_backings.iter().filter(|(owner, _)| initialized.contains(&owner.root)).collect::<Vec<_>>();
+        let mut backings = self
+            .owned_backings
+            .iter()
+            .filter(|(owner, _)| initialized.contains(&owner.root))
+            .collect::<Vec<_>>();
 
         references.sort_by_key(|((_, layer), (path, _, _))| (path.steps().len(), path.projections().len(), *layer));
 
@@ -485,9 +496,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     let prefix = &projections[..index];
 
                     let demand = match *step {
-                        StorageReferenceStep::Backing { pointer: Some(pointer), .. } => {
-                            prefix.iter().copied().chain([StorageProjection::ProductField(pointer)]).collect()
-                        }
+                        StorageReferenceStep::Backing { pointer: Some(pointer), .. } => prefix
+                            .iter()
+                            .copied()
+                            .chain([StorageProjection::ProductField(pointer)])
+                            .collect(),
                         StorageReferenceStep::Backing { pointer: None, .. } => Arc::from(&projections[..=index]),
                         _ => Arc::from(prefix),
                     };
@@ -499,7 +512,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
         for (root, path) in paths {
             if let Some((reached, _)) = crate::storage::reference_path(request, root, Arc::clone(&path), None)? {
-                demands.entry(request.semantic_values().unborrowed_type(root)).or_default().insert((path, reached));
+                demands
+                    .entry(request.semantic_values().unborrowed_type(root))
+                    .or_default()
+                    .insert((path, reached));
             }
         }
 
@@ -521,11 +537,16 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     projections: path.projections[..index].into(),
                 };
 
-                self.owned_backings.entry(owner).or_insert_with(|| (prepared.prefix(index, position), target));
+                self.owned_backings
+                    .entry(owner)
+                    .or_insert_with(|| (prepared.prefix(index, position), target));
             }
         }
 
-        if !storage.identity(path.root).is_some_and(|identity| identity.is_initialized_at_entry()) {
+        if !storage
+            .identity(path.root)
+            .is_some_and(|identity| identity.is_initialized_at_entry())
+        {
             return;
         }
 
@@ -552,7 +573,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 .or_insert_with(|| (prepared.prefix(index, step), Some(target), kind));
         }
 
-        let layer = 1 + prepared.reads().rev().take_while(|(_, index, _, _)| *index == path.projections.len()).count();
+        let layer = 1 + prepared
+            .reads()
+            .rev()
+            .take_while(|(_, index, _, _)| *index == path.projections.len())
+            .count();
 
         if let Some(kind) = crate::representation::reference_kind(request, ty)
             && (kind == bray_symbols::DependencyReferenceKind::Address || !path.projections.is_empty() || layer > 1)

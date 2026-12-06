@@ -19,7 +19,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             ConversionTarget::Trait { fulfillment, witness, .. } => {
                 let (implementation, substitution) = self.implementation_reference(*witness);
 
-                (*fulfillment, CheckedTemplateDispatch::Implementation(implementation, substitution))
+                (
+                    *fulfillment,
+                    CheckedTemplateDispatch::Implementation(implementation, substitution),
+                )
             }
             ConversionTarget::TraitConstraint { member, dispatch, .. } => {
                 (*member, self.constraint_dispatch(*dispatch)?)
@@ -46,7 +49,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
         match self.context.semantic_values().type_data(conversion.source_type()) {
             bray_symbols::TypeData::Tuple(elements) => {
-                assert_eq!(elements.len(), children.len(), "selected tuple conversion has one plan per component");
+                assert_eq!(
+                    elements.len(),
+                    children.len(),
+                    "selected tuple conversion has one plan per component"
+                );
 
                 let mut converted = Vec::with_capacity(children.len());
 
@@ -64,10 +71,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     converted.push(self.push_node(operation, child.target_type()));
                 }
 
-                let tuple = self
-                    .context
-                    .semantic_values()
-                    .intern_type(bray_symbols::TypeData::tuple(children.iter().map(SelectedConversion::target_type)))?;
+                let tuple = self.context.semantic_values().intern_type(bray_symbols::TypeData::tuple(
+                    children.iter().map(SelectedConversion::target_type),
+                ))?;
 
                 let value = self.push_node(CheckedTemplateOperation::Tuple(converted.into()), tuple);
 
@@ -78,8 +84,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     panic!("selected nullable conversion has one payload plan");
                 };
 
-                let boolean =
-                    self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+                let boolean = self
+                    .context
+                    .compilation()
+                    .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
                 let test = self.nullable_test(value, conversion.source_type(), true)?;
                 let condition = self.push_node(test, boolean);

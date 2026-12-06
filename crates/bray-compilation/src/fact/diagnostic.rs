@@ -65,8 +65,12 @@ mod tests {
 
     fn diagnostic_bag(id: u32) -> DiagnosticBag {
         DiagnosticBag::single(
-            Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
-                .with_arg(DiagnosticArg::actual_count(u64::from(id))),
+            Diagnostic::new(
+                DiagnosticId::new(id),
+                DiagnosticKind::DeclarationDuplicateName,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::actual_count(u64::from(id))),
         )
     }
 }

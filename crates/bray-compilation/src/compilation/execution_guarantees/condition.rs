@@ -24,9 +24,10 @@ pub(in crate::compilation) fn selected_predicates(
                 bray_bound_tree::BoundCallableTarget::Predicate(predicate) => Some(predicate),
                 _ => None,
             },
-            bray_bound_tree::SemanticSelection::Predicate(predicate) => {
-                Some(bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()))
-            }
+            bray_bound_tree::SemanticSelection::Predicate(predicate) => Some(bray_symbols::PredicateInstanceData::new(
+                predicate.predicate(),
+                predicate.substitution(),
+            )),
             _ => None,
         })
         .collect()
@@ -60,9 +61,9 @@ impl Compilation {
 
                     Some(bray_checker::PredicateConditionInput::new(condition, definition.domain()))
                 }
-                bray_symbols::PredicateDefinitionState::OpaqueTrusted => {
-                    Some(bray_checker::PredicateConditionInput::new(None, bray_symbols::PredicateDomain::Trusted))
-                }
+                bray_symbols::PredicateDefinitionState::OpaqueTrusted => Some(
+                    bray_checker::PredicateConditionInput::new(None, bray_symbols::PredicateDomain::Trusted),
+                ),
                 bray_symbols::PredicateDefinitionState::Required => {
                     let context = self.binding_context(cancellation)?;
 
@@ -218,7 +219,10 @@ impl Compilation {
         let (conditions, diagnostics) = self.predicate_condition_inputs(owner, anchors, cancellation)?.into_parts();
 
         Ok(DiagnosticResult::new(
-            conditions.into_iter().map(|(condition, _, source)| (condition, source)).collect(),
+            conditions
+                .into_iter()
+                .map(|(condition, _, source)| (condition, source))
+                .collect(),
             diagnostics,
         ))
     }
@@ -275,7 +279,9 @@ impl Compilation {
                 .symbol_for_key(key.declared_owner())
                 .expect("source clause retains its declared symbol identity");
 
-            symbols.declaration_syntax_anchor(symbol).expect("source clause owner retains its declaration syntax")
+            symbols
+                .declaration_syntax_anchor(symbol)
+                .expect("source clause owner retains its declaration syntax")
         };
 
         let parent = self.execution_declaration(anchor)?;
@@ -568,7 +574,12 @@ impl Compilation {
         let proves =
             |conditions: &[ExecutionCondition]| evidence.prove_trusted_with_inputs(conditions, &inputs).is_ok();
 
-        let requirements = requirements.into_parts().0.into_iter().map(|(condition, _)| condition).collect::<Vec<_>>();
+        let requirements = requirements
+            .into_parts()
+            .0
+            .into_iter()
+            .map(|(condition, _)| condition)
+            .collect::<Vec<_>>();
 
         for domain in declaration.domains() {
             let Some(obligation) = domain.properties.iter().find(|obligation| obligation.property == property) else {
@@ -685,7 +696,11 @@ impl Compilation {
                         return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
                     }
                 }
-                _ if self.symbol_graph()?.declaration_syntax_anchor(callable.definition().symbol()).is_some() => {
+                _ if self
+                    .symbol_graph()?
+                    .declaration_syntax_anchor(callable.definition().symbol())
+                    .is_some() =>
+                {
                     return Ok(DiagnosticResult::new(Vec::new(), diagnostics));
                 }
                 _ => None,
@@ -733,8 +748,19 @@ impl Compilation {
         let declaration = self.execution_declaration(body.source().syntax())?;
         let mut contracts = Vec::new();
 
-        for domain in declaration.value().domains().iter().filter(|domain| !domain.postconditions.is_empty()) {
-            let anchors = declaration.value().requirements().iter().chain(&domain.guards).copied().collect::<Vec<_>>();
+        for domain in declaration
+            .value()
+            .domains()
+            .iter()
+            .filter(|domain| !domain.postconditions.is_empty())
+        {
+            let anchors = declaration
+                .value()
+                .requirements()
+                .iter()
+                .chain(&domain.guards)
+                .copied()
+                .collect::<Vec<_>>();
 
             let entry =
                 self.instance_execution_condition_inputs(&body, Some(callable), witnesses, &anchors, cancellation)?;
@@ -781,7 +807,10 @@ mod tests {
                 "let stored: (&Owner)? = other; if let ?value = stored { return trusted project(owner, value); } return none;",
                 true,
             ),
-            ("if let ?value = fetch(owner) { return trusted project(owner, value); } return none;", true),
+            (
+                "if let ?value = fetch(owner) { return trusted project(owner, value); } return none;",
+                true,
+            ),
             (
                 "let issue = trusted lambda(pos owner: &Owner, pos stored: &Owner) -> &Owner requires(trusted held(owner = &owner.acquisition)) ensures(trusted held(owner = &result.acquisition)) executes(pure, total) { return stored; }; return trusted issue(owner, other);",
                 true,
@@ -848,7 +877,10 @@ mod tests {
 
     #[test]
     fn forwarded_shared_scalars_remain_protected_after_exposure() {
-        for (operation, valid) in [("change();", true), ("replace(core.memory.address_of<u64>(owner));", true)] {
+        for (operation, valid) in [
+            ("change();", true),
+            ("replace(core.memory.address_of<u64>(owner));", true),
+        ] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -878,8 +910,14 @@ mod tests {
     #[test]
     fn completion_observation_publishes_its_checked_result_meaning() {
         for (body, valid) in [
-            ("if value.is_complete() { return; } value.open = false; value.pending = false;", true),
-            ("if value.is_complete() { value.open = true; return; } value.open = false; value.pending = false;", false),
+            (
+                "if value.is_complete() { return; } value.open = false; value.pending = false;",
+                true,
+            ),
+            (
+                "if value.is_complete() { value.open = true; return; } value.open = false; value.pending = false;",
+                false,
+            ),
             ("if !value.is_complete() { value.open = false; value.pending = false; }", true),
             (
                 "let done = value.is_complete(); value.open = true; if done { return; } value.open = false; value.pending = false;",
@@ -1173,8 +1211,14 @@ mod tests {
         for (body, valid) in [
             ("let value: bool? = none; value?; return true;", true),
             ("let value: bool? = true; value?; return true;", false),
-            ("let value: bool? = none; let nested: bool? = { value?; yield true; }; return true;", false),
-            ("let value: bool? = none; let nested: bool? = { value?; yield true; }; return nested;", true),
+            (
+                "let value: bool? = none; let nested: bool? = { value?; yield true; }; return true;",
+                false,
+            ),
+            (
+                "let value: bool? = none; let nested: bool? = { value?; yield true; }; return nested;",
+                true,
+            ),
         ] {
             let source = format!(
                 r#"
@@ -1385,7 +1429,11 @@ mod tests {
 
         assert_eq!(
             changed_owned_inputs(source),
-            [(mention(source, "ensures(result == self.count)", "self"), "self".to_owned(), Changed)],
+            [(
+                mention(source, "ensures(result == self.count)", "self"),
+                "self".to_owned(),
+                Changed
+            )],
         );
     }
 
@@ -1719,7 +1767,11 @@ mod tests {
             (chain(limit - 1), deep, 0),
             (chain(limit), deep, 1),
             (chain(limit + 20), deep, 1),
-            ("predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(), recursive, 1),
+            (
+                "predicate used(value: u32) = value == 0 || used(value - 1);".to_owned(),
+                recursive,
+                1,
+            ),
             (
                 "predicate used(value: u32) = value == 0 || other(value - 1);
 predicate other(value: u32) = used(value);"
@@ -1737,7 +1789,11 @@ func checked(pos value: u32) requires(used(value)) {{}}"
             let checked = compilation(&source);
 
             assert_eq!(
-                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                checked
+                    .check_diagnostics()
+                    .iter()
+                    .map(bray_diagnostics::Diagnostic::kind)
+                    .collect::<Vec<_>>(),
                 vec![kind; reports],
                 "{source}",
             );
@@ -1755,7 +1811,10 @@ func checked(pos value: u32) requires(used(value)) {{}}"
     fn contracts_report_conditions_that_depend_on_themselves() {
         for (declarations, expected) in [
             ("const func f(pos x: u32) -> u32 requires(f(x) > 0) { return x; }", vec!["f"]),
-            ("const func f(pos x: u32) -> u32 ensures(f(x) == result) { return x; }", vec!["f"]),
+            (
+                "const func f(pos x: u32) -> u32 ensures(f(x) == result) { return x; }",
+                vec!["f"],
+            ),
             (
                 "const func f(pos x: u32) -> u32 requires(g(x) > 0) { return x; }
               const func g(pos x: u32) -> u32 requires(f(x) > 0) { return x; }",
@@ -1808,9 +1867,9 @@ func other(pos x: u32) {{ let y = f(x); }}"
                 .map(|name| {
                     (
                         DiagnosticKind::CheckingRecursiveCondition,
-                        vec![bray_diagnostics::DiagnosticArg::declaration_name(bray_testing::diagnostic_name(
-                            &format!("app.{name}"),
-                        ))],
+                        vec![bray_diagnostics::DiagnosticArg::declaration_name(
+                            bray_testing::diagnostic_name(&format!("app.{name}")),
+                        )],
                     )
                 })
                 .collect::<Vec<_>>();
@@ -1833,7 +1892,13 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("r64", "left == right", "left == 1.0", "right == 1.0", true),
             ("r64", "!(left != right)", "left == 1.0", "right == 1.0", true),
             ("r64", "left != right", "true", "left == right", false),
-            ("r64", "left == right", "power(left, other) > 0.0", "power(left, other) > 0.0", true),
+            (
+                "r64",
+                "left == right",
+                "power(left, other) > 0.0",
+                "power(left, other) > 0.0",
+                true,
+            ),
             ("c64", "left == right", "left == other", "right == other", true),
             // Neither comparison holds for NaN.
             ("u32", "!(left < right)", "true", "left >= right", true),
@@ -1844,8 +1909,20 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("r64", "true", "true", "left == left", false),
             ("r64", "true", "true", "left <= left", false),
             // Both zeros are equal, but their powers can have opposite signs.
-            ("r64", "left == right", "power(left, other) > 0.0", "power(right, other) > 0.0", false),
-            ("r64", "left == 0.0", "power(0.0, other) > 0.0", "power(left, other) > 0.0", false),
+            (
+                "r64",
+                "left == right",
+                "power(left, other) > 0.0",
+                "power(right, other) > 0.0",
+                false,
+            ),
+            (
+                "r64",
+                "left == 0.0",
+                "power(0.0, other) > 0.0",
+                "power(left, other) > 0.0",
+                false,
+            ),
             (
                 "r64",
                 "match left { case 0.0 { yield true; } case _ { yield false; } }",
@@ -1853,7 +1930,13 @@ func other(pos x: u32) {{ let y = f(x); }}"
                 "power(left, other) > 0.0",
                 false,
             ),
-            ("c64", "left == right", "power(left, other) == other", "power(right, other) == other", false),
+            (
+                "c64",
+                "left == right",
+                "power(left, other) == other",
+                "power(right, other) == other",
+                false,
+            ),
         ] {
             let body = if ["r64", "c64"].contains(&ty) {
                 "value ** exponent"
@@ -1887,7 +1970,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
             let expected = (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven);
 
             assert_eq!(
-                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                checked
+                    .check_diagnostics()
+                    .iter()
+                    .map(bray_diagnostics::Diagnostic::kind)
+                    .collect::<Vec<_>>(),
                 expected.into_iter().collect::<Vec<_>>(),
                 "{source}",
             );
@@ -1970,7 +2057,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("requires", &[DiagnosticKind::CheckingExecutionGuaranteeNotProven][..]),
             (
                 "ensures",
-                &[DiagnosticKind::CheckingExecutionGuaranteeNotProven, DiagnosticKind::CheckingPostconditionNotProven],
+                &[
+                    DiagnosticKind::CheckingExecutionGuaranteeNotProven,
+                    DiagnosticKind::CheckingPostconditionNotProven,
+                ],
             ),
         ] {
             let source = format!(
@@ -1993,7 +2083,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
             let checked = compilation(&source);
 
             assert_eq!(
-                checked.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+                checked
+                    .check_diagnostics()
+                    .iter()
+                    .map(bray_diagnostics::Diagnostic::kind)
+                    .collect::<Vec<_>>(),
                 expected,
                 "{source}",
             );
@@ -2058,7 +2152,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]
@@ -2122,7 +2220,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
 
         // Partial correctness applies only to normal outcomes. This cycle has none,
         // so its completion claims supply no result to a caller and prove no termination.
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         for name in ["first", "second"] {
             let dependencies =
@@ -2266,7 +2368,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
             "#
             );
 
-            assert_eq!(compilation(&source).check_diagnostics().is_empty(), valid, "{prepare} {promise}");
+            assert_eq!(
+                compilation(&source).check_diagnostics().is_empty(),
+                valid,
+                "{prepare} {promise}"
+            );
         }
     }
 
@@ -2392,7 +2498,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
 
             let compilation = compilation(&source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
         }
     }
 
@@ -2419,7 +2529,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]
@@ -2481,7 +2595,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
         for (prefix, entry, error) in [
             ("", r#"assert(value > 0, "positive")"#, None),
             ("", "assert(value > 0, none)", None),
-            ("", "assert(value > 0, label)", Some(DiagnosticKind::CheckingContractAssertionMessageNotLiteral)),
+            (
+                "",
+                "assert(value > 0, label)",
+                Some(DiagnosticKind::CheckingContractAssertionMessageNotLiteral),
+            ),
             (
                 "trusted predicate admitted(value: i32);",
                 "assert(trusted admitted(value))",
@@ -2511,9 +2629,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
     fn guards_reject_assertions() {
         // Only a whole `requires` or `ensures` entry can be asserted. An assertion in a guard can
         // panic, so the guard isn't a total predicate.
-        for (guard, error) in
-            [("value > 0", None), ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven))]
-        {
+        for (guard, error) in [
+            ("value > 0", None),
+            ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+        ] {
             let contract = format!("when({guard}) {{ ensures(result > 0) }}");
 
             for declaration in [
@@ -2540,7 +2659,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("assert(value>0)", None),
             ("assert(value > // positive\n 0)", None),
             ("assert(value > 0, none)", None),
-            (r#"assert(value > 0, "positive")"#, Some(DiagnosticKind::CheckingIncompatibleExpressionType)),
+            (
+                r#"assert(value > 0, "positive")"#,
+                Some(DiagnosticKind::CheckingIncompatibleExpressionType),
+            ),
         ] {
             let source = format!(
                 r#"
@@ -2590,9 +2712,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
     #[test]
     fn unproven_asserted_postconditions_are_not_total_for_callers() {
         // A failed check panics, so a caller is total only when the callee proves the entry.
-        for (echo, error) in
-            [("", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)), ("requires(v > 0)", None)]
-        {
+        for (echo, error) in [
+            ("", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+            ("requires(v > 0)", None),
+        ] {
             for caller in [
                 "func total() -> i32 executes(total) { return echo(1); }",
                 "func checked(pos v: i32) -> i32 requires(v > 0 && echo(v) > 0) { return v; }",
@@ -2653,8 +2776,14 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("ensures(assert(result > 1))", None),
             ("executes(total) ensures(assert(result > 1))", not_proven),
             // The entry must hold wherever both guards hold.
-            ("when(value > 5) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", None),
-            ("when(value >= 0) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", not_proven),
+            (
+                "when(value > 5) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }",
+                None,
+            ),
+            (
+                "when(value >= 0) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }",
+                not_proven,
+            ),
         ] {
             let source = format!(
                 r#"
@@ -2678,9 +2807,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
 
     #[test]
     fn anonymous_asserted_postconditions_hold_for_callers_unless_total() {
-        for (properties, error) in
-            [("", None), ("executes(total)", Some(DiagnosticKind::CheckingPostconditionNotProven))]
-        {
+        for (properties, error) in [
+            ("", None),
+            ("executes(total)", Some(DiagnosticKind::CheckingPostconditionNotProven)),
+        ] {
             // The caller relies on the entry that the lambda checks before it returns.
             let source = format!(
                 r#"
@@ -2711,7 +2841,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
 
     #[test]
     fn constant_calls_reject_false_asserted_requirements() {
-        for (argument, error) in [("2", None), ("0", Some(DiagnosticKind::CheckingConstantCallRequirementNotProven))] {
+        for (argument, error) in [
+            ("2", None),
+            ("0", Some(DiagnosticKind::CheckingConstantCallRequirementNotProven)),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -3008,9 +3141,12 @@ func other(pos x: u32) {{ let y = f(x); }}"
         // must hold at each call in its body.
         let unproven = Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven);
 
-        for (requirement, error) in
-            [("v > 0", None), ("assert(v > 0)", None), ("v > 5", unproven), ("assert(v > 5)", unproven)]
-        {
+        for (requirement, error) in [
+            ("v > 0", None),
+            ("assert(v > 0)", None),
+            ("v > 5", unproven),
+            ("assert(v > 5)", unproven),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -3050,9 +3186,10 @@ func other(pos x: u32) {{ let y = f(x); }}"
             ("pos x: &mut i32", "x == 0", "if x == 0 { x = 1; return 1; } return 0;"),
         ];
 
-        for (cases, error) in
-            [(entry_guard, None), (changed_guard, Some(DiagnosticKind::CheckingPostconditionNotProven))]
-        {
+        for (cases, error) in [
+            (entry_guard, None),
+            (changed_guard, Some(DiagnosticKind::CheckingPostconditionNotProven)),
+        ] {
             for (parameter, guard, body) in cases {
                 let callable = format!("({parameter}) -> i32 when({guard}) {{ ensures(result == 0) }} {{ {body} }}");
 
@@ -3083,7 +3220,11 @@ func other(pos x: u32) {{ let y = f(x); }}"
                 "state.open || state.input != 0 || state.output != 0",
                 true,
             ),
-            ("!state.open && state.input == 0 && state.output == 0", "!state.open && state.input == 0", false),
+            (
+                "!state.open && state.input == 0 && state.output == 0",
+                "!state.open && state.input == 0",
+                false,
+            ),
         ] {
             let compilation = compilation(&format!(
                 r#"

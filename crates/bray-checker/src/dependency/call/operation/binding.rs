@@ -23,7 +23,9 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
         for method in methods.iter().flatten() {
             let template = super::templates::invocation_dependencies(
                 request,
-                method.callable_instance().expect("view formation retains each checked implementation callable"),
+                method
+                    .callable_instance()
+                    .expect("view formation retains each checked implementation callable"),
                 method.trait_dispatch(),
                 [],
             )
@@ -33,9 +35,13 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
         }
 
         for (method, provider) in defaults.iter().flatten() {
-            let instance = method.callable_instance().expect("view default retains its declaration context");
+            let instance = method
+                .callable_instance()
+                .expect("view default retains its declaration context");
 
-            let application = request.semantic_values().trait_application_data(requirement.trait_application());
+            let application = request
+                .semantic_values()
+                .trait_application_data(requirement.trait_application());
 
             cleanup.push(bray_symbols::DependencyRequirement::DefaultCleanup {
                 provider: bray_symbols::DefaultValueProvider::CallableParameter(*provider),
@@ -94,8 +100,14 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
                 (expression_access(storage, expression), None)
             } else {
                 (
-                    inputs.iter().find(|(root, _, _)| *root == subject.subject_root()).map(|(_, access, _)| *access),
-                    operands.iter().find(|(root, _)| *root == subject.subject_root()).map(|(_, input)| *input),
+                    inputs
+                        .iter()
+                        .find(|(root, _, _)| *root == subject.subject_root())
+                        .map(|(_, access, _)| *access),
+                    operands
+                        .iter()
+                        .find(|(root, _)| *root == subject.subject_root())
+                        .map(|(_, input)| *input),
                 )
             };
 
@@ -103,7 +115,10 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
                 return Ok(None);
             };
 
-            let mut ty = storage.access(access).expect("operation input retains its checked access").reached_type();
+            let mut ty = storage
+                .access(access)
+                .expect("operation input retains its checked access")
+                .reached_type();
 
             let mut projections = subject.projections();
 
@@ -113,10 +128,15 @@ pub(crate) fn selected_operation_contracts<C: CheckerRequestContext + ?Sized>(
                         .borrow_for_plan(input.borrow_plan(storage).expect("borrow input has a plan"))
                         .expect("checked borrow plan retains its capability");
 
-                    let referent =
-                        storage.borrow_capability(capability).expect("checked borrow retains its record").access();
+                    let referent = storage
+                        .borrow_capability(capability)
+                        .expect("checked borrow retains its record")
+                        .access();
 
-                    ty = storage.access(referent).expect("checked loan retains its referent access").reached_type();
+                    ty = storage
+                        .access(referent)
+                        .expect("checked loan retains its referent access")
+                        .reached_type();
 
                     ty = request
                         .semantic_values()

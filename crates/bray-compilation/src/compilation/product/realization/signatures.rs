@@ -193,8 +193,10 @@ impl Compilation {
             parameter_types.extend(context);
         }
 
-        let parameters =
-            receiver.into_iter().chain(parameter_types).map(|ty| CodegenParameterMapping::direct(ty, None, []));
+        let parameters = receiver
+            .into_iter()
+            .chain(parameter_types)
+            .map(|ty| CodegenParameterMapping::direct(ty, None, []));
 
         let result_type =
             self.concrete_codegen_type(signature.result(), Some(substitution), Some(instance), cancellation)?;
@@ -223,7 +225,11 @@ impl Compilation {
 
         let signature = CodegenCallableSignature::new(parameters, result, callable.abi(), callable.is_variadic());
 
-        Ok(invocation_signature(signature, template.value().invocation(), callable.execution()))
+        Ok(invocation_signature(
+            signature,
+            template.value().invocation(),
+            callable.execution(),
+        ))
     }
 
     fn destructor_input_types(
@@ -344,17 +350,18 @@ impl Compilation {
             .iter()
             .copied()
             .map(|input| {
-                self.codegen_runtime_default_input_type(input, instance, cancellation).and_then(|ty| {
-                    let borrowed = self
-                        .semantic_value_store()?
-                        .intern_type(TypeData::Borrow {
-                            kind: bray_symbols::BorrowKind::Mutable,
-                            target: ty,
-                        })
-                        .map_err(FactQueryError::SemanticValueStore)?;
+                self.codegen_runtime_default_input_type(input, instance, cancellation)
+                    .and_then(|ty| {
+                        let borrowed = self
+                            .semantic_value_store()?
+                            .intern_type(TypeData::Borrow {
+                                kind: bray_symbols::BorrowKind::Mutable,
+                                target: ty,
+                            })
+                            .map_err(FactQueryError::SemanticValueStore)?;
 
-                    Ok(CodegenParameterMapping::direct(borrowed, None, []))
-                })
+                        Ok(CodegenParameterMapping::direct(borrowed, None, []))
+                    })
             })
             .collect::<Result<Vec<_>, _>>()?;
 

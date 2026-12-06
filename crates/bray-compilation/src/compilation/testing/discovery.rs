@@ -159,7 +159,9 @@ impl Compilation {
 
         let discovery = TestDiscovery::new(
             catalog,
-            entries.into_iter().map(|(entry, function)| (entry.identity().clone(), function)),
+            entries
+                .into_iter()
+                .map(|(entry, function)| (entry.identity().clone(), function)),
         );
 
         Ok(DiagnosticResult::new(discovery, semantic.diagnostics().clone()))
@@ -202,7 +204,10 @@ mod tests {
         assert!(first.diagnostics().is_empty());
 
         assert_eq!(
-            entries.iter().map(|entry| entry.identity().declaration().name().as_str()).collect::<Vec<_>>(),
+            entries
+                .iter()
+                .map(|entry| entry.identity().declaration().name().as_str())
+                .collect::<Vec<_>>(),
             ["faster", "slower"]
         );
 
@@ -234,7 +239,11 @@ mod tests {
             TestFilter::name_contains("mm").unwrap_or_else(|| panic!("non-empty test name filter must be valid"));
 
         fn names(selection: &TestSelection) -> Vec<&str> {
-            selection.entries().iter().map(|entry| entry.identity().declaration().name().as_str()).collect()
+            selection
+                .entries()
+                .iter()
+                .map(|entry| entry.identity().declaration().name().as_str())
+                .collect()
         }
 
         let other_package = bray_symbols::PackageIdentity::try_new("other.package").expect("test package");
@@ -244,9 +253,15 @@ mod tests {
 
         let exact_filters = [
             (name.clone(), &["gamma"][..]),
-            (TestFilter::Package(catalog.product().package().clone()), &["alpha", "beta", "gamma"][..]),
+            (
+                TestFilter::Package(catalog.product().package().clone()),
+                &["alpha", "beta", "gamma"][..],
+            ),
             (TestFilter::Product(catalog.product().clone()), &["alpha", "beta", "gamma"][..]),
-            (TestFilter::Module(alpha.identity().declaration().module().clone()), &["alpha", "beta"][..]),
+            (
+                TestFilter::Module(alpha.identity().declaration().module().clone()),
+                &["alpha", "beta"][..],
+            ),
             (TestFilter::Declaration(alpha.identity().declaration().clone()), &["alpha"][..]),
             (TestFilter::Identity(alpha.identity().clone()), &["alpha"][..]),
             (TestFilter::Package(other_package), &[][..]),
@@ -261,7 +276,13 @@ mod tests {
 
         let intersection = TestSelection::from_catalog(
             catalog,
-            &TestSelectionQuery::new([name, TestFilter::Constraint(TestExecutionConstraint::Parallel)], None),
+            &TestSelectionQuery::new(
+                [
+                    name,
+                    TestFilter::Constraint(TestExecutionConstraint::Parallel),
+                ],
+                None,
+            ),
         );
 
         assert!(intersection.entries().is_empty());
@@ -313,7 +334,10 @@ mod tests {
 
         assert_eq!(discovery.value().catalog().entries()[0].identity().product(), &product,);
 
-        assert_eq!(discovery.value().catalog().entries()[0].source().package(), product.source_namespace(),);
+        assert_eq!(
+            discovery.value().catalog().entries()[0].source().package(),
+            product.source_namespace(),
+        );
     }
 
     #[test]
@@ -347,14 +371,19 @@ mod tests {
 
         assert_eq!(source_namespace(first_catalog.value()), source_namespace(other_catalog.value()));
 
-        assert_eq!(source_namespace(first_catalog.value()), source_namespace(edited_catalog.value()));
+        assert_eq!(
+            source_namespace(first_catalog.value()),
+            source_namespace(edited_catalog.value())
+        );
     }
 
     fn discovery(
         compilation: &crate::Compilation,
         product: ProductIdentity,
     ) -> Arc<bray_diagnostics::DiagnosticResult<super::TestDiscovery>> {
-        compilation.test_discovery(product).unwrap_or_else(|error| panic!("test discovery must succeed: {error:?}"))
+        compilation
+            .test_discovery(product)
+            .unwrap_or_else(|error| panic!("test discovery must succeed: {error:?}"))
     }
 
     fn product() -> ProductIdentity {

@@ -292,7 +292,13 @@ pub(super) fn infer_catch<C>(
         .first()
         .and_then(|operand| variables.get(operand))
         .copied()
-        .or_else(|| expression.blocks().first().and_then(|block| block_variables.get(block)).copied());
+        .or_else(|| {
+            expression
+                .blocks()
+                .first()
+                .and_then(|block| block_variables.get(block))
+                .copied()
+        });
 
     let Some(success) = success else {
         return;
@@ -524,9 +530,12 @@ fn add_aggregate_evidence(
         return;
     };
 
-    let recovered = operands
-        .iter()
-        .any(|operand| variables.get(operand).copied().is_none_or(|operand| inference.is_recovered(operand)));
+    let recovered = operands.iter().any(|operand| {
+        variables
+            .get(operand)
+            .copied()
+            .is_none_or(|operand| inference.is_recovered(operand))
+    });
 
     inference.add_evidence(variable, ty, expression_id);
 

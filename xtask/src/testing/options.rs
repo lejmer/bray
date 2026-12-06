@@ -123,9 +123,19 @@ mod tests {
         }
 
         let options = Options::parse(
-            ["compiler", "--profile", "ci", "--tier", "proof", "--shard", "2/4", "--timeout-seconds", "90"]
-                .map(str::to_owned)
-                .into_iter(),
+            [
+                "compiler",
+                "--profile",
+                "ci",
+                "--tier",
+                "proof",
+                "--shard",
+                "2/4",
+                "--timeout-seconds",
+                "90",
+            ]
+            .map(str::to_owned)
+            .into_iter(),
         )
         .expect("valid options");
 

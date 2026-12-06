@@ -64,7 +64,11 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let product = test_product_identity();
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
@@ -92,7 +96,9 @@ fn synchronous_i32_executable_hosts_emit_native_units() {
         )
         .unwrap_or_else(|error| panic!("release native plan must resolve: {error:?}"));
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("executable must retain its host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("executable must retain its host"));
 
     assert!(!host.requirements().requires_implementation());
     assert!(host.runtime_artifact().is_none());
@@ -266,7 +272,10 @@ fn aggregate_static_borrows_emit_valid_native_units_in_either_declaration_order(
             }
         "#;
 
-    for declarations in [format!("{guards}\n{counter}"), format!("{counter}\n{guards}")] {
+    for declarations in [
+        format!("{guards}\n{counter}"),
+        format!("{counter}\n{guards}"),
+    ] {
         let source = format!("{types}\n{declarations}\n{root}");
 
         assert_source_emits_valid_native_units(&source, crate::BuildConfiguration::Development);
@@ -336,12 +345,19 @@ fn imported_aggregate_static_borrows_emit_valid_native_units() {
         vec![crate::test_support::source_input(source, 0)],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, target.clone()),
     )
-    .with_dependency_interfaces([dependency, crate::test_support::runtime_standard_library_dependency(&target)]);
+    .with_dependency_interfaces([
+        dependency,
+        crate::test_support::runtime_standard_library_dependency(&target),
+    ]);
 
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
 
@@ -377,7 +393,8 @@ fn aggregate_static_relocation_preserves_native_export_names() {
     let ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
     assert!(
-        ir.iter().any(|artifact| { String::from_utf8_lossy(artifact).contains("@counter.unresolved =") }),
+        ir.iter()
+            .any(|artifact| { String::from_utf8_lossy(artifact).contains("@counter.unresolved =") }),
         "the explicit native export must retain its exact symbol"
     );
 }
@@ -441,7 +458,11 @@ fn imported_execution_guarantees_emit_native_units() {
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let plan = development_native_plan(&compilation).expect("fixture product must reach native planning");
 
@@ -583,8 +604,9 @@ fn compile_only_emission_preserves_specialized_cleanup_mir() {
 
     let linking = plan.link().expect("native plan must retain link inputs");
 
-    let composed =
-        crate::ProductEmissionInputs::new(&outputs).with_native_codegen(&plan).with_linking(&linker, linking);
+    let composed = crate::ProductEmissionInputs::new(&outputs)
+        .with_native_codegen(&plan)
+        .with_linking(&linker, linking);
 
     let error = compilation
         .emit_product(request.clone(), composed)
@@ -691,7 +713,11 @@ public func update(pos records: Records) -> Records
 
     let artifacts = generated_artifacts_of_kind_with_options(&backend, &plan, BackendArtifactKind::BackendIr, &options);
 
-    let ir = artifacts.iter().map(|artifact| String::from_utf8_lossy(artifact)).collect::<Vec<_>>().join("\n");
+    let ir = artifacts
+        .iter()
+        .map(|artifact| String::from_utf8_lossy(artifact))
+        .collect::<Vec<_>>()
+        .join("\n");
 
     assert!(ir.contains("= type { i32, [4 x i8],"), "{ir}");
     assert!(ir.contains("@llvm.memmove"), "{ir}");
@@ -722,9 +748,16 @@ fn constant_slice_places_emit_valid_native_units() {
 #[test]
 #[ignore = "tier:native"]
 fn predicate_complement_preserves_the_declared_integer_width() {
-    for (ty, bits) in
-        [("u8", 8), ("u16", 16), ("u32", 32), ("u64", 64), ("i8", 8), ("i16", 16), ("i32", 32), ("i64", 64)]
-    {
+    for (ty, bits) in [
+        ("u8", 8),
+        ("u16", 16),
+        ("u32", 32),
+        ("u64", 64),
+        ("i8", 8),
+        ("i16", 16),
+        ("i32", 32),
+        ("i64", 64),
+    ] {
         let source = format!(
             r#"
             module app;

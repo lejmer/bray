@@ -62,7 +62,9 @@ impl InterfaceSemantics {
             .expect("value-graph validation establishes trait application indices");
 
         if validate_symbol_kind(&application.definition(), surface)? != SymbolKind::Trait {
-            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+            return Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference,
+            ));
         }
 
         super::reference::validate_owned_parameter(&application.definition(), member, kind, surface)
@@ -76,14 +78,23 @@ impl InterfaceSemantics {
             || !self.callable_contracts.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !self.callable_signatures.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !self.generic_declarations.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self.callable_parameter_defaults.windows(2).all(|pair| pair[0].parameter < pair[1].parameter)
+            || !self
+                .callable_parameter_defaults
+                .windows(2)
+                .all(|pair| pair[0].parameter < pair[1].parameter)
             || !self
                 .predicate_definitions
                 .windows(2)
                 .all(|pair| pair[0].signature().owner() < pair[1].signature().owner())
             || !self.declared_types.windows(2).all(|pair| pair[0].owner < pair[1].owner)
-            || !self.type_representations.windows(2).all(|pair| pair[0].subject() < pair[1].subject())
-            || !self.implementations.windows(2).all(|pair| pair[0].implementation < pair[1].implementation)
+            || !self
+                .type_representations
+                .windows(2)
+                .all(|pair| pair[0].subject() < pair[1].subject())
+            || !self
+                .implementations
+                .windows(2)
+                .all(|pair| pair[0].implementation < pair[1].implementation)
             || !is_strictly_sorted(&self.coherence)
             || !self
                 .target_dependencies
@@ -93,7 +104,9 @@ impl InterfaceSemantics {
             || !self.runtime_requirements.windows(2).all(|pair| pair[0].owner < pair[1].owner)
             || !is_strictly_sorted(&self.provenance)
         {
-            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+            return Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference,
+            ));
         }
 
         Ok(())
@@ -186,13 +199,17 @@ impl InterfaceSemantics {
                         .flatten()
                         .any(|value| !value.is_power_of_two())
                 {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
 
                 if owner_kind != SymbolKind::Union
                     && (representation.union_tag_type().is_some() || !representation.union_tags().is_empty())
                 {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
 
                 for tag in representation.union_tags() {
@@ -204,7 +221,9 @@ impl InterfaceSemantics {
                             .iter()
                             .any(|relationship| relationship.member() == variant)
                     {
-                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                        return Err(crate::semantic::codec::invalid_value(
+                            crate::InterfaceValidationField::Reference,
+                        ));
                     }
                 }
 
@@ -214,10 +233,14 @@ impl InterfaceSemantics {
                     if representation.copy_dependencies().is_empty()
                         || !is_strictly_sorted(representation.copy_dependencies())
                     {
-                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                        return Err(crate::semantic::codec::invalid_value(
+                            crate::InterfaceValidationField::Reference,
+                        ));
                     }
                 } else if !representation.copy_dependencies().is_empty() {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
 
                 for dependency in representation.copy_dependencies() {
@@ -229,7 +252,9 @@ impl InterfaceSemantics {
                             .iter()
                             .any(|relationship| relationship.member() == parameter)
                     {
-                        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                        return Err(crate::semantic::codec::invalid_value(
+                            crate::InterfaceValidationField::Reference,
+                        ));
                     }
                 }
 
@@ -262,7 +287,9 @@ impl InterfaceSemantics {
             if coherence.implementations.is_empty()
                 || !coherence.implementations.windows(2).all(|pair| pair[0] < pair[1])
             {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ));
             }
         }
 
@@ -295,7 +322,9 @@ impl InterfaceSemantics {
             limits.check(InterfaceLimit::StringLength, saturating_u64(provenance.document.as_str().len()))?;
 
             if provenance.start > provenance.end {
-                return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                return Err(crate::semantic::codec::invalid_value(
+                    crate::InterfaceValidationField::Reference,
+                ));
             }
         }
 
@@ -318,10 +347,15 @@ impl InterfaceSemantics {
                     || !runtime.requirements().roles().is_empty()
                     || runtime.frames().is_empty() != runtime.requirements().frame_abi().is_none()
                 {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
 
-                for value in [runtime.requirements().target().as_str(), runtime.requirements().panic_abi().as_str()] {
+                for value in [
+                    runtime.requirements().target().as_str(),
+                    runtime.requirements().panic_abi().as_str(),
+                ] {
                     limits.check(InterfaceLimit::StringLength, saturating_u64(value.len()))?;
                 }
 
@@ -381,7 +415,9 @@ fn validate_storage_shape(
             }
         }
         DeclaredStorageShape::Structure(_) | DeclaredStorageShape::Union(_) => {
-            return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+            return Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference,
+            ));
         }
     }
 
@@ -403,7 +439,9 @@ fn validate_storage_member(
             .iter()
             .any(|relationship| relationship.member() == member_id)
     {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Reference,
+        ));
     }
 
     Ok(())
@@ -493,7 +531,10 @@ mod tests {
                 )
                 .with_values([], types, [], terms);
 
-            assert_eq!(semantics.validate_trait_member_projections(&surface).is_ok(), !wrong_owner && !wrong_kind);
+            assert_eq!(
+                semantics.validate_trait_member_projections(&surface).is_ok(),
+                !wrong_owner && !wrong_kind
+            );
         }
     }
 }

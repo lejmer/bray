@@ -131,7 +131,10 @@ fn publishing_global_addresses_keeps_unpublished_input_ownership() {
 
 #[test]
 fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee() {
-    for (after, valid) in [("_ = bits;", true), ("_ = trusted core.memory.read<u32>(bits);", false)] {
+    for (after, valid) in [
+        ("_ = bits;", true),
+        ("_ = trusted core.memory.read<u32>(bits);", false),
+    ] {
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -166,7 +169,10 @@ fn storing_address_bits_does_not_bind_destination_initialization_to_the_pointee(
 fn address_retirement_preserves_only_independent_returned_guarantees() {
     let receipt_declarations = super::fixtures::RECEIPT_DECLARATIONS;
 
-    for (after, valid) in [("observe_marker(&receipt);", true), ("observe_address(&receipt);", false)] {
+    for (after, valid) in [
+        ("observe_marker(&receipt);", true),
+        ("observe_address(&receipt);", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -307,9 +313,18 @@ fn input_postconditions_expire_only_their_address_access() {
         ),
     ] {
         for (body, valid) in [
-            (format!("let payload: u32 = 0; let returned = {call}; observe(receipt.pointer);"), true),
-            (format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"), false),
-            (format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"), true),
+            (
+                format!("let payload: u32 = 0; let returned = {call}; observe(receipt.pointer);"),
+                true,
+            ),
+            (
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe(receipt.pointer);"),
+                false,
+            ),
+            (
+                format!("let returned = {{ let payload: u32 = 0; yield {call}; }}; observe_marker(&receipt);"),
+                true,
+            ),
         ] {
             let application = compilation(&format!(
                 r#"

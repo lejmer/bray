@@ -38,8 +38,11 @@ fn resolve_owners(
     scopes: &[ValidatedScope],
     diagnostics: &mut Vec<CatalogDiagnostic>,
 ) {
-    let scope_indexes =
-        scopes.iter().enumerate().map(|(index, scope)| (Arc::clone(&scope.key), index)).collect::<BTreeMap<_, _>>();
+    let scope_indexes = scopes
+        .iter()
+        .enumerate()
+        .map(|(index, scope)| (Arc::clone(&scope.key), index))
+        .collect::<BTreeMap<_, _>>();
 
     let declaration_indexes = declarations
         .iter()
@@ -63,7 +66,10 @@ fn resolve_owners(
                     None
                 }
             },
-            None => scope_indexes.get(&declaration.scope_key).copied().map(ValidatedDeclarationOwner::Scope),
+            None => scope_indexes
+                .get(&declaration.scope_key)
+                .copied()
+                .map(ValidatedDeclarationOwner::Scope),
         };
     }
 }
@@ -206,8 +212,10 @@ fn validate_context(
             CatalogSurfaceContext::Declaration(kind) => Some(kind),
         };
 
-        diagnostics
-            .push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::InvalidDeclarationContext { owner, child }));
+        diagnostics.push(CatalogDiagnostic::new(
+            anchor,
+            CatalogDiagnosticKind::InvalidDeclarationContext { owner, child },
+        ));
     }
 }
 

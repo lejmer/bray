@@ -323,7 +323,12 @@ fn instance_symbol(
         panic!("test binary symbol name must be valid");
     };
 
-    CodegenSymbolMapping::new(key, name, linkage, CodegenCallableSignature::new([], result, CallableAbi::Bray, false))
+    CodegenSymbolMapping::new(
+        key,
+        name,
+        linkage,
+        CodegenCallableSignature::new([], result, CallableAbi::Bray, false),
+    )
 }
 
 struct NeverCancelled;
@@ -385,7 +390,11 @@ pub fn codegen_backend_capabilities() -> BackendCapabilities {
 
     BackendCapabilities::new(
         revision,
-        [bray_symbols::ProductKind::Executable, bray_symbols::ProductKind::Library, bray_symbols::ProductKind::Test],
+        [
+            bray_symbols::ProductKind::Executable,
+            bray_symbols::ProductKind::Library,
+            bray_symbols::ProductKind::Test,
+        ],
         BackendTargetCapabilities::new([BackendTargetConfiguration::new(
             target.machine().clone(),
             target.relocation_model(),
@@ -393,8 +402,16 @@ pub fn codegen_backend_capabilities() -> BackendCapabilities {
         )]),
         BackendRuntimeCapabilities::new([EXECUTION_ABI_VERSION], true, true),
         BackendOptimizationCapabilities::new(
-            [OptimizationLevel::None, OptimizationLevel::Basic, OptimizationLevel::Full],
-            [SizePreference::None, SizePreference::Size, SizePreference::MinimumSize],
+            [
+                OptimizationLevel::None,
+                OptimizationLevel::Basic,
+                OptimizationLevel::Full,
+            ],
+            [
+                SizePreference::None,
+                SizePreference::Size,
+                SizePreference::MinimumSize,
+            ],
         ),
         BackendOutputCapabilities::new(
             [
@@ -405,7 +422,11 @@ pub fn codegen_backend_capabilities() -> BackendCapabilities {
                 BackendArtifactKind::ExecutableModule,
                 BackendArtifactKind::DebugCompanion,
             ],
-            [DebugInformationMode::None, DebugInformationMode::LineTables, DebugInformationMode::Full],
+            [
+                DebugInformationMode::None,
+                DebugInformationMode::LineTables,
+                DebugInformationMode::Full,
+            ],
             [
                 DebugInformationOutputMode::Omit,
                 DebugInformationOutputMode::Embedded,
@@ -416,7 +437,10 @@ pub fn codegen_backend_capabilities() -> BackendCapabilities {
                 crate::AssemblySyntaxKind::Intel,
                 crate::AssemblySyntaxKind::Att,
             ],
-            [crate::BackendBitcodeSemantics::Plain, crate::BackendBitcodeSemantics::ThinLto],
+            [
+                crate::BackendBitcodeSemantics::Plain,
+                crate::BackendBitcodeSemantics::ThinLto,
+            ],
         ),
         ReproducibilityLevel::ByteForByte,
     )
@@ -460,7 +484,13 @@ fn target_contract() -> TargetContract {
         panic!("test panic ABI identity must be valid");
     };
 
-    TargetContract::new(target_data_layout(), target_abi(), panic_abi, target_symbols(), target_compatibility())
+    TargetContract::new(
+        target_data_layout(),
+        target_abi(),
+        panic_abi,
+        target_symbols(),
+        target_compatibility(),
+    )
 }
 
 fn target_data_layout() -> TargetDataLayout {
@@ -469,8 +499,10 @@ fn target_data_layout() -> TargetDataLayout {
     let aggregate_alignment = NonZeroU32::new(8).unwrap_or(NonZeroU32::MIN);
     let integer_width = NonZeroU16::new(32).unwrap_or(NonZeroU16::MIN);
 
-    let scalar_inputs =
-        [(TargetScalarKind::Boolean, byte, byte), (TargetScalarKind::Integer(integer_width), four_bytes, four_bytes)];
+    let scalar_inputs = [
+        (TargetScalarKind::Boolean, byte, byte),
+        (TargetScalarKind::Integer(integer_width), four_bytes, four_bytes),
+    ];
 
     let scalars = scalar_inputs.into_iter().map(|(kind, size, alignment)| {
         let Ok(layout) = TargetScalarLayout::try_new(kind, size, alignment) else {
@@ -494,7 +526,11 @@ fn target_data_layout() -> TargetDataLayout {
 }
 
 fn target_abi() -> TargetAbi {
-    let conventions = [(CallableAbi::Bray, "bray-x86_64"), (CallableAbi::C, "sysv64"), (CallableAbi::System, "sysv64")];
+    let conventions = [
+        (CallableAbi::Bray, "bray-x86_64"),
+        (CallableAbi::C, "sysv64"),
+        (CallableAbi::System, "sysv64"),
+    ];
 
     let mappings = conventions.into_iter().map(|(abi, name)| {
         let Some(convention) = TargetCallingConvention::try_new(name) else {

@@ -88,19 +88,49 @@ fn foreign_abi_uses_the_native_aggregate_passing_contract() {
     let linux = CodegenTarget::for_native(NativeTarget::X86_64LinuxGnu);
     let aarch64 = CodegenTarget::for_native(NativeTarget::Aarch64LinuxGnu);
 
-    assert!(indirect_abi_value(CallableAbi::C, &aggregate, sixteen_bytes, &windows, &mappings,));
+    assert!(indirect_abi_value(
+        CallableAbi::C,
+        &aggregate,
+        sixteen_bytes,
+        &windows,
+        &mappings,
+    ));
 
-    assert!(!indirect_abi_value(CallableAbi::C, &aggregate, sixteen_bytes, &linux, &mappings,));
+    assert!(!indirect_abi_value(
+        CallableAbi::C,
+        &aggregate,
+        sixteen_bytes,
+        &linux,
+        &mappings,
+    ));
 
-    assert!(!indirect_abi_value(CallableAbi::Bray, &aggregate, sixteen_bytes, &windows, &mappings,));
+    assert!(!indirect_abi_value(
+        CallableAbi::Bray,
+        &aggregate,
+        sixteen_bytes,
+        &windows,
+        &mappings,
+    ));
 
-    assert_eq!(indirect_parameter_kind(CallableAbi::C, &windows), CodegenIndirectParameterKind::Reference);
+    assert_eq!(
+        indirect_parameter_kind(CallableAbi::C, &windows),
+        CodegenIndirectParameterKind::Reference
+    );
 
-    assert_eq!(indirect_parameter_kind(CallableAbi::C, &linux), CodegenIndirectParameterKind::ByValue);
+    assert_eq!(
+        indirect_parameter_kind(CallableAbi::C, &linux),
+        CodegenIndirectParameterKind::ByValue
+    );
 
-    assert_eq!(indirect_parameter_kind(CallableAbi::C, &aarch64), CodegenIndirectParameterKind::Reference);
+    assert_eq!(
+        indirect_parameter_kind(CallableAbi::C, &aarch64),
+        CodegenIndirectParameterKind::Reference
+    );
 
-    assert_eq!(indirect_parameter_kind(CallableAbi::Bray, &windows), CodegenIndirectParameterKind::ByValue);
+    assert_eq!(
+        indirect_parameter_kind(CallableAbi::Bray, &windows),
+        CodegenIndirectParameterKind::ByValue
+    );
 }
 
 #[test]
@@ -132,7 +162,11 @@ fn aarch64_foreign_abi_passes_homogeneous_float_aggregates_directly() {
 
     let aggregate_layout = TargetValueLayout::new(24, alignment, TargetLayoutContract::Default);
 
-    for native in [NativeTarget::Aarch64LinuxGnu, NativeTarget::Aarch64WindowsMsvc, NativeTarget::Aarch64MacOs] {
+    for native in [
+        NativeTarget::Aarch64LinuxGnu,
+        NativeTarget::Aarch64WindowsMsvc,
+        NativeTarget::Aarch64MacOs,
+    ] {
         assert!(!indirect_abi_value(
             CallableAbi::C,
             &aggregate,

@@ -79,7 +79,9 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?
                 .expect("imported native declaration must retain its symbol key");
 
-            let package = key.package_identity().expect("imported native declaration must retain its package identity");
+            let package = key
+                .package_identity()
+                .expect("imported native declaration must retain its package identity");
 
             for link in boundary.links() {
                 if seen.insert(link.clone()) {
@@ -134,8 +136,15 @@ impl Compilation {
         let mut native_roots = Vec::new();
         let mut definitions = BTreeMap::new();
 
-        for key in graph.instances().iter().map(bray_codegen::CodegenInstance::key).chain(graph.external_instances()) {
-            let realization = reachability.instance(key).expect("reachable callable must have a concrete realization");
+        for key in graph
+            .instances()
+            .iter()
+            .map(bray_codegen::CodegenInstance::key)
+            .chain(graph.external_instances())
+        {
+            let realization = reachability
+                .instance(key)
+                .expect("reachable callable must have a concrete realization");
 
             let (name, linkage, native_entry) = match graph.instance(key) {
                 Some(instance) => self.codegen_emitted_symbol_boundary(
@@ -212,10 +221,11 @@ impl Compilation {
             }
         }
 
-        for reference in
-            graph.instances().iter().flat_map(|instance| instance.mir().storages()).filter_map(|storage| match storage
-                .kind()
-            {
+        for reference in graph
+            .instances()
+            .iter()
+            .flat_map(|instance| instance.mir().storages())
+            .filter_map(|storage| match storage.kind() {
                 bray_ir::MirStorageKind::NativeStatic(reference) => Some(reference),
                 _ => None,
             })
@@ -223,7 +233,11 @@ impl Compilation {
             let contract = self.native_static_contract(reference, cancellation)?;
 
             let name = BinarySymbolName::try_new(
-                contract.symbol.identity().name().expect("checked native static must have a named symbol"),
+                contract
+                    .symbol
+                    .identity()
+                    .name()
+                    .expect("checked native static must have a named symbol"),
             )
             .expect("checked native static must have a valid symbol name");
 
@@ -273,7 +287,12 @@ impl Compilation {
 
         let selected = libraries.select(native_roots, provided, [], runtime, &native_links)?;
 
-        demands.extend(libraries.runtime_roles(&selected).into_iter().map(NativeDemand::native_runtime_role));
+        demands.extend(
+            libraries
+                .runtime_roles(&selected)
+                .into_iter()
+                .map(NativeDemand::native_runtime_role),
+        );
 
         Ok((demands, selected))
     }
@@ -312,19 +331,33 @@ impl Compilation {
 
         let key = (options, bitcode);
 
-        if let Some(cached) = self.state.native_libraries.lock().expect("native library cache mutex poisoned").get(&key)
+        if let Some(cached) = self
+            .state
+            .native_libraries
+            .lock()
+            .expect("native library cache mutex poisoned")
+            .get(&key)
         {
             return Ok(Arc::clone(cached));
         }
 
         let configuration = self.package_implementation_configuration(None).map_err(FactQueryError::from)?;
 
-        let expected =
-            self.state.codegen.as_ref().map(|backend| backend.selected().toolchain_revision()).filter(|_| bitcode);
+        let expected = self
+            .state
+            .codegen
+            .as_ref()
+            .map(|backend| backend.selected().toolchain_revision())
+            .filter(|_| bitcode);
 
         let mut packages: BTreeMap<
             _,
-            (NativeUnitKind, PackageArtifactInput, PackageImplementationArtifact, NativeArtifactIndex),
+            (
+                NativeUnitKind,
+                PackageArtifactInput,
+                PackageImplementationArtifact,
+                NativeArtifactIndex,
+            ),
         > = BTreeMap::new();
 
         let mut seen = BTreeSet::new();
@@ -400,8 +433,9 @@ impl Compilation {
                 artifact
             };
 
-            let Some((rank, index)) =
-                artifact.native_representation(expected).map_err(|error| native_package_error(input.path(), error))?
+            let Some((rank, index)) = artifact
+                .native_representation(expected)
+                .map_err(|error| native_package_error(input.path(), error))?
             else {
                 continue;
             };
@@ -446,7 +480,9 @@ impl Compilation {
 
 impl NativeLibraries {
     pub(super) fn contains(&self, package: &bray_package_interface::PackageInterfaceIdentity) -> bool {
-        self.artifacts.binary_search_by(|(_, artifact)| artifact.identity().interface().cmp(package)).is_ok()
+        self.artifacts
+            .binary_search_by(|(_, artifact)| artifact.identity().interface().cmp(package))
+            .is_ok()
     }
 
     pub(super) fn select(
@@ -459,13 +495,20 @@ impl NativeLibraries {
     ) -> Result<bray_native_artifact::NativeUnitSelection, NativeProductPlanningError> {
         let resolver = runtime.map(|runtime| {
             // Shared summaries retain the identity of every independent producer.
-            NativeUnitResolver::new(self.resolver.artifacts().iter().cloned().chain([runtime.native_index().clone()]))
+            NativeUnitResolver::new(
+                self.resolver
+                    .artifacts()
+                    .iter()
+                    .cloned()
+                    .chain([runtime.native_index().clone()]),
+            )
         });
 
         let resolver = resolver.as_ref().unwrap_or(&self.resolver);
 
-        let demands =
-            demands.into_iter().chain(runtime.into_iter().flat_map(|runtime| runtime.native_demands().iter().cloned()));
+        let demands = demands
+            .into_iter()
+            .chain(runtime.into_iter().flat_map(|runtime| runtime.native_demands().iter().cloned()));
 
         let provided = provided.into_iter().chain(runtime.into_iter().flat_map(|runtime| {
             super::link::runtime_platform_services(Some(runtime)).filter_map(|role| {
@@ -608,8 +651,12 @@ impl NativeLibraries {
 pub(super) fn native_package_error(path: &Path, error: PackageNativeArtifactError) -> NativeProductPlanningError {
     package_diagnostic(
         path,
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure())),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceValidationFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure())),
     )
 }
 
@@ -617,16 +664,20 @@ pub(super) fn native_package_error(path: &Path, error: PackageNativeArtifactErro
 pub(super) fn runtime_payload_error(error: &bray_runtime_interface::RuntimePayloadError) -> NativeProductPlanningError {
     NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
         DiagnosticBag::single(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::RuntimeArtifactMetadataInvalid, SeverityKind::Error)
-                .with_note(bray_diagnostics::DiagnosticNote::new(
-                    bray_diagnostics::DiagnosticNoteKind::RuntimeArtifactMustBeUsable,
-                ))
-                .with_arg(DiagnosticArg::artifact_path(&error.path))
-                .with_arg(DiagnosticArg::runtime_artifact_problem(
-                    bray_diagnostics::DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(
-                        crate::diagnostic_native_artifact_cause(&error.source),
-                    ),
-                )),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::RuntimeArtifactMetadataInvalid,
+                SeverityKind::Error,
+            )
+            .with_note(bray_diagnostics::DiagnosticNote::new(
+                bray_diagnostics::DiagnosticNoteKind::RuntimeArtifactMustBeUsable,
+            ))
+            .with_arg(DiagnosticArg::artifact_path(&error.path))
+            .with_arg(DiagnosticArg::runtime_artifact_problem(
+                bray_diagnostics::DiagnosticRuntimeArtifactProblem::InvalidNativeArtifact(
+                    crate::diagnostic_native_artifact_cause(&error.source),
+                ),
+            )),
         ),
     ))
 }
@@ -634,7 +685,9 @@ pub(super) fn runtime_payload_error(error: &bray_runtime_interface::RuntimePaylo
 fn package_diagnostic(path: &Path, diagnostic: Diagnostic) -> NativeProductPlanningError {
     NativeProductPlanningError::Codegen(crate::compilation::CodegenPreparationError::Diagnostics(
         DiagnosticBag::single(
-            diagnostic.with_arg(DiagnosticArg::file_path(path)).with_arg(DiagnosticArg::artifact_path(path)),
+            diagnostic
+                .with_arg(DiagnosticArg::file_path(path))
+                .with_arg(DiagnosticArg::artifact_path(path)),
         ),
     ))
 }

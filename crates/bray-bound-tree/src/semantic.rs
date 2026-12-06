@@ -204,7 +204,13 @@ impl CheckedBodySemantics {
             SemanticSnapshotInputKind::Asynchronous,
         )?;
 
-        require_semantic_identity(unit, kind, behavior.unit(), behavior.kind(), SemanticSnapshotInputKind::Behavior)?;
+        require_semantic_identity(
+            unit,
+            kind,
+            behavior.unit(),
+            behavior.kind(),
+            SemanticSnapshotInputKind::Behavior,
+        )?;
 
         Ok(Self {
             liveness,

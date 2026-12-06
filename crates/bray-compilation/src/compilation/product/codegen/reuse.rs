@@ -93,8 +93,10 @@ impl Compilation {
 
         let skeleton = self.imported_symbol_skeleton_result_with_cancellation(cancellation)?;
 
-        let Some(address) =
-            skeleton.value().as_ref().and_then(|skeleton| skeleton.imported_semantic_address(imported.owner()))
+        let Some(address) = skeleton
+            .value()
+            .as_ref()
+            .and_then(|skeleton| skeleton.imported_semantic_address(imported.owner()))
         else {
             return Ok(None);
         };
@@ -149,8 +151,9 @@ impl Compilation {
             ))
         };
 
-        let Some(binding) =
-            implementation.native_binding(address.symbol(), &specialization, options).map_err(native_failure)?
+        let Some(binding) = implementation
+            .native_binding(address.symbol(), &specialization, options)
+            .map_err(native_failure)?
         else {
             return Ok(None);
         };
@@ -169,10 +172,9 @@ impl Compilation {
             );
 
             if index.producer() != expected {
-                return Err(native_failure(PackageNativeArtifactError::Index(NativeIndexError::WrongProducer {
-                    expected,
-                    actual: index.producer(),
-                })));
+                return Err(native_failure(PackageNativeArtifactError::Index(
+                    NativeIndexError::WrongProducer { expected, actual: index.producer() },
+                )));
             }
         }
 

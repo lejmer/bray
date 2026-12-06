@@ -1,16 +1,36 @@
 use super::super::workspace::RustWorkspace;
 
-const SYNTAX: &[&str] = &["bray-source", "bray-syntax", "bray-parser", "bray-declarations"];
+const SYNTAX: &[&str] = &[
+    "bray-source",
+    "bray-syntax",
+    "bray-parser",
+    "bray-declarations",
+];
 
-const SEMANTIC: &[&str] = &["bray-symbols", "bray-binder", "bray-bound-tree", "bray-checker"];
+const SEMANTIC: &[&str] = &[
+    "bray-symbols",
+    "bray-binder",
+    "bray-bound-tree",
+    "bray-checker",
+];
 
 const SEMANTIC_PHASES: &[&str] = &["bray-binder", "bray-bound-tree", "bray-checker"];
 const LOWERING: &[&str] = &["bray-lowering", "bray-ir"];
 
-const BACKEND: &[&str] = &["bray-codegen", "bray-codegen-llvm", "bray-emitter", "bray-linker"];
+const BACKEND: &[&str] = &[
+    "bray-codegen",
+    "bray-codegen-llvm",
+    "bray-emitter",
+    "bray-linker",
+];
 
 const LLVM_BACKEND: &[&str] = &["bray-codegen-llvm", "inkwell"];
-const ORCHESTRATION: &[&str] = &["bray-compilation", "bray-tooling", "bray-driver", "bray-lsp"];
+const ORCHESTRATION: &[&str] = &[
+    "bray-compilation",
+    "bray-tooling",
+    "bray-driver",
+    "bray-lsp",
+];
 
 /// One production dependency rule for the package in a workspace directory.
 #[derive(Clone, Copy, Debug)]
@@ -35,18 +55,41 @@ enum Rule {
 /// Development dependencies are outside these boundaries, so tests may use any fixture.
 const BOUNDARIES: &[(&str, Rule)] = &[
     // Syntax-level crates produce and aggregate syntax without semantic, lowering, or backend knowledge.
-    ("crates/bray-syntax", Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION])),
-    ("crates/bray-parser", Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION])),
-    ("crates/bray-declarations", Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION])),
+    (
+        "crates/bray-syntax",
+        Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION]),
+    ),
+    (
+        "crates/bray-parser",
+        Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION]),
+    ),
+    (
+        "crates/bray-declarations",
+        Rule::Forbid(&[SEMANTIC, LOWERING, BACKEND, ORCHESTRATION]),
+    ),
     // Binding resolves names before checking, and checking finishes before lowering.
-    ("crates/bray-binder", Rule::Forbid(&[&["bray-checker"], LOWERING, BACKEND, ORCHESTRATION])),
+    (
+        "crates/bray-binder",
+        Rule::Forbid(&[&["bray-checker"], LOWERING, BACKEND, ORCHESTRATION]),
+    ),
     ("crates/bray-checker", Rule::Forbid(&[LOWERING, BACKEND, ORCHESTRATION])),
     // Code generation consumes MIR, and only the composition root selects the LLVM backend.
-    ("crates/bray-codegen", Rule::Forbid(&[SEMANTIC_PHASES, &["bray-lowering"], ORCHESTRATION, LLVM_BACKEND])),
+    (
+        "crates/bray-codegen",
+        Rule::Forbid(&[
+            SEMANTIC_PHASES,
+            &["bray-lowering"],
+            ORCHESTRATION,
+            LLVM_BACKEND,
+        ]),
+    ),
     ("crates/bray-codegen", Rule::Require("bray-ir")),
     ("crates/bray-compilation", Rule::Forbid(&[LLVM_BACKEND])),
     // The emitter receives backend artifacts and the linker receives typed link plans.
-    ("crates/bray-emitter", Rule::Forbid(&[SYNTAX, SEMANTIC_PHASES, LOWERING, ORCHESTRATION])),
+    (
+        "crates/bray-emitter",
+        Rule::Forbid(&[SYNTAX, SEMANTIC_PHASES, LOWERING, ORCHESTRATION]),
+    ),
     (
         "crates/bray-linker",
         Rule::Forbid(&[
@@ -59,7 +102,15 @@ const BOUNDARIES: &[(&str, Rule)] = &[
     ),
     // Command packages reach the compiler only through their owned driver.
     ("crates/bray", Rule::Require("bray-tooling")),
-    ("crates/bray", Rule::Forbid(&[&["bray-compilation", "bray-formatter", "bray-lsp", "bray-driver"]])),
+    (
+        "crates/bray",
+        Rule::Forbid(&[&[
+            "bray-compilation",
+            "bray-formatter",
+            "bray-lsp",
+            "bray-driver",
+        ]]),
+    ),
     ("crates/brayc", Rule::Require("bray-driver")),
     ("crates/brayc", Rule::Forbid(&[&["bray-tooling"]])),
     ("crates/brayfmt", Rule::Require("bray-formatter")),
@@ -119,25 +170,32 @@ fn require_boundary(workspace: &RustWorkspace, directory: &str, rule: Rule) -> R
         Rule::CompilerCratesOnly(allowed) => {
             let closure = metadata.production_closure(allowed);
 
-            package.production().find(|name| metadata.is_compiler_crate(name) && !closure.contains(*name)).map(|name| {
-                format!(
-                    "{directory} may depend only on {} and their dependencies among compiler crates, found {name}",
-                    allowed.join(" and ")
-                )
-            })
+            package
+                .production()
+                .find(|name| metadata.is_compiler_crate(name) && !closure.contains(*name))
+                .map(|name| {
+                    format!(
+                        "{directory} may depend only on {} and their dependencies among compiler crates, found {name}",
+                        allowed.join(" and ")
+                    )
+                })
         }
         Rule::NoWorkspacePackages => package
             .production()
             .find(|name| metadata.is_workspace_package(name))
             .map(|name| format!("{directory} must not depend on workspace package {name}")),
-        Rule::NoDependencies => {
-            package.production().next().map(|name| format!("{directory} must have no dependencies, found {name}"))
-        }
+        Rule::NoDependencies => package
+            .production()
+            .next()
+            .map(|name| format!("{directory} must have no dependencies, found {name}")),
         Rule::OnlyDependents(allowed) => metadata
             .production_dependents(package.name())
             .find(|dependent| !allowed.contains(dependent))
             .map(|dependent| {
-                format!("{directory} may be a production dependency only of {}, found {dependent}", allowed.join(", "))
+                format!(
+                    "{directory} may be a production dependency only of {}, found {dependent}",
+                    allowed.join(", ")
+                )
             }),
     };
 
@@ -231,7 +289,11 @@ mod tests {
     }
 
     fn assert_forbidden_dependency(package: &str, forbidden: &str) {
-        assert_forbidden(package, forbidden, &format!("{} must not depend on {forbidden}", directory(package)));
+        assert_forbidden(
+            package,
+            forbidden,
+            &format!("{} must not depend on {forbidden}", directory(package)),
+        );
     }
 
     #[test]
@@ -263,7 +325,12 @@ mod tests {
 
     #[test]
     fn checker_rejects_lowering_and_code_generation_dependencies() {
-        for forbidden in ["bray-lowering", "bray-ir", "bray-codegen", "bray-codegen-llvm"] {
+        for forbidden in [
+            "bray-lowering",
+            "bray-ir",
+            "bray-codegen",
+            "bray-codegen-llvm",
+        ] {
             assert_forbidden_dependency("bray-checker", forbidden);
         }
     }
@@ -293,7 +360,10 @@ mod tests {
             );
         }
 
-        assert_eq!(audit_fixture(&[("bray-codegen", "[dependencies]\nmir.workspace = true")]), Ok(()));
+        assert_eq!(
+            audit_fixture(&[("bray-codegen", "[dependencies]\nmir.workspace = true")]),
+            Ok(())
+        );
     }
 
     #[test]
@@ -403,7 +473,11 @@ mod tests {
     #[test]
     fn dependency_free_crates_reject_any_production_dependency() {
         for package in ["bray-runtime-abi", "bray-mir-construction"] {
-            assert_forbidden(package, "serde", &format!("crates/{package} must have no dependencies, found serde"));
+            assert_forbidden(
+                package,
+                "serde",
+                &format!("crates/{package} must have no dependencies, found serde"),
+            );
         }
     }
 
@@ -419,7 +493,11 @@ mod tests {
 
         assert_eq!(fixture("[dev-dependencies]\nbray-mir-construction = '1'"), Ok(()));
 
-        for section in ["dependencies", "build-dependencies", "target.'cfg(windows)'.dependencies"] {
+        for section in [
+            "dependencies",
+            "build-dependencies",
+            "target.'cfg(windows)'.dependencies",
+        ] {
             assert_eq!(
                 fixture(&format!(
                     "[{section}.renamed]\npackage = \"bray-mir-construction\"\nversion = \"1\""

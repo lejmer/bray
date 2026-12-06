@@ -168,7 +168,11 @@ fn repeated_arrays_preserve_copyable_sources_and_borrow_dependencies() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -288,7 +292,11 @@ fn repeated_arrays_check_and_infer_constant_counts_in_their_lexical_context() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -338,7 +346,11 @@ fn repeated_array_construction_inputs_receive_element_context_before_count_facts
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -461,7 +473,11 @@ fn repeated_arrays_initialize_checked_constant_templates() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -478,7 +494,10 @@ fn repeated_arrays_reject_invalid_count_types_and_representations() {
         "#
         ));
 
-        assert!(compilation.check_diagnostics().has_errors(), "invalid count {count} must be rejected");
+        assert!(
+            compilation.check_diagnostics().has_errors(),
+            "invalid count {count} must be rejected"
+        );
     }
 }
 
@@ -496,7 +515,10 @@ fn repeated_arrays_preserve_recovery_for_incomplete_counts() {
         "#
         ));
 
-        assert!(compilation.check_diagnostics().has_errors(), "{expression} must retain its source error");
+        assert!(
+            compilation.check_diagnostics().has_errors(),
+            "{expression} must retain its source error"
+        );
     }
 }
 
@@ -526,7 +548,11 @@ fn repeated_arrays_do_not_execute_count_calls_in_the_runtime_contract() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -623,7 +649,11 @@ fn repeated_arrays_check_inline_pattern_counts() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{count}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{count}: {:#?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -663,7 +693,11 @@ fn repeated_arrays_check_patterns_in_local_constant_dependencies() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -698,5 +732,9 @@ fn repeated_arrays_check_patterns_in_named_counts_and_type_extents() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }

@@ -64,15 +64,18 @@ pub struct LoweringInput<'unit> {
 
 impl<'unit> LoweringInput<'unit> {
     pub(crate) fn observed_generator(&self, expression: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.generator_observations.and_then(|observations| observations.producer(expression))
+        self.generator_observations
+            .and_then(|observations| observations.producer(expression))
     }
 
     pub(crate) fn observed_generator_fold(&self, expression: BoundExpressionId) -> Option<BoundExpressionId> {
-        self.generator_observations.and_then(|observations| observations.fold(expression))
+        self.generator_observations
+            .and_then(|observations| observations.fold(expression))
     }
 
     pub(crate) fn elides_generator_storage(&self, access: StorageAccessId) -> bool {
-        self.generator_observations.is_some_and(|observations| observations.eliminates(self.storage, access))
+        self.generator_observations
+            .is_some_and(|observations| observations.eliminates(self.storage, access))
     }
 
     pub(crate) fn declaration_preconditions(
@@ -146,7 +149,11 @@ impl<'unit> LoweringInput<'unit> {
 
         assert_input_owner(unit, "body behavior", body_behavior.unit(), body_behavior.kind());
 
-        assert!(requires_mir(unit.key()), "lowering input received a compile-time-only unit {:?}", unit.key());
+        assert!(
+            requires_mir(unit.key()),
+            "lowering input received a compile-time-only unit {:?}",
+            unit.key()
+        );
 
         assert_eq!(
             literal_values.target_integer_width_bits(),
@@ -166,7 +173,11 @@ impl<'unit> LoweringInput<'unit> {
             .filter(|access| {
                 !generator_observations.is_some_and(|observations| observations.eliminates(storage, *access))
             })
-            .map(|access| storage.root_identity(access).expect("scheduled scope cleanup retains its storage root"))
+            .map(|access| {
+                storage
+                    .root_identity(access)
+                    .expect("scheduled scope cleanup retains its storage root")
+            })
             .collect();
 
         Self {
@@ -272,7 +283,8 @@ impl<'unit> LoweringInput<'unit> {
     }
 
     pub(crate) fn finalizer_is_complete(&self, node: AnyBoundNodeId, access: StorageAccessId) -> bool {
-        self.completed.contains(&bray_bound_tree::CompletedFinalizer::Storage { exit: node, access })
+        self.completed
+            .contains(&bray_bound_tree::CompletedFinalizer::Storage { exit: node, access })
     }
 
     pub(crate) fn type_finalizer_is_complete(&self, ty: bray_symbols::TypeId) -> bool {
@@ -382,7 +394,9 @@ impl<'unit> LoweringInput<'unit> {
                     return None;
                 }
 
-                self.storage.root_identity(decision.access()).and_then(|identity| self.storage.root_access(identity))
+                self.storage
+                    .root_identity(decision.access())
+                    .and_then(|identity| self.storage.root_access(identity))
             }))
             .filter(|access| !self.elides_generator_storage(*access))
     }
@@ -392,7 +406,9 @@ impl<'unit> LoweringInput<'unit> {
         &self,
         identity: StorageIdentityId,
     ) -> Option<&'unit [bray_bound_tree::StorageCleanupPart]> {
-        self.async_analysis.storage_requirement(identity).and_then(bray_bound_tree::AsyncStorageRequirement::parts)
+        self.async_analysis
+            .storage_requirement(identity)
+            .and_then(bray_bound_tree::AsyncStorageRequirement::parts)
     }
 
     pub(crate) fn cleanup_type(&self, ty: bray_symbols::TypeId) -> Option<&bray_bound_tree::StorageCleanupType> {
@@ -457,7 +473,9 @@ impl<'unit> LoweringInput<'unit> {
         &self,
         declaration: bray_symbols::CallableDefinitionId,
     ) -> Option<bray_runtime_interface::RuntimeAbiRole> {
-        self.runtime_calls.iter().find_map(|(candidate, role)| (*candidate == declaration).then_some(*role))
+        self.runtime_calls
+            .iter()
+            .find_map(|(candidate, role)| (*candidate == declaration).then_some(*role))
     }
 
     /// Adds declarations whose source references produce provider-owned native addresses.
@@ -503,9 +521,17 @@ impl<'unit> LoweringInput<'unit> {
 }
 
 fn assert_input_owner(unit: &BoundUnit, input_name: &str, actual_unit: BoundUnitId, actual_kind: BoundUnitKind) {
-    assert_eq!(actual_unit, unit.unit(), "checked {input_name} belongs to a different bound unit");
+    assert_eq!(
+        actual_unit,
+        unit.unit(),
+        "checked {input_name} belongs to a different bound unit"
+    );
 
-    assert_eq!(actual_kind, unit.key().kind(), "checked {input_name} belongs to a different bound-unit category");
+    assert_eq!(
+        actual_kind,
+        unit.key().kind(),
+        "checked {input_name} belongs to a different bound-unit category"
+    );
 }
 
 #[cfg(test)]
@@ -552,7 +578,10 @@ mod tests {
         assert!(std::ptr::eq(input.body_behavior(), &analysis.behavior));
         assert!(std::ptr::eq(input.semantic_values(), &analysis.values));
 
-        assert!(std::ptr::eq(input.available_compiler_known_symbols(), available_compiler_known_symbols()));
+        assert!(std::ptr::eq(
+            input.available_compiler_known_symbols(),
+            available_compiler_known_symbols()
+        ));
     }
 
     #[test]
@@ -570,10 +599,15 @@ mod tests {
         let expression = expression.expect("fixture source must contain the selected expression");
         let mut analysis = empty_expression_inputs(&unit);
 
-        let first_type = analysis.values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let first_type = analysis
+            .values
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
-        let second_type =
-            analysis.values.intern_type(TypeData::Nullable(first_type)).expect("fixture type must be interned");
+        let second_type = analysis
+            .values
+            .intern_type(TypeData::Nullable(first_type))
+            .expect("fixture type must be interned");
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
         let mut identities = Vec::new();
@@ -587,7 +621,9 @@ mod tests {
                 })
                 .expect("fixture identity must fit its identity space");
 
-            storage.set_identity_type(identity, ty).expect("fixture `set_identity_type` call must succeed");
+            storage
+                .set_identity_type(identity, ty)
+                .expect("fixture `set_identity_type` call must succeed");
 
             identities.push(identity);
         }
@@ -606,7 +642,10 @@ mod tests {
 
         assert_eq!(input.temporary_storage(expression, second_type), Some(identities[2]));
 
-        assert!(std::sync::Arc::ptr_eq(&input.temporary_storage, &input.clone().temporary_storage));
+        assert!(std::sync::Arc::ptr_eq(
+            &input.temporary_storage,
+            &input.clone().temporary_storage
+        ));
     }
 
     #[test]
@@ -627,7 +666,10 @@ mod tests {
         let kind = unit.key().kind();
         let mut analysis = empty_expression_inputs(&unit);
 
-        let ty = analysis.values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let ty = analysis
+            .values
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), kind);
 
@@ -740,7 +782,13 @@ mod tests {
             [],
             [],
             [],
-            [StorageExitDecision::new(scope.into(), exit, Default::default(), [], false)],
+            [StorageExitDecision::new(
+                scope.into(),
+                exit,
+                Default::default(),
+                [],
+                false,
+            )],
             false,
         )
         .unwrap_or_else(|error| panic!("storage exit must build: {error:?}"));
@@ -754,11 +802,17 @@ mod tests {
 
         let input = lowering_input(&unit, &control_flow, (&analysis).into());
 
-        assert_eq!(input.scope_cleanup_status(scope.into(), exit), ScopeExitCleanupStatus::NoCleanup);
+        assert_eq!(
+            input.scope_cleanup_status(scope.into(), exit),
+            ScopeExitCleanupStatus::NoCleanup
+        );
 
         assert_eq!(input.cleanup_plans(&[scope.into()], 0, exit).len(), 1);
 
-        assert_eq!(input.scope_cleanup_status(scope.into(), unreachable_exit), ScopeExitCleanupStatus::Unreachable);
+        assert_eq!(
+            input.scope_cleanup_status(scope.into(), unreachable_exit),
+            ScopeExitCleanupStatus::Unreachable
+        );
 
         input.cleanup_plans(&[scope.into()], 0, unreachable_exit);
     }
@@ -890,7 +944,9 @@ mod tests {
         let dependencies = CheckedDependencyContracts::try_new(
             unit,
             &storage,
-            unit.tree().expressions().map(|(expression, _)| (expression.into(), BoundDependencyContract::new([]))),
+            unit.tree()
+                .expressions()
+                .map(|(expression, _)| (expression.into(), BoundDependencyContract::new([]))),
             [],
             [],
             [],

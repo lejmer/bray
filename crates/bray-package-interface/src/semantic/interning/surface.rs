@@ -81,7 +81,8 @@ impl InternState<'_> {
         record: &T,
         symbols: &impl InterfaceSymbolResolver,
     ) -> Result<T::Mapped<SymbolIds>, InterfaceSemanticInternError> {
-        self.convert_value(record, symbols)?.ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
+        self.convert_value(record, symbols)?
+            .ok_or(InterfaceSemanticInternError::UnresolvedValueGraph)
     }
 
     pub(super) fn convert_records<T: SemanticValue<InterfaceIds>>(

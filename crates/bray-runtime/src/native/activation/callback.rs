@@ -346,7 +346,17 @@ mod tests {
         );
 
         CALLS.with_borrow(|calls| {
-            assert_eq!(calls.as_slice(), [(0, 17, 0), (1, 17, 0), (2, 17, 0), (3, 17, 1), (4, 17, 37), (5, 17, 0)])
+            assert_eq!(
+                calls.as_slice(),
+                [
+                    (0, 17, 0),
+                    (1, 17, 0),
+                    (2, 17, 0),
+                    (3, 17, 1),
+                    (4, 17, 37),
+                    (5, 17, 0)
+                ]
+            )
         });
 
         assert_eq!((records.head, records.tail, records.count), (0, 0, 0));
@@ -378,7 +388,17 @@ mod tests {
         }
 
         CALLS.with_borrow(|calls| {
-            assert_eq!(calls.as_slice(), [(2, 17, 0), (3, 17, 0), (3, 17, 0), (3, 17, 0), (4, 17, 37), (5, 17, 0)]);
+            assert_eq!(
+                calls.as_slice(),
+                [
+                    (2, 17, 0),
+                    (3, 17, 0),
+                    (3, 17, 0),
+                    (3, 17, 0),
+                    (4, 17, 37),
+                    (5, 17, 0)
+                ]
+            );
         });
 
         assert_eq!((records.head, records.tail, records.count), (0, 0, 0));

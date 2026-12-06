@@ -81,7 +81,11 @@ impl Compilation {
             }),
             Arc::from(required_capabilities.clone()),
             Arc::from(
-                linker.into_iter().flat_map(|(linker, _)| linker.driver_identities()).cloned().collect::<Vec<_>>(),
+                linker
+                    .into_iter()
+                    .flat_map(|(linker, _)| linker.driver_identities())
+                    .cloned()
+                    .collect::<Vec<_>>(),
             ),
         );
 
@@ -227,7 +231,11 @@ impl Compilation {
             })
             .collect::<Vec<_>>();
 
-        let codegen = self.state.codegen.as_ref().ok_or(NativeProductPlanningError::CodegenUnavailable)?;
+        let codegen = self
+            .state
+            .codegen
+            .as_ref()
+            .ok_or(NativeProductPlanningError::CodegenUnavailable)?;
 
         let debug_output = match options.debug_information() {
             DebugInformationMode::None => DebugInformationOutputMode::Omit,
@@ -396,7 +404,9 @@ fn planned_native_statics(
                     == entry.identity().bytes()
             });
 
-            let native = native_statics.iter().find(|native| native.identity() == entry.identity().bytes());
+            let native = native_statics
+                .iter()
+                .find(|native| native.identity() == entry.identity().bytes());
 
             let cleanup_lanes = local
                 .into_iter()

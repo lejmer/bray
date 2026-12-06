@@ -10,7 +10,10 @@ fn bootstrap_host_access_requires_owner_bound_acquisition_evidence() {
             "let fake: HostAccess = { owner = guard.owner, lock = guard.lock, active = guard.active }; observe(&fake);",
             false,
         ),
-        ("let fake: HostAccess = { owner = &host, lock = &lock, active = true }; observe(&fake);", false),
+        (
+            "let fake: HostAccess = { owner = &host, lock = &lock, active = true }; observe(&fake);",
+            false,
+        ),
         ("guard.owner = &other; observe(&guard);", false),
         ("guard.lock = &other_lock; observe(&guard);", false),
         ("guard.active = !guard.active; observe(&guard);", false),
@@ -125,7 +128,11 @@ fn input_guarantees_do_not_make_unrelated_results_authority_witnesses() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -233,7 +240,11 @@ fn a_vacuous_entry_obligation_does_not_make_the_owner_a_witness() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -256,14 +267,21 @@ fn trusted_producers_establish_live_result_witnesses() {
 
     let compilation = compilation(&source);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
 fn moving_raw_contents_preserves_allocation_ownership_until_deallocation() {
     for (completion, valid) in [
         ("return value;", true),
-        ("trusted core.memory.deallocate(address, bytes = 1, align = 1); return value;", false),
+        (
+            "trusted core.memory.deallocate(address, bytes = 1, align = 1); return value;",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -329,7 +347,11 @@ fn moving_a_witness_preserves_the_new_owner() {
         .concat(),
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -363,7 +385,11 @@ fn an_acknowledged_producer_establishes_guarantees_when_its_obligation_is_expose
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -392,7 +418,11 @@ fn safe_forwarders_preserve_existing_witnesses() {
         .concat(),
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]

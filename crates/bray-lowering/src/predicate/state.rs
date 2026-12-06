@@ -14,7 +14,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     ) -> Result<(), C::Error> {
         let operation = self.local_operation(block, MirOperationKind::Store { kind, destination, value })?;
 
-        self.builder.push_operation(block, self.source.clone(), operation, None).map_err(capacity)?;
+        self.builder
+            .push_operation(block, self.source.clone(), operation, None)
+            .map_err(capacity)?;
 
         Ok(())
     }
@@ -136,7 +138,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let ty = self.context.predicate_type(node.ty())?;
         let operation = node.operation().clone();
 
-        let parent = operation.inline_projection_subject().expect("checked update has inline components");
+        let parent = operation
+            .inline_projection_subject()
+            .expect("checked update has inline components");
 
         let (block, parent) = self.component_place(block, root, base, parent)?;
 

@@ -2,11 +2,14 @@ use bray_diagnostics::{DiagnosticArgName, DiagnosticLabelKind, DiagnosticLabelSt
 
 use crate::catalog::{MessageTemplate, MessageTemplatePart};
 
-const COMPILER_CAPACITY_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this construct exceeds the supported compiler limit")];
+const COMPILER_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this construct exceeds the supported compiler limit",
+)];
 
-const INVALID_CHARACTER: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("invalid character "), MessageTemplatePart::Arg(DiagnosticArgName::Character)];
+const INVALID_CHARACTER: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("invalid character "),
+    MessageTemplatePart::Arg(DiagnosticArgName::Character),
+];
 
 const MISPLACED_BOM: &[MessageTemplatePart] = &[MessageTemplatePart::Text("misplaced byte order mark")];
 
@@ -48,20 +51,26 @@ const EXPECTED_EXPRESSION: &[MessageTemplatePart] = &[
     MessageTemplatePart::Text(" here"),
 ];
 
-const RECURSIVE_CONDITION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this condition is needed to check itself")];
+const RECURSIVE_CONDITION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this condition is needed to check itself",
+)];
 
-const PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the predicates used here nest too deeply")];
+const PREDICATE_NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the predicates used here nest too deeply",
+)];
 
-const CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("recursive cleanup exceeds the configured limit here")];
+const CLEANUP_RECURSION_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "recursive cleanup exceeds the configured limit here",
+)];
 
-const NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("syntax nesting exceeds the limit here")];
+const NESTING_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "syntax nesting exceeds the limit here",
+)];
 
-const UNEXPECTED_TOKEN: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("unexpected "), MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind)];
+const UNEXPECTED_TOKEN: &[MessageTemplatePart] = &[
+    MessageTemplatePart::Text("unexpected "),
+    MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+];
 
 const UNEXPECTED_EOF: &[MessageTemplatePart] = &[MessageTemplatePart::Text("source ends here")];
 
@@ -79,87 +88,117 @@ const DIRECTIVE_ARGUMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("
 
 const MODULE_EXPORT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("module export")];
 
-const INVALID_RANGE_ELEMENT_TYPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this range uses a non-integer element type")];
+const INVALID_RANGE_ELEMENT_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this range uses a non-integer element type",
+)];
 
-const INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this expression has the incompatible type")];
+const INCOMPATIBLE_EXPRESSION_TYPE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this expression has the incompatible type",
+)];
 const SELECTION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("selection fails here")];
 const TRAIT_FULFILLMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text("trait fulfillment checked here")];
 
-const UNCONSTRAINED_EXPRESSION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this expression has no determined type")];
+const UNCONSTRAINED_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this expression has no determined type",
+)];
 
-const INVALID_CONSTANT_EXPRESSION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("compile-time evaluation fails here")];
+const INVALID_CONSTANT_EXPRESSION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "compile-time evaluation fails here",
+)];
 
-const INVALID_TYPE_REPRESENTATION_CONTRACT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("representation contract fails here")];
+const INVALID_TYPE_REPRESENTATION_CONTRACT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "representation contract fails here",
+)];
 
-const INCOMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("propagation has no compatible boundary")];
+const INCOMPATIBLE_PROPAGATION_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "propagation has no compatible boundary",
+)];
 
-const UNPROVEN_ARRAY_GENERATOR_CARDINALITY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("fixed-array length is not provable here")];
+const UNPROVEN_ARRAY_GENERATOR_CARDINALITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "fixed-array length is not provable here",
+)];
 
-const UNSUPPORTED_TARGET_REQUIREMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this operation requires an unavailable target capability")];
+const UNSUPPORTED_TARGET_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation requires an unavailable target capability",
+)];
 
-const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this unit exceeds the configured flow-sensitive analysis capacity")];
+const REFINEMENT_CAPACITY_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this unit exceeds the configured flow-sensitive analysis capacity",
+)];
 const MEMORY_OPERATION_FAILURE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("memory operation fails here")];
 
 const DUPLICATE_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("duplicate declaration")];
 
 const INVALID_DECLARATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text("invalid declaration form")];
 
-const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this callable does not satisfy the selected product entry contract")];
+const INVALID_PRODUCT_ENTRY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this callable does not satisfy the selected product entry contract",
+)];
 
-const INVALID_FOREIGN_BOUNDARY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this declaration does not satisfy the foreign boundary contract")];
+const INVALID_FOREIGN_BOUNDARY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this declaration does not satisfy the foreign boundary contract",
+)];
 
-const OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this implementation overlaps another applicable implementation")];
+const OVERLAPPING_IMPLEMENTATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this implementation overlaps another applicable implementation",
+)];
 
-const IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("coherence comparison reached the configured limit here")];
+const IMPLEMENTATION_COHERENCE_LIMIT_EXCEEDED: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "coherence comparison reached the configured limit here",
+)];
 
-const UNGROUPED_IMPLEMENTATION_OVERLOAD: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this implementation requires an explicit overload family")];
+const UNGROUPED_IMPLEMENTATION_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this implementation requires an explicit overload family",
+)];
 
-const INVALID_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this overload declaration is invalid")];
+const INVALID_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this overload declaration is invalid",
+)];
 
 const DUPLICATE_OVERLOAD_ARM: &[MessageTemplatePart] = &[MessageTemplatePart::Text("this overload arm is repeated")];
 
-const CONFLICTING_OVERLOAD: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this overload declaration conflicts with another declaration")];
+const CONFLICTING_OVERLOAD: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this overload declaration conflicts with another declaration",
+)];
 
-const INVALID_PRODUCT_CONFIGURATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this declaration is invalid for the selected product")];
+const INVALID_PRODUCT_CONFIGURATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this declaration is invalid for the selected product",
+)];
 
-const DUPLICATE_MODULE_CONTRIBUTION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this module contribution directive is repeated")];
+const DUPLICATE_MODULE_CONTRIBUTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this module contribution directive is repeated",
+)];
 
-const MOVED_STORAGE_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text("storage is used after being moved")];
-const CONFLICTING_BORROW_OPERATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this operation conflicts with a live borrow")];
-const MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this operation requires mutation authority")];
-const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this operation requires storage ownership")];
-const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this value carries a dependency beyond the referenced storage's scope")];
-const DEPENDENCY_SELECTION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this dependency selected the failing artifact")];
-const UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("the required state is unavailable at this await")];
-const UNAVAILABLE_TASK_START_DEPENDENCY: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this task start cannot supply the required state")];
-const INVALID_ASYNC_OPERATION: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this operation requires an asynchronous callable")];
-const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] =
-    &[MessageTemplatePart::Text("this trusted capability requirement is rejected")];
+const MOVED_STORAGE_USE: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "storage is used after being moved",
+)];
+const CONFLICTING_BORROW_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation conflicts with a live borrow",
+)];
+const MISSING_MUTATION_AUTHORITY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation requires mutation authority",
+)];
+const MISSING_STORAGE_OWNERSHIP: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation requires storage ownership",
+)];
+const ESCAPING_STORAGE_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this value carries a dependency beyond the referenced storage's scope",
+)];
+const DEPENDENCY_SELECTION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this dependency selected the failing artifact",
+)];
+const UNAVAILABLE_AWAIT_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "the required state is unavailable at this await",
+)];
+const UNAVAILABLE_TASK_START_DEPENDENCY: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this task start cannot supply the required state",
+)];
+const INVALID_ASYNC_OPERATION: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this operation requires an asynchronous callable",
+)];
+const INVALID_TRUSTED_CAPABILITY_REQUIREMENT: &[MessageTemplatePart] = &[MessageTemplatePart::Text(
+    "this trusted capability requirement is rejected",
+)];
 
 const CONFLICTING_MODULE_DECLARATION: &[MessageTemplatePart] =
     &[MessageTemplatePart::Text("conflicting module declaration")];
@@ -173,15 +212,15 @@ pub(crate) const fn style(style: DiagnosticLabelStyle) -> &'static str {
 
 pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
     match kind {
-        DiagnosticLabelKind::ContractConditionNotPortable => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("this condition has no portable contract representation")])
-        }
+        DiagnosticLabelKind::ContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this condition has no portable contract representation",
+        )]),
         DiagnosticLabelKind::ContractNotVerified => {
             MessageTemplate::new(&[MessageTemplatePart::Text("this contract is not verified")])
         }
-        DiagnosticLabelKind::ExecutionProofFailure => {
-            MessageTemplate::new(&[MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure)])
-        }
+        DiagnosticLabelKind::ExecutionProofFailure => MessageTemplate::new(&[MessageTemplatePart::Arg(
+            DiagnosticArgName::ExecutionProofFailure,
+        )]),
         DiagnosticLabelKind::UnprovenContractCondition => MessageTemplate::new(&[
             MessageTemplatePart::Arg(DiagnosticArgName::ExecutionProofFailure),
             MessageTemplatePart::Text(": "),
@@ -222,9 +261,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::IncompatibleExpressionType => MessageTemplate::new(INCOMPATIBLE_EXPRESSION_TYPE),
         DiagnosticLabelKind::SelectionFailure => MessageTemplate::new(SELECTION_FAILURE),
         DiagnosticLabelKind::TraitFulfillment => MessageTemplate::new(TRAIT_FULFILLMENT),
-        DiagnosticLabelKind::IgnoredExpressionResult => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("this expression produces an unused value")])
-        }
+        DiagnosticLabelKind::IgnoredExpressionResult => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this expression produces an unused value",
+        )]),
         DiagnosticLabelKind::UnconstrainedExpression => MessageTemplate::new(UNCONSTRAINED_EXPRESSION),
         DiagnosticLabelKind::RepeatedArrayElement => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this repeated array requires a copy contract even for zero or one element",
@@ -245,29 +284,29 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::CompilerCapacityExceeded => MessageTemplate::new(COMPILER_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::RefinementCapacityExceeded => MessageTemplate::new(REFINEMENT_CAPACITY_EXCEEDED),
         DiagnosticLabelKind::MemoryOperationFailure => MessageTemplate::new(MEMORY_OPERATION_FAILURE),
-        DiagnosticLabelKind::TrustedObligationFailure => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("the required condition is not established here")])
-        }
+        DiagnosticLabelKind::TrustedObligationFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the required condition is not established here",
+        )]),
         DiagnosticLabelKind::TrustedCallable => MessageTemplate::new(&[
             MessageTemplatePart::Text("trusted requirement of "),
             MessageTemplatePart::Arg(DiagnosticArgName::DeclarationName),
         ]),
         DiagnosticLabelKind::DuplicateDeclaration => MessageTemplate::new(DUPLICATE_DECLARATION),
-        DiagnosticLabelKind::BoxStoragePolicy => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("this box storage policy must contain exactly one type")])
-        }
-        DiagnosticLabelKind::CallableResultRequired => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("a reachable path ends without returning a result")])
-        }
+        DiagnosticLabelKind::BoxStoragePolicy => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this box storage policy must contain exactly one type",
+        )]),
+        DiagnosticLabelKind::CallableResultRequired => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "a reachable path ends without returning a result",
+        )]),
         DiagnosticLabelKind::ExecutionRequirementFailure => MessageTemplate::new(&[MessageTemplatePart::Text(
             "the caller must establish this execution-context condition",
         )]),
         DiagnosticLabelKind::ChangedOwnedInput => MessageTemplate::new(&[MessageTemplatePart::Text(
             "this parameter no longer holds its entry value when the body completes",
         )]),
-        DiagnosticLabelKind::ContractAssertionMessage => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("write a string literal or none here")])
-        }
+        DiagnosticLabelKind::ContractAssertionMessage => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "write a string literal or none here",
+        )]),
         DiagnosticLabelKind::UncheckableContractAssertion => MessageTemplate::new(&[
             MessageTemplatePart::Text("this is "),
             MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
@@ -304,9 +343,9 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
         DiagnosticLabelKind::ConflictingBorrowOperation => MessageTemplate::new(CONFLICTING_BORROW_OPERATION),
         DiagnosticLabelKind::MissingMutationAuthority => MessageTemplate::new(MISSING_MUTATION_AUTHORITY),
         DiagnosticLabelKind::MissingStorageOwnership => MessageTemplate::new(MISSING_STORAGE_OWNERSHIP),
-        DiagnosticLabelKind::InactiveUnionPayload => {
-            MessageTemplate::new(&[MessageTemplatePart::Text("match this variant before using its fields")])
-        }
+        DiagnosticLabelKind::InactiveUnionPayload => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "match this variant before using its fields",
+        )]),
         DiagnosticLabelKind::EscapingStorageDependency => MessageTemplate::new(ESCAPING_STORAGE_DEPENDENCY),
         DiagnosticLabelKind::DependencySelection => MessageTemplate::new(DEPENDENCY_SELECTION),
         DiagnosticLabelKind::UnavailableAwaitDependency => MessageTemplate::new(UNAVAILABLE_AWAIT_DEPENDENCY),

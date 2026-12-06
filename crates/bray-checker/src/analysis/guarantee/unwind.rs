@@ -77,7 +77,12 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
 ) -> CheckerOutcome<UnwindCandidate, C::UpstreamError> {
     let graph = &prepared.graph;
 
-    let excluded = graph.edges().iter().filter(|edge| edge.is_dependency_failure()).map(|edge| edge.id()).collect();
+    let excluded = graph
+        .edges()
+        .iter()
+        .filter(|edge| edge.is_dependency_failure())
+        .map(|edge| edge.id())
+        .collect();
 
     let Some(reachable) = super::super::reachability::analyze_reachability_excluding(graph, request, &excluded) else {
         return CheckerOutcome::Cancelled;
@@ -120,7 +125,12 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
         .filter(|block| reachable.is_block_reachable(block.id()))
         .flat_map(|block| block.operations())
         .filter_map(|operation| {
-            match graph.operation(*operation).expect("reachable block retains its operation").kind().node() {
+            match graph
+                .operation(*operation)
+                .expect("reachable block retains its operation")
+                .kind()
+                .node()
+            {
                 bray_bound_tree::AnyBoundNodeId::Expression(expression) => Some(expression),
                 _ => None,
             }
@@ -224,7 +234,10 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
                 expression,
                 UnwindCall {
                     locally_non_unwinding: valid,
-                    dependencies: dependencies[first_dependency..].iter().map(|dependency| dependency.target).collect(),
+                    dependencies: dependencies[first_dependency..]
+                        .iter()
+                        .map(|dependency| dependency.target)
+                        .collect(),
                 },
             );
         }
@@ -274,8 +287,10 @@ pub fn check_unwind_candidate<C: CheckerRequestContext + ?Sized>(
 
     // Before move analysis, every owned storage type may require disposal. This upper bound
     // includes implicit cleanup and replacement, and never assumes a value was transferred.
-    let types =
-        storage.identity_entries().filter_map(|(identity, _)| storage.storage_type(identity)).collect::<BTreeSet<_>>();
+    let types = storage
+        .identity_entries()
+        .filter_map(|(identity, _)| storage.storage_type(identity))
+        .collect::<BTreeSet<_>>();
 
     for ty in types {
         let cleanup = match crate::asynchronous::execution_cleanup_dependencies(

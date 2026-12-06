@@ -303,7 +303,10 @@ mod tests {
 
         assert_eq!(sources.len(), 21);
 
-        assert_eq!(sources.iter().map(|source| source.relative_path()).collect::<Vec<_>>(), manifest_paths);
+        assert_eq!(
+            sources.iter().map(|source| source.relative_path()).collect::<Vec<_>>(),
+            manifest_paths
+        );
 
         for source in sources {
             let catalog_kind = match source.kind() {
@@ -316,7 +319,13 @@ mod tests {
             assert!(source.text().starts_with(&catalog_header));
         }
 
-        assert_eq!(sources.iter().filter(|source| source.kind() == CatalogKind::RecognizedStandardLibrary).count(), 7);
+        assert_eq!(
+            sources
+                .iter()
+                .filter(|source| source.kind() == CatalogKind::RecognizedStandardLibrary)
+                .count(),
+            7
+        );
 
         for (index, source) in sources.iter().enumerate() {
             assert_eq!(source.id().to_index(), Some(index));

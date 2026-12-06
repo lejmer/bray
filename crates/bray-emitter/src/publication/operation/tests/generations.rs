@@ -23,15 +23,22 @@ fn identical_managed_generations_are_reused_by_content_identity() {
     assert_complete_artifact(&first, b"stable");
     assert_complete_artifact(&second, b"stable");
 
-    let first_generation = first.generation().unwrap_or_else(|| panic!("first managed generation must exist"));
+    let first_generation = first
+        .generation()
+        .unwrap_or_else(|| panic!("first managed generation must exist"));
 
-    let second_generation = second.generation().unwrap_or_else(|| panic!("second managed generation must exist"));
+    let second_generation = second
+        .generation()
+        .unwrap_or_else(|| panic!("second managed generation must exist"));
 
     assert_eq!(first_generation.identity(), second_generation.identity());
 
     let artifact = first.artifacts().artifacts()[0].id();
 
-    assert_eq!(first_generation.artifact_path(artifact), second_generation.artifact_path(artifact));
+    assert_eq!(
+        first_generation.artifact_path(artifact),
+        second_generation.artifact_path(artifact)
+    );
 }
 
 #[test]
@@ -44,7 +51,9 @@ fn managed_generation_retention_keeps_current_and_preceding_unpinned_products() 
 
     assert_complete_artifact(&first, b"first");
 
-    let first_generation = first.generation().unwrap_or_else(|| panic!("first managed generation must exist"));
+    let first_generation = first
+        .generation()
+        .unwrap_or_else(|| panic!("first managed generation must exist"));
 
     let first_path = first_generation
         .artifact_path(first.artifacts().artifacts()[0].id())
@@ -63,7 +72,12 @@ fn managed_generation_retention_keeps_current_and_preceding_unpinned_products() 
     drop(first);
     drop(second);
 
-    wait_for_lease_release(&first_path.parent().expect("fixture generation must have a directory").join("lease.lock"));
+    wait_for_lease_release(
+        &first_path
+            .parent()
+            .expect("fixture generation must have a directory")
+            .join("lease.lock"),
+    );
 
     let third = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"third", None)]);
 
@@ -83,8 +97,9 @@ fn pins_survive_replacement_and_repeated_content_preserves_distinct_history() {
 
     let pin = first.generation().expect("fixture `generation` call must succeed").clone();
 
-    let first_path =
-        pin.artifact_path(first.artifacts().artifacts()[0].id()).expect("fixture `artifact_path` call must succeed");
+    let first_path = pin
+        .artifact_path(first.artifacts().artifacts()[0].id())
+        .expect("fixture `artifact_path` call must succeed");
 
     drop(first);
 
@@ -108,7 +123,12 @@ fn pins_survive_replacement_and_repeated_content_preserves_distinct_history() {
 
     drop(pin);
 
-    wait_for_lease_release(&first_path.parent().expect("fixture generation must have a directory").join("lease.lock"));
+    wait_for_lease_release(
+        &first_path
+            .parent()
+            .expect("fixture generation must have a directory")
+            .join("lease.lock"),
+    );
 
     let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"third", None)]);
 
@@ -165,7 +185,11 @@ fn products_share_immutable_content_until_the_last_retained_reference_is_removed
             .expect("fixture `file_id::get_file_id` call must succeed")
     );
 
-    let first_lease = first.generation().expect("fixture generation must exist").store().join("entry.lock");
+    let first_lease = first
+        .generation()
+        .expect("fixture generation must exist")
+        .store()
+        .join("entry.lock");
 
     drop(first);
     wait_for_lease_release(&first_lease);
@@ -191,7 +215,11 @@ fn products_share_immutable_content_until_the_last_retained_reference_is_removed
         file_id::get_file_id(&second_path).expect("fixture `file_id::get_file_id` call must succeed")
     );
 
-    let second_lease = second.generation().expect("fixture generation must exist").store().join("entry.lock");
+    let second_lease = second
+        .generation()
+        .expect("fixture generation must exist")
+        .store()
+        .join("entry.lock");
 
     drop(first);
     drop(second);
@@ -220,7 +248,12 @@ fn products_share_immutable_content_until_the_last_retained_reference_is_removed
     let index: serde_json::Value = serde_json::from_slice(&file_bytes(&output.path().join(".bray/storage-index.json")))
         .expect("fixture data must deserialize");
 
-    assert!(index["content"].as_object().expect("fixture `as_object` call must succeed").is_empty());
+    assert!(
+        index["content"]
+            .as_object()
+            .expect("fixture `as_object` call must succeed")
+            .is_empty()
+    );
 }
 
 #[test]
@@ -244,9 +277,16 @@ fn retained_reads_pin_every_companion_while_publication_and_cleanup_advance() {
 
     assert_eq!(paths.len(), 2);
 
-    assert_eq!(retained.identity(), first.generation().expect("fixture `generation` call must succeed").identity());
+    assert_eq!(
+        retained.identity(),
+        first.generation().expect("fixture `generation` call must succeed").identity()
+    );
 
-    let entry_lease = first.generation().expect("fixture generation must exist").store().join("entry.lock");
+    let entry_lease = first
+        .generation()
+        .expect("fixture generation must exist")
+        .store()
+        .join("entry.lock");
 
     drop(first);
 
@@ -303,8 +343,10 @@ fn retained_generations_expose_the_atomic_build_identity() {
 
     assert!(matches!(outcome.status(), EmissionStatus::Complete));
 
-    let first_generation =
-        outcome.generation().unwrap_or_else(|| panic!("first managed generation must exist")).identity();
+    let first_generation = outcome
+        .generation()
+        .unwrap_or_else(|| panic!("first managed generation must exist"))
+        .identity();
 
     let retained = crate::retain_published_generation(output.path(), plan.request().product(), &never_cancelled)
         .expect("fixture `crate::retain_published_generation` call must succeed");
@@ -342,8 +384,16 @@ fn replacement_removes_public_artifacts_absent_from_the_new_generation() {
         (required_dependency_metadata_spec(), metadata.clone()),
     ]);
 
-    let first_outcome = ArtifactPublisher::new(&never_cancelled)
-        .publish(&first, [contribution_for(&first, ArtifactKind::DependencyMetadata, b"metadata", None, None)]);
+    let first_outcome = ArtifactPublisher::new(&never_cancelled).publish(
+        &first,
+        [contribution_for(
+            &first,
+            ArtifactKind::DependencyMetadata,
+            b"metadata",
+            None,
+            None,
+        )],
+    );
 
     assert!(matches!(first_outcome.status(), EmissionStatus::Complete));
     assert!(metadata.is_file());

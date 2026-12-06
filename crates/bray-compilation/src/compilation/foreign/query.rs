@@ -48,8 +48,10 @@ impl Compilation {
     ) -> Result<Arc<DiagnosticResult<Option<ForeignCallableContract>>>, FactQueryError> {
         let key = CompilationFactKey::ForeignCallableContract(function);
 
-        if let Some(validation) =
-            self.state.foreign_callable_validation.get_if_published(&CompilationFactKey::ForeignCallableValidation)
+        if let Some(validation) = self
+            .state
+            .foreign_callable_validation
+            .get_if_published(&CompilationFactKey::ForeignCallableValidation)
             && let Some(result) = validation.functions.get(&function)
         {
             return self.reuse_validated_foreign_contract(key, result, cancellation);
@@ -100,9 +102,12 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let record = binding_context.function(function).map_err(binding_query_error)?.ok_or_else(|| {
-            missing_foreign_data(ForeignQueryContext::Function(function), ForeignDataKind::FunctionBindingRecord)
-        })?;
+        let record = binding_context
+            .function(function)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                missing_foreign_data(ForeignQueryContext::Function(function), ForeignDataKind::FunctionBindingRecord)
+            })?;
 
         if record.origin() != SymbolOrigin::Source {
             return Ok(Arc::new(DiagnosticResult::without_diagnostics(None)));
@@ -112,12 +117,19 @@ impl Compilation {
             missing_foreign_data(ForeignQueryContext::Function(function), ForeignDataKind::SourceAnchor)
         })?;
 
-        let syntax = anchor.find_descendant::<FunctionDeclarationSyntax>(self.syntax_tree()).ok_or_else(|| {
-            missing_foreign_data(ForeignQueryContext::Function(function), ForeignDataKind::FunctionDeclarationSyntax)
-        })?;
+        let syntax = anchor
+            .find_descendant::<FunctionDeclarationSyntax>(self.syntax_tree())
+            .ok_or_else(|| {
+                missing_foreign_data(
+                    ForeignQueryContext::Function(function),
+                    ForeignDataKind::FunctionDeclarationSyntax,
+                )
+            })?;
 
         let signature = binding_context
-            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(function)))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(CallableSymbolId::from(
+                function,
+            )))
             .map_err(binding_query_error)?;
 
         let mut diagnostics = signature.diagnostics().clone();
@@ -178,9 +190,10 @@ impl Compilation {
             (Some(role), _, _) => {
                 NonEmptySharedStr::try_new(role.native_symbol()).map(NativeSymbolContract::required_name)
             }
-            (None, Some(role), _) => {
-                role.native_symbol().and_then(NonEmptySharedStr::try_new).map(NativeSymbolContract::required_name)
-            }
+            (None, Some(role), _) => role
+                .native_symbol()
+                .and_then(NonEmptySharedStr::try_new)
+                .map(NativeSymbolContract::required_name),
             (None, None, Some(directive)) => foreign_symbol_contract(self, directive, cancellation, &mut diagnostics)?,
             (None, None, None) => {
                 diagnostics.add(missing_directive(anchor, SyntaxKind::SymbolDirective));
@@ -189,14 +202,19 @@ impl Compilation {
             }
         };
 
-        if symbol.as_ref().is_some_and(|symbol| symbol.presence() != NativeSymbolPresence::Required) {
+        if symbol
+            .as_ref()
+            .is_some_and(|symbol| symbol.presence() != NativeSymbolPresence::Required)
+        {
             let anchor = symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax);
 
             diagnostics.add(invalid_symbol_policy(anchor, "presence"));
         }
 
         if direction == ForeignCallableDirection::Import
-            && symbol.as_ref().is_some_and(|symbol| symbol.binding() == NativeSymbolBinding::Weak)
+            && symbol
+                .as_ref()
+                .is_some_and(|symbol| symbol.binding() == NativeSymbolBinding::Weak)
         {
             let anchor = symbol_directive.map_or(anchor, bray_symbols::DirectiveTemplate::syntax);
 
@@ -251,7 +269,11 @@ impl Compilation {
         let ordinary_function = Arc::new(DiagnosticResult::without_diagnostics(None));
         let ordinary_static = Arc::new(DiagnosticResult::without_diagnostics(None));
 
-        for function in symbols.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source) {
+        for function in symbols
+            .functions()
+            .iter()
+            .filter(|function| function.origin() == SymbolOrigin::Source)
+        {
             cancellation.check()?;
 
             let result = self.foreign_callable_contract_with_cancellation(function.id(), cancellation)?;
@@ -287,8 +309,10 @@ impl Compilation {
             }
         }
 
-        for static_symbol in
-            symbols.statics().iter().filter(|static_symbol| static_symbol.origin() == SymbolOrigin::Source)
+        for static_symbol in symbols
+            .statics()
+            .iter()
+            .filter(|static_symbol| static_symbol.origin() == SymbolOrigin::Source)
         {
             cancellation.check()?;
 
@@ -412,7 +436,9 @@ mod tests {
 
         let compilation = compilation(&source);
 
-        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         let functions = symbols
             .functions()
@@ -444,11 +470,19 @@ mod tests {
 
         assert!(functions.iter().any(|(_, result)| result.value().is_some()));
 
-        assert!(functions.iter().any(|(_, result)| result.value().is_none() && result.diagnostics().has_errors()));
+        assert!(
+            functions
+                .iter()
+                .any(|(_, result)| result.value().is_none() && result.diagnostics().has_errors())
+        );
 
         assert!(statics.iter().any(|(_, result)| result.value().is_some()));
 
-        assert!(statics.iter().any(|(_, result)| result.value().is_none() && result.diagnostics().has_errors()));
+        assert!(
+            statics
+                .iter()
+                .any(|(_, result)| result.value().is_none() && result.diagnostics().has_errors())
+        );
 
         let cancellation = CancellationToken::new();
 
@@ -517,7 +551,10 @@ mod tests {
 
         cancelled.cancel();
 
-        assert!(matches!(original.foreign_callable_diagnostics(&cancelled), Err(FactQueryError::Cancelled)));
+        assert!(matches!(
+            original.foreign_callable_diagnostics(&cancelled),
+            Err(FactQueryError::Cancelled)
+        ));
 
         assert!(
             original
@@ -560,7 +597,13 @@ mod tests {
             .expect("fixture `foreign_callable_contract` call must succeed");
 
         assert_eq!(
-            contract.value().as_ref().expect("fixture optional value must be present").symbol().identity().name(),
+            contract
+                .value()
+                .as_ref()
+                .expect("fixture optional value must be present")
+                .symbol()
+                .identity()
+                .name(),
             Some("value_native")
         );
 
@@ -648,8 +691,10 @@ func weak_export() -> i32
 
         assert!(result.diagnostics().is_empty(), "{:#?}", result.diagnostics());
 
-        let contract =
-            result.value().as_ref().unwrap_or_else(|| panic!("weak native export must publish its contract"));
+        let contract = result
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("weak native export must publish its contract"));
 
         assert_eq!(contract.symbol().binding(), NativeSymbolBinding::Weak);
     }
@@ -751,7 +796,10 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
             panic!("valid platform service must publish a contract");
         };
 
-        assert_eq!(contract.symbol().identity().name(), Some(PlatformServiceRole::StandardOutputFlush.native_symbol()),);
+        assert_eq!(
+            contract.symbol().identity().name(),
+            Some(PlatformServiceRole::StandardOutputFlush.native_symbol()),
+        );
     }
 
     #[test]
@@ -818,8 +866,9 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
             .binding_context(&compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("platform binding context must build: {error:?}"));
 
-        let values =
-            compilation.semantic_value_store().unwrap_or_else(|error| panic!("semantic values must exist: {error:?}"));
+        let values = compilation
+            .semantic_value_store()
+            .unwrap_or_else(|error| panic!("semantic values must exist: {error:?}"));
 
         let template = |name| {
             let request = bray_symbols::SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
@@ -844,7 +893,10 @@ extern trusted internal async func flush(pos handle: i32, pos extra: bool) -> i3
     #[test]
     fn platform_services_resolve_after_target_gates_remove_earlier_contributions() {
         let compilation = compilation_with_platform_service_sources(
-            &["@target(false) module app.disabled;", EXTERN_PLATFORM_FLUSH_SOURCE],
+            &[
+                "@target(false) module app.disabled;",
+                EXTERN_PLATFORM_FLUSH_SOURCE,
+            ],
             PlatformServiceRole::StandardOutputFlush,
             "app.flush",
         );
@@ -929,15 +981,24 @@ extern trusted func native_read() -> i32
             NativeLinkKind::Static,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let function = source_function(&compilation, "native_read");
 
-        let result = compilation.foreign_callable_contract(function).expect("foreign contract must publish");
+        let result = compilation
+            .foreign_callable_contract(function)
+            .expect("foreign contract must publish");
 
         assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
-        assert_eq!(result.value().as_ref().expect("valid foreign import").links()[0].kind(), NativeLinkKind::Static);
+        assert_eq!(
+            result.value().as_ref().expect("valid foreign import").links()[0].kind(),
+            NativeLinkKind::Static
+        );
     }
 
     #[test]

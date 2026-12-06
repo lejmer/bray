@@ -156,7 +156,9 @@ mod tests {
 
         assert_eq!(
             decode(&bytes, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Dependency
+            )),
         );
     }
 
@@ -177,7 +179,9 @@ mod tests {
 
         assert_eq!(
             decode(&encode(&contract), InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency)),
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Dependency
+            )),
         );
     }
 
@@ -239,7 +243,12 @@ mod tests {
                     bray_symbols::DependencyReferenceKind::Borrow,
                 )]
                 .into(),
-                stored_values: [bray_symbols::DependencyStoredValue::new(path.clone(), [path], true)].into(),
+                stored_values: [bray_symbols::DependencyStoredValue::new(
+                    path.clone(),
+                    [path],
+                    true,
+                )]
+                .into(),
             }]));
 
         assert_eq!(decode(&encode(&contract), InterfaceValidationLimits::default()), Ok(contract));
@@ -276,11 +285,15 @@ mod tests {
         let mut bytes = encode(&contract);
 
         // Swap the two encoded effect words of the outcome so the wire holds them out of order.
-        let words =
-            bytes.chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("word"))).collect::<Vec<_>>();
+        let words = bytes
+            .chunks_exact(4)
+            .map(|word| u32::from_le_bytes(word.try_into().expect("word")))
+            .collect::<Vec<_>>();
 
-        let first =
-            words.windows(3).position(|window| window == [2, 5, 6]).expect("the outcome encodes its effect set");
+        let first = words
+            .windows(3)
+            .position(|window| window == [2, 5, 6])
+            .expect("the outcome encodes its effect set");
 
         bytes[first * 4 + 4..first * 4 + 12].copy_from_slice(&[6u32.to_le_bytes(), 5u32.to_le_bytes()].concat());
 
@@ -312,7 +325,11 @@ mod tests {
 
             // The last word is the absent assertion message.
             assert_eq!(decode([3, 1, 7, tag, 0]), Ok(predicate));
-            assert_eq!(decode([3, 1, 7, 4, 0]), Err(invalid_discriminant(InterfaceValidationField::Declaration, 4)));
+
+            assert_eq!(
+                decode([3, 1, 7, 4, 0]),
+                Err(invalid_discriminant(InterfaceValidationField::Declaration, 4))
+            );
         }
     }
 
@@ -324,8 +341,9 @@ mod tests {
 
         assert_eq!(
             decoded,
-            InterfaceDependencyContract::new([])
-                .with_synchronous_cleanup([DependencyRequirement::SynchronousCleanup(crate::InterfaceTypeId::new(3))])
+            InterfaceDependencyContract::new([]).with_synchronous_cleanup([DependencyRequirement::SynchronousCleanup(
+                crate::InterfaceTypeId::new(3)
+            )])
         );
 
         assert!(matches!(

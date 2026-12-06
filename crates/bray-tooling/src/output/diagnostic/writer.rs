@@ -89,23 +89,38 @@ module app
 
         bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingUnusedUsing);
 
-        write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Text, &mut stdout, &mut stderr)
-            .expect("unused using warning text renders");
+        write_diagnostics(
+            diagnostics,
+            Some(compilation.sources()),
+            OutputFormat::Text,
+            &mut stdout,
+            &mut stderr,
+        )
+        .expect("unused using warning text renders");
 
         let text = String::from_utf8(stderr).expect("diagnostic text is UTF-8");
 
         assert!(stdout.is_empty());
 
-        for expected in
-            ["warning", "using declaration for 'api' is unused", "remove this using declaration", "unused.bray"]
-        {
+        for expected in [
+            "warning",
+            "using declaration for 'api' is unused",
+            "remove this using declaration",
+            "unused.bray",
+        ] {
             assert!(text.contains(expected), "{text}");
         }
 
         let mut stderr = Vec::new();
 
-        write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Json, &mut stdout, &mut stderr)
-            .expect("unused using warning JSON renders");
+        write_diagnostics(
+            diagnostics,
+            Some(compilation.sources()),
+            OutputFormat::Json,
+            &mut stdout,
+            &mut stderr,
+        )
+        .expect("unused using warning JSON renders");
 
         let json: serde_json::Value = serde_json::from_slice(&stdout).expect("diagnostic JSON parses");
         let diagnostic = &json["diagnostics"][0];
@@ -154,7 +169,12 @@ module app
 
             let compilation = Compilation::load(CompilationRequest::new(
                 PackageIdentity::try_new("test.package").expect("fixture package identity is valid"),
-                vec![SourceInput::virtual_text(SourceIdentity::new(0), "panic.bray", SourceVersion::new(0), source)],
+                vec![SourceInput::virtual_text(
+                    SourceIdentity::new(0),
+                    "panic.bray",
+                    SourceVersion::new(0),
+                    source,
+                )],
             ))
             .expect("panic fixture loads");
 
@@ -162,8 +182,14 @@ module app
             let mut stdout = Vec::new();
             let mut stderr = Vec::new();
 
-            write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Text, &mut stdout, &mut stderr)
-                .expect("panic diagnostic text renders");
+            write_diagnostics(
+                diagnostics,
+                Some(compilation.sources()),
+                OutputFormat::Text,
+                &mut stdout,
+                &mut stderr,
+            )
+            .expect("panic diagnostic text renders");
 
             let text = String::from_utf8(stderr).expect("diagnostic text is UTF-8");
 
@@ -175,8 +201,14 @@ module app
 
             let mut stderr = Vec::new();
 
-            write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Json, &mut stdout, &mut stderr)
-                .expect("panic diagnostic JSON renders");
+            write_diagnostics(
+                diagnostics,
+                Some(compilation.sources()),
+                OutputFormat::Json,
+                &mut stdout,
+                &mut stderr,
+            )
+            .expect("panic diagnostic JSON renders");
 
             let json: serde_json::Value = serde_json::from_slice(&stdout).expect("diagnostic JSON parses");
 
@@ -210,7 +242,10 @@ module app
             let end = usize::try_from(diagnostic["primary_span"]["end"].as_u64().expect("span has its end"))
                 .expect("source offset fits the host");
 
-            let input = compilation.sources().get(bray_source::SourceId::new(0)).expect("source is retained");
+            let input = compilation
+                .sources()
+                .get(bray_source::SourceId::new(0))
+                .expect("source is retained");
 
             assert_eq!(&input.text()[start..end], source_text);
         }
@@ -236,8 +271,14 @@ module app
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Text, &mut stdout, &mut stderr)
-            .expect("fixture `write_diagnostics` call must succeed");
+        write_diagnostics(
+            diagnostics,
+            Some(compilation.sources()),
+            OutputFormat::Text,
+            &mut stdout,
+            &mut stderr,
+        )
+        .expect("fixture `write_diagnostics` call must succeed");
 
         let text = String::from_utf8(stderr).expect("fixture text must be valid UTF-8");
 
@@ -248,8 +289,14 @@ module app
 
         let mut stderr = Vec::new();
 
-        write_diagnostics(diagnostics, Some(compilation.sources()), OutputFormat::Json, &mut stdout, &mut stderr)
-            .expect("fixture `write_diagnostics` call must succeed");
+        write_diagnostics(
+            diagnostics,
+            Some(compilation.sources()),
+            OutputFormat::Json,
+            &mut stdout,
+            &mut stderr,
+        )
+        .expect("fixture `write_diagnostics` call must succeed");
 
         let json: serde_json::Value = serde_json::from_slice(&stdout).expect("fixture data must deserialize");
 

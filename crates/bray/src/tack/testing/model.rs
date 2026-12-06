@@ -245,7 +245,10 @@ mod tests {
             let failure = host.load().err().expect("invalid catalog must be rejected");
 
             if malformed {
-                assert_eq!(failure, DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path });
+                assert_eq!(
+                    failure,
+                    DiagnosticProjectCommandFailure::MalformedTestCatalog { path: catalog_path }
+                );
             } else {
                 assert_eq!(
                     failure,

@@ -67,7 +67,11 @@ impl Workspace {
             return Err(WorkspaceError::UnsupportedTarget);
         }
 
-        let files = product.sources().iter().map(|source| source.beneath(&self.root)).collect::<Vec<_>>();
+        let files = product
+            .sources()
+            .iter()
+            .map(|source| source.beneath(&self.root))
+            .collect::<Vec<_>>();
 
         let options = CompilationOptions::new(self.worker_budget, product.kind(), selected_target.clone());
 
@@ -78,7 +82,11 @@ impl Workspace {
 
         let compilation = Compilation::load(request).map_err(WorkspaceError::CompilationLoad)?;
 
-        let sources = compilation.sources().iter().map(workspace_source).collect::<Result<Vec<_>, _>>()?;
+        let sources = compilation
+            .sources()
+            .iter()
+            .map(workspace_source)
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(ProductState {
             compilation: Arc::new(compilation),
@@ -105,7 +113,8 @@ impl Workspace {
         let dependencies = products
             .iter()
             .map(|(identity, product)| {
-                self.product_dependencies(product).map(|dependencies| (identity.clone(), dependencies))
+                self.product_dependencies(product)
+                    .map(|dependencies| (identity.clone(), dependencies))
             })
             .collect::<Result<BTreeMap<_, _>, _>>()?;
 
@@ -171,7 +180,12 @@ impl Workspace {
 
         let request = self.configure_request(request, product)?;
 
-        let previous = self.products.get(&identity).ok_or(WorkspaceError::ProductNotFound)?.compilation.as_ref();
+        let previous = self
+            .products
+            .get(&identity)
+            .ok_or(WorkspaceError::ProductNotFound)?
+            .compilation
+            .as_ref();
 
         let compilation = previous.updated(request).map_err(WorkspaceError::CompilationLoad)?;
 
@@ -220,8 +234,10 @@ impl Workspace {
                 let path = project_interface_path(&self.graph, &self.root, identity, &self.target)
                     .ok_or_else(|| WorkspaceError::MissingDependencyPath(identity.clone()))?;
 
-                let dependency =
-                    self.products.get(identity).ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
+                let dependency = self
+                    .products
+                    .get(identity)
+                    .ok_or_else(|| WorkspaceError::DependencyNotLoaded(identity.clone()))?;
 
                 let bundle = dependency
                     .compilation

@@ -87,7 +87,9 @@ fn read_semantic_directory(
     reader.finish().map_err(map_wire_error)?;
 
     if !is_strictly_sorted(&entries) {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Reference,
+        ));
     }
 
     Ok(entries.into())

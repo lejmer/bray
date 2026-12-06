@@ -118,7 +118,10 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value
 
         if bytes == 0 {
             return if saw_header {
-                Err(io::Error::new(io::ErrorKind::UnexpectedEof, "language_server_incomplete_header"))
+                Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "language_server_incomplete_header",
+                ))
             } else {
                 Ok(None)
             };
@@ -140,18 +143,25 @@ pub(crate) fn read_message(reader: &mut impl BufRead) -> io::Result<Option<Value
     }
 
     let Some(content_length) = content_length else {
-        return Err(io::Error::new(io::ErrorKind::InvalidData, "language_server_missing_content_length"));
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "language_server_missing_content_length",
+        ));
     };
 
     let mut content = Vec::new();
 
-    content.try_reserve_exact(content_length).map_err(|cause| io::Error::new(io::ErrorKind::OutOfMemory, cause))?;
+    content
+        .try_reserve_exact(content_length)
+        .map_err(|cause| io::Error::new(io::ErrorKind::OutOfMemory, cause))?;
 
     content.resize(content_length, 0);
 
     reader.read_exact(&mut content)?;
 
-    serde_json::from_slice(&content).map(Some).map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, cause))
+    serde_json::from_slice(&content)
+        .map(Some)
+        .map_err(|cause| io::Error::new(io::ErrorKind::InvalidData, cause))
 }
 
 fn write_value(output: &mut dyn Write, value: &Value) -> io::Result<()> {

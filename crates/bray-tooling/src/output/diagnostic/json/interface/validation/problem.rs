@@ -115,7 +115,10 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         }
         Problem::RelationshipSymbolOutOfBounds { interface, symbol } => problem(
             "relationship_symbol_out_of_bounds",
-            [problem_count("interface", *interface), problem_count("symbol", *symbol)],
+            [
+                problem_count("interface", *interface),
+                problem_count("symbol", *symbol),
+            ],
         ),
         Problem::InvalidRelationshipKinds { relationship, owner, member } => problem(
             "invalid_relationship_kinds",
@@ -127,7 +130,10 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         ),
         Problem::RelationshipContainmentMismatch { owner, member } => problem(
             "relationship_containment_mismatch",
-            [problem_count("owner", *owner), problem_count("member", *member)],
+            [
+                problem_count("owner", *owner),
+                problem_count("member", *member),
+            ],
         ),
         Problem::NonCanonicalRelationshipOrdinal { relationship, owner, expected, actual } => problem(
             "non_canonical_relationship_ordinal",
@@ -143,41 +149,64 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         ),
         Problem::MissingContainment { symbol, kind } => problem(
             "missing_containment",
-            [problem_count("symbol", *symbol), problem_text("symbol_kind", kind.as_str())],
+            [
+                problem_count("symbol", *symbol),
+                problem_text("symbol_kind", kind.as_str()),
+            ],
         ),
         Problem::DuplicateContainment { symbol, kind } => problem(
             "duplicate_containment",
-            [problem_count("symbol", *symbol), problem_text("symbol_kind", kind.as_str())],
+            [
+                problem_count("symbol", *symbol),
+                problem_text("symbol_kind", kind.as_str()),
+            ],
         ),
         Problem::LookupOwnerOutOfBounds { interface, owner } => problem(
             "lookup_owner_out_of_bounds",
-            [problem_count("interface", *interface), problem_count("owner", *owner)],
+            [
+                problem_count("interface", *interface),
+                problem_count("owner", *owner),
+            ],
         ),
         Problem::InvalidLookupOwner { owner, kind } => problem(
             "invalid_lookup_owner",
-            [problem_count("owner", *owner), problem_text("symbol_kind", kind.as_str())],
+            [
+                problem_count("owner", *owner),
+                problem_text("symbol_kind", kind.as_str()),
+            ],
         ),
         Problem::MissingLookupTarget(identity) => {
             problem("missing_lookup_target", [problem_symbol_identity("identity", identity)])
         }
-        Problem::DuplicateLookupName { owner, name } => {
-            problem("duplicate_lookup_name", [problem_count("owner", *owner), problem_text("name", name.as_str())])
-        }
+        Problem::DuplicateLookupName { owner, name } => problem(
+            "duplicate_lookup_name",
+            [
+                problem_count("owner", *owner),
+                problem_text("name", name.as_str()),
+            ],
+        ),
         Problem::UnsupportedSymbolKind(kind) => {
             problem("unsupported_symbol_kind", [problem_text("symbol_kind", kind.as_str())])
         }
         Problem::InvalidRecordRelationships { symbol, kind } => problem(
             "invalid_record_relationships",
-            [problem_count("symbol", *symbol), problem_text("symbol_kind", kind.as_str())],
+            [
+                problem_count("symbol", *symbol),
+                problem_text("symbol_kind", kind.as_str()),
+            ],
         ),
         Problem::SurfaceNonLibraryProduct => problem("surface_non_library_product", []),
         Problem::SurfaceDependencyCountOverflow => problem("surface_dependency_count_overflow", []),
-        Problem::SurfaceDuplicateDependencyPackage(package) => {
-            problem("surface_duplicate_dependency_package", [problem_text("package", package.as_str())])
-        }
+        Problem::SurfaceDuplicateDependencyPackage(package) => problem(
+            "surface_duplicate_dependency_package",
+            [problem_text("package", package.as_str())],
+        ),
         Problem::SurfaceNonCanonicalSymbolOrder { previous, current } => problem(
             "surface_non_canonical_symbol_order",
-            [problem_count("previous", *previous), problem_count("current", *current)],
+            [
+                problem_count("previous", *previous),
+                problem_count("current", *current),
+            ],
         ),
         Problem::SurfaceIdentity(cause) => problem("surface_identity", identity_surface_problem_fields(*cause)),
         Problem::SurfaceRelationshipSymbolOutOfBounds(relationship) => {
@@ -201,9 +230,10 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         Problem::SurfaceDependencyOutOfBounds(dependency) => {
             problem("surface_dependency_out_of_bounds", [problem_count("dependency", *dependency)])
         }
-        Problem::SurfaceDependencyKeyPackageMismatch(dependency) => {
-            problem("surface_dependency_key_package_mismatch", [problem_count("dependency", *dependency)])
-        }
+        Problem::SurfaceDependencyKeyPackageMismatch(dependency) => problem(
+            "surface_dependency_key_package_mismatch",
+            [problem_count("dependency", *dependency)],
+        ),
         Problem::SurfaceInvalidDirectExportTarget(target) => {
             problem("surface_invalid_direct_export_target", [problem_count("target", *target)])
         }
@@ -223,7 +253,10 @@ pub(in crate::output::diagnostic::json) fn interface_symbol_graph_problem_json(
         ),
         Problem::SurfaceDuplicateExportName { owner, name } => problem(
             "surface_duplicate_export_name",
-            [problem_count("owner", *owner), problem_text("name", name.as_str())],
+            [
+                problem_count("owner", *owner),
+                problem_text("name", name.as_str()),
+            ],
         ),
     }
 }
@@ -317,14 +350,20 @@ fn interface_symbol_reference_problem(
     use bray_diagnostics::DiagnosticInterfaceSymbolReference as Reference;
 
     let context = match reference {
-        Reference::Local(symbol) => vec![problem_text("reference_kind", "local"), problem_count("symbol", *symbol)],
+        Reference::Local(symbol) => vec![
+            problem_text("reference_kind", "local"),
+            problem_count("symbol", *symbol),
+        ],
         Reference::Dependency { dependency, identity } => vec![
             problem_text("reference_kind", "dependency"),
             problem_count("dependency", *dependency),
             problem_symbol_identity("identity", identity),
         ],
         Reference::CompilerKnown(identity) => {
-            vec![problem_text("reference_kind", "compiler_known"), problem_symbol_identity("identity", identity)]
+            vec![
+                problem_text("reference_kind", "compiler_known"),
+                problem_symbol_identity("identity", identity),
+            ]
         }
     };
 
@@ -335,9 +374,10 @@ fn semantic_content_problem_json(value: &bray_diagnostics::DiagnosticSemanticCon
     use bray_diagnostics::DiagnosticSemanticContentProblem as Problem;
 
     match value {
-        Problem::CapacityExhausted { value_kind } => {
-            problem("semantic_content_capacity_exhausted", [problem_text("value_kind", value_kind.as_str())])
-        }
+        Problem::CapacityExhausted { value_kind } => problem(
+            "semantic_content_capacity_exhausted",
+            [problem_text("value_kind", value_kind.as_str())],
+        ),
     }
 }
 

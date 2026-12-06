@@ -70,7 +70,9 @@ impl StorageCapturedTransition {
         let mut changed = merge_storage_contents(&mut self.payloads, &incoming.payloads) || changed;
         let changes = self.cell_changes.len();
 
-        self.cell_changes.retain(|target, ty| incoming.cell_changes.get(target) == Some(ty));
+        self.cell_changes
+            .retain(|target, ty| incoming.cell_changes.get(target) == Some(ty));
+
         changed |= self.cell_changes.len() != changes;
 
         changed |= !self.weak_outputs && incoming.weak_outputs;
@@ -107,7 +109,10 @@ impl StorageCapturedTransition {
             .flat_map(|value| value.references())
             .chain(self.returned_inputs.values())
             .any(|references| references.targets.iter().any(|target| retirement.contains(current, target)))
-            || self.failure_effects.values().any(|effects| effects.references(current, retirement))
+            || self
+                .failure_effects
+                .values()
+                .any(|effects| effects.references(current, retirement))
             || self.cell_changes.keys().any(|target| retirement.contains(current, target))
     }
 

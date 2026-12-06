@@ -54,16 +54,22 @@ pub(super) fn validate_foreign_import_requirements(
     let foreign_call = foreign_call_capability(compilation);
 
     let has_foreign_call = foreign_call.is_some_and(|foreign_call| {
-        contract_phases(contracts)
-            .any(|phase| phase.trusted_capabilities().iter().any(|capability| *capability.capability() == foreign_call))
+        contract_phases(contracts).any(|phase| {
+            phase
+                .trusted_capabilities()
+                .iter()
+                .any(|capability| *capability.capability() == foreign_call)
+        })
     });
 
     if !has_foreign_call {
-        diagnostics.add(source_diagnostic(anchor, DiagnosticKind::CheckingForeignCallableRequiresCapability).with_arg(
-            DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&compiler_defined_name(
-                FOREIGN_CALL_CAPABILITY,
-            ))),
-        ));
+        diagnostics.add(
+            source_diagnostic(anchor, DiagnosticKind::CheckingForeignCallableRequiresCapability).with_arg(
+                DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&compiler_defined_name(
+                    FOREIGN_CALL_CAPABILITY,
+                ))),
+            ),
+        );
     }
 }
 
@@ -96,9 +102,12 @@ pub(super) fn foreign_link_requirements(
     };
 
     if link_directives.is_empty() {
-        let anchor = compilation.symbol_graph()?.declaration_syntax_anchor(declaration).ok_or_else(|| {
-            missing_foreign_data(ForeignQueryContext::Symbol(declaration), ForeignDataKind::SourceAnchor)
-        })?;
+        let anchor = compilation
+            .symbol_graph()?
+            .declaration_syntax_anchor(declaration)
+            .ok_or_else(|| {
+                missing_foreign_data(ForeignQueryContext::Symbol(declaration), ForeignDataKind::SourceAnchor)
+            })?;
 
         diagnostics.add(missing_directive(anchor, bray_syntax::SyntaxKind::LinkDirective));
 
@@ -246,7 +255,10 @@ pub(super) fn foreign_symbol_contract(
         compilation,
         arguments.get("binding").copied(),
         "binding",
-        &[("strong", NativeSymbolBinding::Strong), ("weak", NativeSymbolBinding::Weak)],
+        &[
+            ("strong", NativeSymbolBinding::Strong),
+            ("weak", NativeSymbolBinding::Weak),
+        ],
         NativeSymbolBinding::Strong,
         diagnostics,
     )? {
@@ -258,7 +270,10 @@ pub(super) fn foreign_symbol_contract(
         compilation,
         arguments.get("presence").copied(),
         "presence",
-        &[("required", NativeSymbolPresence::Required), ("optional", NativeSymbolPresence::Optional)],
+        &[
+            ("required", NativeSymbolPresence::Required),
+            ("optional", NativeSymbolPresence::Optional),
+        ],
         NativeSymbolPresence::Required,
         diagnostics,
     )? {
@@ -276,7 +291,9 @@ pub(super) fn foreign_symbol_contract(
     };
 
     if let Some(name) = unsupported {
-        let anchor = arguments.get(name).map_or(directive.syntax(), |argument| argument.expression().syntax());
+        let anchor = arguments
+            .get(name)
+            .map_or(directive.syntax(), |argument| argument.expression().syntax());
 
         diagnostics.add(invalid_native_symbol_directive(
             anchor,
@@ -469,7 +486,10 @@ fn directive_source(
         .ok_or_else(|| missing_foreign_data(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceSnapshot))?;
 
     if source.text_slice(syntax.range()).is_none() {
-        return Err(missing_foreign_data(ForeignQueryContext::Directive(syntax), ForeignDataKind::SourceText));
+        return Err(missing_foreign_data(
+            ForeignQueryContext::Directive(syntax),
+            ForeignDataKind::SourceText,
+        ));
     }
 
     Ok(source)

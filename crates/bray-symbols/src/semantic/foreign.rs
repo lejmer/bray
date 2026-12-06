@@ -90,7 +90,12 @@ impl NativeSymbolContract {
 
     /// Creates the ordinary strong and required contract for one exact name.
     pub const fn required_name(name: NonEmptySharedStr) -> Self {
-        Self::new(NativeSymbolIdentity::Name(name), None, NativeSymbolBinding::Strong, NativeSymbolPresence::Required)
+        Self::new(
+            NativeSymbolIdentity::Name(name),
+            None,
+            NativeSymbolBinding::Strong,
+            NativeSymbolPresence::Required,
+        )
     }
 
     /// Returns the exact target symbol identity.

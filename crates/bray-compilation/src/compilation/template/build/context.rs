@@ -50,7 +50,9 @@ pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
     mut request: SourceTemplateRequest,
 ) -> Result<(CheckedTemplate, Vec<bray_checker::ConstantContractEntry>), FactQueryError> {
-    let checker_context = context.compilation().checker_context_for(request.unit.key(), context.cancellation())?;
+    let checker_context = context
+        .compilation()
+        .checker_context_for(request.unit.key(), context.cancellation())?;
 
     let semantic_context = bray_checker::semantic_unit_context(checker_context.symbols(), request.unit);
 
@@ -63,18 +65,28 @@ pub(in crate::compilation) fn build_source_template(
     let result = if let bray_bound_tree::BoundUnitRoot::CallableBody { body, .. }
     | bray_bound_tree::BoundUnitRoot::AnonymousCallable { body, .. } = request.unit.root()
     {
-        let body = request.unit.view().callable_body(body).expect("checked callable retains its body");
+        let body = request
+            .unit
+            .view()
+            .callable_body(body)
+            .expect("checked callable retains its body");
 
         let bray_bound_tree::BoundCallableBodyKind::Block(block) = body.kind() else {
             panic!("checked const-callable body is not recovered");
         };
 
-        let result = request.types.callable_result_type().expect("checked callable retains its result type");
+        let result = request
+            .types
+            .callable_result_type()
+            .expect("checked callable retains its result type");
 
         builder.checked_callable_body(block, result, &request.postconditions.checks)?
     } else {
         let root = request.unit.declaration_expression(request.expression).unwrap_or_else(|| {
-            panic!("checked source template {:?} retains expression {:?}", request.kind, request.expression)
+            panic!(
+                "checked source template {:?} retains expression {:?}",
+                request.kind, request.expression
+            )
         });
 
         // A contract assertion means its condition wherever the contract is evaluated.
@@ -88,7 +100,11 @@ pub(in crate::compilation) fn build_source_template(
             _ => root,
         };
 
-        let result_type = request.types.expression(root).expect("checked template root retains its type").ty();
+        let result_type = request
+            .types
+            .expression(root)
+            .expect("checked template root retains its type")
+            .ty();
 
         builder.return_type = Some(result_type);
 
@@ -97,7 +113,10 @@ pub(in crate::compilation) fn build_source_template(
         builder.finish_exit(bray_bound_tree::SelectedPropagationBoundary::Callable, result, result_type)?
     };
 
-    assert!(builder.exits.is_empty(), "checked template resolves every selected value boundary");
+    assert!(
+        builder.exits.is_empty(),
+        "checked template resolves every selected value boundary"
+    );
 
     for (target, id) in &builder.input_ids {
         let input = &mut builder.inputs[usize::try_from(id.raw()).expect("checked input fits host")];
@@ -109,9 +128,10 @@ pub(in crate::compilation) fn build_source_template(
 
             let root = match binding {
                 bray_bound_tree::StorageBinding::Identity(root) => root,
-                bray_bound_tree::StorageBinding::Access(access) => {
-                    builder.storage.root_identity(access).expect("mutable formal frame retains its entry storage")
-                }
+                bray_bound_tree::StorageBinding::Access(access) => builder
+                    .storage
+                    .root_identity(access)
+                    .expect("mutable formal frame retains its entry storage"),
             };
 
             *input = input.clone().with_state_output(Some(builder.state_values[&root]));

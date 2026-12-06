@@ -67,7 +67,10 @@ pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
                 name.push_str(&format!("<{types}>"));
             }
 
-            format!("{name}({})", arguments.iter().map(format_condition).collect::<Vec<_>>().join(", "))
+            format!(
+                "{name}({})",
+                arguments.iter().map(format_condition).collect::<Vec<_>>().join(", ")
+            )
         }
         DiagnosticCondition::Operation { operation, operands } => {
             let operands = operands.iter().map(format_condition).collect::<Vec<_>>();
@@ -188,8 +191,15 @@ mod tests {
             projection,
         };
 
-        assert_eq!(format_condition(&component(DiagnosticConditionProjection::TupleElement(0))), "packet.0");
-        assert_eq!(format_condition(&component(DiagnosticConditionProjection::ArrayElement(0))), "packet[0]");
+        assert_eq!(
+            format_condition(&component(DiagnosticConditionProjection::TupleElement(0))),
+            "packet.0"
+        );
+
+        assert_eq!(
+            format_condition(&component(DiagnosticConditionProjection::ArrayElement(0))),
+            "packet[0]"
+        );
     }
 
     #[test]

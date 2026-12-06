@@ -93,7 +93,10 @@ where
         BoundExpression::StructConstruction(construction) => operation(
             expression,
             SelectionKind::Construction,
-            construction.fields().iter().map(bray_bound_tree::BoundStructFieldInitializer::expression),
+            construction
+                .fields()
+                .iter()
+                .map(bray_bound_tree::BoundStructFieldInitializer::expression),
         ),
         BoundExpression::LeadingDotVariant(_) | BoundExpression::UnqualifiedVariant(_) => {
             operation(expression, SelectionKind::Construction, [])

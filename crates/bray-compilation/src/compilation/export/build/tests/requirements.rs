@@ -317,7 +317,10 @@ fn imported_requirement_diagnostics_retain_actual_fields_and_arguments() {
             matches!(argument.value(), bray_diagnostics::DiagnosticArgValue::DeclarationName(name) if name == "inspect_owner")),
             "the imported selected callable must retain its name: {failure:#?}");
 
-        assert_eq!(obligation.kind, bray_diagnostics::DiagnosticContractObligationKind::CallRequirement);
+        assert_eq!(
+            obligation.kind,
+            bray_diagnostics::DiagnosticContractObligationKind::CallRequirement
+        );
 
         let bray_diagnostics::DiagnosticCondition::Application { path, arguments, .. } = &obligation.actual else {
             panic!("{obligation:#?}");
@@ -391,7 +394,11 @@ fn imported_unproved_requirements_reach_concrete_predicate_helpers() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let count = consumer
         .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
@@ -420,7 +427,11 @@ fn imported_opaque_predicate_aliases_remain_compile_time_obligations() {
     "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -437,7 +448,11 @@ fn imported_opaque_predicate_aliases_remain_compile_time_obligations() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let count = consumer
         .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
@@ -491,7 +506,11 @@ fn requirement_templates_preserve_named_argument_mapping() {
     let dependency = implementation_dependency(export(&provider));
     let consumer = crate::test_support::compilation_with_dependencies(source, [dependency.clone()]);
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let count = consumer
         .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
@@ -669,7 +688,11 @@ fn assert_composed_requirement_helpers(requirement: &str) {
         "#
     ));
 
-    assert!(!provider.check_diagnostics().has_errors(), "{requirement}: {:?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{requirement}: {:?}",
+        provider.check_diagnostics()
+    );
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -690,7 +713,11 @@ fn assert_composed_requirement_helpers(requirement: &str) {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{requirement}: {:?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{requirement}: {:?}",
+        consumer.check_diagnostics()
+    );
 
     assert!(
         consumer
@@ -778,7 +805,11 @@ fn imported_generic_requirements_preserve_all_checking_domains() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let selections = consumer
         .semantic_selections(crate::test_support::source_function_body_key(&consumer, "caller"))
@@ -843,7 +874,11 @@ fn string_requirement_lowering_preserves_imported_and_erased_checks() {
     let consumer =
         crate::test_support::compilation_with_dependencies(source, [implementation_dependency(export(&provider))]);
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     for (name, erased) in [("direct", false), ("indirect", true)] {
         let key = crate::test_support::source_function_body_key(&consumer, name);
@@ -945,7 +980,11 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
     "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let bundle = export(&provider);
 
@@ -990,7 +1029,11 @@ fn operator_templates_preserve_selected_and_constrained_dispatch() {
         [implementation_dependency(bundle)],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     assert!(
         consumer
@@ -1045,7 +1088,11 @@ fn imported_predicate_helpers_share_const_body_defaults_and_internal_dependencie
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let helpers = consumer
         .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::Predicate(_)))
@@ -1116,7 +1163,12 @@ fn default_observations_substitute_preceding_inputs_before_checking_entry() {
 
 #[test]
 fn floating_self_comparisons_do_not_satisfy_unconditional_call_requirements() {
-    for condition in ["value == value", "value <= value", "value >= value", "!(value != value)"] {
+    for condition in [
+        "value == value",
+        "value <= value",
+        "value >= value",
+        "!(value != value)",
+    ] {
         let declaration = format!(
             r#"
                 module api;
@@ -1157,7 +1209,11 @@ fn floating_self_comparisons_do_not_satisfy_unconditional_call_requirements() {
 
 #[test]
 fn byte_address_preserves_only_the_supplied_allocation_authority() {
-    for (argument, repeated, valid) in [("pointer", false, true), ("other", false, false), ("pointer", true, false)] {
+    for (argument, repeated, valid) in [
+        ("pointer", false, true),
+        ("other", false, false),
+        ("pointer", true, false),
+    ] {
         let second = if repeated {
             "core.memory.deallocate(address, bytes = 4, align = 2);"
         } else {
@@ -1197,11 +1253,11 @@ fn byte_address_preserves_only_the_supplied_allocation_authority() {
             let call = "core.memory.deallocate(address, bytes = 4, align = 2)";
 
             assert!(
-                diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven).any(
-                    |diagnostic| diagnostic.primary_span().is_some_and(|span| {
+                diagnostics
+                    .by_kind(bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| diagnostic.primary_span().is_some_and(|span| {
                         crate::test_support::diagnostic_at_call(diagnostic, span.source_id(), &source, call)
-                    })
-                ),
+                    })),
                 "{argument}, repeated={repeated}: {diagnostics:?}"
             );
         }
@@ -1260,16 +1316,18 @@ fn byte_address_cannot_hide_a_function_pointer_in_a_generic_wrapper() {
     );
 
     assert!(
-        diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType).any(|diagnostic| {
-            diagnostic.primary_span().is_some_and(|span| {
-                crate::test_support::diagnostic_at_call(
-                    diagnostic,
-                    span.source_id(),
-                    source,
-                    "project<Callback>(pointer)",
-                )
-            })
-        }),
+        diagnostics
+            .by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType)
+            .any(|diagnostic| {
+                diagnostic.primary_span().is_some_and(|span| {
+                    crate::test_support::diagnostic_at_call(
+                        diagnostic,
+                        span.source_id(),
+                        source,
+                        "project<Callback>(pointer)",
+                    )
+                })
+            }),
         "{diagnostics:?}"
     );
 }
@@ -1372,7 +1430,11 @@ fn checked_body_sequences_keep_discarded_calls_reachable_after_export() {
         "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let bundle = export(&provider);
     let mut covered = false;
@@ -1384,7 +1446,10 @@ fn checked_body_sequences_keep_discarded_calls_reachable_after_export() {
             .nodes()
             .iter()
             .filter(|node| {
-                matches!(node.operation(), bray_package_interface::InterfaceCheckedTemplateOperation::Call { .. })
+                matches!(
+                    node.operation(),
+                    bray_package_interface::InterfaceCheckedTemplateOperation::Call { .. }
+                )
             })
             .count();
 
@@ -1447,7 +1512,11 @@ fn checked_body_sequences_keep_discarded_calls_reachable_after_export() {
         [implementation_dependency(bundle)],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     assert!(
         consumer
@@ -1492,7 +1561,11 @@ fn compound_execution_requirements_do_not_emit_runtime_authority_queries() {
         [dependency.clone()],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     assert_eq!(
         consumer
@@ -1551,16 +1624,25 @@ fn imported_nested_array_and_nullable_conversions_evaluate_and_realize() {
         "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let bundle = export(&provider);
 
-    assert!(bundle.semantics().declaration_templates().iter().map(|declaration| declaration.template()).any(
-        |template| template.nodes().iter().any(|node| matches!(
-            node.operation(),
-            bray_package_interface::InterfaceCheckedTemplateOperation::ArrayTransform { .. }
-        ))
-    ));
+    assert!(
+        bundle
+            .semantics()
+            .declaration_templates()
+            .iter()
+            .map(|declaration| declaration.template())
+            .any(|template| template.nodes().iter().any(|node| matches!(
+                node.operation(),
+                bray_package_interface::InterfaceCheckedTemplateOperation::ArrayTransform { .. }
+            )))
+    );
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -1588,7 +1670,11 @@ fn imported_nested_array_and_nullable_conversions_evaluate_and_realize() {
         [implementation_dependency(bundle)],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     crate::test_support::assert_boolean_constants(&consumer, &[("CHECKED", true), ("ABSENT", false)]);
 
@@ -1682,7 +1768,11 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
         "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -1703,7 +1793,11 @@ fn imported_const_local_updates_preserve_branch_values_and_snapshots() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     for (name, expected) in [("FIRST", 125), ("SECOND", 133), ("LAST", 144)] {
         let constant = crate::test_support::source_constant_value(&consumer, name);
@@ -1766,13 +1860,20 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
         "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let bundle = export(&provider);
 
     assert!(bundle.constant_callable_bodies().iter().any(|body| {
         body.template().nodes().iter().any(|node| {
-            matches!(node.operation(), bray_package_interface::InterfaceCheckedTemplateOperation::MachineBinary { .. })
+            matches!(
+                node.operation(),
+                bray_package_interface::InterfaceCheckedTemplateOperation::MachineBinary { .. }
+            )
         })
     }));
 
@@ -1794,7 +1895,11 @@ fn imported_const_machine_updates_wrap_before_later_contract_arithmetic() {
         [implementation_dependency(bundle)],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     assert!(
         consumer
@@ -1860,7 +1965,11 @@ fn generic_nullable_requirements_keep_instantiated_literal_types() {
 
     let provider = compilation(provider_source);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let consumer = crate::test_support::compilation_with_dependencies(
         r#"
@@ -1879,7 +1988,11 @@ fn generic_nullable_requirements_keep_instantiated_literal_types() {
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 }
 
 #[test]
@@ -2089,7 +2202,11 @@ fn exact_memory_writes_establish_nullable_contents_across_interfaces() {
         "#,
         );
 
-        assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+        assert!(
+            !consumer.check_diagnostics().has_errors(),
+            "{:#?}",
+            consumer.check_diagnostics()
+        );
     }
 }
 
@@ -2121,7 +2238,11 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
         "#
         ));
 
-        assert!(!provider.check_diagnostics().has_errors(), "{initializer}: {:#?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{initializer}: {:#?}",
+            provider.check_diagnostics()
+        );
 
         let consumer = crate::test_support::compilation_with_dependencies(
             r#"
@@ -2142,7 +2263,11 @@ fn protected_initializers_in_runtime_requirements_reach_native_operations() {
             [implementation_dependency(export(&provider))],
         );
 
-        assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+        assert!(
+            !consumer.check_diagnostics().has_errors(),
+            "{:#?}",
+            consumer.check_diagnostics()
+        );
 
         let graph = consumer.codegen_graph_for_test().expect("the protected initializer lowers");
 
@@ -2183,7 +2308,11 @@ fn wrapping_power_uses_its_machine_domain_and_preserves_exact_predicate_limits()
     "#,
     );
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     for (requirement, valid) in [("requires(exponent >= 0)", true), ("", false)] {
         let source = format!(
@@ -2306,7 +2435,11 @@ fn closed_callable_requirements_share_one_helper_across_caller_contexts() {
     );
 
     for compilation in [&provider, &consumer] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         assert_eq!(
             compilation

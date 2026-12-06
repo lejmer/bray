@@ -56,7 +56,11 @@ const SYSTEM_FUNCTIONS: [&str; 13] = [
 ];
 
 pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
-    let objects = runtime.metadata.parent().expect("runtime package has an artifact directory").join("native");
+    let objects = runtime
+        .metadata
+        .parent()
+        .expect("runtime package has an artifact directory")
+        .join("native");
 
     let host = Arc::new(ControlledLinkHost {
         native: NativeExternalToolHost::default(),
@@ -85,13 +89,16 @@ pub(super) fn smoke_test(runtime: &Package, target: NativeTarget, directory: &Pa
             })
             .collect::<Vec<_>>();
 
-        workers.into_iter().map(|worker| worker.join().expect("seed worker must not panic")).collect::<Vec<_>>()
+        workers
+            .into_iter()
+            .map(|worker| worker.join().expect("seed worker must not panic"))
+            .collect::<Vec<_>>()
     });
 
     match failures.into_iter().flatten().min_by_key(|(seed, _)| *seed) {
-        Some((seed, error)) => {
-            Err(CommandError::EntrySmoke(format!("{PROGRAM_NAME} failed with seed {seed}: {error}")))
-        }
+        Some((seed, error)) => Err(CommandError::EntrySmoke(format!(
+            "{PROGRAM_NAME} failed with seed {seed}: {error}"
+        ))),
         None => Ok(()),
     }
 }
@@ -117,9 +124,18 @@ fn build(
 
     let request = CompilationRequest::with_options(
         package,
-        vec![SourceInput::virtual_text(SourceIdentity::new(0), PROGRAM_NAME, SourceVersion::new(0), PROGRAM)],
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Executable, SelectedTarget::for_native(target))
-            .with_native_link_inputs([controller]),
+        vec![SourceInput::virtual_text(
+            SourceIdentity::new(0),
+            PROGRAM_NAME,
+            SourceVersion::new(0),
+            PROGRAM,
+        )],
+        CompilationOptions::new(
+            WorkerBudget::default(),
+            ProductKind::Executable,
+            SelectedTarget::for_native(target),
+        )
+        .with_native_link_inputs([controller]),
     )
     .with_standard_library_root(standard_library(target)?);
 
@@ -135,8 +151,10 @@ fn build(
         target,
         &runtime.metadata,
         &output,
-        [LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
-            .expect("native smoke directory is a valid link search path")],
+        [
+            LinkSearchPath::try_new(LinkSearchPathKind::Library, directory)
+                .expect("native smoke directory is a valid link search path"),
+        ],
     )
     .map_err(CommandError::EntrySmoke)?;
 
@@ -215,7 +233,9 @@ fn call_controller(input: &Path, output: &Path) {
     for operation in operations {
         builder.position_before(&operation);
 
-        builder.build_call(step, &[], "").expect("a call can precede an atomic operation");
+        builder
+            .build_call(step, &[], "")
+            .expect("a call can precede an atomic operation");
     }
 
     for name in SYSTEM_FUNCTIONS {
@@ -230,15 +250,19 @@ fn call_controller(input: &Path, output: &Path) {
         }
     }
 
-    assert!(module.write_bitcode_to_path(output), "controlled bitcode can be written to {}", output.display());
+    assert!(
+        module.write_bitcode_to_path(output),
+        "controlled bitcode can be written to {}",
+        output.display()
+    );
 }
 
 fn is_atomic(instruction: InstructionValue<'_>) -> bool {
     match instruction.get_opcode() {
         InstructionOpcode::AtomicRMW | InstructionOpcode::AtomicCmpXchg => true,
-        InstructionOpcode::Load | InstructionOpcode::Store => {
-            instruction.get_atomic_ordering().is_ok_and(|ordering| ordering != AtomicOrdering::NotAtomic)
-        }
+        InstructionOpcode::Load | InstructionOpcode::Store => instruction
+            .get_atomic_ordering()
+            .is_ok_and(|ordering| ordering != AtomicOrdering::NotAtomic),
         _ => false,
     }
 }

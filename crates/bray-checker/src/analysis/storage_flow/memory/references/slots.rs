@@ -117,7 +117,9 @@ impl State {
         &self,
     ) -> impl Iterator<Item = (&Target, &BTreeSet<Target>, bool)> {
         self.values.iter().flat_map(|(location, value)| {
-            value.possible_references().map(move |references| (location, &references.targets, references.is_unknown()))
+            value
+                .possible_references()
+                .map(move |references| (location, &references.targets, references.is_unknown()))
         })
     }
 
@@ -125,7 +127,12 @@ impl State {
         &'a self,
         location: &'a Target,
     ) -> impl Iterator<
-        Item = (&'a Target, Target, bray_symbols::DependencyReferenceKind, Option<bray_bound_tree::BorrowCapabilityId>),
+        Item = (
+            &'a Target,
+            Target,
+            bray_symbols::DependencyReferenceKind,
+            Option<bray_bound_tree::BorrowCapabilityId>,
+        ),
     > + 'a {
         storage_subtree(&self.values, location).flat_map(|(slot, value)| {
             let kind = value.reference_kind();
@@ -134,7 +141,11 @@ impl State {
             value
                 .possible_references()
                 .flat_map(move |references| {
-                    references.targets.iter().cloned().map(move |target| (slot, target, kind, capability))
+                    references
+                        .targets
+                        .iter()
+                        .cloned()
+                        .map(move |target| (slot, target, kind, capability))
                 })
                 .chain(value.owned_backing().into_iter().flat_map(move |backing| {
                     backing
@@ -150,7 +161,8 @@ impl State {
         &'a self,
         location: &'a Target,
     ) -> impl Iterator<Item = (Target, bray_symbols::DependencyReferenceKind)> + 'a {
-        self.contained_reference_bindings(location).map(|(_, target, kind, _)| (target, kind))
+        self.contained_reference_bindings(location)
+            .map(|(_, target, kind, _)| (target, kind))
     }
 
     pub(in crate::analysis::storage_flow) fn raw_exposed_regions(&self) -> BTreeSet<Target> {
@@ -164,13 +176,16 @@ impl State {
 
     /// Regions whose address or language loan remains reachable outside the invocation.
     pub(in crate::analysis::storage_flow) fn escaped_storage_regions(&self) -> impl Iterator<Item = Target> + '_ {
-        self.contents.iter().filter(|(_, contents)| contents.escaped || contents.borrowed).map(|(target, contents)| {
-            if contents.escaped {
-                target.exposure_region()
-            } else {
-                target.clone()
-            }
-        })
+        self.contents
+            .iter()
+            .filter(|(_, contents)| contents.escaped || contents.borrowed)
+            .map(|(target, contents)| {
+                if contents.escaped {
+                    target.exposure_region()
+                } else {
+                    target.clone()
+                }
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn unexposed_storage<'a>(
@@ -178,7 +193,8 @@ impl State {
         candidates: &'a [Place],
         roots: impl IntoIterator<Item = Target>,
     ) -> impl Iterator<Item = &'a Place> + 'a {
-        self.unexposed_storage_within(candidates, &self.reachable_regions(roots)).into_iter()
+        self.unexposed_storage_within(candidates, &self.reachable_regions(roots))
+            .into_iter()
     }
 
     pub(in crate::analysis::storage_flow) fn unexposed_storage_within<'a>(
@@ -273,7 +289,9 @@ impl State {
                     return false;
                 }
 
-                let backing = region.allocation_region().expect("allocation target retains its backing region");
+                let backing = region
+                    .allocation_region()
+                    .expect("allocation target retains its backing region");
 
                 let live = self
                     .contents
@@ -354,24 +372,30 @@ impl State {
             return;
         }
 
-        let candidates =
-            self.contents
-                .keys()
-                .chain(self.values.keys())
-                .cloned()
-                .chain(self.values.values().flat_map(|value| value.sources.iter().cloned()))
-                .chain(self.values.values().flat_map(|value| {
-                    value.carried_references().flat_map(|references| references.targets.iter().cloned())
-                }))
-                .chain(self.borrows.values().flat_map(|references| references.address.targets.iter().cloned()))
-                .chain(
-                    self.returned_inputs
-                        .values()
-                        .chain(self.retired_returned_inputs.values())
-                        .flat_map(|references| references.targets.iter().cloned()),
-                )
-                .filter(|target| self.unknown_reference_may_reach(target))
-                .collect::<Vec<_>>();
+        let candidates = self
+            .contents
+            .keys()
+            .chain(self.values.keys())
+            .cloned()
+            .chain(self.values.values().flat_map(|value| value.sources.iter().cloned()))
+            .chain(self.values.values().flat_map(|value| {
+                value
+                    .carried_references()
+                    .flat_map(|references| references.targets.iter().cloned())
+            }))
+            .chain(
+                self.borrows
+                    .values()
+                    .flat_map(|references| references.address.targets.iter().cloned()),
+            )
+            .chain(
+                self.returned_inputs
+                    .values()
+                    .chain(self.retired_returned_inputs.values())
+                    .flat_map(|references| references.targets.iter().cloned()),
+            )
+            .filter(|target| self.unknown_reference_may_reach(target))
+            .collect::<Vec<_>>();
 
         targets.extend(self.transitive_regions(candidates, |_, _| true).0);
     }
@@ -401,7 +425,10 @@ impl State {
                 bounds.is_unknown()
                     || bounds.is_displaced()
                     || bounds.targets.is_empty()
-                    || bounds.targets.iter().any(|target| target.previous || self.is_external_region(target))
+                    || bounds
+                        .targets
+                        .iter()
+                        .any(|target| target.previous || self.is_external_region(target))
             }
             _ => true,
         }
@@ -454,7 +481,9 @@ impl State {
 
             let reference_free = contents.get(&target).is_some_and(|contents| {
                 !contents.exposed
-                    && contents.storage_type.is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
+                    && contents
+                        .storage_type
+                        .is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
             });
 
             // The same allocation and projection prefix form a contiguous range.
@@ -611,9 +640,14 @@ impl State {
         &'a self,
         root: &'a Place,
     ) -> impl Iterator<Item = (&'a Place, &'a Origin)> {
-        self.slots_in(root).filter(|&(_, references)| references.is_exact()).map(|(slot, references)| {
-            (slot, &references.targets.first().expect("exact reference has one target").origin)
-        })
+        self.slots_in(root)
+            .filter(|&(_, references)| references.is_exact())
+            .map(|(slot, references)| {
+                (
+                    slot,
+                    &references.targets.first().expect("exact reference has one target").origin,
+                )
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn has_stored_value(&self, slot: &Place) -> bool {
@@ -754,7 +788,12 @@ impl State {
         for &identity in identities {
             let root = Target::storage(Place::root(identity));
 
-            if self.contents.range(root.clone()..).next().is_some_and(|(target, _)| root.contains(target)) {
+            if self
+                .contents
+                .range(root.clone()..)
+                .next()
+                .is_some_and(|(target, _)| root.contains(target))
+            {
                 self.retire(&root);
             }
         }
@@ -781,14 +820,17 @@ impl State {
 fn is_entry_slot(contents: &BTreeMap<Target, Contents>, slot: &Place) -> bool {
     // An entry value snapshot remains useful after its local slot's lifetime ends.
     // Keeping its value does not retain initialization or access authority.
-    [bray_symbols::DependencyReferenceKind::Borrow, bray_symbols::DependencyReferenceKind::Address].into_iter().any(
-        |kind| {
-            contents.contains_key(&Target {
-                origin: Origin::entry(slot.clone(), kind),
-                previous: false,
-            })
-        },
-    )
+    [
+        bray_symbols::DependencyReferenceKind::Borrow,
+        bray_symbols::DependencyReferenceKind::Address,
+    ]
+    .into_iter()
+    .any(|kind| {
+        contents.contains_key(&Target {
+            origin: Origin::entry(slot.clone(), kind),
+            previous: false,
+        })
+    })
 }
 
 pub(in crate::analysis::storage_flow::memory) fn take_subtree<'a, V>(

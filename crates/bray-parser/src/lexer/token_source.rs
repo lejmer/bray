@@ -582,7 +582,10 @@ mod tests {
 
     #[test]
     fn type_punctuation_runs_keep_longest_expression_tokens() {
-        for policy in [LexerCachePolicy::CacheTokens, LexerCachePolicy::DoNotCacheTokens] {
+        for policy in [
+            LexerCachePolicy::CacheTokens,
+            LexerCachePolicy::DoNotCacheTokens,
+        ] {
             let mut source = LexerTokenSource::with_cache_policy(snapshot("&&&&&T >>>>>T &&+"), policy);
 
             let expected = [
@@ -602,7 +605,10 @@ mod tests {
                 assert_eq!(source.consume().kind(), kind);
             }
 
-            assert_eq!(diagnostic_kinds(source.diagnostics()), [DiagnosticKind::LexicalInvalidOperatorOrPunctuation]);
+            assert_eq!(
+                diagnostic_kinds(source.diagnostics()),
+                [DiagnosticKind::LexicalInvalidOperatorOrPunctuation]
+            );
         }
     }
 
@@ -619,8 +625,16 @@ mod tests {
 
     #[test]
     fn generic_close_probe_preserves_cursor_and_deferred_diagnostics() {
-        for policy in [LexerCachePolicy::CacheTokens, LexerCachePolicy::DoNotCacheTokens] {
-            for (text, expected) in [(" /* c */ >==", true), ("\r>", false), ("&&T", false), ("/*", false)] {
+        for policy in [
+            LexerCachePolicy::CacheTokens,
+            LexerCachePolicy::DoNotCacheTokens,
+        ] {
+            for (text, expected) in [
+                (" /* c */ >==", true),
+                ("\r>", false),
+                ("&&T", false),
+                ("/*", false),
+            ] {
                 let mut source = LexerTokenSource::with_cache_policy(snapshot(text), policy);
                 let offset = source.current_offset();
 
@@ -664,7 +678,11 @@ mod tests {
 
         assert_eq!(
             token_kinds(&*tokens),
-            [SyntaxKind::InvalidToken, SyntaxKind::InvalidToken, SyntaxKind::EndOfFileToken,]
+            [
+                SyntaxKind::InvalidToken,
+                SyntaxKind::InvalidToken,
+                SyntaxKind::EndOfFileToken,
+            ]
         );
 
         assert_eq!(token_texts(&tokens), ["é", "aé", ""]);
@@ -691,7 +709,12 @@ mod tests {
             ]
         );
 
-        assert_eq!(token_texts(&tokens), ["1", "0b1010", "0xFF", "1.25", "1e+10", "1i", "1.25i", "0xFi", ""]);
+        assert_eq!(
+            token_texts(&tokens),
+            [
+                "1", "0b1010", "0xFF", "1.25", "1e+10", "1i", "1.25i", "0xFi", ""
+            ]
+        );
     }
 
     #[test]
@@ -711,7 +734,18 @@ mod tests {
             ]
         );
 
-        assert_eq!(token_texts(&tokens), ["1_000", "0b1010_0011", "0xCAFE_BABE", "1_", "1__2", "0x_FF", ""]);
+        assert_eq!(
+            token_texts(&tokens),
+            [
+                "1_000",
+                "0b1010_0011",
+                "0xCAFE_BABE",
+                "1_",
+                "1__2",
+                "0x_FF",
+                ""
+            ]
+        );
     }
 
     #[test]
@@ -768,7 +802,17 @@ mod tests {
             ]
         );
 
-        assert_eq!(token_texts(&tokens), [r#"'a'"#, r#"'\''"#, r#"'\n'"#, r#"'\u{1F600}'"#, r#""text\n\u{41}""#, ""]);
+        assert_eq!(
+            token_texts(&tokens),
+            [
+                r#"'a'"#,
+                r#"'\''"#,
+                r#"'\n'"#,
+                r#"'\u{1F600}'"#,
+                r#""text\n\u{41}""#,
+                ""
+            ]
+        );
     }
 
     #[test]
@@ -790,7 +834,15 @@ mod tests {
 
         assert_eq!(
             token_texts(&tokens),
-            [r#"''"#, r#"'ab'"#, r#"'\q'"#, r#"'\u{110000}'"#, r#""bad\q""#, r#""\u{}""#, ""]
+            [
+                r#"''"#,
+                r#"'ab'"#,
+                r#"'\q'"#,
+                r#"'\u{110000}'"#,
+                r#""bad\q""#,
+                r#""\u{}""#,
+                ""
+            ]
         );
     }
 
@@ -800,7 +852,11 @@ mod tests {
 
         assert_eq!(
             token_kinds(&*tokens),
-            [SyntaxKind::InvalidToken, SyntaxKind::InvalidToken, SyntaxKind::EndOfFileToken,]
+            [
+                SyntaxKind::InvalidToken,
+                SyntaxKind::InvalidToken,
+                SyntaxKind::EndOfFileToken,
+            ]
         );
 
         assert_eq!(token_texts(&tokens), ["'a", "\"text", ""]);
@@ -938,14 +994,20 @@ mod tests {
             DiagnosticKind::LexicalUnterminatedBlockComment,
         );
 
-        assert_eq!(diagnostic_kinds(string_source.diagnostics()), [DiagnosticKind::LexicalUnterminatedStringLiteral]);
+        assert_eq!(
+            diagnostic_kinds(string_source.diagnostics()),
+            [DiagnosticKind::LexicalUnterminatedStringLiteral]
+        );
 
         assert_eq!(
             diagnostic_kinds(character_source.diagnostics()),
             [DiagnosticKind::LexicalUnterminatedCharacterLiteral]
         );
 
-        assert_eq!(diagnostic_kinds(comment_source.diagnostics()), [DiagnosticKind::LexicalUnterminatedBlockComment]);
+        assert_eq!(
+            diagnostic_kinds(comment_source.diagnostics()),
+            [DiagnosticKind::LexicalUnterminatedBlockComment]
+        );
 
         assert_eq!(comment_source.diagnostics().len(), 1);
     }
@@ -984,7 +1046,10 @@ mod tests {
         assert_eq!(source.lookahead(0).kind(), SyntaxKind::InvalidToken);
         assert_eq!(source.lookahead(0).kind(), SyntaxKind::InvalidToken);
 
-        assert_eq!(diagnostic_kinds(source.diagnostics()), [DiagnosticKind::LexicalInvalidCharacter]);
+        assert_eq!(
+            diagnostic_kinds(source.diagnostics()),
+            [DiagnosticKind::LexicalInvalidCharacter]
+        );
     }
 
     #[test]
@@ -1020,10 +1085,17 @@ mod tests {
 
         assert_eq!(
             trivia_kinds(function_keyword.trailing_trivia()),
-            [SyntaxKind::WhitespaceTrivia, SyntaxKind::LineCommentTrivia, SyntaxKind::WhitespaceTrivia,]
+            [
+                SyntaxKind::WhitespaceTrivia,
+                SyntaxKind::LineCommentTrivia,
+                SyntaxKind::WhitespaceTrivia,
+            ]
         );
 
-        assert_eq!(trivia_texts(source.source().text(), function_keyword.trailing_trivia()), [" ", "// hi", "\r\n"]);
+        assert_eq!(
+            trivia_texts(source.source().text(), function_keyword.trailing_trivia()),
+            [" ", "// hi", "\r\n"]
+        );
 
         assert_eq!(main_identifier.kind(), SyntaxKind::IdentifierToken);
         assert_eq!(token_text(source.source().text(), &main_identifier), "main");
@@ -1049,7 +1121,10 @@ mod tests {
         assert_eq!(eof.kind(), SyntaxKind::EndOfFileToken);
         assert_eq!(eof.range(), TextRange::empty(TextSize::new(15)));
 
-        assert_eq!(trivia_kinds(eof.leading_trivia()), [SyntaxKind::LineCommentTrivia, SyntaxKind::WhitespaceTrivia,]);
+        assert_eq!(
+            trivia_kinds(eof.leading_trivia()),
+            [SyntaxKind::LineCommentTrivia, SyntaxKind::WhitespaceTrivia,]
+        );
 
         assert_eq!(trivia_texts(source.source().text(), eof.leading_trivia()), ["// final", "\r\n"]);
 
@@ -1081,7 +1156,14 @@ mod tests {
 
         assert_eq!(
             trivia_texts(tokens.source_text(), value.leading_trivia()),
-            ["/// line", "\n", "/** block */", "\n", "/* outer /* inner */ end */", "\n",]
+            [
+                "/// line",
+                "\n",
+                "/** block */",
+                "\n",
+                "/* outer /* inner */ end */",
+                "\n",
+            ]
         );
     }
 

@@ -18,7 +18,10 @@ use crate::fact::FactQueryError;
 fn absent_standard_library_is_preserved_through_native_product_diagnostics() {
     let error = NativeProductPlanningError::Codegen(crate::CodegenPreparationError::MissingStandardLibrary);
 
-    assert_eq!(native_product_failure_kind(&error), Some(DiagnosticNativeProductFailureKind::MissingStandardLibrary));
+    assert_eq!(
+        native_product_failure_kind(&error),
+        Some(DiagnosticNativeProductFailureKind::MissingStandardLibrary)
+    );
 
     let diagnostic = native_product_preparation_diagnostic(
         DiagnosticNativeProductFailureKind::MissingStandardLibrary,
@@ -131,7 +134,10 @@ fn native_product_failures_preserve_exact_product_target_and_reason() {
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
 
-    let diagnostic = diagnostics.iter().next().unwrap_or_else(|| panic!("test diagnostic must exist"));
+    let diagnostic = diagnostics
+        .iter()
+        .next()
+        .unwrap_or_else(|| panic!("test diagnostic must exist"));
 
     assert!(diagnostic.args().iter().any(|arg| {
         arg.name() == DiagnosticArgName::NativeProductFailureKind
@@ -157,11 +163,16 @@ fn native_library_failures_preserve_product_target_and_exact_symbol() {
         ),
     ));
 
-    let diagnostics = error.diagnostic(&product, &windows_target()).expect("fixture `diagnostic` call must succeed");
+    let diagnostics = error
+        .diagnostic(&product, &windows_target())
+        .expect("fixture `diagnostic` call must succeed");
 
     assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::NativeProductPreparationFailed);
 
-    let diagnostic = diagnostics.iter().next().expect("fixture iterator must provide its expected item");
+    let diagnostic = diagnostics
+        .iter()
+        .next()
+        .expect("fixture iterator must provide its expected item");
 
     assert!(diagnostic.args().iter().any(|arg| matches!(arg.value(),
         DiagnosticArgValue::NativeProductFailureKind(DiagnosticNativeProductFailureKind::NativeResolution(detail))

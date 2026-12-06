@@ -99,8 +99,9 @@ fn omitted_trait_members_select_the_trait_owned_default_body() {
 
     assert_eq!(selected.implementation_witnesses().len(), 1);
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("trait default call must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("trait default call must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }
@@ -182,8 +183,9 @@ fn participating_trait_methods_bind_direct_generic_arguments() {
 
     assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("generic trait calls must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("generic trait calls must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }

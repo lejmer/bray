@@ -154,7 +154,10 @@ where
             }
         }
 
-        Ok(*self.normalized.get(&ty).expect("type normalization finishes its requested root"))
+        Ok(*self
+            .normalized
+            .get(&ty)
+            .expect("type normalization finishes its requested root"))
     }
 
     fn append_type_arguments(&self, substitution: GenericSubstitutionId, pending: &mut Vec<(TypeId, bool)>) {
@@ -475,9 +478,13 @@ where
                 panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
             });
 
-        Ok(self.request.semantic_values().intern_generic_substitution(normalized).unwrap_or_else(|error| {
-            panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
-        }))
+        Ok(self
+            .request
+            .semantic_values()
+            .intern_generic_substitution(normalized)
+            .unwrap_or_else(|error| {
+                panic!("normalize_substitution must satisfy its checked construction contract: {error:?}")
+            }))
     }
 
     fn intern(&self, data: TypeData) -> Result<TypeId, CheckerQueryError<C::UpstreamError>> {

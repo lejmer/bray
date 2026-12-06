@@ -162,7 +162,8 @@ impl ExpressionSyntax {
 
     /// Returns the operator token when this expression is operator-shaped.
     pub fn operator_token(&self) -> Option<SyntaxToken> {
-        self.node.first_child_token_matching(self.start, SyntaxKind::is_expression_operator)
+        self.node
+            .first_child_token_matching(self.start, SyntaxKind::is_expression_operator)
     }
 
     /// Returns the primary-expression child when this is a primary expression.
@@ -181,7 +182,10 @@ impl ExpressionSyntax {
 impl ExpressionSyntaxBuilder {
     /// Appends an expression operator token.
     pub fn push_operator_token(&mut self, token: SyntaxToken) {
-        assert!(token.kind().is_expression_operator(), "expression.operator_token expected an expression operator");
+        assert!(
+            token.kind().is_expression_operator(),
+            "expression.operator_token expected an expression operator"
+        );
 
         self.node.push_token(token);
     }
@@ -225,7 +229,10 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left + right");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PlusToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::PlusToken)
+        );
 
         assert_eq!(children.len(), 2);
     }

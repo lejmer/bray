@@ -19,10 +19,14 @@ mod tests {
 
     #[test]
     fn system_entropy_accepts_empty_and_nonempty_destinations() {
-        SystemEntropy.fill(&mut []).unwrap_or_else(|_| panic!("empty entropy request must succeed"));
+        SystemEntropy
+            .fill(&mut [])
+            .unwrap_or_else(|_| panic!("empty entropy request must succeed"));
 
         let mut bytes = [0_u8; 32];
 
-        SystemEntropy.fill(&mut bytes).unwrap_or_else(|_| panic!("host entropy must be available"));
+        SystemEntropy
+            .fill(&mut bytes)
+            .unwrap_or_else(|_| panic!("host entropy must be available"));
     }
 }

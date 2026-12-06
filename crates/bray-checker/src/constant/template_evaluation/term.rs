@@ -53,7 +53,11 @@ where
         arguments: &[ConstantTermId],
         recovery_type: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let witnesses = witnesses.iter().chain(self.implementation_witnesses).copied().collect::<Vec<_>>();
+        let witnesses = witnesses
+            .iter()
+            .chain(self.implementation_witnesses)
+            .copied()
+            .collect::<Vec<_>>();
 
         let contract = self
             .resolver
@@ -91,7 +95,10 @@ where
                 limits,
             ),
             target => {
-                assert!(implementation.is_none(), "predicate invocation has no selected callable implementation");
+                assert!(
+                    implementation.is_none(),
+                    "predicate invocation has no selected callable implementation"
+                );
 
                 ConstantCallRequest::new(target, None, arguments, contract.result(), limits)
             }
@@ -190,7 +197,9 @@ where
             };
 
             if !established {
-                return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Precondition { index }));
+                return Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Precondition {
+                    index,
+                }));
             }
         }
 
@@ -220,7 +229,10 @@ where
 {
     evaluator.observe_cancellation()?;
 
-    evaluator.budget.try_charge_step().map_err(TemplateEvaluationFailure::Diagnostic)?;
+    evaluator
+        .budget
+        .try_charge_step()
+        .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
     let data = evaluator.context.semantic_values().constant_term_data(term);
 
@@ -244,9 +256,13 @@ where
 
             let right = evaluator.context.semantic_values().constant_value_data(right);
 
-            let kind =
-                fold_binary(binary_operator(*operation), left.kind(), right.kind(), evaluator.limits.integer_bits())
-                    .map_err(|error| operation_failure(diagnostic_operation(binary_operator(*operation)), error))?;
+            let kind = fold_binary(
+                binary_operator(*operation),
+                left.kind(),
+                right.kind(),
+                evaluator.limits.integer_bits(),
+            )
+            .map_err(|error| operation_failure(diagnostic_operation(binary_operator(*operation)), error))?;
 
             Ok(evaluator.intern_value(ty, kind))
         }
@@ -273,10 +289,15 @@ where
             Ok(evaluator.intern_value(ty, ConstantValueKind::NullablePresent(value)))
         }
         ConstantTermData::Tuple(values) => {
-            let values =
-                values.iter().map(|value| evaluator.evaluate_term(*value, ty)).collect::<Result<Vec<_>, _>>()?;
+            let values = values
+                .iter()
+                .map(|value| evaluator.evaluate_term(*value, ty))
+                .collect::<Result<Vec<_>, _>>()?;
 
-            evaluator.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_elements(values.len())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Tuple(values.into())))
         }
@@ -304,10 +325,15 @@ where
             evaluator.repeat_array_value(value, count, ty)
         }
         ConstantTermData::Array(values) => {
-            let values =
-                values.iter().map(|value| evaluator.evaluate_term(*value, ty)).collect::<Result<Vec<_>, _>>()?;
+            let values = values
+                .iter()
+                .map(|value| evaluator.evaluate_term(*value, ty))
+                .collect::<Result<Vec<_>, _>>()?;
 
-            evaluator.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_elements(values.len())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Array(values.into())))
         }
@@ -317,7 +343,10 @@ where
                 .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
                 .collect::<Result<Vec<_>, _>>()?;
 
-            evaluator.budget.try_charge_elements(fields.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_elements(fields.len())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Product(fields.into())))
         }
@@ -327,7 +356,10 @@ where
                 .map(|field| evaluator.evaluate_term(field.1, ty).map(|value| (field.0, value)))
                 .collect::<Result<Vec<_>, _>>()?;
 
-            evaluator.budget.try_charge_elements(fields.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_elements(fields.len())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(evaluator.intern_value(ty, ConstantValueKind::Union { variant: *variant, fields: fields.into() }))
         }
@@ -428,7 +460,10 @@ where
                 TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
             })?;
 
-            evaluator.budget.try_charge_elements(elements.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_elements(elements.len())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             return Ok(evaluator.intern_value(ty, ConstantValueKind::array(elements.iter().copied())));
         }
@@ -472,7 +507,9 @@ fn evaluate_constant_reference<C: CheckerRequestContext + ?Sized>(
                     .flatten()
             });
 
-            evaluator.resolver.resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness), limits)
+            evaluator
+                .resolver
+                .resolve_constant(ConstantInstanceKey::new(*definition, *substitution, witness), limits)
         }
         _ => unreachable!("constant reference evaluation receives a selected declaration or trait member"),
     }
@@ -496,7 +533,10 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
     match result.value() {
         ConstantReferenceResolution::Value(value) => Ok(*value),
         ConstantReferenceResolution::Evaluated(result) => {
-            evaluator.budget.try_charge_usage(result.usage()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_usage(result.usage())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             Ok(result.value())
         }
@@ -511,7 +551,9 @@ fn evaluate_reference_result<C: CheckerRequestContext + ?Sized>(
             evaluator.evaluate_term(*term, ty)
         }
         ConstantReferenceResolution::Cycle { definition } => {
-            Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle { definition: *definition }))
+            Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
+                definition: *definition,
+            }))
         }
         ConstantReferenceResolution::Invalid => panic!(
             "checked constant reference must resolve: {:?}",

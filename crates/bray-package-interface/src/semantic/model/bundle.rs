@@ -265,103 +265,148 @@ impl InterfaceSemantics {
     /// Returns the canonical symbol-record directory.
     pub fn semantic_directory(&self) -> Arc<[InterfaceSemanticRecord]> {
         // References retain Arc-backed external keys so directory ownership stays shallow.
-        let constraints = self.constraints.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.owner.clone(),
-            kind: InterfaceSemanticRecordKind::GenericConstraint,
-            section: crate::InterfaceSectionTag::Contracts,
-            record: checked_record(index),
-        });
-
-        let callable_contracts =
-            self.callable_contracts.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
+        let constraints = self
+            .constraints
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
                 owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::CallableContracts,
+                kind: InterfaceSemanticRecordKind::GenericConstraint,
                 section: crate::InterfaceSectionTag::Contracts,
                 record: checked_record(index),
             });
 
+        let callable_contracts =
+            self.callable_contracts
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner.clone(),
+                    kind: InterfaceSemanticRecordKind::CallableContracts,
+                    section: crate::InterfaceSectionTag::Contracts,
+                    record: checked_record(index),
+                });
+
         let callable_signatures =
-            self.callable_signatures.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::CallableSignature,
-                section: crate::InterfaceSectionTag::DeclarationSemantics,
-                record: checked_record(index),
-            });
+            self.callable_signatures
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner.clone(),
+                    kind: InterfaceSemanticRecordKind::CallableSignature,
+                    section: crate::InterfaceSectionTag::DeclarationSemantics,
+                    record: checked_record(index),
+                });
 
         let generic_declarations =
-            self.generic_declarations.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner.clone(),
-                kind: InterfaceSemanticRecordKind::GenericDeclaration,
-                section: crate::InterfaceSectionTag::DeclarationSemantics,
-                record: checked_record(index),
-            });
+            self.generic_declarations
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner.clone(),
+                    kind: InterfaceSemanticRecordKind::GenericDeclaration,
+                    section: crate::InterfaceSectionTag::DeclarationSemantics,
+                    record: checked_record(index),
+                });
 
         let callable_parameter_defaults =
-            self.callable_parameter_defaults.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.parameter.clone(),
-                kind: InterfaceSemanticRecordKind::CallableParameterDefault,
-                section: crate::InterfaceSectionTag::DeclarationSemantics,
-                record: checked_record(index),
-            });
+            self.callable_parameter_defaults
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.parameter.clone(),
+                    kind: InterfaceSemanticRecordKind::CallableParameterDefault,
+                    section: crate::InterfaceSectionTag::DeclarationSemantics,
+                    record: checked_record(index),
+                });
 
         let predicate_definitions =
-            self.predicate_definitions.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.signature().owner(),
-                kind: InterfaceSemanticRecordKind::PredicateDefinition,
-                section: crate::InterfaceSectionTag::DeclarationSemantics,
-                record: checked_record(index),
-            });
+            self.predicate_definitions
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.signature().owner(),
+                    kind: InterfaceSemanticRecordKind::PredicateDefinition,
+                    section: crate::InterfaceSectionTag::DeclarationSemantics,
+                    record: checked_record(index),
+                });
 
         let type_representations =
-            self.type_representations.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.subject(),
-                kind: InterfaceSemanticRecordKind::TypeRepresentation,
+            self.type_representations
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.subject(),
+                    kind: InterfaceSemanticRecordKind::TypeRepresentation,
+                    section: crate::InterfaceSectionTag::DeclarationSemantics,
+                    record: checked_record(index),
+                });
+
+        let declared_types = self
+            .declared_types
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::DeclaredType,
                 section: crate::InterfaceSectionTag::DeclarationSemantics,
                 record: checked_record(index),
             });
 
-        let declared_types = self.declared_types.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.owner.clone(),
-            kind: InterfaceSemanticRecordKind::DeclaredType,
-            section: crate::InterfaceSectionTag::DeclarationSemantics,
-            record: checked_record(index),
-        });
-
         let declaration_templates =
-            self.declaration_templates.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-                owner: record.owner().clone(),
-                kind: InterfaceSemanticRecordKind::DeclarationTemplate,
-                section: crate::InterfaceSectionTag::DeclarationTemplates,
+            self.declaration_templates
+                .iter()
+                .enumerate()
+                .map(|(index, record)| InterfaceSemanticRecord {
+                    owner: record.owner().clone(),
+                    kind: InterfaceSemanticRecordKind::DeclarationTemplate,
+                    section: crate::InterfaceSectionTag::DeclarationTemplates,
+                    record: checked_record(index),
+                });
+
+        let implementations = self
+            .implementations
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.implementation.clone(),
+                kind: InterfaceSemanticRecordKind::Implementation,
+                section: crate::InterfaceSectionTag::Implementations,
                 record: checked_record(index),
             });
 
-        let implementations = self.implementations.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.implementation.clone(),
-            kind: InterfaceSemanticRecordKind::Implementation,
-            section: crate::InterfaceSectionTag::Implementations,
-            record: checked_record(index),
-        });
+        let targets = self
+            .target_dependencies
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::TargetProperty,
+                section: crate::InterfaceSectionTag::TargetDependencies,
+                record: checked_record(index),
+            });
 
-        let targets = self.target_dependencies.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.owner.clone(),
-            kind: InterfaceSemanticRecordKind::TargetProperty,
-            section: crate::InterfaceSectionTag::TargetDependencies,
-            record: checked_record(index),
-        });
+        let abis = self
+            .abi_dependencies
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.symbol.clone(),
+                kind: InterfaceSemanticRecordKind::Abi,
+                section: crate::InterfaceSectionTag::TargetDependencies,
+                record: checked_record(index),
+            });
 
-        let abis = self.abi_dependencies.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.symbol.clone(),
-            kind: InterfaceSemanticRecordKind::Abi,
-            section: crate::InterfaceSectionTag::TargetDependencies,
-            record: checked_record(index),
-        });
-
-        let runtime = self.runtime_requirements.iter().enumerate().map(|(index, record)| InterfaceSemanticRecord {
-            owner: record.owner.clone(),
-            kind: InterfaceSemanticRecordKind::Runtime,
-            section: crate::InterfaceSectionTag::TargetDependencies,
-            record: checked_record(index),
-        });
+        let runtime = self
+            .runtime_requirements
+            .iter()
+            .enumerate()
+            .map(|(index, record)| InterfaceSemanticRecord {
+                owner: record.owner.clone(),
+                kind: InterfaceSemanticRecordKind::Runtime,
+                section: crate::InterfaceSectionTag::TargetDependencies,
+                record: checked_record(index),
+            });
 
         let mut entries: Vec<_> = constraints
             .chain(callable_contracts)

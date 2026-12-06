@@ -127,8 +127,11 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
         match node {
             AnyBoundNodeId::Expression(id) => self.bind_expression(id),
             AnyBoundNodeId::Pattern(id) => {
-                let pattern =
-                    self.unit.tree().pattern(id).unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
+                let pattern = self
+                    .unit
+                    .tree()
+                    .pattern(id)
+                    .unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
 
                 for binding in pattern.bindings() {
                     self.add_constraint(
@@ -146,8 +149,11 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
     }
 
     fn bind_expression(&mut self, id: bray_bound_tree::BoundExpressionId) -> BindingQueryResult<()> {
-        let expression =
-            self.unit.tree().expression(id).unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
+        let expression = self
+            .unit
+            .tree()
+            .expression(id)
+            .unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
 
         match expression {
             BoundExpression::Name(name) => {
@@ -197,7 +203,11 @@ impl<'binding> DeclaredValueTypeBinding<'binding> {
     }
 
     fn bind_block(&mut self, id: bray_bound_tree::BoundBlockId) -> BindingQueryResult<()> {
-        let block = self.unit.tree().block(id).unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
+        let block = self
+            .unit
+            .tree()
+            .block(id)
+            .unwrap_or_else(|| panic!("committed bound node {id:?} must exist"));
 
         for item in block.items() {
             match item {

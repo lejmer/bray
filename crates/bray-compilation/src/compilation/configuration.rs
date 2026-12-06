@@ -54,7 +54,10 @@ impl BuildConfiguration {
     /// Returns whether linked debug information uses a companion artifact.
     pub const fn requires_linked_debug_companion(self, object_format: bray_target::ObjectFormat) -> bool {
         matches!(self, Self::Development)
-            && matches!(object_format, bray_target::ObjectFormat::Coff | bray_target::ObjectFormat::MachO)
+            && matches!(
+                object_format,
+                bray_target::ObjectFormat::Coff | bray_target::ObjectFormat::MachO
+            )
     }
 
     pub(super) const fn codegen_options(self) -> CodegenOptions {

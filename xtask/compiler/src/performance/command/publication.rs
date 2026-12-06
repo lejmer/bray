@@ -41,7 +41,12 @@ pub(super) fn publish(
         report::write_comparison(&comparison_html, &comparison)?;
         progress::report("Comparison HTML", &comparison_html);
 
-        failures.extend(comparison.baseline_conformance_failures.iter().map(|failure| format!("baseline: {failure}")));
+        failures.extend(
+            comparison
+                .baseline_conformance_failures
+                .iter()
+                .map(|failure| format!("baseline: {failure}")),
+        );
     }
 
     println!("{}", candidate_path.display());
@@ -49,7 +54,10 @@ pub(super) fn publish(
     if failures.is_empty() {
         Ok(())
     } else {
-        Err(format!("performance conformance failed after measurement:\n- {}", failures.join("\n- ")))
+        Err(format!(
+            "performance conformance failed after measurement:\n- {}",
+            failures.join("\n- ")
+        ))
     }
 }
 
@@ -74,10 +82,16 @@ pub(in crate::performance) fn read_report(path: &Path) -> Result<Vec<u8>, String
     let mut reader = file.take(read_limit);
     let mut bytes = Vec::new();
 
-    reader.read_to_end(&mut bytes).map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
+    reader
+        .read_to_end(&mut bytes)
+        .map_err(|error| format!("could not read baseline {}: {error}", path.display()))?;
 
     if bytes.len() > MAX_BASELINE_REPORT_BYTES {
-        return Err(format!("baseline {} exceeds the {} byte report limit", path.display(), MAX_BASELINE_REPORT_BYTES));
+        return Err(format!(
+            "baseline {} exceeds the {} byte report limit",
+            path.display(),
+            MAX_BASELINE_REPORT_BYTES
+        ));
     }
 
     Ok(bytes)
@@ -137,9 +151,15 @@ mod tests {
 
         let mut candidate = baseline.clone();
 
-        candidate.workloads[0].artifacts[0].dependencies.static_archives.entries.insert(0, "libcmt.lib".to_owned());
+        candidate.workloads[0].artifacts[0]
+            .dependencies
+            .static_archives
+            .entries
+            .insert(0, "libcmt.lib".to_owned());
 
-        candidate.conformance_failures.push("retained forbidden provider <callback>".to_owned());
+        candidate
+            .conformance_failures
+            .push("retained forbidden provider <callback>".to_owned());
 
         let error = publish(directory.path(), Some(&baseline_path), &mut candidate)
             .expect_err("conformance remains unsuccessful");
@@ -147,7 +167,12 @@ mod tests {
         assert!(error.contains("retains static Windows CRT input libcmt.lib"));
         assert!(error.contains("retained forbidden provider <callback>"));
 
-        for file in ["candidate.json", "candidate.html", "comparison.json", "comparison.html"] {
+        for file in [
+            "candidate.json",
+            "candidate.html",
+            "comparison.json",
+            "comparison.html",
+        ] {
             assert!(directory.path().join(file).is_file(), "{file}");
         }
 
@@ -178,8 +203,11 @@ mod tests {
             let mut baseline = crate::performance::tests::report("other corpus", 100, 1);
 
             if malformed {
-                baseline.workloads[0].artifacts[0].linker_map.as_mut().expect("linker map").sha256 =
-                    "invalid".to_owned();
+                baseline.workloads[0].artifacts[0]
+                    .linker_map
+                    .as_mut()
+                    .expect("linker map")
+                    .sha256 = "invalid".to_owned();
             }
 
             let baseline_path = directory.path().join("baseline.json");

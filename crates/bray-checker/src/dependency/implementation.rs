@@ -17,12 +17,14 @@ pub(crate) const fn implementation_dependency_source(
         | ImplementationHook::FunctionPointerToData => {
             Some((DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), None))
         }
-        ImplementationHook::BorrowFrom | ImplementationHook::RawBufferInitializedSlice => {
-            Some((DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), Some(BorrowKind::Shared)))
-        }
-        ImplementationHook::BorrowMutFrom | ImplementationHook::RawBufferInitializedSliceMut => {
-            Some((DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)), Some(BorrowKind::Mutable)))
-        }
+        ImplementationHook::BorrowFrom | ImplementationHook::RawBufferInitializedSlice => Some((
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+            Some(BorrowKind::Shared),
+        )),
+        ImplementationHook::BorrowMutFrom | ImplementationHook::RawBufferInitializedSliceMut => Some((
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
+            Some(BorrowKind::Mutable),
+        )),
         ImplementationHook::NativeThreadStart => Some((DependencySubjectRoot::Parameter(SymbolOrdinal::new(1)), None)),
         ImplementationHook::FutureStart => Some((DependencySubjectRoot::Receiver, None)),
         _ => None,
@@ -37,9 +39,12 @@ pub(super) fn implementation_borrow(
         ImplementationHook::AddressOf | ImplementationHook::AddressOfMut => {
             (0, DependencyReferenceKind::Address, &[], true)
         }
-        ImplementationHook::UninitPointer | ImplementationHook::UninitPointerMut => {
-            (0, DependencyReferenceKind::Address, &[bray_symbols::DependencyProjection::UninitPayload], true)
-        }
+        ImplementationHook::UninitPointer | ImplementationHook::UninitPointerMut => (
+            0,
+            DependencyReferenceKind::Address,
+            &[bray_symbols::DependencyProjection::UninitPayload],
+            true,
+        ),
         ImplementationHook::BorrowFrom | ImplementationHook::BorrowMutFrom => {
             (1, DependencyReferenceKind::Borrow, &[], true)
         }
@@ -55,9 +60,9 @@ pub(super) fn implementation_borrow(
 
     Some(
         bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                SymbolOrdinal::new(parameter),
-            ))),
+            Some(bray_symbols::DependencySubject::root(
+                bray_symbols::DependencySubjectRoot::Parameter(SymbolOrdinal::new(parameter)),
+            )),
             bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result),
             kind,
         )
@@ -86,13 +91,18 @@ pub fn generator_result_dependencies(
             .expect("generator contract uses a catalog key");
 
         DependencyProjection::ProductField(
-            symbols.declaration_symbol(&key).expect("generator cursor retains its values field"),
+            symbols
+                .declaration_symbol(&key)
+                .expect("generator cursor retains its values field"),
         )
     };
 
     let projections = match implementation {
         ImplementationHook::GeneratorSharedNext => {
-            vec![field("GeneratorSharedCursorValues"), DependencyProjection::OwnedTarget]
+            vec![
+                field("GeneratorSharedCursorValues"),
+                DependencyProjection::OwnedTarget,
+            ]
         }
         ImplementationHook::GeneratorMoveNext => vec![field("GeneratorMoveCursorValues")],
         _ => Vec::new(),
@@ -115,7 +125,9 @@ pub fn generator_result_dependencies(
             DependencyReferenceKind::Borrow,
         );
 
-        bray_symbols::CapturedValueOutcome::new(None, []).with_storage([relation], []).with_effects(effects)
+        bray_symbols::CapturedValueOutcome::new(None, [])
+            .with_storage([relation], [])
+            .with_effects(effects)
     });
 
     Some(template.with_captured_values(rows))

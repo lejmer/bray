@@ -95,7 +95,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         ),
     ) {
         let prepared = if let Some(site) = source.local() {
-            self.dependencies.calls().get(&site).and_then(|call| Some((call.storage(), call.deferred_template()?)))
+            self.dependencies
+                .calls()
+                .get(&site)
+                .and_then(|call| Some((call.storage(), call.deferred_template()?)))
         } else {
             candidate.callee.as_deref().and_then(|callee| {
                 let body = self.dependencies.frame_callees().get(callee)?;
@@ -194,7 +197,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         kind: DependencyRequirementKind,
     ) -> Option<BoundDependencySubject> {
         let storage = value.inline_captured_storage()?;
-        let loan = storage.binding()?.borrow_capability().map(BoundDependencySubject::BorrowCapability);
+
+        let loan = storage
+            .binding()?
+            .borrow_capability()
+            .map(BoundDependencySubject::BorrowCapability);
 
         if matches!(
             kind,
@@ -209,7 +216,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        storage.known_address()?.dependency_subject(self.request.semantic_values(), self.storage)
+        storage
+            .known_address()?
+            .dependency_subject(self.request.semantic_values(), self.storage)
     }
 
     fn bind_frame_support(

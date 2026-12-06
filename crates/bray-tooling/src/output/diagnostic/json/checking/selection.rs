@@ -119,7 +119,11 @@ impl DiagnosticSelectionCandidatesJson {
         candidates: &bray_diagnostics::DiagnosticSelectionCandidates,
     ) -> Self {
         Self {
-            candidates: candidates.candidates().iter().map(DiagnosticSelectionCandidateJson::from_candidate).collect(),
+            candidates: candidates
+                .candidates()
+                .iter()
+                .map(DiagnosticSelectionCandidateJson::from_candidate)
+                .collect(),
             omitted_count: candidates.omitted_count(),
         }
     }
@@ -130,7 +134,11 @@ impl DiagnosticSelectionRejectionsJson {
         rejections: &bray_diagnostics::DiagnosticSelectionRejections,
     ) -> Self {
         Self {
-            rejections: rejections.rejections().iter().map(DiagnosticSelectionRejectionJson::from_rejection).collect(),
+            rejections: rejections
+                .rejections()
+                .iter()
+                .map(DiagnosticSelectionRejectionJson::from_rejection)
+                .collect(),
             omitted_count: rejections.omitted_count(),
         }
     }

@@ -41,9 +41,10 @@ mod tests {
     fn pinned_inputs_do_not_rebuild_or_overwrite_the_selected_packages() {
         let root = xtask::workspace::temporary_directory();
 
-        for standard_library in
-            [std::path::PathBuf::from("shared/standard-library"), root.path().join("retained/standard-library")]
-        {
+        for standard_library in [
+            std::path::PathBuf::from("shared/standard-library"),
+            root.path().join("retained/standard-library"),
+        ] {
             let options = super::Options::parse(
                 [
                     "--output".to_owned(),

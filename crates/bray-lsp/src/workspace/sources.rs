@@ -72,7 +72,10 @@ pub(super) fn append_open_source(sources: &mut Vec<WorkspaceSource>, uri: &str) 
         is_open: true,
     });
 
-    sources.len().checked_sub(1).ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
+    sources
+        .len()
+        .checked_sub(1)
+        .ok_or(WorkspaceError::SourceIdentityExhausted { current: next_identity })
 }
 
 pub(super) fn apply_changes(

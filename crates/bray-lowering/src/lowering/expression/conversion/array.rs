@@ -66,7 +66,10 @@ impl Lowerer<'_> {
                 source,
                 Self::retained_place(&input),
                 child.source_type(),
-                [MirOperand::Copy(Self::retained_place(&next)), MirOperand::Copy(Self::retained_place(&length))],
+                [
+                    MirOperand::Copy(Self::retained_place(&next)),
+                    MirOperand::Copy(Self::retained_place(&length)),
+                ],
             )?;
 
             self.track_array_input(

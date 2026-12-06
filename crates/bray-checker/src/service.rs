@@ -404,7 +404,10 @@ mod tests {
 
         let request = CheckerUnitView::new(&unit, &entry, &context);
 
-        assert!(std::ptr::eq(request.available_compiler_known_symbols(), available_compiler_known_symbols()));
+        assert!(std::ptr::eq(
+            request.available_compiler_known_symbols(),
+            available_compiler_known_symbols()
+        ));
 
         let outcome = DefaultControlFlowChecker.check_control_flow(request);
 

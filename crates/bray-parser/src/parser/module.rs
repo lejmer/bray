@@ -24,8 +24,12 @@ const MODULE_DECLARATION_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::ModuleKeyword,
 ];
 
-const MODULE_HEADER_START_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::TrustedKeyword, SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::ModuleKeyword];
+const MODULE_HEADER_START_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::TrustedKeyword,
+    SyntaxKind::PublicKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::ModuleKeyword,
+];
 
 const TOP_LEVEL_BLOCK_MODULE_RECOVERY_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::AtToken,
@@ -68,8 +72,11 @@ const PARSED_MODULE_ITEM_BOUNDARY_KINDS: [SyntaxKind; 21] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-pub(super) const MODULE_ITEM_DECLARATION_TERMINATOR_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+pub(super) const MODULE_ITEM_DECLARATION_TERMINATOR_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 pub(super) const MODULE_ITEM_START_KINDS: [SyntaxKind; 19] = [
     SyntaxKind::UsingKeyword,
@@ -268,7 +275,9 @@ impl Parser {
         }
 
         if self.should_parse_callable_contract_declaration() {
-            return Some(DeclarationFragmentSyntax::CallableContract(self.parse_callable_contract_declaration()));
+            return Some(DeclarationFragmentSyntax::CallableContract(
+                self.parse_callable_contract_declaration(),
+            ));
         }
 
         if self.should_parse_struct_declaration() {
@@ -308,7 +317,9 @@ impl Parser {
         }
 
         if self.should_parse_callable_overload_declaration() {
-            return Some(DeclarationFragmentSyntax::CallableOverload(self.parse_callable_overload_declaration()));
+            return Some(DeclarationFragmentSyntax::CallableOverload(
+                self.parse_callable_overload_declaration(),
+            ));
         }
 
         None
@@ -712,9 +723,15 @@ mod tests {
         assert_eq!(source_unit.full_text(), "trusted public module main.core;");
         assert_eq!(declaration.full_text(), "trusted public module main.core;");
 
-        assert_eq!(modifiers.trusted_token().map(|token| token.kind()), Some(SyntaxKind::TrustedKeyword));
+        assert_eq!(
+            modifiers.trusted_token().map(|token| token.kind()),
+            Some(SyntaxKind::TrustedKeyword)
+        );
 
-        assert_eq!(modifiers.visibility_token().map(|token| token.kind()), Some(SyntaxKind::PublicKeyword));
+        assert_eq!(
+            modifiers.visibility_token().map(|token| token.kind()),
+            Some(SyntaxKind::PublicKeyword)
+        );
 
         assert_eq!(path.full_text(), "main.core");
         assert_eq!(path.identifier_tokens().count(), 2);
@@ -976,7 +993,10 @@ mod tests {
             panic!("expected two block module declarations: {declarations:?}");
         };
 
-        assert_eq!(source_unit.full_text(), "@test internal module main { func run() {} } module extra {}");
+        assert_eq!(
+            source_unit.full_text(),
+            "@test internal module main { func run() {} } module extra {}"
+        );
 
         assert!(source_unit.source_unit_module_declaration().is_none());
         assert_eq!(first.module_directives().test_directives().count(), 1);
@@ -1017,7 +1037,10 @@ mod tests {
 
         assert_eq!(using_declaration.full_text(), "using internal core.io; ");
 
-        assert_eq!(using_declaration.internal_keyword().map(|token| token.kind()), Some(SyntaxKind::InternalKeyword));
+        assert_eq!(
+            using_declaration.internal_keyword().map(|token| token.kind()),
+            Some(SyntaxKind::InternalKeyword)
+        );
 
         assert_eq!(using_declaration.path().full_text(), "core.io");
         assert_eq!(using_declaration.path().identifier_tokens().count(), 2);

@@ -307,7 +307,12 @@ pub(super) fn add_operand_expectation<C>(
         return;
     };
 
-    add_expectations(request, [ExpressionTypeExpectation::new(expression, expected)], variables, inference);
+    add_expectations(
+        request,
+        [ExpressionTypeExpectation::new(expression, expected)],
+        variables,
+        inference,
+    );
 }
 
 pub(super) fn block_expectations<C>(
@@ -383,7 +388,10 @@ where
         }
 
         let variable = variables.get(&expectation.expression()).copied().unwrap_or_else(|| {
-            panic!("expectation expression {:?} must have an inference variable", expectation.expression())
+            panic!(
+                "expectation expression {:?} must have an inference variable",
+                expectation.expression()
+            )
         });
 
         let expression = request
@@ -522,12 +530,21 @@ where
 {
     match request.view().expression(expression) {
         Some(BoundExpression::Literal(literal)) => {
-            matches!(literal.kind(), BoundLiteralKind::Integer | BoundLiteralKind::Real | BoundLiteralKind::Imaginary)
+            matches!(
+                literal.kind(),
+                BoundLiteralKind::Integer | BoundLiteralKind::Real | BoundLiteralKind::Imaginary
+            )
         }
         Some(BoundExpression::Unary(unary))
-            if matches!(unary.operator(), BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot) =>
+            if matches!(
+                unary.operator(),
+                BoundOperator::Add | BoundOperator::Subtract | BoundOperator::BitwiseNot
+            ) =>
         {
-            unary.operands().first().is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
+            unary
+                .operands()
+                .first()
+                .is_some_and(|operand| is_contextual_numeric_literal(request, *operand))
         }
         _ => false,
     }

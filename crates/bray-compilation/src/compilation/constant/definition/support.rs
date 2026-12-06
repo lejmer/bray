@@ -147,9 +147,9 @@ pub(in crate::compilation) fn collect_constant_references_from(
             },
             BoundExpression::MemberAccess(_) | BoundExpression::TraitQualifiedMember(_) => {
                 match selections.expression(expression) {
-                    Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => {
-                        member.constant_reference().map(|_| BoundReferenceTarget::Surface(member.member()))
-                    }
+                    Some(SemanticSelection::Operation(SelectedOperation::Member(member))) => member
+                        .constant_reference()
+                        .map(|_| BoundReferenceTarget::Surface(member.member())),
                     _ => None,
                 }
             }
@@ -219,7 +219,10 @@ pub(in crate::compilation::constant) fn instantiate_expression_types(
 
             let ty = normalizer.normalize_type(ty)?;
 
-            Ok(ExpressionTypeEntry::new(entry.expression(), ExpressionTypeResult::new(ty, result.status())))
+            Ok(ExpressionTypeEntry::new(
+                entry.expression(),
+                ExpressionTypeResult::new(ty, result.status()),
+            ))
         })
         .collect::<Result<Vec<_>, FactQueryError>>()?;
 

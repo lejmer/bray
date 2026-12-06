@@ -50,7 +50,11 @@ pub(in super::super) fn native_fixture_compilation(
     }
     .expect("consumer compilation must load");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     compilation
 }
@@ -149,7 +153,11 @@ pub(in super::super) fn dependency_from_fixture_for_target(
     let compilation =
         crate::Compilation::load(request).unwrap_or_else(|error| panic!("dependency compilation must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let bundle = compilation
         .package_interface_export_bundle()
@@ -194,7 +202,11 @@ pub(in super::super) fn dependency_from_fixture_for_target(
 
         let owner = template.owner();
 
-        let owner_symbol = bundle.surface().symbols().symbol(owner).expect("native fixture owner must be exported");
+        let owner_symbol = bundle
+            .surface()
+            .symbols()
+            .symbol(owner)
+            .expect("native fixture owner must be exported");
 
         let symbol = NonEmptySharedStr::try_new("bray_test_precompiled").expect("test native symbol must be valid");
 

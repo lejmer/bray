@@ -52,7 +52,10 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
         expression: BoundExpressionId,
         access: StorageAccessId,
     ) -> Option<StoragePath> {
-        let access = self.builder().access(access).expect("pattern retains its checked source access");
+        let access = self
+            .builder()
+            .access(access)
+            .expect("pattern retains its checked source access");
 
         if let StorageAccessRoot::Storage(root) = access.root() {
             match self.builder().identity(root) {

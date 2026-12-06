@@ -47,16 +47,22 @@ pub(crate) fn assert_missing_semicolon_diagnostic(
     actual_text: &str,
     expected_kinds: &[DiagnosticKind],
 ) {
-    let expected_diagnostic =
-        match result.diagnostics().iter().find(|diagnostic| diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken) {
-            Some(diagnostic) => diagnostic,
-            None => panic!("expected missing semicolon diagnostic"),
-        };
+    let expected_diagnostic = match result
+        .diagnostics()
+        .iter()
+        .find(|diagnostic| diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken)
+    {
+        Some(diagnostic) => diagnostic,
+        None => panic!("expected missing semicolon diagnostic"),
+    };
 
     assert_eq!(parse_diagnostic_kinds(result).as_slice(), expected_kinds);
     assert_eq!(expected_diagnostic.severity(), SeverityKind::Error);
 
-    assert_eq!(expected_diagnostic.primary_span().map(|span| span.range()), Some(TextRange::empty(insertion)));
+    assert_eq!(
+        expected_diagnostic.primary_span().map(|span| span.range()),
+        Some(TextRange::empty(insertion))
+    );
 
     assert_eq!(
         expected_diagnostic.args(),

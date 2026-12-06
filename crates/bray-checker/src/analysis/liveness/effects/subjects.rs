@@ -37,7 +37,9 @@ pub(super) fn collect_dependency_subjects<C: CheckerRequestContext + ?Sized>(
                 // dependencies. The reading loan is an invocation use. Resolve
                 // carried loans in the ownership fixed point with the full requirement.
                 if !inputs.value_carries_no_borrows(*ty)
-                    && inputs.copied_value_source(request, storage, selections, *source, path, *ty).is_none()
+                    && inputs
+                        .copied_value_source(request, storage, selections, *source, path, *ty)
+                        .is_none()
                 {
                     collect_subject(BoundDependencySubject::StorageAccess(*source), storage, subjects);
                 }

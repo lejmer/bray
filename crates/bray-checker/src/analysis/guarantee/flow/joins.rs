@@ -39,7 +39,9 @@ pub(super) fn common_current_owner(
     right: &ExecutionCondition,
 ) -> Option<(ExecutionObservationKind, ExecutionCondition)> {
     let role = |value: &ExecutionCondition| {
-        value.observation_kind().or_else(|| value.ownership_identity().map(|(role, _)| role))
+        value
+            .observation_kind()
+            .or_else(|| value.ownership_identity().map(|(role, _)| role))
     };
 
     let kind = role(left)?;
@@ -84,12 +86,14 @@ pub(super) fn current_content_identities(
 
             if let Some((root, path)) = owner.observation_path() {
                 for length in 0..path.len() {
-                    let parent =
-                        path[..length].iter().fold(root.clone(), |value, projection| value.project(*projection));
+                    let parent = path[..length]
+                        .iter()
+                        .fold(root.clone(), |value, projection| value.project(*projection));
 
                     if let Some((_, parent)) = owners.get(&parent) {
-                        identity =
-                            path[length..].iter().fold(parent.clone(), |value, projection| value.project(*projection));
+                        identity = path[length..]
+                            .iter()
+                            .fold(parent.clone(), |value, projection| value.project(*projection));
 
                         break;
                     }
@@ -173,7 +177,10 @@ pub(in crate::analysis::guarantee) fn merge_returned(
         },
     );
 
-    target.pending_results.remove(&expression).expect("a reached outcome join publishes its result")
+    target
+        .pending_results
+        .remove(&expression)
+        .expect("a reached outcome join publishes its result")
 }
 
 #[cfg(test)]
@@ -357,8 +364,11 @@ mod tests {
             input(0),
             ExecutionCondition::constructed(
                 input(0).discriminant(),
-                [(payload, ExecutionCondition::owned_value(payload_owner.clone(), ExecutionCondition::boolean(false)))]
-                    .into(),
+                [(
+                    payload,
+                    ExecutionCondition::owned_value(payload_owner.clone(), ExecutionCondition::boolean(false)),
+                )]
+                .into(),
             ),
         );
 
@@ -414,11 +424,19 @@ mod tests {
 
         let present = ExecutionCondition::constructed(
             ExecutionCondition::new(crate::ExecutionConditionKind::Present(Arc::new(owner.clone()))),
-            [(StorageProjection::NullableValue, ExecutionCondition::owned_value(owner.clone(), owner))].into(),
+            [(
+                StorageProjection::NullableValue,
+                ExecutionCondition::owned_value(owner.clone(), owner),
+            )]
+            .into(),
         );
 
         let completions = [
-            result(success, payload(success, 932), ExecutionCondition::owned_value(input(1), absent)),
+            result(
+                success,
+                payload(success, 932),
+                ExecutionCondition::owned_value(input(1), absent),
+            ),
             result(success, payload(success, 932), present),
         ];
 
@@ -434,7 +452,10 @@ mod tests {
             })
         };
 
-        for [first, second] in [completions.clone(), [completions[1].clone(), completions[0].clone()]] {
+        for [first, second] in [
+            completions.clone(),
+            [completions[1].clone(), completions[0].clone()],
+        ] {
             let completed = join(&first, &second);
 
             for joined in [join(&completed, &failed), join(&failed, &completed)] {
@@ -473,14 +494,22 @@ mod tests {
         let conditions = cache.ordinary_proof(&conditions);
 
         let join = |left: &ExecutionCondition, right: &ExecutionCondition, version| {
-            common_components(left, right, Some(identity(version)), (&conditions, &conditions), &mut Vec::new(), &mut {
-                ExecutionCondition::WORK_LIMIT
-            })
+            common_components(
+                left,
+                right,
+                Some(identity(version)),
+                (&conditions, &conditions),
+                &mut Vec::new(),
+                &mut { ExecutionCondition::WORK_LIMIT },
+            )
         };
 
-        for (copy_left, copy_right, same_context) in
-            [(false, false, false), (true, true, false), (true, false, false), (true, true, true)]
-        {
+        for (copy_left, copy_right, same_context) in [
+            (false, false, false),
+            (true, true, false),
+            (true, false, false),
+            (true, true, true),
+        ] {
             let left = if copy_left {
                 ExecutionCondition::scalar_observation(identity(10), literal(0))
             } else {
@@ -509,7 +538,12 @@ mod tests {
             );
 
             assert!(joined.ownership_identity().is_none());
-            assert_eq!(join(&right, &left, 1), joined, "predecessor order cannot change the produced datum");
+
+            assert_eq!(
+                join(&right, &left, 1),
+                joined,
+                "predecessor order cannot change the produced datum"
+            );
 
             assert_ne!(
                 ExecutionCondition::operation(bray_bound_tree::BoundOperator::Less, vec![joined.clone(), literal(8)]),
@@ -545,7 +579,10 @@ mod tests {
             let data = if compound {
                 ExecutionCondition::operation(
                     operator,
-                    vec![data, ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)))],
+                    vec![
+                        data,
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
+                    ],
                 )
             } else {
                 data
@@ -588,7 +625,11 @@ mod tests {
                 );
 
                 assert_eq!(joined, produced);
-                assert!(joined.ownership_identity().is_none(), "equal Boolean data cannot supply owner authority");
+
+                assert!(
+                    joined.ownership_identity().is_none(),
+                    "equal Boolean data cannot supply owner authority"
+                );
             }
 
             let incompatible = common_components(
@@ -698,7 +739,10 @@ mod tests {
         );
 
         assert_eq!(
-            join_components(&joined, &different).project(component).project(component).into_referent(),
+            join_components(&joined, &different)
+                .project(component)
+                .project(component)
+                .into_referent(),
             ExecutionCondition::unknown()
         );
     }
@@ -738,13 +782,18 @@ mod tests {
             Reference,
         }
 
-        for (context, unchanged, component_carrier) in
-            [Context::Owned, Context::Inline, Context::Loan, Context::Reference].into_iter().flat_map(|context| {
-                [false, true]
-                    .into_iter()
-                    .flat_map(move |unchanged| [false, true].map(move |component| (context, unchanged, component)))
-            })
-        {
+        for (context, unchanged, component_carrier) in [
+            Context::Owned,
+            Context::Inline,
+            Context::Loan,
+            Context::Reference,
+        ]
+        .into_iter()
+        .flat_map(|context| {
+            [false, true]
+                .into_iter()
+                .flat_map(move |unchanged| [false, true].map(move |component| (context, unchanged, component)))
+        }) {
             let branch = |version| {
                 let join = crate::ExecutionJoinSite::Block(BoundUnitId::new(0), version);
                 let data = ExecutionCondition::new(crate::ExecutionConditionKind::Joined(join, place.clone()));
@@ -768,8 +817,11 @@ mod tests {
                 Context::Owned => descriptor.clone(),
                 Context::Inline => ExecutionCondition::constructed(
                     descriptor.clone(),
-                    [(StorageProjection::TupleElement(SymbolOrdinal::new(0)), descriptor.clone().project(field))]
-                        .into(),
+                    [(
+                        StorageProjection::TupleElement(SymbolOrdinal::new(0)),
+                        descriptor.clone().project(field),
+                    )]
+                    .into(),
                 ),
                 Context::Reference => ExecutionCondition::reference_value(descriptor.clone(), descriptor.clone()),
             };
@@ -811,7 +863,10 @@ mod tests {
 
                 state.current.insert(place.clone(), value.clone());
                 state.current.insert(ExecutionPlace::slot(99), value.clone().borrowed());
-                state.current.insert(ExecutionPlace::slot(98), value.clone().borrowed().project(field));
+
+                state
+                    .current
+                    .insert(ExecutionPlace::slot(98), value.clone().borrowed().project(field));
 
                 let retired = ExecutionPlace::slot(97);
 
@@ -852,9 +907,10 @@ mod tests {
             let mut right_values = Default::default();
             let mut right_owners = Default::default();
 
-            for (source, values, owners) in
-                [(&left, &mut left_values, &mut left_owners), (&right, &mut right_values, &mut right_owners)]
-            {
+            for (source, values, owners) in [
+                (&left, &mut left_values, &mut left_owners),
+                (&right, &mut right_values, &mut right_owners),
+            ] {
                 super::super::merge::result_replacements(
                     source,
                     &joined,
@@ -869,13 +925,22 @@ mod tests {
 
             let snapshots = [
                 (place.clone(), joined.clone()),
-                (retired.clone(), right_state.current.get(&retired).expect("retained terminal data").clone()),
+                (
+                    retired.clone(),
+                    right_state.current.get(&retired).expect("retained terminal data").clone(),
+                ),
             ]
             .into();
 
             let retained = super::super::witnesses::conditional_facts(
-                (&left_state, &crate::execution_guarantees::ExecutionSubstitution::new(&left_values, &left_owners)),
-                (&right_state, &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners)),
+                (
+                    &left_state,
+                    &crate::execution_guarantees::ExecutionSubstitution::new(&left_values, &left_owners),
+                ),
+                (
+                    &right_state,
+                    &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners),
+                ),
                 &snapshots,
                 [],
                 &Default::default(),
@@ -889,8 +954,14 @@ mod tests {
             unknown.current.insert(place.clone(), ExecutionCondition::unknown());
 
             let rejected = super::super::witnesses::conditional_facts(
-                (&unknown, &crate::execution_guarantees::ExecutionSubstitution::new(&left_values, &left_owners)),
-                (&right_state, &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners)),
+                (
+                    &unknown,
+                    &crate::execution_guarantees::ExecutionSubstitution::new(&left_values, &left_owners),
+                ),
+                (
+                    &right_state,
+                    &crate::execution_guarantees::ExecutionSubstitution::new(&right_values, &right_owners),
+                ),
                 &snapshots,
                 [],
                 &Default::default(),
@@ -901,13 +972,18 @@ mod tests {
 
             assert!(
                 !rejected.iter().any(|witness| witness.available
-                    && witness.clauses.iter().any(|(_, condition, _)| *condition == whole_guarantee(joined.clone()))),
+                    && witness
+                        .clauses
+                        .iter()
+                        .any(|(_, condition, _)| *condition == whole_guarantee(joined.clone()))),
                 "a live Unknown observation cannot supply the missing whole-object evidence"
             );
 
             if matches!(context, Context::Reference) {
                 assert!(
-                    !retained.iter().any(|witness| &witness.owner == joined.clone().into_referent().owner_identity()),
+                    !retained
+                        .iter()
+                        .any(|witness| &witness.owner == joined.clone().into_referent().owner_identity()),
                     "a reference descriptor cannot manufacture a joined pointee owner"
                 );
             } else {
@@ -932,7 +1008,12 @@ mod tests {
             let merged = merged.expect("both current observations remain reachable");
 
             assert_eq!(
-                merged.current.get(&ExecutionPlace::slot(99)).expect("retained readonly alias").clone().into_referent(),
+                merged
+                    .current
+                    .get(&ExecutionPlace::slot(99))
+                    .expect("retained readonly alias")
+                    .clone()
+                    .into_referent(),
                 merged.current.get(&place).expect("joined owner").clone().into_referent(),
                 "an alias and its owner must observe the same joined contents"
             );
@@ -944,7 +1025,13 @@ mod tests {
                     .expect("retained readonly field alias")
                     .clone()
                     .into_referent(),
-                merged.current.get(&place).expect("joined owner").clone().project(field).into_referent(),
+                merged
+                    .current
+                    .get(&place)
+                    .expect("joined owner")
+                    .clone()
+                    .project(field)
+                    .into_referent(),
                 "a field alias must observe its containing owner's joined component"
             );
 
@@ -996,7 +1083,12 @@ mod tests {
         let merged = merged.expect("both predecessors are reachable");
 
         assert_eq!(*merged.current.get(&original).expect("original observation"), value);
-        assert_eq!(*merged.current.get(&alias).expect("alias observation"), ExecutionCondition::unknown());
+
+        assert_eq!(
+            *merged.current.get(&alias).expect("alias observation"),
+            ExecutionCondition::unknown()
+        );
+
         assert!(merged.assumptions.contains(&(value, true)));
     }
     #[test]
@@ -1008,11 +1100,17 @@ mod tests {
         let mut left = ExecutionState::default();
         let mut right = ExecutionState::default();
 
-        left.assign(owner.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1))));
+        left.assign(
+            owner.clone(),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1))),
+        );
 
         left.assign(marker_place.clone(), shared.clone());
 
-        right.assign(owner.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))));
+        right.assign(
+            owner.clone(),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2))),
+        );
 
         right.assign(marker_place.clone(), shared.clone());
 
@@ -1039,8 +1137,9 @@ mod tests {
 
         let mut storage = StoragePlanBuilder::new(unit_id, unit.key().kind());
 
-        let slot =
-            storage.push_identity(StorageIdentity::Temporary(expressions[0])).expect("a value capture has storage");
+        let slot = storage
+            .push_identity(StorageIdentity::Temporary(expressions[0]))
+            .expect("a value capture has storage");
 
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
         let replacement = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]));
@@ -1072,9 +1171,19 @@ mod tests {
 
         let header = target.as_ref().expect("reachable loop header");
 
-        assert_ne!(header.current.get(&changed), Some(&value), "the changed observation must be renamed");
+        assert_ne!(
+            header.current.get(&changed),
+            Some(&value),
+            "the changed observation must be renamed"
+        );
+
         assert_eq!(header.current.get(&stable), Some(&capture));
-        assert_eq!(header.owned_results.get(&capture), Some(&layout), "the unchanged capture retains its exact layout");
+
+        assert_eq!(
+            header.owned_results.get(&capture),
+            Some(&layout),
+            "the unchanged capture retains its exact layout"
+        );
 
         let mut next = Some(entry);
 
@@ -1212,7 +1321,10 @@ mod nested_guard_tests {
             );
         }
 
-        for parent in [input(2), ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]))] {
+        for parent in [
+            input(2),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1])),
+        ] {
             for detailed in [None, Some(4), Some(6)] {
                 let support = parent.clone().project(marker);
 
@@ -1307,7 +1419,10 @@ mod nested_guard_tests {
         )));
 
         let (_, expressions) = expression_unit(BoundUnitId::new(0), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         for (guarded, materialized) in [(false, false), (true, false), (false, true), (true, true)] {
@@ -1421,11 +1536,15 @@ mod nested_guard_tests {
         )));
 
         let (_, expressions) = expression_unit(BoundUnitId::new(0), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
-        for (valid, known_present) in
-            [true, false].into_iter().flat_map(|valid| [true, false].map(move |known| (valid, known)))
+        for (valid, known_present) in [true, false]
+            .into_iter()
+            .flat_map(|valid| [true, false].map(move |known| (valid, known)))
         {
             let nullable = |owner: ExecutionCondition| {
                 if known_present {
@@ -1547,14 +1666,25 @@ mod nested_guard_tests {
                 ]
             };
 
-            for (order, valid, same_region) in
-                [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].into_iter().flat_map(|order| {
-                    [true, false]
-                        .into_iter()
-                        .flat_map(move |valid| [false, true].map(move |same_region| (order, valid, same_region)))
-                })
-            {
-                let mut states = [ExecutionState::default(), ExecutionState::default(), ExecutionState::default()];
+            for (order, valid, same_region) in [
+                [0, 1, 2],
+                [0, 2, 1],
+                [1, 0, 2],
+                [1, 2, 0],
+                [2, 0, 1],
+                [2, 1, 0],
+            ]
+            .into_iter()
+            .flat_map(|order| {
+                [true, false]
+                    .into_iter()
+                    .flat_map(move |valid| [false, true].map(move |same_region| (order, valid, same_region)))
+            }) {
+                let mut states = [
+                    ExecutionState::default(),
+                    ExecutionState::default(),
+                    ExecutionState::default(),
+                ];
 
                 let owner = input(if valid {
                     0
@@ -1601,7 +1731,11 @@ mod nested_guard_tests {
                 } else {
                     let nullable = joined.clone().project(field);
 
-                    (nullable.clone(), joined.clone(), nullable.project(StorageProjection::NullableValue))
+                    (
+                        nullable.clone(),
+                        joined.clone(),
+                        nullable.project(StorageProjection::NullableValue),
+                    )
                 };
 
                 let required = held(payload);
@@ -1697,7 +1831,11 @@ mod nested_guard_tests {
             );
 
             assert!(joined.inline_captured_storage().is_some());
-            assert_eq!(held(joined.clone()).prove_trusted(&left.trusted_assumptions, &left.assumptions), Some(true));
+
+            assert_eq!(
+                held(joined.clone()).prove_trusted(&left.trusted_assumptions, &left.assumptions),
+                Some(true)
+            );
 
             if let Some(place) = published {
                 assert_eq!(left.current.live_value(&place), Some(joined));
@@ -1721,7 +1859,10 @@ mod nested_guard_tests {
             };
 
         let (_, expressions) = expression_unit(BoundUnitId::new(0), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let destination = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[0]));
@@ -1776,7 +1917,10 @@ mod nested_guard_tests {
             };
 
         let (_, expressions) = expression_unit(BoundUnitId::new(0), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         for valid in [true, false] {
@@ -1818,14 +1962,20 @@ mod nested_guard_tests {
 
             let active = ExecutionCondition::operation(
                 bray_bound_tree::BoundOperator::LogicalAnd,
-                vec![joined.clone().matches_variant(outer), joined.clone().project(outer_field).matches_variant(inner)],
+                vec![
+                    joined.clone().matches_variant(outer),
+                    joined.clone().project(outer_field).matches_variant(inner),
+                ],
             );
 
             active.assume(true, &mut left.assumptions);
 
             let required = held(joined.project(outer_field).project(inner_field));
 
-            assert_eq!(required.prove_trusted(&left.trusted_assumptions, &left.assumptions) == Some(true), valid);
+            assert_eq!(
+                required.prove_trusted(&left.trusted_assumptions, &left.assumptions) == Some(true),
+                valid
+            );
         }
     }
 
@@ -1897,14 +2047,18 @@ mod nested_guard_tests {
         let accepted = ExecutionCondition::constructed(
             ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
                 active,
-                Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)))),
+                Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(
+                    1,
+                )))),
             )),
             [(field, source)].into(),
         );
 
         let rejected = ExecutionCondition::new(crate::ExecutionConditionKind::Tagged(
             empty,
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(2)))),
+            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(
+                2,
+            )))),
         ));
 
         let joined = merge_returned(&mut left, &right, &accepted, &rejected, &result, expressions[1], None);

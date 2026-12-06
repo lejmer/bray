@@ -102,8 +102,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(invalid)?;
 
-        let storage =
-            builder.push_storage(source.clone(), MirStorageKind::Parameter(0), parameter_type).map_err(invalid)?;
+        let storage = builder
+            .push_storage(source.clone(), MirStorageKind::Parameter(0), parameter_type)
+            .map_err(invalid)?;
 
         let parameter = MirPlace::new(storage, [], parameter_type);
 
@@ -135,7 +136,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     entry,
                     &source,
                     CheckedMemoryOperationKind::RawDeallocate,
-                    [MirOperand::Move(parameter), layout[0].clone(), layout[1].clone()],
+                    [
+                        MirOperand::Move(parameter),
+                        layout[0].clone(),
+                        layout[1].clone(),
+                    ],
                     None,
                 )
                 .map_err(invalid)?;
@@ -158,7 +163,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         Ok(MirOperand::Copy(MirPlace::new(
             parameter.storage(),
-            [MirProjection::new(MirProjectionKind::Dereference, parameter.ty(), *target)],
+            [MirProjection::new(
+                MirProjectionKind::Dereference,
+                parameter.ty(),
+                *target,
+            )],
             *target,
         )))
     }
@@ -182,10 +191,16 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 Some(usize_type),
             )
             .map_err(|cause| self.capacity_error(cause))?
-            .map_or_else(|| panic!("synthetic heap layout query for {element:?} must produce a value"), Ok)
+            .map_or_else(
+                || panic!("synthetic heap layout query for {element:?} must produce a value"),
+                Ok,
+            )
         };
 
-        Ok([query(builder, MemoryLayoutQueryKind::Size)?, query(builder, MemoryLayoutQueryKind::Alignment)?])
+        Ok([
+            query(builder, MemoryLayoutQueryKind::Size)?,
+            query(builder, MemoryLayoutQueryKind::Alignment)?,
+        ])
     }
 
     fn push_heap_construction(
@@ -199,7 +214,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let element = parameter.ty();
         let layout = self.push_heap_layout(builder, entry, source, element)?;
 
-        let allocator = self.context.standard_library_callable(MirStandardLibraryHelper::MemoryAllocate)?;
+        let allocator = self
+            .context
+            .standard_library_callable(MirStandardLibraryHelper::MemoryAllocate)?;
 
         let byte_type = self.context.representation_type(RepresentationRole::ScalarU8)?;
 
@@ -209,7 +226,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .unary_representation_type(self.context.semantic_values(), RepresentationRole::RawPointer, byte_type)
             .map_err(SyntheticLoweringError::SemanticValue)?
             .unwrap_or_else(|| {
-                panic!("synthetic lowering contract violation: UnresolvedType {value:?}", value = byte_type)
+                panic!(
+                    "synthetic lowering contract violation: UnresolvedType {value:?}",
+                    value = byte_type
+                )
             });
 
         let invalid = |cause| self.capacity_error(cause);
@@ -229,18 +249,23 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(invalid)?
             .result()
             .unwrap_or_else(|| {
-                panic!("synthetic lowering contract violation: UnresolvedType {value:?}", value = pointer_type)
+                panic!(
+                    "synthetic lowering contract violation: UnresolvedType {value:?}",
+                    value = pointer_type
+                )
             });
 
         let completed = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(invalid)?;
 
-        let completed_allocation =
-            builder.push_block_parameter(completed, source.clone(), pointer_type).map_err(invalid)?;
+        let completed_allocation = builder
+            .push_block_parameter(completed, source.clone(), pointer_type)
+            .map_err(invalid)?;
 
         let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
-        let report_storage =
-            builder.push_storage(source.clone(), MirStorageKind::Temporary, report_type).map_err(invalid)?;
+        let report_storage = builder
+            .push_storage(source.clone(), MirStorageKind::Temporary, report_type)
+            .map_err(invalid)?;
 
         let report = MirPlace::new(report_storage, [], report_type);
 
@@ -274,7 +299,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             completed,
             source,
             CheckedMemoryOperationKind::Write { pointee: element },
-            [MirOperand::Value(completed_allocation), MirOperand::Move(parameter)],
+            [
+                MirOperand::Value(completed_allocation),
+                MirOperand::Move(parameter),
+            ],
             None,
         )
         .map_err(invalid)?;
@@ -315,9 +343,13 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         }
         .map_err(invalid)?;
 
-        let broadcast = builder.push_block(source.clone(), MirBlockKind::CleanupBroadcast).map_err(invalid)?;
+        let broadcast = builder
+            .push_block(source.clone(), MirBlockKind::CleanupBroadcast)
+            .map_err(invalid)?;
 
-        let resolution = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution).map_err(invalid)?;
+        let resolution = builder
+            .push_block(source.clone(), MirBlockKind::LifecycleResolution)
+            .map_err(invalid)?;
 
         builder.set_terminator(
             failed,

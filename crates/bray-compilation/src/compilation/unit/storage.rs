@@ -186,7 +186,9 @@ impl Compilation {
             |cancellation| {
                 let source_static = key.kind() == bray_bound_tree::BoundUnitKind::ConstantTemplate
                     && matches!(
-                        self.binding_context_for(&key, cancellation)?.symbols().symbol_for_key(key.declared_owner()),
+                        self.binding_context_for(&key, cancellation)?
+                            .symbols()
+                            .symbol_for_key(key.declared_owner()),
                         Some(bray_symbols::AnySymbolId::Static(_))
                     );
 
@@ -280,7 +282,10 @@ impl BodyAnalysisInputs {
         diagnostics.add_range(self.prepared.result().diagnostics().iter().cloned());
         diagnostics.add_range(self.behavior.result().diagnostics().iter().cloned());
 
-        Ok(DiagnosticResult::new(Arc::new(semantics.with_unwind(self.non_unwinding.clone())), diagnostics))
+        Ok(DiagnosticResult::new(
+            Arc::new(semantics.with_unwind(self.non_unwinding.clone())),
+            diagnostics,
+        ))
     }
 }
 
@@ -323,7 +328,10 @@ mod tests {
             assert_eq!(flow.value().replacements().len(), count);
 
             assert!(
-                flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
+                flow.value()
+                    .exits()
+                    .iter()
+                    .all(|exit| exit.initialization().live().count() <= 8),
                 "expired scalar temporaries must not accumulate in exit state"
             );
         }
@@ -377,7 +385,11 @@ mod tests {
 
                 let compilation = compilation(&source);
 
-                assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+                assert!(
+                    compilation.check_diagnostics().is_empty(),
+                    "{:?}",
+                    compilation.check_diagnostics()
+                );
 
                 let key = source_function_body_key(&compilation, "caller");
 
@@ -402,12 +414,18 @@ mod tests {
                 );
 
                 assert!(
-                    flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
+                    flow.value()
+                        .exits()
+                        .iter()
+                        .all(|exit| exit.initialization().live().count() <= 8),
                     "expired move-only storage must not accumulate at exits"
                 );
 
                 assert!(
-                    flow.value().exits().iter().all(|exit| exit.initialization().moves(None).count() <= 8),
+                    flow.value()
+                        .exits()
+                        .iter()
+                        .all(|exit| exit.initialization().moves(None).count() <= 8),
                     "expired move history must not accumulate at exits"
                 );
             }
@@ -483,7 +501,10 @@ mod tests {
         assert_eq!(flow.value().replacements().len(), 3);
 
         assert!(
-            flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8),
+            flow.value()
+                .exits()
+                .iter()
+                .all(|exit| exit.initialization().live().count() <= 8),
             "expired branch and loop temporaries must not accumulate"
         );
     }
@@ -623,7 +644,10 @@ mod tests {
             assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
             assert!(
-                flow.value().exits().iter().all(|exit| parameters.iter().all(|id| !exit.initialization().is_live(*id))),
+                flow.value()
+                    .exits()
+                    .iter()
+                    .all(|exit| parameters.iter().all(|id| !exit.initialization().is_live(*id))),
                 "unused cleanup-free parameters must not multiply flow availability"
             );
         }
@@ -631,7 +655,10 @@ mod tests {
 
     #[test]
     fn recurrent_parameter_uses_without_a_final_use_remain_available() {
-        for body in ["loop\n{\nidentity(input);\n}\n", "loop\n{\nidentity(input);\ncontinue;\n}\n"] {
+        for body in [
+            "loop\n{\nidentity(input);\n}\n",
+            "loop\n{\nidentity(input);\ncontinue;\n}\n",
+        ] {
             let source = format!(
                 r#"
                 module example;
@@ -797,8 +824,11 @@ mod tests {
             );
 
             for index in 0..count {
-                writeln!(source, "let value_{index}: bool = true;\ncatch\n{{\nidentity(value_{index});\n}};")
-                    .expect("fixture source must be constructed");
+                writeln!(
+                    source,
+                    "let value_{index}: bool = true;\ncatch\n{{\nidentity(value_{index});\n}};"
+                )
+                .expect("fixture source must be constructed");
             }
 
             source.push_str("\n}\n");
@@ -935,6 +965,12 @@ mod tests {
 
         assert!(!flow.diagnostics().has_errors(), "{:?}", flow.diagnostics());
 
-        assert!(flow.value().exits().iter().all(|exit| exit.initialization().live().count() <= 8), "{reason}");
+        assert!(
+            flow.value()
+                .exits()
+                .iter()
+                .all(|exit| exit.initialization().live().count() <= 8),
+            "{reason}"
+        );
     }
 }

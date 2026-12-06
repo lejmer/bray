@@ -179,7 +179,11 @@ pub struct MirFrameDescriptor {
 
 impl MirFrameDescriptor {
     pub(crate) fn set_execution_requirements(&mut self, requirements: &[[&'static [ExecutionLaneRequirement]; 3]]) {
-        assert_eq!(self.states.len(), requirements.len(), "realized callback requirements cover every frame state");
+        assert_eq!(
+            self.states.len(),
+            requirements.len(),
+            "realized callback requirements cover every frame state"
+        );
 
         for (state, requirements) in Arc::make_mut(&mut self.states).iter_mut().zip(requirements) {
             state.retention.lane_requirements = *requirements;
@@ -211,15 +215,25 @@ impl MirFrameDescriptor {
         let mut entry_blocks = BTreeSet::new();
 
         for (ordinal, state) in states.iter().enumerate() {
-            assert!(state_ids.insert(state.state()), "protected frame descriptor repeats a state identity");
+            assert!(
+                state_ids.insert(state.state()),
+                "protected frame descriptor repeats a state identity"
+            );
 
-            assert!(entry_blocks.insert(state.entry()), "protected frame descriptor repeats a state entry");
+            assert!(
+                entry_blocks.insert(state.entry()),
+                "protected frame descriptor repeats a state entry"
+            );
 
             let Some(ordinal) = crate::id::compact_slot(ordinal) else {
                 return Err(crate::MirCapacityError::IdentityCapacityExceeded);
             };
 
-            assert_eq!(state.state().raw(), ordinal, "protected frame descriptor state identities must be contiguous");
+            assert_eq!(
+                state.state().raw(),
+                ordinal,
+                "protected frame descriptor state identities must be contiguous"
+            );
         }
 
         assert!(
@@ -242,7 +256,10 @@ impl MirFrameDescriptor {
     /// Both entries retain the original capture storage. Quiescence never enters the body.
     pub fn with_capture_cleanup(mut self, entries: Option<(MirFrameStateId, MirFrameStateId)>) -> Self {
         if let Some((quiescence, destruction)) = entries {
-            assert_ne!(quiescence, destruction, "capture quiescence and destruction are distinct entries");
+            assert_ne!(
+                quiescence, destruction,
+                "capture quiescence and destruction are distinct entries"
+            );
 
             for entry in [quiescence, destruction] {
                 assert!(

@@ -198,7 +198,9 @@ impl ToolExecutor for NativeToolExecutor {
 
         let (command, program) = native_command(&request)?;
 
-        let output = command.capture(request.input).map_err(|error| ToolExecutionError::Platform { program, error })?;
+        let output = command
+            .capture(request.input)
+            .map_err(|error| ToolExecutionError::Platform { program, error })?;
 
         let (status, stdout, stderr) = output.into_parts();
 
@@ -219,10 +221,14 @@ impl ToolExecutor for NativeToolExecutor {
     ) -> Result<ToolOutput, ToolExecutionError> {
         let (mut command, program) = native_command(&request)?;
 
-        command.stdin(NativeStdio::Piped).stdout(NativeStdio::Piped).stderr(NativeStdio::Piped);
+        command
+            .stdin(NativeStdio::Piped)
+            .stdout(NativeStdio::Piped)
+            .stderr(NativeStdio::Piped);
 
-        let mut child =
-            command.spawn().map_err(|error| ToolExecutionError::Platform { program: program.clone(), error })?;
+        let mut child = command
+            .spawn()
+            .map_err(|error| ToolExecutionError::Platform { program: program.clone(), error })?;
 
         let Some(mut child_input) = child.take_stdin() else {
             cleanup_child(&mut child);
@@ -447,8 +453,12 @@ mod tests {
         let selected = PathBuf::from("tools").join(executable_file_name("brayc"));
         let compiler = workspace.path().join(&selected);
 
-        std::fs::create_dir_all(compiler.parent().unwrap_or_else(|| panic!("compiler fixture should have a parent")))
-            .unwrap_or_else(|error| panic!("compiler fixture directory should exist: {error}"));
+        std::fs::create_dir_all(
+            compiler
+                .parent()
+                .unwrap_or_else(|| panic!("compiler fixture should have a parent")),
+        )
+        .unwrap_or_else(|error| panic!("compiler fixture directory should exist: {error}"));
 
         std::fs::write(&compiler, b"compiler").unwrap_or_else(|error| panic!("compiler fixture should exist: {error}"));
 

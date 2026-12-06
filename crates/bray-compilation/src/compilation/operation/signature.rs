@@ -87,7 +87,9 @@ pub(super) fn operation_callable_type(
     let callable = CallableTypeData::new(parameters, result, constness, trust, abi, dependencies)
         .with_phase_behaviors(phase_behaviors);
 
-    values.intern_type(TypeData::Callable(callable)).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_type(TypeData::Callable(callable))
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn member_callable_signature(signature: CallableSignature, receiver_type: TypeId) -> CallableSignature {
@@ -135,6 +137,8 @@ pub(super) fn substitute_callable_self(
     let values = binding_context.semantic_values();
 
     signature.try_map_types(|ty| {
-        values.substitute_contextual_self(ty, context, replacement).map_err(FactQueryError::SemanticValueStore)
+        values
+            .substitute_contextual_self(ty, context, replacement)
+            .map_err(FactQueryError::SemanticValueStore)
     })
 }

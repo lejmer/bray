@@ -147,8 +147,14 @@ mod tests {
     fn iteration_source_modes_preserve_shared_mutable_and_move_access() {
         assert_eq!(iteration_source_mode_from_kind(None), IterationSourceMode::Shared);
 
-        assert_eq!(iteration_source_mode_from_kind(Some(SyntaxKind::MutKeyword)), IterationSourceMode::Mutable);
+        assert_eq!(
+            iteration_source_mode_from_kind(Some(SyntaxKind::MutKeyword)),
+            IterationSourceMode::Mutable
+        );
 
-        assert_eq!(iteration_source_mode_from_kind(Some(SyntaxKind::MoveKeyword)), IterationSourceMode::Move);
+        assert_eq!(
+            iteration_source_mode_from_kind(Some(SyntaxKind::MoveKeyword)),
+            IterationSourceMode::Move
+        );
     }
 }

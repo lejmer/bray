@@ -42,7 +42,10 @@ impl Lowerer<'_> {
         )?;
 
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = expression
+            )
         }))
     }
 
@@ -322,7 +325,10 @@ impl Lowerer<'_> {
             };
 
             let Some(value) = lowered.value else {
-                panic!("lowering contract violation: MissingOperationResult {value:?}", value = *expression);
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = *expression
+                );
             };
 
             current = continuation;

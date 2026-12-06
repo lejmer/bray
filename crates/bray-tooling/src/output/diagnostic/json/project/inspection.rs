@@ -164,7 +164,11 @@ const fn inspection_target_json(
 
 fn symbol_inspection_failure(
     cause: &bray_diagnostics::DiagnosticSymbolInspectionFailure,
-) -> (&'static str, Option<DiagnosticEmissionFailureJson>, Vec<DiagnosticEmissionFieldJson>) {
+) -> (
+    &'static str,
+    Option<DiagnosticEmissionFailureJson>,
+    Vec<DiagnosticEmissionFieldJson>,
+) {
     use bray_diagnostics::DiagnosticSymbolInspectionFailure as Cause;
 
     match cause {
@@ -175,7 +179,11 @@ fn symbol_inspection_failure(
 
 fn bound_inspection_failure(
     cause: &bray_diagnostics::DiagnosticBoundInspectionFailure,
-) -> (&'static str, Option<DiagnosticEmissionFailureJson>, Vec<DiagnosticEmissionFieldJson>) {
+) -> (
+    &'static str,
+    Option<DiagnosticEmissionFailureJson>,
+    Vec<DiagnosticEmissionFieldJson>,
+) {
     use bray_diagnostics::DiagnosticBoundInspectionFailure as Cause;
 
     match cause {
@@ -187,7 +195,11 @@ fn bound_inspection_failure(
 
 fn lowered_inspection_failure(
     cause: &bray_diagnostics::DiagnosticLoweredInspectionFailure,
-) -> (&'static str, Option<DiagnosticEmissionFailureJson>, Vec<DiagnosticEmissionFieldJson>) {
+) -> (
+    &'static str,
+    Option<DiagnosticEmissionFailureJson>,
+    Vec<DiagnosticEmissionFieldJson>,
+) {
     use bray_diagnostics::DiagnosticLoweredInspectionFailure as Cause;
 
     match cause {
@@ -199,12 +211,24 @@ fn lowered_inspection_failure(
 
 fn evaluation_failure(
     failure: &bray_diagnostics::DiagnosticEmissionEvaluationFailure,
-) -> (&'static str, Option<DiagnosticEmissionFailureJson>, Vec<DiagnosticEmissionFieldJson>) {
-    ("evaluation", Some(DiagnosticEmissionFailureJson::from_evaluation(failure)), Vec::new())
+) -> (
+    &'static str,
+    Option<DiagnosticEmissionFailureJson>,
+    Vec<DiagnosticEmissionFieldJson>,
+) {
+    (
+        "evaluation",
+        Some(DiagnosticEmissionFailureJson::from_evaluation(failure)),
+        Vec::new(),
+    )
 }
 
 fn detail_failure(
     detail: &bray_diagnostics::DiagnosticInspectionFailureDetail,
-) -> (&'static str, Option<DiagnosticEmissionFailureJson>, Vec<DiagnosticEmissionFieldJson>) {
+) -> (
+    &'static str,
+    Option<DiagnosticEmissionFailureJson>,
+    Vec<DiagnosticEmissionFieldJson>,
+) {
     (detail.reason(), None, diagnostic_failure_context(detail.context()))
 }

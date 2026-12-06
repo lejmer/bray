@@ -52,26 +52,36 @@ pub(super) fn claim<'context>(
     let size = context.i64_type().const_int(target_data.get_abi_size(&context_type), false);
 
     builder
-        .build_memset(storage, target_data.get_abi_alignment(&context_type), context.i8_type().const_zero(), size)
+        .build_memset(
+            storage,
+            target_data.get_abi_alignment(&context_type),
+            context.i8_type().const_zero(),
+            size,
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let header = header_pointer(builder, context_type, storage)?;
     let header_type = crate::native::activation::header_type(context, request.target());
 
-    for (field, value) in
-        [(0, inkwell::values::BasicValueEnum::from(value)), (1, activation.into()), (2, address.into())]
-    {
+    for (field, value) in [
+        (0, inkwell::values::BasicValueEnum::from(value)),
+        (1, activation.into()),
+        (2, address.into()),
+    ] {
         let destination = builder
             .build_struct_gep(header_type, header, field, "frame.activation.field")
             .map_err(CodegenFailure::backend_library)?;
 
-        builder.build_store(destination, value).map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_store(destination, value)
+            .map_err(CodegenFailure::backend_library)?;
     }
 
     // The same bundle admits frame bytes and one primary report before capture
     // transfer. Keep the claimed record with its inactive owner through dispatch.
-    let outgoing =
-        builder.build_struct_gep(header_type, header, 16, "frame.outgoing").map_err(CodegenFailure::backend_library)?;
+    let outgoing = builder
+        .build_struct_gep(header_type, header, 16, "frame.outgoing")
+        .map_err(CodegenFailure::backend_library)?;
 
     let records_type = header_type
         .get_field_type_at_index(16)
@@ -88,7 +98,9 @@ pub(super) fn claim<'context>(
             )
             .map_err(CodegenFailure::backend_library)?;
 
-        builder.build_store(destination, value).map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_store(destination, value)
+            .map_err(CodegenFailure::backend_library)?;
     }
 
     Ok(storage)
@@ -107,8 +119,9 @@ pub(super) fn publish<'context>(
     let lease_type = crate::mapping::cleanup::lease_type(context, request.target());
     let header = header_pointer(builder, context_type, storage)?;
 
-    let lease =
-        builder.build_load(lease_type, header, "frame.publication.lease").map_err(CodegenFailure::backend_library)?;
+    let lease = builder
+        .build_load(lease_type, header, "frame.publication.lease")
+        .map_err(CodegenFailure::backend_library)?;
 
     let token_type = crate::native::inactive_frame_type(context, request.target());
 
@@ -162,13 +175,19 @@ pub(super) fn translate_destruction<'context>(
     let header = header_pointer(&builder, context_type, storage)?;
 
     let retained = builder
-        .build_struct_gep(crate::native::activation::header_type(context, request.target()), header, 0, "frame.backing")
+        .build_struct_gep(
+            crate::native::activation::header_type(context, request.target()),
+            header,
+            0,
+            "frame.backing",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let lease_type = crate::mapping::cleanup::lease_type(context, request.target());
 
-    let value =
-        builder.build_load(lease_type, retained, "frame.lease.value").map_err(CodegenFailure::backend_library)?;
+    let value = builder
+        .build_load(lease_type, retained, "frame.lease.value")
+        .map_err(CodegenFailure::backend_library)?;
 
     // Retirement writes its empty lease after making the slot reusable. Keep the
     // destination outside that slot so a concurrent admission cannot race the write.

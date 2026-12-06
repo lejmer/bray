@@ -84,7 +84,10 @@ fn arguments(input: BuildArguments<'_>) -> Vec<String> {
     }
 
     if let Some(standard_library) = input.standard_library {
-        arguments.extend(["--standard-library-root".to_owned(), crate::path::slash_separated(standard_library)]);
+        arguments.extend([
+            "--standard-library-root".to_owned(),
+            crate::path::slash_separated(standard_library),
+        ]);
     }
 
     arguments.extend([
@@ -103,11 +106,17 @@ fn arguments(input: BuildArguments<'_>) -> Vec<String> {
     ]);
 
     if let Some(runtime) = input.runtime {
-        arguments.extend(["--runtime-artifact".to_owned(), crate::path::slash_separated(runtime)]);
+        arguments.extend([
+            "--runtime-artifact".to_owned(),
+            crate::path::slash_separated(runtime),
+        ]);
     }
 
     if let Some(linker_map) = input.linker_map {
-        arguments.extend(["--linker-map-output".to_owned(), crate::path::slash_separated(linker_map)]);
+        arguments.extend([
+            "--linker-map-output".to_owned(),
+            crate::path::slash_separated(linker_map),
+        ]);
     }
 
     arguments.extend([

@@ -118,7 +118,10 @@ mod tests {
 
         assert_eq!(declaration.full_text(), "using internal core;");
 
-        assert_eq!(declaration.internal_keyword().map(|token| token.kind()), Some(SyntaxKind::InternalKeyword));
+        assert_eq!(
+            declaration.internal_keyword().map(|token| token.kind()),
+            Some(SyntaxKind::InternalKeyword)
+        );
 
         assert_eq!(declaration.path().full_text(), "core");
 

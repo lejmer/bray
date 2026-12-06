@@ -1,6 +1,13 @@
 use super::fixtures::{compilation, execution_dependency};
 
-const NESTED_ORDERS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+const NESTED_ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
 
 const API: &str = r#"
     trusted module api;
@@ -309,7 +316,11 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
     (
         "nullable_choice",
         "api.Choice?",
-        ["api.Choice.Existing(api.make())", "api.Choice.Backing", "none"],
+        [
+            "api.Choice.Existing(api.make())",
+            "api.Choice.Backing",
+            "none",
+        ],
         r"
         match consume selected
         {
@@ -347,7 +358,11 @@ const NESTED_SHAPES: &[(&str, &str, [&str; 3], &str)] = &[
     (
         "result_nullable_choice",
         "Result<api.Choice?, usize>",
-        ["Ok(api.Choice.Backing)", "Error(1)", "Ok(api.Choice.Existing(api.make()))"],
+        [
+            "Ok(api.Choice.Backing)",
+            "Error(1)",
+            "Ok(api.Choice.Existing(api.make()))",
+        ],
         r"
         match consume selected
         {
@@ -1560,7 +1575,11 @@ fn witness_ownership_survives_imported_control_flow() {
 
     let consumer = crate::test_support::compilation_with_dependencies("module app;", [execution_dependency(&provider)]);
 
-    assert!(!consumer.imported_diagnostics().has_errors(), "{:?}", consumer.imported_diagnostics());
+    assert!(
+        !consumer.imported_diagnostics().has_errors(),
+        "{:?}",
+        consumer.imported_diagnostics()
+    );
 
     for (name, body, valid) in cases() {
         let body = body.replace("api.", "example.package.api.");

@@ -33,10 +33,9 @@ impl Compilation {
 
         let roots = self.declared_unit_keys()?;
 
-        let root_diagnostics = self
-            .state
-            .fact_runtime
-            .map_indexed(roots.len(), |index| self.execution_root_diagnostics(&roots[index], cancellation))?;
+        let root_diagnostics = self.state.fact_runtime.map_indexed(roots.len(), |index| {
+            self.execution_root_diagnostics(&roots[index], cancellation)
+        })?;
 
         for root in root_diagnostics {
             diagnostics.add_range(root?);
@@ -44,7 +43,10 @@ impl Compilation {
 
         for declaration in source_graph.declarations().declarations() {
             if let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id())
-                && matches!(self.symbol_graph()?.containing_symbol(symbol), Some(bray_symbols::AnySymbolId::Trait(_)))
+                && matches!(
+                    self.symbol_graph()?.containing_symbol(symbol),
+                    Some(bray_symbols::AnySymbolId::Trait(_))
+                )
                 && let Some(owner) = self.execution_contract_owner(symbol)?
             {
                 let declared = self.execution_declaration(declaration.syntax_anchor())?;
@@ -73,7 +75,10 @@ impl Compilation {
                 continue;
             }
 
-            if foreign.value().as_ref().is_some_and(|contract| contract.abi() != bray_symbols::CallableAbi::Bray)
+            if foreign
+                .value()
+                .as_ref()
+                .is_some_and(|contract| contract.abi() != bray_symbols::CallableAbi::Bray)
                 && !foreign.diagnostics().has_errors()
             {
                 if let Some(owner) = self.execution_contract_owner(function.into())? {
@@ -250,7 +255,9 @@ impl Compilation {
                 declaration.kind(),
                 DeclarationKind::CallableParameter | DeclarationKind::PredicateParameter
             ) {
-                symbols.containing_symbol(owner).expect("signature parameter retains its callable owner")
+                symbols
+                    .containing_symbol(owner)
+                    .expect("signature parameter retains its callable owner")
             } else {
                 owner
             };
@@ -273,8 +280,9 @@ impl Compilation {
                 if node.kind() == bray_syntax::SyntaxKind::TypeExpression
                     && node.tokens().any(|token| token.kind() == bray_syntax::SyntaxKind::FuncKeyword)
                 {
-                    let syntax =
-                        node.cast::<bray_syntax::TypeExpressionSyntax>().expect("callable type has its typed syntax");
+                    let syntax = node
+                        .cast::<bray_syntax::TypeExpressionSyntax>()
+                        .expect("callable type has its typed syntax");
 
                     let result = crate::compilation::binder::type_binder(&context, owner)
                         .and_then(|binder| binder.bind_type_expression(&syntax));
@@ -473,7 +481,11 @@ mod tests {
             let source = format!("module app; {declarations}");
             let checked = compilation(&source);
 
-            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:?}", checked.check_diagnostics());
+            assert!(
+                !checked.check_diagnostics().has_errors(),
+                "{source}: {:?}",
+                checked.check_diagnostics()
+            );
         }
 
         let checked = compilation(
@@ -600,9 +612,12 @@ mod tests {
 
     #[test]
     fn indirect_purity_requires_a_proven_callable_guard() {
-        for (entry, argument, valid) in
-            [("", "true", true), ("", "false", false), ("", "flag", false), ("requires(flag)", "flag", true)]
-        {
+        for (entry, argument, valid) in [
+            ("", "true", true),
+            ("", "false", false),
+            ("", "flag", false),
+            ("requires(flag)", "flag", true),
+        ] {
             let source = r#"
                 module app;
                 callable Action = func(pos flag: bool) -> bool
@@ -648,9 +663,21 @@ mod tests {
     fn guarded_callable_conversions_forget_but_cannot_invent_promises() {
         for (source_contract, target_contract, valid) in [
             ("executes(pure)", "when(flag) { executes(pure) }", true),
-            ("executes(pure) ensures(result)", "when(flag) { executes(pure) ensures(result) }", true),
-            ("when(flag) { executes(pure) ensures(result) }", "executes(pure) ensures(result)", false),
-            ("when(flag) { executes(pure) ensures(result) }", "when(flag) { executes(pure) ensures(result) }", true),
+            (
+                "executes(pure) ensures(result)",
+                "when(flag) { executes(pure) ensures(result) }",
+                true,
+            ),
+            (
+                "when(flag) { executes(pure) ensures(result) }",
+                "executes(pure) ensures(result)",
+                false,
+            ),
+            (
+                "when(flag) { executes(pure) ensures(result) }",
+                "when(flag) { executes(pure) ensures(result) }",
+                true,
+            ),
             ("ensures(result && flag)", "ensures(result)", true),
             ("ensures(result)", "ensures(result && flag)", false),
             ("when(flag) { executes(pure) }", "", true),
@@ -707,7 +734,11 @@ mod tests {
 
             let provider = compilation(&source);
 
-            assert!(!provider.check_diagnostics().has_errors(), "{source}: {:?}", provider.check_diagnostics());
+            assert!(
+                !provider.check_diagnostics().has_errors(),
+                "{source}: {:?}",
+                provider.check_diagnostics()
+            );
 
             let source = format!(
                 r#"{source}

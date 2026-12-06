@@ -88,7 +88,12 @@ pub(crate) fn select_iteration_source<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    complete(request, input.expression(), DiagnosticSelectionKind::IterationSource, super::iteration::select(input))
+    complete(
+        request,
+        input.expression(),
+        DiagnosticSelectionKind::IterationSource,
+        super::iteration::select(input),
+    )
 }
 
 fn complete<C, T>(
@@ -648,8 +653,14 @@ mod tests {
     #[test]
     fn selection_failures_map_to_exact_structured_diagnostics() {
         let cases = [
-            (SelectionFailure::Unavailable, Some(DiagnosticKind::CheckingNoApplicableCandidate)),
-            (SelectionFailure::Ambiguous([].into()), Some(DiagnosticKind::CheckingAmbiguousCandidate)),
+            (
+                SelectionFailure::Unavailable,
+                Some(DiagnosticKind::CheckingNoApplicableCandidate),
+            ),
+            (
+                SelectionFailure::Ambiguous([].into()),
+                Some(DiagnosticKind::CheckingAmbiguousCandidate),
+            ),
             (
                 SelectionFailure::Inaccessible {
                     candidates: [].into(),
@@ -657,7 +668,10 @@ mod tests {
                 },
                 None,
             ),
-            (SelectionFailure::Incompatible([].into()), Some(DiagnosticKind::CheckingIncompatibleCandidate)),
+            (
+                SelectionFailure::Incompatible([].into()),
+                Some(DiagnosticKind::CheckingIncompatibleCandidate),
+            ),
             (SelectionFailure::Recovered, None),
         ];
 

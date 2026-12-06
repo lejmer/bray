@@ -17,7 +17,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expression: BoundExpressionId,
     ) -> Result<CheckedTemplateOperation, FactQueryError> {
-        let value = self.literals.expression(expression).ok_or_else(|| incomplete("missing_literal_value"))?;
+        let value = self
+            .literals
+            .expression(expression)
+            .ok_or_else(|| incomplete("missing_literal_value"))?;
 
         Ok(CheckedTemplateOperation::Constant {
             term: self.constant_value_term(value)?,
@@ -79,12 +82,21 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     (*input, self.converted_expression(*expression, conversion)?, *ordinal)
                 }
                 SelectedConstructionInput::Default { input, provider, ordinal, .. } => {
-                    let checked =
-                        self.context.compilation().checked_default_template(*provider, self.context.cancellation())?;
+                    let checked = self
+                        .context
+                        .compilation()
+                        .checked_default_template(*provider, self.context.cancellation())?;
 
-                    let template = checked.value().as_ref().expect("checked default construction retains its template");
+                    let template = checked
+                        .value()
+                        .as_ref()
+                        .expect("checked default construction retains its template");
 
-                    (*input, self.apply_template(template, &[], None, Some(substitution), None)?, *ordinal)
+                    (
+                        *input,
+                        self.apply_template(template, &[], None, Some(substitution), None)?,
+                        *ordinal,
+                    )
                 }
             };
 
@@ -111,7 +123,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
                     substitution,
                     arguments,
                     ordinals,
-                    Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(witness, witness_substitution)),
+                    Some(bray_bound_tree::CheckedTemplateDispatch::Implementation(
+                        witness,
+                        witness_substitution,
+                    )),
                 ))
             }
         }
@@ -134,7 +149,8 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
             let input = CheckedTemplateInputId::new(index(self.inputs.len()));
 
-            self.inputs.push(CheckedTemplateInput::new(CheckedTemplateInputKind::PostconditionResult, ty));
+            self.inputs
+                .push(CheckedTemplateInput::new(CheckedTemplateInputKind::PostconditionResult, ty));
 
             self.input_ids.insert(target, input);
 
@@ -244,7 +260,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expressions: &[BoundExpressionId],
     ) -> Result<Vec<CheckedTemplateNodeId>, FactQueryError> {
-        expressions.iter().copied().map(|expression| self.expression(expression)).collect()
+        expressions
+            .iter()
+            .copied()
+            .map(|expression| self.expression(expression))
+            .collect()
     }
 }
 
@@ -297,7 +317,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         &self,
         requirement: bray_symbols::ImplementationRequirementKey,
     ) -> Result<(TypeId, GenericSubstitutionId), FactQueryError> {
-        let application = self.context.semantic_values().trait_application_data(requirement.trait_application());
+        let application = self
+            .context
+            .semantic_values()
+            .trait_application_data(requirement.trait_application());
 
         Ok((requirement.subject(), application.substitution()))
     }

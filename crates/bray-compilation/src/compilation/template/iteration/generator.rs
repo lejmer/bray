@@ -17,7 +17,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             return Ok(self.current_state(root).expect("eager generator observation is initialized"));
         }
 
-        let expression = self.unit.view().expression(producer).expect("checked generator producer exists");
+        let expression = self
+            .unit
+            .view()
+            .expression(producer)
+            .expect("checked generator producer exists");
 
         let BoundExpression::Structured(region) = expression else {
             panic!("generator observation retains its region");
@@ -37,9 +41,15 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let syntax = expression.origin().source_anchor().syntax();
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let pair = self.context.semantic_values().intern_type(TypeData::Tuple(vec![boolean, boolean].into()))?;
+        let pair = self
+            .context
+            .semantic_values()
+            .intern_type(TypeData::Tuple(vec![boolean, boolean].into()))?;
 
         let every = self.boolean_constant(true)?;
         let some = self.boolean_constant(false)?;
@@ -54,9 +64,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.introduce_state(root, initial);
         self.generator_values.insert(producer, root);
 
-        assert!(self.generator_targets.insert(syntax, root).is_none(), "generator region has one active production");
+        assert!(
+            self.generator_targets.insert(syntax, root).is_none(),
+            "generator region has one active production"
+        );
 
-        let unit = self.types.expression(*iteration).expect("generator iteration retains its unit type").ty();
+        let unit = self
+            .types
+            .expression(*iteration)
+            .expect("generator iteration retains its unit type")
+            .ty();
 
         let operation = self.iteration_loop(*iteration, iteration_body.pattern(), iteration_body.body(), unit)?;
 

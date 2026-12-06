@@ -111,7 +111,11 @@ impl BindingQueryContext for TestContext<'_> {
                 let component_count = package.identity().as_str().split('.').count();
 
                 (component_count <= components.len()
-                    && package.identity().as_str().split('.').eq(components[..component_count].iter().copied()))
+                    && package
+                        .identity()
+                        .as_str()
+                        .split('.')
+                        .eq(components[..component_count].iter().copied()))
                 .then_some((package, component_count))
             })
             .max_by_key(|(_, component_count)| *component_count);
@@ -217,8 +221,10 @@ impl TestFixture {
             Err(error) => panic!("test symbol graph should build: {error:?}"),
         };
 
-        let Some(constant) =
-            symbols.constants().iter().find(|constant| constant.origin() == bray_symbols::SymbolOrigin::Source)
+        let Some(constant) = symbols
+            .constants()
+            .iter()
+            .find(|constant| constant.origin() == bray_symbols::SymbolOrigin::Source)
         else {
             panic!("test graph should contain a source constant");
         };
@@ -235,8 +241,9 @@ impl TestFixture {
             Err(error) => panic!("test type should intern: {error:?}"),
         };
 
-        let symbol_result =
-            Arc::new(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(declared_type)));
+        let symbol_result = Arc::new(DiagnosticResult::without_diagnostics(TypeExpressionTemplate::Resolved(
+            declared_type,
+        )));
 
         let dependency =
             match semantic_values.intern_dependency_contract_template(DependencyContractTemplateData::new([])) {

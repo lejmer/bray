@@ -141,7 +141,14 @@ fn bind_module_directives(
 
         let attachment = DirectiveAttachment::ModulePart(part.id());
 
-        bind_anchors(context, owner.into(), attachment, part.surface().directives(), &mut directives, diagnostics)?;
+        bind_anchors(
+            context,
+            owner.into(),
+            attachment,
+            part.surface().directives(),
+            &mut directives,
+            diagnostics,
+        )?;
     }
 
     Ok(directives)
@@ -198,7 +205,9 @@ fn bind_nonmodule_directives(
             let declaration = context
                 .declarations()
                 .declaration(*declaration)
-                .ok_or(BindingQueryError::Binding(BindingError::DeclarationRecordUnavailable(*declaration)))?;
+                .ok_or(BindingQueryError::Binding(BindingError::DeclarationRecordUnavailable(
+                    *declaration,
+                )))?;
 
             let mut directives = Vec::new();
 
@@ -286,8 +295,10 @@ fn bind_directive_argument_diagnostics(
             let key = BoundUnitKey::embedded_constant(owner_key.clone(), source)
                 .ok_or(BindingQueryError::Binding(BindingError::InvalidUnitKey { source, owner }))?;
 
-            let bound =
-                context.compilation().bound_unit_with_cancellation(key, context.cancellation).map_err(binder_error)?;
+            let bound = context
+                .compilation()
+                .bound_unit_with_cancellation(key, context.cancellation)
+                .map_err(binder_error)?;
 
             diagnostics.add_range(bound.result().diagnostics().iter().cloned());
         }
@@ -412,7 +423,10 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(function) = symbols.functions().iter().find(|function| function.origin() == SymbolOrigin::Source)
+        let Some(function) = symbols
+            .functions()
+            .iter()
+            .find(|function| function.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare a function");
         };
@@ -451,7 +465,10 @@ mod tests {
             DirectiveArgumentName::Named(name) if name.as_str() == "kind"
         ));
 
-        assert_eq!(expression_text(&compilation, directives[1].arguments()[1].expression()), "\"static\"");
+        assert_eq!(
+            expression_text(&compilation, directives[1].arguments()[1].expression()),
+            "\"static\""
+        );
     }
 
     #[test]
@@ -460,7 +477,10 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(function) = symbols.functions().iter().find(|function| function.origin() == SymbolOrigin::Source)
+        let Some(function) = symbols
+            .functions()
+            .iter()
+            .find(|function| function.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare a function");
         };
@@ -474,7 +494,11 @@ mod tests {
             DiagnosticKind::BindingMalformedDirectiveArgument,
         );
 
-        let diagnostic_kinds = surface.diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>();
+        let diagnostic_kinds = surface
+            .diagnostics()
+            .iter()
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
 
         assert_eq!(diagnostic_kinds, [DiagnosticKind::BindingMalformedDirectiveArgument]);
     }
@@ -502,7 +526,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("union directives must bind: {error:?}"));
 
         assert_eq!(
-            surface.diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+            surface
+                .diagnostics()
+                .iter()
+                .map(bray_diagnostics::Diagnostic::kind)
+                .collect::<Vec<_>>(),
             [DiagnosticKind::BindingUnresolvedName]
         );
     }
@@ -566,7 +594,10 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|structure| structure.origin() == SymbolOrigin::Source)
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|structure| structure.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare a struct");
         };
@@ -575,7 +606,10 @@ mod tests {
             panic!("test source must declare a union");
         };
 
-        let Some(variant) = symbols.union_variants().iter().find(|variant| variant.origin() == SymbolOrigin::Source)
+        let Some(variant) = symbols
+            .union_variants()
+            .iter()
+            .find(|variant| variant.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare a union variant");
         };
@@ -593,7 +627,12 @@ mod tests {
             .unwrap_or_else(|error| panic!("variant directives must bind: {error:?}"));
 
         assert_eq!(
-            structure.value().directives().iter().map(|directive| directive.kind()).collect::<Vec<_>>(),
+            structure
+                .value()
+                .directives()
+                .iter()
+                .map(|directive| directive.kind())
+                .collect::<Vec<_>>(),
             [DirectiveKind::Layout, DirectiveKind::Copy]
         );
 
@@ -603,12 +642,20 @@ mod tests {
 
     #[test]
     fn callable_type_directives_publish_without_changing_canonical_types() {
-        let compilation =
-            compilation(concat!("module app;\n", "\n", "func use(callback: @abi(c) func())\n", "{\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "\n",
+            "func use(callback: @abi(c) func())\n",
+            "{\n",
+            "}\n",
+        ));
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(function) = symbols.functions().iter().find(|function| function.origin() == SymbolOrigin::Source)
+        let Some(function) = symbols
+            .functions()
+            .iter()
+            .find(|function| function.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare a function");
         };

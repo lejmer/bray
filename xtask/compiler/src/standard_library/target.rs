@@ -34,7 +34,9 @@ pub(super) fn try_for_each_native_target_compilation(
         // while another thread is still exiting.
         let results = checks.map(|check| check.join());
 
-        results.into_iter().try_for_each(|result| result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+        results
+            .into_iter()
+            .try_for_each(|result| result.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
     })
 }
 

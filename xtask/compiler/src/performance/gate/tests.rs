@@ -16,17 +16,28 @@ fn report(revision: &str, median: u64, mad: u64) -> PerformanceReport {
     report.identity.sample_iterations = 7;
 
     for workload in &mut report.workloads {
-        let mut measurements = vec![&mut workload.process_execution, &mut workload.bray_execution];
+        let mut measurements = vec![
+            &mut workload.process_execution,
+            &mut workload.bray_execution,
+        ];
 
         for peer in workload.peers.values_mut() {
             measurements.extend([&mut peer.process_execution, &mut peer.controlled_execution]);
         }
 
         for measurement in measurements {
-            let samples = vec![median - mad, median - mad, median, median, median, median + mad, median + mad]
-                .into_iter()
-                .map(|value| value * measurement.inner_iterations)
-                .collect();
+            let samples = vec![
+                median - mad,
+                median - mad,
+                median,
+                median,
+                median,
+                median + mad,
+                median + mad,
+            ]
+            .into_iter()
+            .map(|value| value * measurement.inner_iterations)
+            .collect();
 
             *measurement = super::super::statistics::summarize(
                 samples,
@@ -99,9 +110,11 @@ fn independent_confirmed_workload_regression_blocks() {
 
 #[test]
 fn noise_unresolved_intervals_and_insufficient_samples_cannot_confirm_a_regression() {
-    for (median, mad, minimum_samples, resolution_multiple) in
-        [(10_200_000, 1_000_000, 7, 10_000), (12_000_000, 10, 8, 10_000), (12_000_000, 10, 7, u64::MAX)]
-    {
+    for (median, mad, minimum_samples, resolution_multiple) in [
+        (10_200_000, 1_000_000, 7, 10_000),
+        (12_000_000, 10, 8, 10_000),
+        (12_000_000, 10, 7, u64::MAX),
+    ] {
         let baseline = report(BASE, 10_000_000, mad);
         let candidate = report(CANDIDATE, median, mad);
         let mut confirm_base = baseline.clone();
@@ -113,9 +126,16 @@ fn noise_unresolved_intervals_and_insufficient_samples_cannot_confirm_a_regressi
         policy.minimum_samples = minimum_samples;
         policy.resolution_multiple = resolution_multiple;
 
-        let gate =
-            evaluate(&baseline, &candidate, Some((&confirm_base, &confirm_candidate)), policy, BASE, CANDIDATE, None)
-                .expect("valid uncertain evidence");
+        let gate = evaluate(
+            &baseline,
+            &candidate,
+            Some((&confirm_base, &confirm_candidate)),
+            policy,
+            BASE,
+            CANDIDATE,
+            None,
+        )
+        .expect("valid uncertain evidence");
 
         assert_eq!(gate.state, State::ReviewRequired);
         assert!(!gate.blocking);
@@ -145,7 +165,18 @@ fn stale_merge_bases_modified_candidates_and_duplicate_confirmations_fail() {
         assert!(evaluate(&baseline, &candidate, None, policy(), base, revision, None).is_err());
     }
 
-    assert!(evaluate(&baseline, &candidate, Some((&baseline, &candidate)), policy(), BASE, CANDIDATE, None).is_err());
+    assert!(
+        evaluate(
+            &baseline,
+            &candidate,
+            Some((&baseline, &candidate)),
+            policy(),
+            BASE,
+            CANDIDATE,
+            None
+        )
+        .is_err()
+    );
 }
 
 #[test]
@@ -172,7 +203,10 @@ fn mismatched_environments_and_incomplete_reports_fail() {
 
         let candidate = serde_json::from_value(value).expect("modified identity");
 
-        assert!(evaluate(&baseline, &candidate, None, policy(), BASE, CANDIDATE, None).is_err(), "{field}");
+        assert!(
+            evaluate(&baseline, &candidate, None, policy(), BASE, CANDIDATE, None).is_err(),
+            "{field}"
+        );
     }
 
     let mut candidate = report(CANDIDATE, 10_000_000, 10);
@@ -237,7 +271,16 @@ fn exact_bounded_active_waivers_preserve_failed_state_and_show_approval() {
 fn expired_closed_missing_broadened_and_over_bound_waivers_fail() {
     let today = super::waivers::date("2026-10-23").expect("today");
 
-    for invalid in ["expired", "closed", "issue-less", "broad", "bound", "approval", "too-long", "malformed-approval"] {
+    for invalid in [
+        "expired",
+        "closed",
+        "issue-less",
+        "broad",
+        "bound",
+        "approval",
+        "too-long",
+        "malformed-approval",
+    ] {
         let mut gate = waived_report();
         let waiver = &mut gate.policy.waivers[0];
 
@@ -252,7 +295,10 @@ fn expired_closed_missing_broadened_and_over_bound_waivers_fail() {
             _ => {}
         }
 
-        assert!(super::waivers::apply(&mut gate, today, |_| Ok(invalid != "closed")).is_err(), "{invalid}");
+        assert!(
+            super::waivers::apply(&mut gate, today, |_| Ok(invalid != "closed")).is_err(),
+            "{invalid}"
+        );
     }
 }
 
@@ -261,7 +307,9 @@ fn waivers_never_override_conformance_failures_or_other_metrics() {
     let today = super::waivers::date("2026-10-23").expect("today");
     let mut gate = waived_report();
 
-    gate.comparison.candidate_conformance_failures.push("absolute retention failure".to_owned());
+    gate.comparison
+        .candidate_conformance_failures
+        .push("absolute retention failure".to_owned());
 
     super::waivers::apply(&mut gate, today, |_| Ok(true)).expect("valid scoped waiver");
 
@@ -303,11 +351,10 @@ fn structural_operations_count_executions_instead_of_profiled_time() {
     let operation_policy = || {
         let mut policy = policy();
 
-        policy
-            .structural
-            .get_mut("small_output")
-            .expect("workload policy")
-            .insert(metric.to_owned(), super::model::StructuralLimit { maximum_increase: 0, maximum_value: None });
+        policy.structural.get_mut("small_output").expect("workload policy").insert(
+            metric.to_owned(),
+            super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
+        );
 
         policy
     };
@@ -332,8 +379,11 @@ fn structural_operations_count_executions_instead_of_profiled_time() {
         let gate = evaluate(&baseline, &candidate, None, operation_policy(), BASE, CANDIDATE, None)
             .expect("known operations retain comparable counts");
 
-        let decision =
-            gate.decisions.iter().find(|decision| decision.metric == metric).expect("operation execution decision");
+        let decision = gate
+            .decisions
+            .iter()
+            .find(|decision| decision.metric == metric)
+            .expect("operation execution decision");
 
         assert_eq!((decision.baseline, decision.candidate), (1, executions));
         assert_eq!(gate.blocking, executions > 1);
@@ -354,10 +404,14 @@ fn timing_metrics_cannot_bypass_confirmation_as_structural_rules() {
     candidate.workloads[0].compiler_profile.descriptors.metrics[0].unit =
         bray_compilation::CompilationProfileUnit::Nanoseconds;
 
-    policy_config.structural.get_mut("small_output").expect("workload policy").insert(
-        "compiler.metric.source_units".to_owned(),
-        super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
-    );
+    policy_config
+        .structural
+        .get_mut("small_output")
+        .expect("workload policy")
+        .insert(
+            "compiler.metric.source_units".to_owned(),
+            super::model::StructuralLimit { maximum_increase: 0, maximum_value: None },
+        );
 
     assert!(
         evaluate(&baseline, &candidate, None, policy_config, BASE, CANDIDATE, None)
@@ -398,9 +452,13 @@ fn calendar_dates_and_command_arguments_are_validated() {
 
 #[test]
 fn live_issue_responses_fail_closed_on_terminal_missing_and_invalid_states() {
-    for (state, expected) in
-        [("backlog", true), ("started", true), ("completed", false), ("canceled", false), ("unknown", false)]
-    {
+    for (state, expected) in [
+        ("backlog", true),
+        ("started", true),
+        ("completed", false),
+        ("canceled", false),
+        ("unknown", false),
+    ] {
         let response = serde_json::json!({"data": {"issue": {"identifier": "BRA-456", "archivedAt": null, "state": {"type": state}}}});
 
         assert_eq!(
@@ -445,12 +503,23 @@ fn gate_command_uses_the_real_merge_base_and_publishes_failed_decisions() {
     std::fs::create_dir(root.join("reports")).expect("report directory");
     std::fs::write(root.join(".gitignore"), "/reports/\n").expect("ignore measurements");
 
-    std::fs::write(root.join("xtask/performance-policy.json"), include_str!("../../../../performance-policy.json"))
-        .expect("policy");
+    std::fs::write(
+        root.join("xtask/performance-policy.json"),
+        include_str!("../../../../performance-policy.json"),
+    )
+    .expect("policy");
 
     git(&["add", "."]);
 
-    git(&["-c", "user.name=Gate Test", "-c", "user.email=gate@example.invalid", "commit", "-m", "base"]);
+    git(&[
+        "-c",
+        "user.name=Gate Test",
+        "-c",
+        "user.email=gate@example.invalid",
+        "commit",
+        "-m",
+        "base",
+    ]);
 
     let base = git(&["rev-parse", "HEAD"]);
 
@@ -524,15 +593,27 @@ fn workload_regression_is_not_hidden_by_faster_compiler_or_peer_aggregates() {
     append_borrowed_text(&mut candidate, 1_000_000);
 
     assert!(
-        candidate.workloads.iter().map(|row| row.bray_execution.median_picoseconds).sum::<u64>()
-            < baseline.workloads.iter().map(|row| row.bray_execution.median_picoseconds).sum::<u64>()
+        candidate
+            .workloads
+            .iter()
+            .map(|row| row.bray_execution.median_picoseconds)
+            .sum::<u64>()
+            < baseline
+                .workloads
+                .iter()
+                .map(|row| row.bray_execution.median_picoseconds)
+                .sum::<u64>()
     );
 
     candidate.workloads[0].compilation.process_elapsed_nanoseconds = 1;
 
     candidate.workloads[0].compilation.compiler_elapsed_nanoseconds = 1;
 
-    candidate.workloads[0].compilation.compiler_components_nanoseconds.values_mut().for_each(|value| *value = 1);
+    candidate.workloads[0]
+        .compilation
+        .compiler_components_nanoseconds
+        .values_mut()
+        .for_each(|value| *value = 1);
 
     let mut confirm_base = baseline.clone();
     let mut confirm_candidate = candidate.clone();
@@ -550,8 +631,12 @@ fn workload_regression_is_not_hidden_by_faster_compiler_or_peer_aggregates() {
             .any(|decision| decision.metric == "compiler_work.nanoseconds" && decision.state == State::Pass)
     );
 
-    assert!(gate.decisions.iter().any(|decision| decision.metric == "controlled_execution.picoseconds"
-        && decision.state == State::ConfirmedRegression));
+    assert!(
+        gate.decisions
+            .iter()
+            .any(|decision| decision.metric == "controlled_execution.picoseconds"
+                && decision.state == State::ConfirmedRegression)
+    );
 }
 
 fn append_borrowed_text(report: &mut PerformanceReport, median: u64) {
@@ -570,7 +655,9 @@ fn append_borrowed_text(report: &mut PerformanceReport, median: u64) {
     row.expected_output_sha256 =
         super::super::command::expected_output_digest(canonical.expected_output).expect("corpus output");
 
-    row.peer_contract = super::super::peer::comparison_contract(canonical.id).expect("peer contract").to_owned();
+    row.peer_contract = super::super::peer::comparison_contract(canonical.id)
+        .expect("peer contract")
+        .to_owned();
 
     row.batching = super::super::model::WorkloadBatching::SingleExecution;
 

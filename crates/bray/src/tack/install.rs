@@ -148,7 +148,9 @@ fn native_process_status(
         .spawn()
         .map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))?;
 
-    child.wait().map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))
+    child
+        .wait()
+        .map_err(|error| operation_diagnostics(process_failure(operation, PathBuf::from(program), error)))
 }
 
 #[derive(Debug, Eq, PartialEq)]
@@ -258,8 +260,12 @@ mod tests {
         let workspace = directory.path();
 
         assert!(
-            GitInstallPlan::new(Path::new("project"), &crate::test_support::command_line_text("math"), "repository")
-                .is_err()
+            GitInstallPlan::new(
+                Path::new("project"),
+                &crate::test_support::command_line_text("math"),
+                "repository"
+            )
+            .is_err()
         );
 
         assert!(

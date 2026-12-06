@@ -61,7 +61,12 @@ impl<'compilation> ConcreteMirQueries<'compilation> {
 
 impl ConcreteMirQueries<'_> {
     fn pointer_width_bits(&self) -> NonZeroU16 {
-        self.compilation.selected_target().target().profile().machine().pointer_width_bits()
+        self.compilation
+            .selected_target()
+            .target()
+            .profile()
+            .machine()
+            .pointer_width_bits()
     }
 }
 
@@ -110,7 +115,9 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
     }
 
     fn substituted_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
-        Ok(self.compilation.substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
+        Ok(self
+            .compilation
+            .substitute_codegen_type(ty, instance.substitution(), self.cancellation)?)
     }
 
     fn concrete_constant_term(
@@ -118,7 +125,8 @@ impl ConcreteMirContext for ConcreteMirQueries<'_> {
         instance: &Self::Instance,
         term: ConstantTermId,
     ) -> Result<ConstantTermId, Self::Error> {
-        self.compilation.substitute_codegen_constant_term(term, Some(instance), self.cancellation)
+        self.compilation
+            .substitute_codegen_constant_term(term, Some(instance), self.cancellation)
     }
 }
 
@@ -153,7 +161,9 @@ impl InliningContext for ConcreteMirQueries<'_> {
         let demand = demanded_callable_instance_for_call(CodegenCallSite::Operation(operation), call)
             .expect("direct call has a concrete demand");
 
-        let callee = self.compilation.concrete_codegen_callee(owner, &demand, None, self.target, self.cancellation)?;
+        let callee = self
+            .compilation
+            .concrete_codegen_callee(owner, &demand, None, self.target, self.cancellation)?;
 
         Ok(match callee {
             ConcreteCodegenCallee::Instance(callee) => Some(callee),
@@ -162,15 +172,19 @@ impl InliningContext for ConcreteMirQueries<'_> {
     }
 
     fn prepared_body(&self, instance: &Self::Instance) -> Result<MirUnit, Self::Error> {
-        let raw = self.compilation.codegen_mir_for_plan(instance.key(), MirUnitId::new(0), None, self.cancellation)?;
+        let raw = self
+            .compilation
+            .codegen_mir_for_plan(instance.key(), MirUnitId::new(0), None, self.cancellation)?;
 
         let basic = self.options.with_optimization(OptimizationLevel::Basic);
 
-        self.compilation.optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
+        self.compilation
+            .optimized_mir_for_plan(instance, &raw, basic, self.target, self.cancellation)
     }
 
     fn concrete_type(&self, instance: &Self::Instance, ty: TypeId) -> Result<TypeId, Self::Error> {
-        self.compilation.concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
+        self.compilation
+            .concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
     }
 
     fn has_substitution_bindings(&self, instance: &Self::Instance) -> bool {
@@ -222,8 +236,9 @@ mod tests {
 
         let semantic = compilation.product_semantics().expect("product semantics");
 
-        let roots =
-            compilation.product_root_instances(semantic.value(), None, &target, &cancellation).expect("root instances");
+        let roots = compilation
+            .product_root_instances(semantic.value(), None, &target, &cancellation)
+            .expect("root instances");
 
         compilation
             .codegen_reachability(roots, None, &target, options, false, &cancellation)
@@ -775,7 +790,11 @@ mod tests {
         ))
         .expect("cross-file compilation");
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let basic =
             reachability_for_compilation(&compilation, crate::BuildConfiguration::Development.codegen_options());
@@ -793,8 +812,12 @@ mod tests {
             })
             .expect("caller instance");
 
-        let callee =
-            basic.graph().instances().iter().find(|instance| instance.key() != caller.key()).expect("callee instance");
+        let callee = basic
+            .graph()
+            .instances()
+            .iter()
+            .find(|instance| instance.key() != caller.key())
+            .expect("callee instance");
 
         let (site, operation) = caller
             .mir()
@@ -817,7 +840,12 @@ mod tests {
 
         assert_ne!(operation.source(), callee.mir().blocks()[0].source());
 
-        assert!(inlined.blocks().iter().any(|block| block.source() == callee.mir().blocks()[0].source()));
+        assert!(
+            inlined
+                .blocks()
+                .iter()
+                .any(|block| block.source() == callee.mir().blocks()[0].source())
+        );
 
         assert!(inlined.is_valid());
     }
@@ -866,7 +894,11 @@ mod tests {
 
         assert!(library.check_diagnostics().is_empty(), "{:#?}", library.check_diagnostics());
 
-        let bundle = library.package_interface_export_bundle().expect("export bundle").as_ref().expect("valid export");
+        let bundle = library
+            .package_interface_export_bundle()
+            .expect("export bundle")
+            .as_ref()
+            .expect("valid export");
 
         let interface = encode_package_interface(bundle).expect("encoded interface");
         let policy = InterfaceValidationPolicy::new(revision);
@@ -1101,7 +1133,11 @@ mod tests {
         );
 
         for compilation in [&source, &imported] {
-            assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{:?}",
+                compilation.check_diagnostics()
+            );
 
             for configuration in [
                 crate::BuildConfiguration::Development,
@@ -1113,23 +1149,27 @@ mod tests {
                 let graph = reachability_for_compilation(compilation, configuration.codegen_options());
 
                 let retained_adapter =
-                    graph.graph().instances().iter().any(|instance| match instance.key().template() {
-                        MirUnitKey::Bound(key) => {
-                            matches!(
-                                key.declared_owner().kind(),
-                                bray_symbols::SymbolKind::TraitCallableFulfillment
-                                    | bray_symbols::SymbolKind::TraitCallableMember
-                            )
-                        }
-                        MirUnitKey::ImportedExecutable(key) => {
-                            matches!(
-                                key.owner().kind(),
-                                bray_symbols::SymbolKind::TraitCallableFulfillment
-                                    | bray_symbols::SymbolKind::TraitCallableMember
-                            )
-                        }
-                        _ => false,
-                    });
+                    graph
+                        .graph()
+                        .instances()
+                        .iter()
+                        .any(|instance| match instance.key().template() {
+                            MirUnitKey::Bound(key) => {
+                                matches!(
+                                    key.declared_owner().kind(),
+                                    bray_symbols::SymbolKind::TraitCallableFulfillment
+                                        | bray_symbols::SymbolKind::TraitCallableMember
+                                )
+                            }
+                            MirUnitKey::ImportedExecutable(key) => {
+                                matches!(
+                                    key.owner().kind(),
+                                    bray_symbols::SymbolKind::TraitCallableFulfillment
+                                        | bray_symbols::SymbolKind::TraitCallableMember
+                                )
+                            }
+                            _ => false,
+                        });
 
                 assert_eq!(retained_adapter, configuration == crate::BuildConfiguration::Development);
 
@@ -1232,7 +1272,12 @@ mod tests {
         assert!(inlined.is_valid());
         assert_ne!(imported.mir().blocks()[0].source(), operation.source());
 
-        assert!(inlined.blocks().iter().any(|block| block.source() == imported.mir().blocks()[0].source()));
+        assert!(
+            inlined
+                .blocks()
+                .iter()
+                .any(|block| block.source() == imported.mir().blocks()[0].source())
+        );
 
         assert_eq!(full.graph().instances().len(), 1);
         assert_eq!(direct_calls(&full), 0);

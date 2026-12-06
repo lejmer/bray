@@ -78,7 +78,13 @@ pub(super) fn build(
 
             let reuse = reuse_evidence(std::slice::from_ref(&artifact), super::evidence::rust_reuse_role);
 
-            (elapsed_nanoseconds, timed_configuration, Some(evidence), artifact.linker_map, reuse)
+            (
+                elapsed_nanoseconds,
+                timed_configuration,
+                Some(evidence),
+                artifact.linker_map,
+                reuse,
+            )
         }
         CompilationKind::Library => {
             let object = output.join(super::shared::object_name(target));

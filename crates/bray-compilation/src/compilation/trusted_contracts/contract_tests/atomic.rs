@@ -35,9 +35,11 @@ fn native_atomic_word_bridge_retains_wait_and_notification_roles() {
         .map(|reference| reference.role())
         .collect::<std::collections::BTreeSet<_>>();
 
-    for role in
-        [RuntimeAbiRole::AtomicWordWait, RuntimeAbiRole::AtomicWordNotifyOne, RuntimeAbiRole::AtomicWordNotifyAll]
-    {
+    for role in [
+        RuntimeAbiRole::AtomicWordWait,
+        RuntimeAbiRole::AtomicWordNotifyOne,
+        RuntimeAbiRole::AtomicWordNotifyAll,
+    ] {
         assert!(roles.contains(&role), "missing {role:?}: {roles:?}");
     }
 
@@ -55,7 +57,10 @@ fn native_atomic_word_declarations_check_for_every_target() {
 
         let mut checked_bodies = 0;
 
-        for key in compilation.declared_unit_keys_for_test().expect("fixture declarations must resolve their units") {
+        for key in compilation
+            .declared_unit_keys_for_test()
+            .expect("fixture declarations must resolve their units")
+        {
             if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
                 || !body_belongs_to(&compilation, &key, &[&["bray", "runtime", "bootstrap", "atomic"]], &[])
             {

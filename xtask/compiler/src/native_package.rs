@@ -111,15 +111,23 @@ pub(crate) fn publish(
             payloads.push((archive_digest.bytes(), Arc::from(archive)));
         }
 
-        variants.push((NativeUnitKind::Bitcode, index(target, producer, Some(toolchain), vec![optimized])?));
+        variants.push((
+            NativeUnitKind::Bitcode,
+            index(target, producer, Some(toolchain), vec![optimized])?,
+        ));
     }
 
-    let variants = variants.iter().map(|(kind, bytes)| (*kind, bytes.as_slice())).collect::<Vec<_>>();
+    let variants = variants
+        .iter()
+        .map(|(kind, bytes)| (*kind, bytes.as_slice()))
+        .collect::<Vec<_>>();
 
     implementation
         .try_native_only_artifact(&variants, &payloads)
         .and_then(|artifact| {
-            artifact.verify_all().expect("foreign producer package must pass complete publication authentication");
+            artifact
+                .verify_all()
+                .expect("foreign producer package must pass complete publication authentication");
 
             artifact
                 .shared_bytes()
@@ -195,7 +203,10 @@ pub(crate) fn dependency_inputs(
         .filter_map(|(ordinal, artifact)| match artifact.native_representation(None) {
             Ok(Some((_, index))) => Some(Ok((artifact, index))),
             Ok(None) => {
-                assert!(ordinal >= owned.len(), "foreign host owned packages must publish native objects");
+                assert!(
+                    ordinal >= owned.len(),
+                    "foreign host owned packages must publish native objects"
+                );
 
                 None
             }
@@ -210,7 +221,10 @@ pub(crate) fn dependency_inputs(
         .take(owned.len())
         .enumerate()
         .flat_map(|(artifact, index)| {
-            index.units().iter().map(move |unit| NativeUnitLocation { artifact, digest: unit.digest() })
+            index
+                .units()
+                .iter()
+                .map(move |unit| NativeUnitLocation { artifact, digest: unit.digest() })
         })
         .collect::<Vec<_>>();
 
@@ -237,9 +251,9 @@ pub(crate) fn dependency_inputs(
             links.extend(unit.native_links().iter().cloned());
 
             let fallback = match unit.summary() {
-                NativeUnitSummary::Exact { definitions, .. } => {
-                    definitions.iter().any(|definition| definition.selection() == &NativeDefinitionSelection::Fallback)
-                }
+                NativeUnitSummary::Exact { definitions, .. } => definitions
+                    .iter()
+                    .any(|definition| definition.selection() == &NativeDefinitionSelection::Fallback),
                 NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. } => false,
             };
 
@@ -249,7 +263,11 @@ pub(crate) fn dependency_inputs(
                 return Ok(None);
             }
 
-            assert_ne!(unit.kind(), NativeUnitKind::Bitcode, "foreign host requires linkable package inputs");
+            assert_ne!(
+                unit.kind(),
+                NativeUnitKind::Bitcode,
+                "foreign host requires linkable package inputs"
+            );
 
             let bytes = artifacts[location.artifact]
                 .native_unit_bytes(location.digest.bytes())

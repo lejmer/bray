@@ -5,7 +5,10 @@ use bray_diagnostics::DiagnosticKind;
 #[test]
 fn nullable_acquisition_contract_follows_the_present_owner() {
     for (body, valid) in [
-        ("let value = acquire(); match consume value { case ?guard { observe(guard); } case none {} }", true),
+        (
+            "let value = acquire(); match consume value { case ?guard { observe(guard); } case none {} }",
+            true,
+        ),
         (
             "let value = acquire(); match consume value { case ?guard { let mut changed = guard; changed.active = false; observe(changed); } case none {} }",
             false,
@@ -427,7 +430,10 @@ fn nullable_aggregate_elements_keep_their_outer_discriminant() {
         ("let values: [(u32?)?; 1] = [outer];", "values[0]"),
         ("let values: [(u32?)?; 1] = [outer; 1];", "values[0]"),
     ] {
-        for (condition, valid) in [("result matches none", false), ("!(result matches none)", true)] {
+        for (condition, valid) in [
+            ("result matches none", false),
+            ("!(result matches none)", true),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -506,8 +512,16 @@ fn union_variant_contracts_share_checked_branch_evidence() {
 fn union_variant_contracts_do_not_survive_replacement_or_prove_payload_tests() {
     for (action, pattern, valid) in [
         ("", "Ok(_)", true),
-        ("let replacement: Result<u32, u32> = Error(9); holder.value = replacement;", "Ok(_)", false),
-        ("let replacement: Result<u32, u32> = Ok(9); holder.value = replacement;", "Ok(_)", true),
+        (
+            "let replacement: Result<u32, u32> = Error(9); holder.value = replacement;",
+            "Ok(_)",
+            false,
+        ),
+        (
+            "let replacement: Result<u32, u32> = Ok(9); holder.value = replacement;",
+            "Ok(_)",
+            true,
+        ),
         ("change(holder);", "Ok(_)", false),
         ("", "Ok(0)", false),
     ] {
@@ -791,8 +805,16 @@ fn pattern_tests_state_facts_about_nullable_payloads() {
     // contract, so it is checked with a body that can return either alternative.
     for (body, valid, caller) in [
         ("return none;", true, false),
-        ("if flag { return none; } let slot: Slot = { initialized = 1, other = 7 }; return slot;", true, true),
-        ("if flag { return none; } let slot: Slot = { initialized = 2, other = 7 }; return slot;", false, false),
+        (
+            "if flag { return none; } let slot: Slot = { initialized = 1, other = 7 }; return slot;",
+            true,
+            true,
+        ),
+        (
+            "if flag { return none; } let slot: Slot = { initialized = 2, other = 7 }; return slot;",
+            false,
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -839,7 +861,11 @@ fn pattern_tests_state_facts_about_nullable_payloads() {
                 .execution_properties(source_function_body_key(&application, function))
                 .expect("fixture callable must resolve its execution properties");
 
-            assert_eq!(!checked.diagnostics().has_errors(), valid, "{function} in {source}: {checked:?}");
+            assert_eq!(
+                !checked.diagnostics().has_errors(),
+                valid,
+                "{function} in {source}: {checked:?}"
+            );
         }
     }
 }

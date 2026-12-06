@@ -33,14 +33,19 @@ impl Lowerer<'_> {
     ) -> Result<Option<(MirFrameStateId, MirFrameStateId)>, LoweringError> {
         let plans = self.cleanup_plans(0, entry);
 
-        let destruction = plans.iter().flat_map(|plan| plan.lifecycle_resolution().iter().copied()).collect::<Vec<_>>();
+        let destruction = plans
+            .iter()
+            .flat_map(|plan| plan.lifecycle_resolution().iter().copied())
+            .collect::<Vec<_>>();
 
         if destruction.is_empty() {
             return Ok(None);
         }
 
-        let quiescence =
-            plans.iter().flat_map(|plan| plan.cancellation_broadcast().iter().copied()).collect::<Vec<_>>();
+        let quiescence = plans
+            .iter()
+            .flat_map(|plan| plan.cancellation_broadcast().iter().copied())
+            .collect::<Vec<_>>();
 
         let retention = Arc::new(self.initial_frame_retention());
         let quiescence = self.capture_cleanup_entry(source, &quiescence, false, &retention)?;
@@ -56,12 +61,15 @@ impl Lowerer<'_> {
         destroying: bool,
         retention: &Arc<MirFrameRetention>,
     ) -> Result<MirFrameStateId, LoweringError> {
-        let entry = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let entry = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let state = self.next_frame_state()?;
 
         // Both entries retain the same capture identities established before publication.
-        self.frame_states.push(MirFrameState::new(state, entry, retention.as_ref().clone()));
+        self.frame_states
+            .push(MirFrameState::new(state, entry, retention.as_ref().clone()));
 
         let outcome = self.create_cleanup_outcome(entry, source)?;
         let outcome = outcome.with_retention((!destroying).then(|| Arc::clone(retention)));
@@ -90,9 +98,13 @@ impl Lowerer<'_> {
             block = outcome.check(&mut self.builder, block, source, false)?;
         }
 
-        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let cancelled = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let completed = outcome.dispatch(&mut self.builder, block, source, panicked, cancelled, &mut None)?;
 
@@ -100,7 +112,12 @@ impl Lowerer<'_> {
 
         self.set_destination(panicked, source, CleanupDestination::PropagatePanic, Some(outcome.report()))?;
 
-        self.set_destination(cancelled, source, CleanupDestination::PropagateCancellation, Some(outcome.report()))?;
+        self.set_destination(
+            cancelled,
+            source,
+            CleanupDestination::PropagateCancellation,
+            Some(outcome.report()),
+        )?;
 
         Ok(state)
     }

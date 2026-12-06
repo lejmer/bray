@@ -140,7 +140,13 @@ fn push_children(source: &impl BoundNodeSource, node: AnyBoundNodeId, pending: &
         }
         AnyBoundNodeId::Pattern(id) => {
             if let Some(pattern) = source.pattern(id) {
-                pending.extend(pattern.children().iter().rev().map(|pattern| PendingEvent::Enter((*pattern).into())));
+                pending.extend(
+                    pattern
+                        .children()
+                        .iter()
+                        .rev()
+                        .map(|pattern| PendingEvent::Enter((*pattern).into())),
+                );
             }
         }
         AnyBoundNodeId::Block(id) => {
@@ -306,7 +312,10 @@ mod tests {
 
         let Ok(block) = builder.push_block(BoundBlock::new(
             origin,
-            [BoundBlockItem::Expression(first), BoundBlockItem::Expression(second)],
+            [
+                BoundBlockItem::Expression(first),
+                BoundBlockItem::Expression(second),
+            ],
             true,
         )) else {
             panic!("test expressions belong to the test builder");

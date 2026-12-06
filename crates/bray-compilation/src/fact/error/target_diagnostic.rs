@@ -34,7 +34,10 @@ pub(crate) fn push_target_profile(context: &mut Vec<DiagnosticFailureField>, tar
         key_field("target_object_format", machine.object_format().as_str()),
         key_field("target_endianness", target_endianness(machine.endianness())),
         count_field("target_pointer_width_bits", u64::from(machine.pointer_width_bits().get())),
-        count_field("target_pointer_alignment_bytes", u64::from(machine.pointer_alignment_bytes().get())),
+        count_field(
+            "target_pointer_alignment_bytes",
+            u64::from(machine.pointer_alignment_bytes().get()),
+        ),
         count_field("target_stack_alignment_bytes", u64::from(machine.stack_alignment_bytes().get())),
     ]);
 
@@ -56,7 +59,12 @@ fn push_target_properties_with_names(
 
         push_boolean_property(context, names, ["scalar", scalar_name, "available"], scalars.supports(scalar));
 
-        push_natural_property(context, names, ["scalar", scalar_name, "alignment"], scalars.alignment(scalar).get());
+        push_natural_property(
+            context,
+            names,
+            ["scalar", scalar_name, "alignment"],
+            scalars.alignment(scalar).get(),
+        );
     }
 
     push_atomic_properties(context, names, properties.atomics());
@@ -68,9 +76,19 @@ fn push_target_properties_with_names(
 
     push_boolean_property(context, names, ["address_space", "host"], properties.address_spaces().host());
 
-    push_boolean_property(context, names, ["address_space", "device"], properties.address_spaces().device());
+    push_boolean_property(
+        context,
+        names,
+        ["address_space", "device"],
+        properties.address_spaces().device(),
+    );
 
-    push_natural_property(context, names, ["alignment", "max_storage"], properties.alignments().max_storage().get());
+    push_natural_property(
+        context,
+        names,
+        ["alignment", "max_storage"],
+        properties.alignments().max_storage().get(),
+    );
 
     push_natural_property(
         context,
@@ -85,7 +103,12 @@ fn push_target_properties_with_names(
 
     push_boolean_property(context, names, ["operation", "allocation"], operations.allocation());
 
-    push_boolean_property(context, names, ["operation", "callable_addresses"], operations.callable_addresses());
+    push_boolean_property(
+        context,
+        names,
+        ["operation", "callable_addresses"],
+        operations.callable_addresses(),
+    );
 
     let symbols = properties.native_symbols();
 
@@ -136,7 +159,12 @@ fn push_atomic_properties(
             support.always_lock_free(),
         );
 
-        push_boolean_property(context, names, ["atomic", representation_name, "wait_notify"], support.wait_notify());
+        push_boolean_property(
+            context,
+            names,
+            ["atomic", representation_name, "wait_notify"],
+            support.wait_notify(),
+        );
 
         push_boolean_property(
             context,
@@ -178,7 +206,12 @@ fn push_abi_properties(
         push_boolean_property(context, names, ["abi", abi_name, property_name], value);
     }
 
-    push_natural_property(context, names, ["abi", abi_name, "max_alignment"], contract.max_alignment().get());
+    push_natural_property(
+        context,
+        names,
+        ["abi", abi_name, "max_alignment"],
+        contract.max_alignment().get(),
+    );
 }
 
 fn push_c_properties(
@@ -216,7 +249,10 @@ fn push_natural_property(
 ) {
     context.push(key_list_field(names.name, property));
 
-    context.push(DiagnosticFailureField::new(names.natural, DiagnosticFailureValue::Natural(u128::from(value))));
+    context.push(DiagnosticFailureField::new(
+        names.natural,
+        DiagnosticFailureValue::Natural(u128::from(value)),
+    ));
 }
 
 fn push_key_property(
@@ -271,7 +307,10 @@ mod tests {
         let changed = bray_target::TargetProfile::try_new(
             baseline.identity().clone(),
             baseline.machine().clone(),
-            baseline.properties().clone().with_operations(bray_target::TargetOperationSupport::new(true, false, false)),
+            baseline
+                .properties()
+                .clone()
+                .with_operations(bray_target::TargetOperationSupport::new(true, false, false)),
         )
         .unwrap_or_else(|error| panic!("changed test target profile must be valid: {error:?}"));
 

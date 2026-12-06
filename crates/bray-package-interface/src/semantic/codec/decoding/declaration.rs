@@ -23,7 +23,9 @@ pub(super) fn decode_declaration_tables<'bytes>(
     let format_version = read_u32(&mut reader)?;
 
     if format_version != super::super::DECLARATION_SEMANTICS_FORMAT_VERSION {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Declaration,
+        ));
     }
 
     let callable_signatures = RecordTable::read_from(&mut reader, context, section.tag())?;

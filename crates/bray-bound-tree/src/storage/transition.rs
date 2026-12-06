@@ -149,7 +149,10 @@ impl StorageValueTransition {
     pub fn new(
         guard: Option<bray_symbols::ConstantTermId>,
         bindings: impl IntoIterator<
-            Item = (StorageValueDestination, bray_symbols::CapturedValueTemplate<StorageValueInput, StorageProjection>),
+            Item = (
+                StorageValueDestination,
+                bray_symbols::CapturedValueTemplate<StorageValueInput, StorageProjection>,
+            ),
         >,
     ) -> Self {
         Self {
@@ -228,7 +231,10 @@ mod tests {
         merge_storage_value_transitions(&mut observed, &incoming);
         assert!(observed.contains(&row(0)) && observed.contains(&row(1)));
 
-        assert!(observed.contains(&selected), "identical writes can accompany different contract effects");
+        assert!(
+            observed.contains(&selected),
+            "identical writes can accompany different contract effects"
+        );
 
         merge_storage_value_transitions(&mut observed, &Arc::default());
         assert!(observed.contains(&StorageValueTransition::new(None, [])));

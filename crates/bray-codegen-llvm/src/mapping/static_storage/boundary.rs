@@ -53,13 +53,20 @@ pub(super) fn branch_on_static_failure<'context>(
         .into_int_value();
 
     let completed = builder
-        .build_int_compare(inkwell::IntPredicate::EQ, state, state.get_type().const_zero(), "static.completed")
+        .build_int_compare(
+            inkwell::IntPredicate::EQ,
+            state,
+            state.get_type().const_zero(),
+            "static.completed",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let continued = context.append_basic_block(callback, "static.continue");
     let failed = context.append_basic_block(callback, "static.failed");
 
-    builder.build_conditional_branch(completed, continued, failed).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(completed, continued, failed)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(failed);
 

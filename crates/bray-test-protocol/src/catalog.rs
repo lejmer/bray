@@ -94,7 +94,9 @@ impl TestCatalog {
         let mut entries = entries.into_iter().collect::<Vec<_>>();
 
         entries.sort_by(|left, right| {
-            left.identity().cmp(right.identity()).then_with(|| left.source().cmp(&right.source()))
+            left.identity()
+                .cmp(right.identity())
+                .then_with(|| left.source().cmp(&right.source()))
         });
 
         for entry in &entries {
@@ -130,7 +132,10 @@ impl TestCatalog {
 
     /// Returns the entry with an exact stable identity.
     pub fn entry(&self, identity: &TestIdentity) -> Option<&TestEntryMetadata> {
-        self.entries.binary_search_by(|entry| entry.identity().cmp(identity)).ok().map(|index| &self.entries[index])
+        self.entries
+            .binary_search_by(|entry| entry.identity().cmp(identity))
+            .ok()
+            .map(|index| &self.entries[index])
     }
 }
 

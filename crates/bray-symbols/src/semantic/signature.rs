@@ -265,9 +265,11 @@ impl CallableSignatureTemplate {
     ) -> Result<Vec<TypeExpressionTemplate>, CallableSignatureTemplateError> {
         // Callers own the returned templates. Recursive template storage remains Arc-shared.
         let types = match self.callable_type() {
-            TypeExpressionTemplate::Callable(callable) => {
-                callable.parameters().iter().map(|parameter| parameter.ty().clone()).collect::<Vec<_>>()
-            }
+            TypeExpressionTemplate::Callable(callable) => callable
+                .parameters()
+                .iter()
+                .map(|parameter| parameter.ty().clone())
+                .collect::<Vec<_>>(),
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
@@ -275,7 +277,11 @@ impl CallableSignatureTemplate {
                     return Err(CallableSignatureTemplateError::InvalidCallableType);
                 };
 
-                callable.parameters().iter().map(|parameter| TypeExpressionTemplate::Resolved(parameter.ty())).collect()
+                callable
+                    .parameters()
+                    .iter()
+                    .map(|parameter| TypeExpressionTemplate::Resolved(parameter.ty()))
+                    .collect()
             }
             _ => return Err(CallableSignatureTemplateError::InvalidCallableType),
         };
@@ -294,9 +300,11 @@ impl CallableSignatureTemplate {
     ) -> Result<Vec<crate::CallableParameterName>, CallableSignatureTemplateError> {
         // Callers own the returned names. Canonical spellings remain Arc-shared.
         let names = match self.callable_type() {
-            TypeExpressionTemplate::Callable(callable) => {
-                callable.parameters().iter().map(|parameter| parameter.name().clone()).collect::<Vec<_>>()
-            }
+            TypeExpressionTemplate::Callable(callable) => callable
+                .parameters()
+                .iter()
+                .map(|parameter| parameter.name().clone())
+                .collect::<Vec<_>>(),
             TypeExpressionTemplate::Resolved(ty) => {
                 let data = semantic_values.type_data(*ty);
 
@@ -371,9 +379,15 @@ impl CallableSignature {
         &self,
         values: &crate::SemanticValueStore,
     ) -> Result<Vec<TypeId>, crate::SemanticValueStoreError> {
-        let receiver = self.receiver.map(|receiver| receiver.mode().input_type(values, receiver.ty())).transpose()?;
+        let receiver = self
+            .receiver
+            .map(|receiver| receiver.mode().input_type(values, receiver.ty()))
+            .transpose()?;
 
-        Ok(receiver.into_iter().chain(self.parameters.iter().map(|parameter| parameter.ty())).collect())
+        Ok(receiver
+            .into_iter()
+            .chain(self.parameters.iter().map(|parameter| parameter.ty()))
+            .collect())
     }
 
     /// Retains the declaration's selected body or native invocation mechanism.
@@ -556,13 +570,19 @@ mod tests {
         let signature = CallableSignature::new(
             ty,
             None,
-            [CallableParameterSignature::new(first, ty), CallableParameterSignature::new(second, ty)],
+            [
+                CallableParameterSignature::new(first, ty),
+                CallableParameterSignature::new(second, ty),
+            ],
             ty,
         );
 
         assert_eq!(
             signature.parameters(),
-            &[CallableParameterSignature::new(first, ty), CallableParameterSignature::new(second, ty),]
+            &[
+                CallableParameterSignature::new(first, ty),
+                CallableParameterSignature::new(second, ty),
+            ]
         );
 
         assert_eq!(signature.callable_type(), ty);
@@ -588,7 +608,11 @@ mod tests {
 
         let signature = CallableSignature::new(
             source,
-            Some(ReceiverParameterSignature::new(receiver, source, ReceiverMode::ConsumingMutable)),
+            Some(ReceiverParameterSignature::new(
+                receiver,
+                source,
+                ReceiverMode::ConsumingMutable,
+            )),
             [CallableParameterSignature::new(parameter, source)],
             source,
         );
@@ -606,7 +630,11 @@ mod tests {
 
         assert_eq!(
             transformed.receiver(),
-            Some(ReceiverParameterSignature::new(receiver, mapped, ReceiverMode::ConsumingMutable,))
+            Some(ReceiverParameterSignature::new(
+                receiver,
+                mapped,
+                ReceiverMode::ConsumingMutable,
+            ))
         );
 
         assert_eq!(transformed.parameters(), &[CallableParameterSignature::new(parameter, mapped)]);
@@ -631,7 +659,12 @@ mod tests {
         };
 
         let callable = CallableTypeData::new(
-            [CallableParameterData::new(name, CallablePosition::NamedOnly, CallableParameterMode::Immutable, ty)],
+            [CallableParameterData::new(
+                name,
+                CallablePosition::NamedOnly,
+                CallableParameterMode::Immutable,
+                ty,
+            )],
             ty,
             CallableConstness::Runtime,
             CallableTrust::Safe,
@@ -652,9 +685,15 @@ mod tests {
             TypeExpressionTemplate::Resolved(ty),
         );
 
-        assert_eq!(signature.parameter_type_templates(&store), Ok(vec![TypeExpressionTemplate::Resolved(ty)]));
+        assert_eq!(
+            signature.parameter_type_templates(&store),
+            Ok(vec![TypeExpressionTemplate::Resolved(ty)])
+        );
 
-        assert_eq!(signature.parameter_type_template(parameter, 0, &store), Ok(TypeExpressionTemplate::Resolved(ty)));
+        assert_eq!(
+            signature.parameter_type_template(parameter, 0, &store),
+            Ok(TypeExpressionTemplate::Resolved(ty))
+        );
     }
 
     #[test]

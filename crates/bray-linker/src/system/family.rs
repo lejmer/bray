@@ -69,11 +69,31 @@ mod tests {
     #[test]
     fn families_accept_only_their_platform_command_contracts() {
         let cases = [
-            (SystemLinkerFamily::Gnu, target(TargetArchitecture::X86_64, ObjectFormat::Elf), true),
-            (SystemLinkerFamily::Microsoft, target(TargetArchitecture::Aarch64, ObjectFormat::Coff), true),
-            (SystemLinkerFamily::Apple, target(TargetArchitecture::Aarch64, ObjectFormat::MachO), true),
-            (SystemLinkerFamily::Microsoft, target(TargetArchitecture::X86_64, ObjectFormat::Elf), false),
-            (SystemLinkerFamily::Apple, target(TargetArchitecture::Arm, ObjectFormat::MachO), false),
+            (
+                SystemLinkerFamily::Gnu,
+                target(TargetArchitecture::X86_64, ObjectFormat::Elf),
+                true,
+            ),
+            (
+                SystemLinkerFamily::Microsoft,
+                target(TargetArchitecture::Aarch64, ObjectFormat::Coff),
+                true,
+            ),
+            (
+                SystemLinkerFamily::Apple,
+                target(TargetArchitecture::Aarch64, ObjectFormat::MachO),
+                true,
+            ),
+            (
+                SystemLinkerFamily::Microsoft,
+                target(TargetArchitecture::X86_64, ObjectFormat::Elf),
+                false,
+            ),
+            (
+                SystemLinkerFamily::Apple,
+                target(TargetArchitecture::Arm, ObjectFormat::MachO),
+                false,
+            ),
         ];
 
         for (family, target, expected) in cases {

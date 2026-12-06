@@ -154,6 +154,9 @@ mod tests {
         assert_eq!(surface.re_exports()[0].target(), target);
         assert_eq!(surface.lookup("run"), MemberLookupResult::Found(target));
 
-        assert_eq!(surface.lookup_public("run"), MemberLookupResult::Inaccessible(Box::new([target])));
+        assert_eq!(
+            surface.lookup_public("run"),
+            MemberLookupResult::Inaccessible(Box::new([target]))
+        );
     }
 }

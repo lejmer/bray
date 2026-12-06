@@ -123,7 +123,10 @@ impl Compilation {
 
             // Code generation mappings outlive this shared semantic-store read and therefore
             // take independent ownership of the immutable payload at this boundary.
-            mapped.insert(key, CodegenConstantMapping::with_representation(value, data.clone(), representation));
+            mapped.insert(
+                key,
+                CodegenConstantMapping::with_representation(value, data.clone(), representation),
+            );
         }
 
         Ok(mapped.into_values().collect())

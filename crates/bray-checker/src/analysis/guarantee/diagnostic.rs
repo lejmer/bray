@@ -41,9 +41,9 @@ impl<'s, 'a, 'view, C: CheckerRequestContext + ?Sized> Scope<'s, 'a, 'view, C> {
     fn argument(&self, ordinal: u32) -> Condition {
         let name = match self {
             Self::Body(_) => None,
-            Self::Portable { arguments, .. } => {
-                arguments.get(usize::try_from(ordinal).expect("argument ordinal fits host")).and_then(Option::as_ref)
-            }
+            Self::Portable { arguments, .. } => arguments
+                .get(usize::try_from(ordinal).expect("argument ordinal fits host"))
+                .and_then(Option::as_ref),
         };
 
         name.map_or(Condition::Argument(ordinal), |name| Condition::Named(vec![name.clone()]))
@@ -92,16 +92,21 @@ pub(super) fn panic_requirement<C: CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        let Some(contract) =
-            flow.domain.request.trusted_contracts().and_then(|contracts| contracts.calls.get(&invocation))
+        let Some(contract) = flow
+            .domain
+            .request
+            .trusted_contracts()
+            .and_then(|contracts| contracts.calls.get(&invocation))
         else {
             continue;
         };
 
         let state = flow.output(edge.source()).expect("reachable entry failure has a source state");
 
-        let entry =
-            state.entries.get(&invocation).expect("entry failure retains its captured input values before retirement");
+        let entry = state
+            .entries
+            .get(&invocation)
+            .expect("entry failure retains its captured input values before retirement");
 
         if let Err(failed) = entry.prove_requirements_with_cache(
             &flow.domain.proofs,
@@ -169,9 +174,13 @@ fn condition<C: CheckerRequestContext + ?Sized>(
         crate::ExecutionConditionKind::Predicate(predicate, substitution, arguments) => {
             application(scope, predicate.into_any(), *substitution, arguments, budget)?
         }
-        crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => {
-            application(scope, callable.definition().symbol(), callable.substitution(), arguments, budget)?
-        }
+        crate::ExecutionConditionKind::Call(callable, _, _, arguments, _) => application(
+            scope,
+            callable.definition().symbol(),
+            callable.substitution(),
+            arguments,
+            budget,
+        )?,
         crate::ExecutionConditionKind::Operation(operation, operands) => {
             // An equality of floating-point numbers is shown as it was written.
             let (operation, operands) = match value.floating_equality_operands() {
@@ -181,7 +190,10 @@ fn condition<C: CheckerRequestContext + ?Sized>(
 
             Condition::Operation {
                 operation: crate::constant::diagnostic_operation(operation),
-                operands: operands.iter().map(|value| condition(scope, value, budget)).collect::<Result<_, _>>()?,
+                operands: operands
+                    .iter()
+                    .map(|value| condition(scope, value, budget))
+                    .collect::<Result<_, _>>()?,
             }
         }
         crate::ExecutionConditionKind::Projection(projection, value) => Condition::Projection {
@@ -236,7 +248,10 @@ fn application<C: CheckerRequestContext + ?Sized>(
     Ok(Condition::Application {
         path: declaration_path(scope.context(), symbol)?,
         types,
-        arguments: arguments.iter().map(|value| condition(scope, value, budget)).collect::<Result<_, _>>()?,
+        arguments: arguments
+            .iter()
+            .map(|value| condition(scope, value, budget))
+            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -264,10 +279,19 @@ fn expression<C: CheckerRequestContext + ?Sized>(
             .map(|expression| ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)))
             .collect::<Vec<_>>();
 
-        return application(scope, callable.definition().symbol(), callable.substitution(), &arguments, budget);
+        return application(
+            scope,
+            callable.definition().symbol(),
+            callable.substitution(),
+            &arguments,
+            budget,
+        );
     }
 
-    Ok(Condition::Source(crate::diagnostic::expression_snippet(scope.body().request, value)))
+    Ok(Condition::Source(crate::diagnostic::expression_snippet(
+        scope.body().request,
+        value,
+    )))
 }
 
 fn self_name() -> bray_diagnostics::DiagnosticName {
@@ -282,7 +306,11 @@ pub(super) fn input_name<C: CheckerRequestContext + ?Sized>(
     Ok(match input {
         BoundReferenceTarget::Surface(AnySymbolId::ReceiverParameter(_)) => self_name(),
         BoundReferenceTarget::Surface(symbol) => bray_diagnostics::DiagnosticName::of(
-            domain.request.context().member_name(symbol)?.expect("a named callable input retains its source name"),
+            domain
+                .request
+                .context()
+                .member_name(symbol)?
+                .expect("a named callable input retains its source name"),
         ),
         BoundReferenceTarget::Local(AnyLocalSymbolId::AnonymousCallableParameter(id)) => {
             bray_diagnostics::DiagnosticName::of(
@@ -344,7 +372,10 @@ fn named_value<C: CheckerRequestContext + ?Sized>(
                 )]),
                 AnyLocalSymbolId::AnonymousCallableParameter(id) => {
                     Condition::Named(vec![bray_diagnostics::DiagnosticName::of(
-                        &locals.anonymous_parameter(*id).expect("condition parameter is installed").name(),
+                        &locals
+                            .anonymous_parameter(*id)
+                            .expect("condition parameter is installed")
+                            .name(),
                     )])
                 }
                 AnyLocalSymbolId::Constant(id) => Condition::Named(vec![bray_diagnostics::DiagnosticName::of(
@@ -440,7 +471,10 @@ fn projection_value<C: CheckerRequestContext + ?Sized>(
         )),
         StorageProjection::ActiveUnionPayloadField { field, .. } => {
             Projection::Field(bray_diagnostics::DiagnosticName::of(
-                &scope.context().member_name(field.into())?.expect("checked union field has a name"),
+                &scope
+                    .context()
+                    .member_name(field.into())?
+                    .expect("checked union field has a name"),
             ))
         }
         StorageProjection::TupleElement(index) => Projection::TupleElement(index.raw()),
@@ -456,7 +490,10 @@ fn term_value<C: CheckerRequestContext + ?Sized>(
     budget: &mut usize,
 ) -> Outcome<C> {
     let inputs = match scope {
-        Scope::Body(domain) => domain.request.trusted_contracts().map_or(&[][..], |contracts| &contracts.inputs),
+        Scope::Body(domain) => domain
+            .request
+            .trusted_contracts()
+            .map_or(&[][..], |contracts| &contracts.inputs),
         Scope::Portable { .. } => &[],
     };
 
@@ -488,13 +525,13 @@ fn literal<C: CheckerRequestContext + ?Sized>(
             literal(scope, value.kind(), budget)?
         }
         ConstantValueKind::Boolean(value) => Condition::Boolean(*value),
-        ConstantValueKind::Integer(_) => {
-            Condition::Literal(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::ConstantSpelling(value)))
-        }
+        ConstantValueKind::Integer(_) => Condition::Literal(bray_diagnostics::DiagnosticSnippet::of(
+            &crate::constant::ConstantSpelling(value),
+        )),
         ConstantValueKind::Character(value) => Condition::Character(*value),
-        ConstantValueKind::String(_) => {
-            Condition::String(bray_diagnostics::DiagnosticSnippet::of(&crate::constant::ConstantSpelling(value)))
-        }
+        ConstantValueKind::String(_) => Condition::String(bray_diagnostics::DiagnosticSnippet::of(
+            &crate::constant::ConstantSpelling(value),
+        )),
         ConstantValueKind::NullableAbsent => Condition::Absent,
         ConstantValueKind::NullablePresent(value) => {
             let value = scope.context().semantic_values().constant_value_data(*value);

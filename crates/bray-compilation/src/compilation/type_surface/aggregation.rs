@@ -129,7 +129,10 @@ fn member_inputs(
     binding_context: &CompilationBindingContext<'_>,
     members: Vec<AnySymbolId>,
 ) -> Result<Vec<MemberInput>, FactQueryError> {
-    members.into_iter().map(|member| Ok((member, member_entry(binding_context, member)?))).collect()
+    members
+        .into_iter()
+        .map(|member| Ok((member, member_entry(binding_context, member)?)))
+        .collect()
 }
 
 pub(super) fn member_entry(
@@ -145,7 +148,9 @@ pub(super) fn member_entry(
         return Ok(None);
     }
 
-    let imported = binding_context.imported_symbols().map_err(crate::compilation::binder::binding_query_error)?;
+    let imported = binding_context
+        .imported_symbols()
+        .map_err(crate::compilation::binder::binding_query_error)?;
 
     let Some(imported) = imported else {
         return Ok(None);
@@ -157,7 +162,12 @@ pub(super) fn member_entry(
 
     // Compiled interfaces contain only validated public lookup surfaces.
     // The surface owns the Arc-backed imported name beyond the skeleton borrow.
-    Ok(Some(MemberEntry::new(member, name.clone(), MemberVisibility::Public, MemberValidity::Valid)))
+    Ok(Some(MemberEntry::new(
+        member,
+        name.clone(),
+        MemberVisibility::Public,
+        MemberValidity::Valid,
+    )))
 }
 
 pub(super) fn sort_symbols<I>(
@@ -195,7 +205,9 @@ where
     I: Copy + Into<AnySymbolId>,
     K: Ord,
 {
-    let imported = binding_context.imported_symbols().map_err(crate::compilation::binder::binding_query_error)?;
+    let imported = binding_context
+        .imported_symbols()
+        .map_err(crate::compilation::binder::binding_query_error)?;
 
     let mut keyed = symbols
         .into_iter()

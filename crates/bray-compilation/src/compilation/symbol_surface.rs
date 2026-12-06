@@ -51,15 +51,15 @@ impl Compilation {
             }
             AnySymbolId::Constant(owner) => self.resolve_symbol_query::<ConstantDeclaredTypeQuery>(owner).map(Some),
             AnySymbolId::Static(owner) => self.resolve_symbol_query::<StaticDeclaredTypeQuery>(owner).map(Some),
-            AnySymbolId::GenericConstParameter(owner) => {
-                self.resolve_symbol_query::<GenericConstParameterDeclaredTypeQuery>(owner).map(Some)
-            }
-            AnySymbolId::TraitConstantMember(owner) => {
-                self.resolve_symbol_query::<TraitConstantMemberDeclaredTypeQuery>(owner).map(Some)
-            }
-            AnySymbolId::TraitConstantFulfillment(owner) => {
-                self.resolve_symbol_query::<TraitConstantFulfillmentDeclaredTypeQuery>(owner).map(Some)
-            }
+            AnySymbolId::GenericConstParameter(owner) => self
+                .resolve_symbol_query::<GenericConstParameterDeclaredTypeQuery>(owner)
+                .map(Some),
+            AnySymbolId::TraitConstantMember(owner) => self
+                .resolve_symbol_query::<TraitConstantMemberDeclaredTypeQuery>(owner)
+                .map(Some),
+            AnySymbolId::TraitConstantFulfillment(owner) => self
+                .resolve_symbol_query::<TraitConstantFulfillmentDeclaredTypeQuery>(owner)
+                .map(Some),
             AnySymbolId::StructField(owner) => self.resolve_symbol_query::<StructFieldTypeQuery>(owner).map(Some),
             AnySymbolId::UnionPayloadField(owner) => {
                 self.resolve_symbol_query::<UnionPayloadFieldTypeQuery>(owner).map(Some)
@@ -82,6 +82,8 @@ impl Compilation {
     {
         let binding_context = self.binding_context(&self.state.cancellation)?;
 
-        binding_context.resolve_symbol_query(SymbolQueryRequest::<C>::new(owner)).map_err(binding_query_error)
+        binding_context
+            .resolve_symbol_query(SymbolQueryRequest::<C>::new(owner))
+            .map_err(binding_query_error)
     }
 }

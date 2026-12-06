@@ -364,8 +364,9 @@ mod tests {
         let first = parameter(snapshot.clone(), 0, true);
         let second = parameter(snapshot.clone(), 20, false);
 
-        let comma = token(SyntaxKind::CommaToken, 18, 19)
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(19), TextSize::new(20)))]);
+        let comma = token(SyntaxKind::CommaToken, 18, 19).with_trailing_trivia([SyntaxTrivia::whitespace(
+            TextRange::new(TextSize::new(19), TextSize::new(20)),
+        )]);
 
         let mut builder = ParameterListSyntax::builder(snapshot, TextSize::ZERO);
 
@@ -390,10 +391,9 @@ mod tests {
 
         let mut result_builder = CallableResultClauseSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
-        result_builder.push_arrow_token(
-            token(SyntaxKind::ArrowToken, 0, 2)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(2), TextSize::new(3)))]),
-        );
+        result_builder.push_arrow_token(token(SyntaxKind::ArrowToken, 0, 2).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(2), TextSize::new(3))),
+        ]));
 
         result_builder.push_type_expression(identifier_type_expression(snapshot.clone(), 3, 6));
 
@@ -438,7 +438,11 @@ mod tests {
                 SyntaxTrivia::whitespace(TextRange::new(TextSize::new(start + 16), TextSize::new(start + 17))),
             ]));
 
-            builder.push_skipped_tokens([token(SyntaxKind::DecimalIntegerLiteralToken, start + 17, start + 18)]);
+            builder.push_skipped_tokens([token(
+                SyntaxKind::DecimalIntegerLiteralToken,
+                start + 17,
+                start + 18,
+            )]);
         } else {
             builder.push_parameter_modifiers(modifiers.build());
 

@@ -32,9 +32,13 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
 
     let (runtime, standard_library) = crate::native_toolchain::prepare_bundles(root, target)?;
 
-    xtask::progress::run("Checking native semantic rejections", || audit_rejections(root, target, &standard_library))?;
+    xtask::progress::run("Checking native semantic rejections", || {
+        audit_rejections(root, target, &standard_library)
+    })?;
 
-    xtask::progress::run("Checking native static storage", || audit_static_storage(root, target, &runtime.metadata))?;
+    xtask::progress::run("Checking native static storage", || {
+        audit_static_storage(root, target, &runtime.metadata)
+    })?;
 
     xtask::progress::run("Checking transitive native libraries through Tack", || {
         audit_native_libraries(root, target, &runtime.metadata)
@@ -56,7 +60,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         audit_standard_buffer(root, target, &runtime.metadata)
     })?;
 
-    xtask::progress::run("Checking text cursor execution", || audit_text_cursor(root, target, &runtime.metadata))?;
+    xtask::progress::run("Checking text cursor execution", || {
+        audit_text_cursor(root, target, &runtime.metadata)
+    })?;
 
     xtask::progress::run("Checking native startup", || audit_startup(root, target, &runtime.metadata))?;
 
@@ -108,7 +114,11 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
     })?;
 
     for (fixture, prefix, name) in [
-        (ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE, "bray-native-child-panic-shutdown-", "joined child panic shutdown"),
+        (
+            ASYNC_TASK_PANIC_SHUTDOWN_FIXTURE,
+            "bray-native-child-panic-shutdown-",
+            "joined child panic shutdown",
+        ),
         (VALUE_REPLACEMENT_FIXTURE, "bray-native-replacement-", "value replacement"),
         (CALL_REBORROWS_FIXTURE, "bray-native-call-reborrows-", "call reborrows"),
     ] {
@@ -130,7 +140,9 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         )
     })?;
 
-    xtask::progress::run("Checking native entry results", || audit_entry_result(root, target, &runtime.metadata))?;
+    xtask::progress::run("Checking native entry results", || {
+        audit_entry_result(root, target, &runtime.metadata)
+    })?;
 
     xtask::progress::run("Checking native memory operations", || {
         audit_memory_operations(root, target, &runtime.metadata)
@@ -140,9 +152,13 @@ pub(crate) fn audit(root: &Path) -> Result<(), String> {
         audit_atomic_operations(root, target, &runtime.metadata)
     })?;
 
-    xtask::progress::run("Checking native memory layout", || audit_memory_layout(root, target, &runtime.metadata))?;
+    xtask::progress::run("Checking native memory layout", || {
+        audit_memory_layout(root, target, &runtime.metadata)
+    })?;
 
-    xtask::progress::run("Checking native host behavior", || audit_host_behavior(root, target, &runtime.metadata))
+    xtask::progress::run("Checking native host behavior", || {
+        audit_host_behavior(root, target, &runtime.metadata)
+    })
 }
 
 fn audit_memory_operations(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
@@ -217,12 +233,19 @@ fn require_lowered_layout_operations(root: &Path, target: NativeTarget) -> Resul
     let (report, diagnostics) = inspection.into_parts();
 
     if diagnostics.has_errors() {
-        return Err(format!("lowered memory layout inspection reported diagnostics: {diagnostics:?}"));
+        return Err(format!(
+            "lowered memory layout inspection reported diagnostics: {diagnostics:?}"
+        ));
     }
 
     require_evidence(
         report.as_str(),
-        &[r#""value": "size_of""#, r#""value": "align_of""#, r#""value": "stride_of""#, r#""value": "layout_of""#],
+        &[
+            r#""value": "size_of""#,
+            r#""value": "align_of""#,
+            r#""value": "stride_of""#,
+            r#""value": "layout_of""#,
+        ],
     )
 }
 
@@ -240,7 +263,16 @@ fn audit_startup(root: &Path, target: NativeTarget, runtime: &Path) -> Result<()
 }
 
 fn audit_half_open_ranges(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
-    audit_repeatable_fixture(root, target, runtime, "bray-native-range-", RANGE_FIXTURE, 0, "half-open ranges", &[])
+    audit_repeatable_fixture(
+        root,
+        target,
+        runtime,
+        "bray-native-range-",
+        RANGE_FIXTURE,
+        0,
+        "half-open ranges",
+        &[],
+    )
 }
 
 fn audit_entry_result(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
@@ -262,7 +294,13 @@ fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Res
         ("async i32", ASYNC_I32_FIXTURE, 42, None, false),
         ("synchronous catch propagation", SYNC_CATCH_PROPAGATION_FIXTURE, 0, None, false),
         ("independently started tasks", ASYNC_TASKS_FIXTURE, 0, None, true),
-        ("async Result.Error", ASYNC_ERROR_FIXTURE, 1, Some("entry returned an error"), false),
+        (
+            "async Result.Error",
+            ASYNC_ERROR_FIXTURE,
+            1,
+            Some("entry returned an error"),
+            false,
+        ),
         (
             "synchronous Result.Error cleanup",
             "xtask/fixtures/native-execution/sync-result-cleanup.bray",
@@ -270,13 +308,25 @@ fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Res
             Some("entry returned an error\nentry error finalizer\nentry error destructor"),
             false,
         ),
-        ("synchronous panic", SYNC_PANIC_FIXTURE, 1, Some("native readiness panic"), false),
+        (
+            "synchronous panic",
+            SYNC_PANIC_FIXTURE,
+            1,
+            Some("native readiness panic"),
+            false,
+        ),
     ] {
         let first =
             build_host_fixture(root, target, runtime, "bray-native-host-first-", fixture, uses_standard_library)?;
 
-        let second =
-            build_host_fixture(root, target, runtime, "bray-native-host-second-", fixture, uses_standard_library)?;
+        let second = build_host_fixture(
+            root,
+            target,
+            runtime,
+            "bray-native-host-second-",
+            fixture,
+            uses_standard_library,
+        )?;
 
         require_equal_files(first.executable(), second.executable(), name)?;
 
@@ -285,14 +335,20 @@ fn audit_host_behavior(root: &Path, target: NativeTarget, runtime: &Path) -> Res
         let output = product_output(first.executable(), name)?;
 
         if output.status.code() != Some(expected) {
-            return Err(xtask::command::failure(&format!("{name} ({})", first.executable().display()), &output));
+            return Err(xtask::command::failure(
+                &format!("{name} ({})", first.executable().display()),
+                &output,
+            ));
         }
 
         if let Some(required) = stderr
             && !output_contains(&output, required)
         {
             return Err(xtask::command::failure(
-                &format!("{name} ({}) did not report required stderr evidence", first.executable().display()),
+                &format!(
+                    "{name} ({}) did not report required stderr evidence",
+                    first.executable().display()
+                ),
                 &output,
             ));
         }
@@ -316,7 +372,12 @@ fn build_host_fixture(
                 target,
                 runtime,
                 output,
-                &[STANDARD_RUN_SOURCE, STANDARD_TASK_SOURCE, STANDARD_TESTING_SOURCE, fixture],
+                &[
+                    STANDARD_RUN_SOURCE,
+                    STANDARD_TASK_SOURCE,
+                    STANDARD_TESTING_SOURCE,
+                    fixture,
+                ],
             )
         })
     } else {
@@ -366,7 +427,9 @@ pub(super) fn build_fixtures(
 
     command.arg(output);
 
-    command.arg("--standard-library-root").arg(crate::runtime_artifact::standard_library_directory(root, target));
+    command
+        .arg("--standard-library-root")
+        .arg(crate::runtime_artifact::standard_library_directory(root, target));
 
     if let Some(package) = package {
         command.args(["--package", package]);
@@ -404,7 +467,9 @@ pub(super) fn object_files(directory: &Path, target: NativeTarget) -> Result<Vec
 
     let mut objects = entries
         .map(|entry| {
-            entry.map(|entry| entry.path()).map_err(|error| format!("could not read native output entry: {error}"))
+            entry
+                .map(|entry| entry.path())
+                .map_err(|error| format!("could not read native output entry: {error}"))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -482,7 +547,10 @@ pub(super) fn execute_product(executable: &Path, expected: i32, operation: &str)
         return Ok(());
     }
 
-    Err(xtask::command::failure(&format!("{operation} ({})", executable.display()), &output))
+    Err(xtask::command::failure(
+        &format!("{operation} ({})", executable.display()),
+        &output,
+    ))
 }
 
 pub(super) fn product_output(executable: &Path, operation: &str) -> Result<Output, String> {

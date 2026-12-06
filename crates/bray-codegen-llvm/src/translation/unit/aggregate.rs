@@ -262,7 +262,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let right_tag = self.union_tag(right, ty)?;
 
         let same =
-            llvm(self.builder.build_int_compare(inkwell::IntPredicate::EQ, left_tag, right_tag, "pattern.equal.tag"))?;
+            llvm(
+                self.builder
+                    .build_int_compare(inkwell::IntPredicate::EQ, left_tag, right_tag, "pattern.equal.tag"),
+            )?;
 
         let source = self.builder.get_insert_block().expect("comparison has its source block");
 
@@ -295,7 +298,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             // Only the common active variant may read its initialized payload.
             let equal = self.equal_layout_fields(left, right, variant.fields())?;
 
-            let end = self.builder.get_insert_block().expect("payload comparison has its continuation");
+            let end = self
+                .builder
+                .get_insert_block()
+                .expect("payload comparison has its continuation");
 
             llvm(self.builder.build_unconditional_branch(done))?;
             incoming.push((equal, end));
@@ -483,7 +489,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.place_value(pointer, element, "array.element")
         } else {
-            extract_value(&self.builder, subject, crate::conversion::resource_limit(index, "array element index")?)
+            extract_value(
+                &self.builder,
+                subject,
+                crate::conversion::resource_limit(index, "array element index")?,
+            )
         }
     }
 
@@ -492,7 +502,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
     ) -> std::sync::Arc<[bray_codegen::CodegenFieldLayout]> {
         let mapping = self.type_mapping(ty).unwrap_or_else(|| {
-            panic!("codegen instance {:?} has no aggregate mapping for type {ty:?}", self.instance.key())
+            panic!(
+                "codegen instance {:?} has no aggregate mapping for type {ty:?}",
+                self.instance.key()
+            )
         });
 
         let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {

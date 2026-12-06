@@ -13,7 +13,9 @@ libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
 
     let sources = try_test_source_store([text]).expect("test source store should accept arbitrary UTF-8 source text");
 
-    let snapshot = sources.get(SourceId::new(0)).expect("fuzz source store should contain inserted source");
+    let snapshot = sources
+        .get(SourceId::new(0))
+        .expect("fuzz source store should contain inserted source");
 
     let lex_result = lex_source_unit(snapshot);
 
@@ -22,7 +24,10 @@ libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
 
     let source_unit_result = parse_source_unit(snapshot);
     let source_unit = source_unit_result.source_unit();
-    let source_unit_tokens = source_unit.tokens().filter(bray_syntax::SyntaxToken::is_present).collect::<Vec<_>>();
+    let source_unit_tokens = source_unit
+        .tokens()
+        .filter(bray_syntax::SyntaxToken::is_present)
+        .collect::<Vec<_>>();
 
     assert_eq!(source_unit_result.source_id(), snapshot.source_id());
     assert_eq!(source_unit.full_text(), snapshot.text());
@@ -43,7 +48,9 @@ libfuzzer_sys::fuzz_target!(|bytes: &[u8]| {
     let source_units = syntax_tree.root().source_units();
     assert_eq!(source_units.len(), 1);
 
-    let tree_source_unit = source_units.first().expect("parser should produce one source unit for one input");
+    let tree_source_unit = source_units
+        .first()
+        .expect("parser should produce one source unit for one input");
 
     assert_eq!(tree_source_unit.full_text(), snapshot.text());
     assert_eq!(parse_result.diagnostics(), source_unit_result.diagnostics());

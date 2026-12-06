@@ -9,10 +9,15 @@ use super::{command, report};
 pub(super) fn audit(workspace: &Path, toolchain: &Path, case: &str) -> Result<(), String> {
     let generation = report::retained(workspace, case)?;
 
-    let host = generation.artifact_path(ArtifactKind::Executable, 0).ok_or("composition host is absent")?.to_path_buf();
+    let host = generation
+        .artifact_path(ArtifactKind::Executable, 0)
+        .ok_or("composition host is absent")?
+        .to_path_buf();
 
-    let catalog =
-        generation.artifact_path(ArtifactKind::TestCatalog, 0).ok_or("composition catalog is absent")?.to_path_buf();
+    let catalog = generation
+        .artifact_path(ArtifactKind::TestCatalog, 0)
+        .ok_or("composition catalog is absent")?
+        .to_path_buf();
 
     let directory = host
         .ancestors()
@@ -22,17 +27,25 @@ pub(super) fn audit(workspace: &Path, toolchain: &Path, case: &str) -> Result<()
 
     let manifest = directory.join("manifest.json");
 
-    let reference =
-        directory.parent().ok_or("composition generation store is absent")?.join("published-generation.json");
+    let reference = directory
+        .parent()
+        .ok_or("composition generation store is absent")?
+        .join("published-generation.json");
 
     let original = read(&manifest)?;
     let original_reference = read(&reference)?;
 
     // Change only the recorded identity of a real emitted product. Each probe must fail before
     // execution, and the original generation is restored before the next probe.
-    for part in
-        ["inputs", "compiler", "toolchain", "standard_library", "runtime", "catalog_protocol", "runner_protocol"]
-    {
+    for part in [
+        "inputs",
+        "compiler",
+        "toolchain",
+        "standard_library",
+        "runtime",
+        "catalog_protocol",
+        "runner_protocol",
+    ] {
         let mut value: serde_json::Value = serde_json::from_slice(&original).map_err(|error| error.to_string())?;
 
         let identity = &mut value["build_identity"][part];
@@ -56,7 +69,9 @@ pub(super) fn audit(workspace: &Path, toolchain: &Path, case: &str) -> Result<()
         let reference_bytes = serde_json::to_vec(&reference_value).map_err(|error| error.to_string())?;
 
         with_changed_file(&manifest, &bytes, || {
-            with_changed_file(&reference, &reference_bytes, || rejected(workspace, toolchain, case, Some(part)))
+            with_changed_file(&reference, &reference_bytes, || {
+                rejected(workspace, toolchain, case, Some(part))
+            })
         })?;
     }
 
@@ -74,13 +89,17 @@ pub(super) fn audit(workspace: &Path, toolchain: &Path, case: &str) -> Result<()
 pub(super) fn audit_runtime(workspace: &Path, toolchain: &Path, case: &str) -> Result<(), String> {
     let target = bray_target::NativeTarget::current().ok_or("unsupported composition host")?;
 
-    let metadata = toolchain.join("lib/bray/runtime").join(target.as_str()).join("bray-runtime.brayrt");
+    let metadata = toolchain
+        .join("lib/bray/runtime")
+        .join(target.as_str())
+        .join("bray-runtime.brayrt");
 
     let original = read(&metadata)?;
 
-    for (field, expected_key, expected_value) in
-        [("abi", "kind", "runtime_artifact_abi_mismatch"), ("roles", "category", "missing_role_owner")]
-    {
+    for (field, expected_key, expected_value) in [
+        ("abi", "kind", "runtime_artifact_abi_mismatch"),
+        ("roles", "category", "missing_role_owner"),
+    ] {
         let mut value: serde_json::Value = serde_json::from_slice(&original).map_err(|error| error.to_string())?;
 
         if field == "abi" {
@@ -128,7 +147,10 @@ fn rejected(workspace: &Path, toolchain: &Path, case: &str, part: Option<&str>) 
         .map_err(|error| format!("composition identity probe launch: {error}"))?;
 
     let json: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| {
-        format!("composition identity probe report: {error}\n{}", xtask::command::failure(case, &output))
+        format!(
+            "composition identity probe report: {error}\n{}",
+            xtask::command::failure(case, &output)
+        )
     })?;
 
     let expected = part.map_or_else(

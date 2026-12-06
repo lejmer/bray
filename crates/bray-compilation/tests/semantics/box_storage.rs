@@ -52,7 +52,9 @@ fn partially_moved_box_projects_through_policy_and_releases_on_reachable_exits()
     let compilation = compilation(declarations);
     let key = source_function_body_key(&compilation, "boxed");
 
-    let analysis = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+    let analysis = compilation
+        .async_analysis(key.clone())
+        .expect("fixture callable must complete async analysis");
 
     let release_instances = analysis
         .value()
@@ -146,7 +148,11 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
 
     let compilation = compilation(declarations);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for (name, kind) in [
         ("observe_box", bray_symbols::BorrowKind::Shared),
@@ -155,7 +161,9 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
     ] {
         let key = source_function_body_key(&compilation, name);
 
-        let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+        let storage = compilation
+            .storage_plan(key.clone())
+            .expect("fixture callable must have a storage plan");
 
         let calls = storage.value().owned_borrows().collect::<Vec<_>>();
 
@@ -166,7 +174,9 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
             .find(|(_, candidate, _)| *candidate == kind)
             .expect("fixture lookup must find its expected value");
 
-        let lowered = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+        let lowered = compilation
+            .lowered_unit(key.clone())
+            .expect("fixture callable must lower successfully");
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
@@ -186,10 +196,16 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
                 "observed aliases must not write back to source storage: {mir:?}"
             );
 
-            let analysis = compilation.async_analysis(key).expect("fixture callable must complete async analysis");
+            let analysis = compilation
+                .async_analysis(key)
+                .expect("fixture callable must complete async analysis");
 
             assert!(
-                analysis.value().storage_requirements().iter().all(|requirement| requirement.parts().is_none()),
+                analysis
+                    .value()
+                    .storage_requirements()
+                    .iter()
+                    .all(|requirement| requirement.parts().is_none()),
                 "observation must not require partial cleanup metadata: {analysis:?}"
             );
         }
@@ -200,7 +216,11 @@ fn box_patterns_select_borrows_independently_of_partial_cleanup() {
 fn guarded_part_fixture_preserves_payload_and_nullable_cleanup() {
     let compilation = compilation(repository_text!("xtask/fixtures/native-execution/guarded-part-cleanup.bray"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in [
         "fields",
@@ -260,11 +280,23 @@ fn borrowed_box_patterns_do_not_grant_target_ownership() {
     let compilation = compilation(&source);
     let diagnostics = compilation.check_diagnostics();
 
-    assert!(diagnostics.by_kind(DiagnosticKind::CheckingMissingStorageOwnership).next().is_some(), "{diagnostics:?}");
+    assert!(
+        diagnostics
+            .by_kind(DiagnosticKind::CheckingMissingStorageOwnership)
+            .next()
+            .is_some(),
+        "{diagnostics:?}"
+    );
 
     let key = source_function_body_key(&compilation, "invalid_borrow_move");
 
-    assert!(compilation.lowered_unit(key).expect("fixture callable must lower successfully").value().is_none());
+    assert!(
+        compilation
+            .lowered_unit(key)
+            .expect("fixture callable must lower successfully")
+            .value()
+            .is_none()
+    );
 }
 
 #[test]
@@ -313,7 +345,9 @@ fn box_target_loans_invalidate_their_referents_when_the_box_is_released() {
     for name in ["scope_release", "call_release"] {
         let key = source_function_body_key(&compilation, name);
 
-        let unit = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let unit = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
         let flow = compilation.storage_flow(key).expect("fixture callable checks storage");
 

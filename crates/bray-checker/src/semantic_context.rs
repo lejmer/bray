@@ -224,7 +224,11 @@ pub fn semantic_unit_context(symbols: &SymbolGraph, unit: &BoundUnit) -> Semanti
         ) => {
             let kind = contract_clause_kind(unit);
 
-            let result = unit.local_symbols().scopes().iter().find_map(bray_symbols::LocalScope::postcondition_result);
+            let result = unit
+                .local_symbols()
+                .scopes()
+                .iter()
+                .find_map(bray_symbols::LocalScope::postcondition_result);
 
             SemanticUnitContext::ContractClause(ContractClauseContext::new(declared_entry(symbols, unit), kind, result))
         }
@@ -242,7 +246,10 @@ fn contract_clause_kind(unit: &BoundUnit) -> CallableContractClauseKind {
         SyntaxKind::RequiresClause | SyntaxKind::WhenClause => CallableContractClauseKind::Requires,
         SyntaxKind::EnsuresClause => CallableContractClauseKind::Ensures,
         SyntaxKind::WithClause => CallableContractClauseKind::Static,
-        _ => panic!("contract clause unit {:?} must carry a clause syntax kind, found {actual:?}", unit.key()),
+        _ => panic!(
+            "contract clause unit {:?} must carry a clause syntax kind, found {actual:?}",
+            unit.key()
+        ),
     }
 }
 
@@ -253,7 +260,10 @@ fn declared_entry(symbols: &SymbolGraph, unit: &BoundUnit) -> DeclaredUnitContex
 
     let declaration = if is_runtime_default_provider(owner.kind()) {
         let Some(declaration) = symbols.containing_symbol(owner) else {
-            panic!("default provider {owner:?} for unit {:?} must have a containing declaration", unit.key());
+            panic!(
+                "default provider {owner:?} for unit {:?} must have a containing declaration",
+                unit.key()
+            );
         };
 
         declaration

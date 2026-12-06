@@ -146,7 +146,10 @@ where
                         SeverityKind::Error,
                     )
                     .with_primary_span(span)
-                    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsupportedTargetRequirement, span))
+                    .with_label(DiagnosticLabel::primary(
+                        DiagnosticLabelKind::UnsupportedTargetRequirement,
+                        span,
+                    ))
                     .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
                         &request.selected_target().identity(),
                     )))
@@ -274,7 +277,12 @@ where
         }
     };
 
-    if !directives.value().directives().iter().any(|directive| directive.kind() == DirectiveKind::Symbol) {
+    if !directives
+        .value()
+        .directives()
+        .iter()
+        .any(|directive| directive.kind() == DirectiveKind::Symbol)
+    {
         return Ok(Some(DiagnosticCallbackStateProblem::MissingSymbolDirective));
     }
 
@@ -300,7 +308,9 @@ where
         return Ok(Some(DiagnosticCallbackStateProblem::ContextArgumentNotParameter));
     };
 
-    let Some(ordinal) = parameters.iter().position(|parameter| bray_symbols::AnySymbolId::from(*parameter) == target)
+    let Some(ordinal) = parameters
+        .iter()
+        .position(|parameter| bray_symbols::AnySymbolId::from(*parameter) == target)
     else {
         return Ok(Some(DiagnosticCallbackStateProblem::ContextArgumentNotParameter));
     };
@@ -310,7 +320,9 @@ where
             panic!("callback_state_problem must satisfy its checked construction contract: {error:?}")
         });
 
-        return Ok(Some(DiagnosticCallbackStateProblem::ContextParameterNotFirst { actual_ordinal }));
+        return Ok(Some(DiagnosticCallbackStateProblem::ContextParameterNotFirst {
+            actual_ordinal,
+        }));
     }
 
     Ok(None)

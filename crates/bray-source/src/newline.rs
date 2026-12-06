@@ -94,7 +94,10 @@ mod tests {
 
         assert_eq!(policy.line_break_kind('\n', None), Some(SourceLineBreakKind::LineFeed));
 
-        assert_eq!(policy.line_break_kind('\r', Some('\n')), Some(SourceLineBreakKind::CarriageReturnLineFeed));
+        assert_eq!(
+            policy.line_break_kind('\r', Some('\n')),
+            Some(SourceLineBreakKind::CarriageReturnLineFeed)
+        );
 
         assert_eq!(policy.line_break_kind('\r', None), None);
         assert_eq!(policy.line_break_kind('\r', Some('x')), None);

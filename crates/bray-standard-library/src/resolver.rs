@@ -124,7 +124,12 @@ impl StandardLibraryResolver {
 
         let selected = target_inventory(&manifest, target, runtime_abi)?;
 
-        selected.artifacts().iter().map(|artifact| self.resolve(artifact)).collect::<Result<Vec<_>, _>>().map(Arc::from)
+        selected
+            .artifacts()
+            .iter()
+            .map(|artifact| self.resolve(artifact))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Arc::from)
     }
 
     fn resolve(
@@ -137,7 +142,11 @@ impl StandardLibraryResolver {
                 .lock()
                 .map_err(|_| StandardLibraryLoadError::Infrastructure { path: PathBuf::from(artifact.path()) })?;
 
-            Arc::clone(artifacts.entry(Arc::from(artifact.path())).or_insert_with(|| Arc::new(OnceLock::new())))
+            Arc::clone(
+                artifacts
+                    .entry(Arc::from(artifact.path()))
+                    .or_insert_with(|| Arc::new(OnceLock::new())),
+            )
         };
 
         cell.get_or_init(|| load_artifact(&self.root, artifact)).clone()
@@ -444,8 +453,12 @@ mod tests {
 
         let interface_path = interface.beneath(root);
 
-        fs::create_dir_all(interface_path.parent().unwrap_or_else(|| panic!("interface must have a parent")))
-            .unwrap_or_else(|error| panic!("target directory must exist: {error}"));
+        fs::create_dir_all(
+            interface_path
+                .parent()
+                .unwrap_or_else(|| panic!("interface must have a parent")),
+        )
+        .unwrap_or_else(|error| panic!("target directory must exist: {error}"));
 
         fs::write(interface_path, interface_bytes).unwrap_or_else(|error| panic!("interface must be written: {error}"));
 

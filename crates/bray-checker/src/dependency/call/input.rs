@@ -68,12 +68,14 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
 
             input_contract(request, storage, &inputs, slots[index].1, &template, None)?
         } else {
-            let inputs =
-                if matches!(input.default_provider(), Some(bray_symbols::DefaultValueProvider::CallableParameter(_))) {
-                    &slots[..index]
-                } else {
-                    &[]
-                };
+            let inputs = if matches!(
+                input.default_provider(),
+                Some(bray_symbols::DefaultValueProvider::CallableParameter(_))
+            ) {
+                &slots[..index]
+            } else {
+                &[]
+            };
 
             let retained_inputs = match selection {
                 SemanticSelection::Call(call) => Some(crate::dependency::result_inputs(expression, call, &template)),
@@ -92,7 +94,9 @@ pub(crate) fn selected_input_contracts<C: CheckerRequestContext + ?Sized>(
 type Input = (DependencySubjectRoot, StorageAccessId, Option<BoundExpressionId>);
 
 fn input_slot(storage: &StoragePlan, expression: BoundExpressionId, ordinal: SymbolOrdinal) -> StorageAccessId {
-    storage.invocation_input(expression, ordinal).expect("selected call input has its exact staged slot")
+    storage
+        .invocation_input(expression, ordinal)
+        .expect("selected call input has its exact staged slot")
 }
 
 fn input_contract<C: CheckerRequestContext + ?Sized>(
@@ -130,7 +134,9 @@ fn input_contract<C: CheckerRequestContext + ?Sized>(
         ) {
             Some(result)
         } else {
-            inputs.iter().find_map(|(root, access, _)| (*root == subject.subject_root()).then_some(*access))
+            inputs
+                .iter()
+                .find_map(|(root, access, _)| (*root == subject.subject_root()).then_some(*access))
         };
 
         let Some(access) = access else {
@@ -140,7 +146,10 @@ fn input_contract<C: CheckerRequestContext + ?Sized>(
             };
         };
 
-        let ty = storage.access(access).expect("input contract has its checked access").reached_type();
+        let ty = storage
+            .access(access)
+            .expect("input contract has its checked access")
+            .reached_type();
 
         super::references::reference_subject_path(request, subject, ty)
     })

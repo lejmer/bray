@@ -114,7 +114,11 @@ mod tests {
         );
 
         assert_eq!(
-            comparison.insert(CompilerKnownOperationRole::Comparison, CatalogDeclarationKind::TraitCallableMember, 3,),
+            comparison.insert(
+                CompilerKnownOperationRole::Comparison,
+                CatalogDeclarationKind::TraitCallableMember,
+                3,
+            ),
             Ok(())
         );
 

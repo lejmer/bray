@@ -289,11 +289,13 @@ impl AnalysisOperation {
     }
 
     pub(crate) fn is_normal_cleanup(self) -> bool {
-        self.scoped_exit.map_or_else(|| self.kind.is_normal_cleanup(), |(_, normal)| normal)
+        self.scoped_exit
+            .map_or_else(|| self.kind.is_normal_cleanup(), |(_, normal)| normal)
     }
 
     pub(crate) fn cleanup_suspension(self) -> Option<bray_bound_tree::BoundExecutionSite> {
-        self.cleanup_suspension.then(|| bray_bound_tree::BoundExecutionSite::Cleanup(self.kind.occurrence().node()))
+        self.cleanup_suspension
+            .then(|| bray_bound_tree::BoundExecutionSite::Cleanup(self.kind.occurrence().node()))
     }
 
     pub(crate) fn suspension(self) -> Option<bray_bound_tree::BoundExecutionSite> {
@@ -636,9 +638,9 @@ impl ControlFlowGraph {
                 AnalysisOperationKind::Bound(AnyBoundNodeId::Expression(expression)) => {
                     replacements.contains(&expression) || inputs.contains_key(&expression)
                 }
-                AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } => {
-                    invocation.expression().is_some_and(|expression| inputs.contains_key(&expression))
-                }
+                AnalysisOperationKind::Call { invocation, phase: AnalysisCallPhase::Attempt } => invocation
+                    .expression()
+                    .is_some_and(|expression| inputs.contains_key(&expression)),
                 AnalysisOperationKind::AssignmentInstall(expression) => replacements.contains(&expression),
                 _ => false,
             };
@@ -668,7 +670,10 @@ impl ControlFlowGraph {
             generator_yields: std::collections::BTreeMap::new(),
         };
 
-        assert!(graph.is_well_formed(), "control-flow graph construction violated its invariants for {unit:?}");
+        assert!(
+            graph.is_well_formed(),
+            "control-flow graph construction violated its invariants for {unit:?}"
+        );
 
         let components = bray_base::strongly_connected_components(graph.blocks.iter().map(|block| block.id()), |id| {
             graph
@@ -739,9 +744,15 @@ impl ControlFlowGraph {
     }
 
     pub(crate) fn exited_report_boundaries(&self, edge: &AnalysisEdge) -> impl Iterator<Item = BoundExpressionId> + '_ {
-        let source = self.block(edge.source()).expect("report source belongs to its graph").report_boundary();
+        let source = self
+            .block(edge.source())
+            .expect("report source belongs to its graph")
+            .report_boundary();
 
-        let target = self.block(edge.target()).expect("report destination belongs to its graph").report_boundary();
+        let target = self
+            .block(edge.target())
+            .expect("report destination belongs to its graph")
+            .report_boundary();
 
         std::iter::successors(source, |boundary| self.report_parent(*boundary)).take_while(move |boundary| {
             !std::iter::successors(target, |parent| self.report_parent(*parent)).any(|parent| parent == *boundary)
@@ -764,12 +775,16 @@ impl ControlFlowGraph {
     }
 
     pub(super) fn is_loop_header(&self, block: AnalysisBlockId) -> bool {
-        self.block(block).expect("the loop header query retains its graph block").predecessors().iter().any(|edge| {
-            matches!(
-                self.edge(*edge).expect("the predecessor belongs to its graph").kind(),
-                AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
-            )
-        })
+        self.block(block)
+            .expect("the loop header query retains its graph block")
+            .predecessors()
+            .iter()
+            .any(|edge| {
+                matches!(
+                    self.edge(*edge).expect("the predecessor belongs to its graph").kind(),
+                    AnalysisEdgeKind::LoopBack | AnalysisEdgeKind::LoopContinue
+                )
+            })
     }
 
     /// Whether the edge's component follows every other enabled successor.
@@ -830,15 +845,24 @@ impl ControlFlowGraph {
     }
 
     pub(crate) fn block(&self, id: AnalysisBlockId) -> Option<&AnalysisBlock> {
-        (id.unit() == self.unit).then(|| id.to_index()).flatten().and_then(|index| self.blocks.get(index))
+        (id.unit() == self.unit)
+            .then(|| id.to_index())
+            .flatten()
+            .and_then(|index| self.blocks.get(index))
     }
 
     pub(crate) fn edge(&self, id: AnalysisEdgeId) -> Option<&AnalysisEdge> {
-        (id.unit() == self.unit).then(|| id.to_index()).flatten().and_then(|index| self.edges.get(index))
+        (id.unit() == self.unit)
+            .then(|| id.to_index())
+            .flatten()
+            .and_then(|index| self.edges.get(index))
     }
 
     pub(crate) fn operation(&self, id: AnalysisOperationId) -> Option<&AnalysisOperation> {
-        (id.unit() == self.unit).then(|| id.to_index()).flatten().and_then(|index| self.operations.get(index))
+        (id.unit() == self.unit)
+            .then(|| id.to_index())
+            .flatten()
+            .and_then(|index| self.operations.get(index))
     }
 
     pub(crate) fn is_well_formed(&self) -> bool {
@@ -911,8 +935,10 @@ impl ControlFlowGraph {
             .iter()
             .all(|(header, expression)| self.block(*header).is_some() && expression.unit() == self.unit);
 
-        let exits_are_valid =
-            self.exits.iter().all(|exit| exit.node().unit() == self.unit && self.block(exit.block()).is_some());
+        let exits_are_valid = self
+            .exits
+            .iter()
+            .all(|exit| exit.node().unit() == self.unit && self.block(exit.block()).is_some());
 
         blocks_are_valid
             && operations_are_valid

@@ -113,7 +113,11 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
 
     let provider = memory_library_compilation([api]);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     for name in ["dispose", "dispose_incoming"] {
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, name);
@@ -145,7 +149,10 @@ fn protected_nested_cleanup_keeps_current_backing_effects() {
     }
 
     for (replacement, rejected) in [
-        ("_ = core.memory.read<Packet>(pointer);", "_ = core.memory.read<Packet>(pointer)"),
+        (
+            "_ = core.memory.read<Packet>(pointer);",
+            "_ = core.memory.read<Packet>(pointer)",
+        ),
         (
             "recovered.payload = std.memory.uninit<Layer>();\n            let contents = std.memory.assume_initialized<Layer>(recovered.payload);",
             "assume_initialized<Layer>(recovered.payload)",
@@ -294,7 +301,11 @@ fn platform_allocation_origins_survive_nullable_forwarding_without_access_author
 
     let provider = standard_library_compilation([declarations, wrapper]);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     for imported in [false, true] {
         let application = if imported {
@@ -379,7 +390,11 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
         [binding],
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let bundle = export(&compilation);
 
@@ -393,7 +408,10 @@ fn platform_service_implementations_publish_their_role_with_the_root_template() 
 
     assert_eq!(platform_templates[0].identity(), bray_ir::MirExecutableTemplateId::ROOT);
 
-    assert_eq!(platform_templates[0].platform_service(), Some(PlatformServiceRole::StandardOutputFlush));
+    assert_eq!(
+        platform_templates[0].platform_service(),
+        Some(PlatformServiceRole::StandardOutputFlush)
+    );
 }
 
 #[test]
@@ -545,7 +563,11 @@ fn raw_addresses_do_not_extend_borrows_or_retain_local_storage() {
             }
         "#]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 const BOX_BORROW_PRELUDE: &str = r#"
@@ -595,7 +617,11 @@ fn box_borrow_helpers_project_payloads_of_default_and_custom_storage() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}\n{:#?}", compilation.check_diagnostics(),);
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:#?}",
+            compilation.check_diagnostics(),
+        );
     }
 }
 
@@ -632,7 +658,11 @@ fn box_borrow_helpers_keep_ordinary_borrow_restrictions() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        let kinds = compilation.check_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>();
+        let kinds = compilation
+            .check_diagnostics()
+            .iter()
+            .map(bray_diagnostics::Diagnostic::kind)
+            .collect::<Vec<_>>();
 
         assert_eq!(kinds, [expected], "{source}");
     }
@@ -676,7 +706,11 @@ fn raw_buffer_nullable_views_retain_the_borrowed_owner() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}\n{:#?}", compilation.check_diagnostics(),);
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:#?}",
+            compilation.check_diagnostics(),
+        );
     }
 }
 
@@ -717,7 +751,11 @@ fn checked_slice_prefix_addresses_establish_the_exact_extent() {
             }
         "#]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -932,7 +970,11 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         }
         "#]));
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 
     let provider = memory_library_compilation(sources);
 
@@ -1013,7 +1055,11 @@ fn sparse_hash_table_access_retains_its_owner_and_rejects_removal_while_borrowed
         memory_library_compilation(sources.into_iter().chain([source])),
         super::fixtures::execution_consumer(&provider, source),
     ] {
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -1041,7 +1087,11 @@ fn byte_buffer_bulk_writes_publish_the_initialized_prefix() {
         "#,
     ]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 }
 
 #[test]
@@ -1068,7 +1118,11 @@ fn integer_truncation_certifies_execution_without_certifying_other_calls_or_nume
         "#,
     ]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     for source in [
         r#"
@@ -1121,7 +1175,10 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
         }
     "#;
 
-    for (element, predicate) in [("u8", "nul_terminated_read"), ("u16", "wide_nul_terminated_read")] {
+    for (element, predicate) in [
+        ("u8", "nul_terminated_read"),
+        ("u16", "wide_nul_terminated_read"),
+    ] {
         let declarations = declarations.replace("u8", element).replace("nul_terminated_read", predicate);
 
         let copying = r#"
@@ -1149,7 +1206,11 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
             &copying,
         ]);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         for source in [
             r#"
@@ -1204,7 +1265,10 @@ fn nul_terminated_storage_conditions_do_not_turn_addresses_into_owned_witnesses(
 
 #[test]
 fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
-    for (guard, valid) in [("if core.memory.is_null<u8>(pointer) { return; }", true), ("", false)] {
+    for (guard, valid) in [
+        ("if core.memory.is_null<u8>(pointer) { return; }", true),
+        ("", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -1261,7 +1325,11 @@ fn native_nul_guarantees_follow_the_selected_pointer_null_guard() {
         .expect("native directory contract must load");
 
         if valid {
-            assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{:#?}",
+                compilation.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -1314,10 +1382,26 @@ using std.numeric;
 {}
 {}
 trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_entry(&cursor); }}"#,
-        section(unix, "internal struct NativeTextCursor", "trusted internal func prepare_native_text_copy"),
-        section(unix, "trusted internal func terminated_byte_length", "trusted internal func descriptor_read"),
-        section(representation, "trusted internal func read_native_pointer", "trusted internal func pointer_handle"),
-        section(linux, "trusted internal func environment_storage_address", "trusted internal func argument_storage"),
+        section(
+            unix,
+            "internal struct NativeTextCursor",
+            "trusted internal func prepare_native_text_copy"
+        ),
+        section(
+            unix,
+            "trusted internal func terminated_byte_length",
+            "trusted internal func descriptor_read"
+        ),
+        section(
+            representation,
+            "trusted internal func read_native_pointer",
+            "trusted internal func pointer_handle"
+        ),
+        section(
+            linux,
+            "trusted internal func environment_storage_address",
+            "trusted internal func argument_storage"
+        ),
     );
 
     let windows = include_str!("../../../../../../../standard-library/std/src/platform/windows.bray");
@@ -1358,17 +1442,41 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
             "@copy\n@layout(c)\ninternal struct PlatformStatus",
             "@copy\n@layout(c)\ninternal struct NativeTextPair"
         ),
-        section(windows, "internal struct LocalAllocation", "trusted internal func process_identity"),
+        section(
+            windows,
+            "internal struct LocalAllocation",
+            "trusted internal func process_identity"
+        ),
         section(
             windows,
             "trusted internal func terminated_u16_length",
             "trusted internal predicate native_arguments_live"
         ),
-        section(windows, "trusted internal predicate native_arguments_live", "trusted internal func native_arguments"),
-        section(windows, "trusted internal func native_arguments()", "trusted internal func native_environment()"),
-        section(windows, "trusted internal func copy_native_argument", "trusted internal func environment_keys_equal"),
-        section(representation, "trusted internal func read_native_pointer", "trusted internal func pointer_handle"),
-        section(windows, "trusted internal func native_environment()", "trusted internal func windows_error_status"),
+        section(
+            windows,
+            "trusted internal predicate native_arguments_live",
+            "trusted internal func native_arguments"
+        ),
+        section(
+            windows,
+            "trusted internal func native_arguments()",
+            "trusted internal func native_environment()"
+        ),
+        section(
+            windows,
+            "trusted internal func copy_native_argument",
+            "trusted internal func environment_keys_equal"
+        ),
+        section(
+            representation,
+            "trusted internal func read_native_pointer",
+            "trusted internal func pointer_handle"
+        ),
+        section(
+            windows,
+            "trusted internal func native_environment()",
+            "trusted internal func windows_error_status"
+        ),
     );
 
     windows_platform.push_str(section(
@@ -1385,8 +1493,11 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
 
     let status = include_str!("../../../../../../../standard-library/std/src/platform/status.bray");
 
-    windows_platform
-        .push_str(&status[status.find("internal func native_status").expect("native status constructor exists")..]);
+    windows_platform.push_str(
+        &status[status
+            .find("internal func native_status")
+            .expect("native status constructor exists")..],
+    );
 
     for (target, library, native, platform, bodies) in [
         (
@@ -1440,7 +1551,11 @@ trusted internal func observe_cursor() {{ BODY _ = internal native_text_cursor_e
             );
 
             if index == 0 {
-                assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+                assert!(
+                    !compilation.check_diagnostics().has_errors(),
+                    "{:#?}",
+                    compilation.check_diagnostics()
+                );
 
                 export(&compilation);
             } else {
@@ -1491,7 +1606,11 @@ trusted internal func allocate_thread_value{operations}"#
     for (ty, value, capabilities) in [
         ("u32", "42", ""),
         ("unit", "unit", ""),
-        ("std.memory.RawAllocation", "trusted std.memory.allocate({ bytes = 1, align = 1 })", "uses(manual_alloc)"),
+        (
+            "std.memory.RawAllocation",
+            "trusted std.memory.allocate({ bytes = 1, align = 1 })",
+            "uses(manual_alloc)",
+        ),
     ] {
         let source = format!(
             r#"trusted module app;
@@ -1506,15 +1625,20 @@ using internal std.thread;
 
         let compilation = memory_library_compilation([thread.as_str(), source.as_str()]);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
 #[test]
 fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
-    for (result_type, result_value, projection) in
-        [("(usize, bool)", "(initialized, true)", ".0"), ("[usize; 2]", "[initialized, 1]", "[0]")]
-    {
+    for (result_type, result_value, projection) in [
+        ("(usize, bool)", "(initialized, true)", ".0"),
+        ("[usize; 2]", "[initialized, 1]", "[0]"),
+    ] {
         let source = format!(
             r#"
             trusted module std.platform;
@@ -1542,7 +1666,11 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{result_type}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{result_type}: {:#?}",
+            compilation.check_diagnostics()
+        );
 
         let artifact =
             encode_package_interface(export(&compilation)).expect("initialized-prefix interface must encode");
@@ -1581,7 +1709,11 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
         )
         .expect("consumer of the initialized-prefix contract must load");
 
-        assert!(!consumer.check_diagnostics().has_errors(), "{result_type}: {:#?}", consumer.check_diagnostics());
+        assert!(
+            !consumer.check_diagnostics().has_errors(),
+            "{result_type}: {:#?}",
+            consumer.check_diagnostics()
+        );
 
         if projection == "[0]" {
             let source = source.replace("count = prefix[0]", "count = prefix[1]");
@@ -1620,10 +1752,15 @@ fn returned_tuple_and_array_components_retain_initialized_storage_contracts() {
 
 #[test]
 fn standard_runtime_text_storage_has_complete_contracts() {
-    let compilation =
-        memory_library_compilation([include_str!("../../../../../../../standard-library/std/src/runtime/text.bray")]);
+    let compilation = memory_library_compilation([include_str!(
+        "../../../../../../../standard-library/std/src/runtime/text.bray"
+    )]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 }
 
 #[test]
@@ -1661,7 +1798,11 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         let compilation = memory_library_compilation([source.as_str()]);
 
         if valid {
-            assert!(!compilation.check_diagnostics().has_errors(), "{guard}: {:#?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{guard}: {:#?}",
+                compilation.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -1816,7 +1957,11 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
         }
         "#]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 
     for (source, expected, impossible_requirement) in [
         (
@@ -1895,11 +2040,10 @@ fn raw_byte_access_requires_initialized_extents_and_rejects_index_overflow() {
 
         if impossible_requirement {
             assert!(
-                diagnostics.by_kind(expected).any(|diagnostic| diagnostic
-                    .args()
-                    .iter()
-                    .any(|argument| matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
-                    if obligation.actual == DiagnosticCondition::Boolean(false)))),
+                diagnostics.by_kind(expected).any(|diagnostic| diagnostic.args().iter().any(
+                    |argument| matches!(argument.value(), DiagnosticArgValue::ContractObligation(obligation)
+                    if obligation.actual == DiagnosticCondition::Boolean(false))
+                )),
                 "{diagnostics:#?}"
             );
         }
@@ -1944,7 +2088,11 @@ fn standard_unstable_sort_specializes_for_fixed_arrays() {
         "#,
     ]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 
     let key = source_function_body_key(&compilation, "sort_fixture");
 
@@ -1973,14 +2121,19 @@ fn copying_raw_reads_preserve_initialization() {
             }
         "#]);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics(),
+    );
 }
 
 #[test]
 fn raw_reads_retire_initialization_after_moves_and_opaque_calls() {
-    for (value_type, interruption) in
-        [("Token", "let first: Token = trusted std.memory.read<Token>(pointer);"), ("i32", "interfere(pointer);")]
-    {
+    for (value_type, interruption) in [
+        ("Token", "let first: Token = trusted std.memory.read<Token>(pointer);"),
+        ("i32", "interfere(pointer);"),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -2073,7 +2226,9 @@ fn raw_allocation_copied_fields_do_not_transfer_the_live_owner() {
             diagnostics.iter().any(|diagnostic| {
                 diagnostic.kind() == kind
                     && diagnostic.primary_span().is_some_and(|span| {
-                        compilation.source(span.source_id()).is_some_and(|document| document.text() == source)
+                        compilation
+                            .source(span.source_id())
+                            .is_some_and(|document| document.text() == source)
                             && crate::test_support::diagnostic_at_call(
                                 diagnostic,
                                 span.source_id(),
@@ -2159,7 +2314,11 @@ fn raw_allocation_address_copies_preserve_whole_owner_transfer() {
             }
         "#]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -2223,7 +2382,11 @@ fn raw_allocation_field_construction_accepts_actual_ownership() {
             }
         "#]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -2275,7 +2438,11 @@ fn raw_buffer_origins_require_recognition_and_survive_prefix_writes() {
 
         "#]);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let filled = crate::compilation::result_dependencies::source_function_dependencies(&compilation, "filled_buffer");
 
@@ -2296,7 +2463,10 @@ fn raw_buffer_origins_require_recognition_and_survive_prefix_writes() {
     for name in ["drop_filled", "drop_selected"] {
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
 
-        assert!(!summary.effects().contains(&bray_symbols::DependencyStorageEffect::Unknown), "{name}: {summary:#?}");
+        assert!(
+            !summary.effects().contains(&bray_symbols::DependencyStorageEffect::Unknown),
+            "{name}: {summary:#?}"
+        );
 
         if name == "drop_selected" {
             assert!(summary.effects().iter().any(|effect| matches!(effect,
@@ -2348,12 +2518,20 @@ fn standard_memory_surface_exports_uninitialized_storage() {
         .product_semantics()
         .unwrap_or_else(|error| panic!("standard memory product semantics must build: {error:?}"));
 
-    assert!(product.diagnostics().is_empty(), "standard memory product diagnostics: {:?}", product.diagnostics());
+    assert!(
+        product.diagnostics().is_empty(),
+        "standard memory product diagnostics: {:?}",
+        product.diagnostics()
+    );
 
-    assert!(!product.value().is_recovered(), "standard memory product semantics must not recover");
+    assert!(
+        !product.value().is_recovered(),
+        "standard memory product semantics must not recover"
+    );
 
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("standard memory symbol graph must build: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("standard memory symbol graph must build: {error:?}"));
 
     let identity = super::super::construction::build_identity_surface(
         &compilation,
@@ -2435,7 +2613,10 @@ fn standard_memory_api_fixture_checks() {
         SyntaxWalkControl::Continue
     });
 
-    assert!(recovered.is_empty(), "standard memory API syntax must not recover: {recovered:?}");
+    assert!(
+        recovered.is_empty(),
+        "standard memory API syntax must not recover: {recovered:?}"
+    );
 }
 
 #[test]
@@ -2770,7 +2951,11 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
         provider.syntax_tree_result().diagnostics()
     );
 
-    assert!(provider.declaration_diagnostics().is_empty(), "{:?}", provider.declaration_diagnostics());
+    assert!(
+        provider.declaration_diagnostics().is_empty(),
+        "{:?}",
+        provider.declaration_diagnostics()
+    );
 
     let product = provider
         .product_semantics()
@@ -2783,7 +2968,11 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
     let adapter = provider
-        .lowered_unit(source_named_trait_callable_fulfillment_body_key(&provider, "WriterFormattingSink", "write"))
+        .lowered_unit(source_named_trait_callable_fulfillment_body_key(
+            &provider,
+            "WriterFormattingSink",
+            "write",
+        ))
         .unwrap_or_else(|error| panic!("writer formatting adapter must lower: {error:?}"));
 
     let adapter = adapter
@@ -2939,17 +3128,26 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let consumer =
         Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
 
-    assert!(consumer.imported_diagnostics().is_empty(), "{:?}", consumer.imported_diagnostics());
+    assert!(
+        consumer.imported_diagnostics().is_empty(),
+        "{:?}",
+        consumer.imported_diagnostics()
+    );
 
     let imported = consumer
         .imported_symbol_skeleton_result()
         .unwrap_or_else(|error| panic!("formatting skeleton must build: {error:?}"));
 
-    let skeleton =
-        imported.value().as_deref().unwrap_or_else(|| panic!("formatting interface must contribute a skeleton"));
+    let skeleton = imported
+        .value()
+        .as_deref()
+        .unwrap_or_else(|| panic!("formatting interface must contribute a skeleton"));
 
     let recognized = Arc::clone(
-        imported.value().as_ref().unwrap_or_else(|| panic!("formatting interface must contribute a skeleton")),
+        imported
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("formatting interface must contribute a skeleton")),
     )
     .recognize_standard_library(&provider_package, |_| true);
 
@@ -2967,7 +3165,9 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
 
     for key in ["StandardStringAsBytes", "StandardStringFromUtf8"] {
         assert!(
-            recognized.declaration_symbol::<TypeCallableMemberSymbolId>(&recognized_key(key)).is_some(),
+            recognized
+                .declaration_symbol::<TypeCallableMemberSymbolId>(&recognized_key(key))
+                .is_some(),
             "{key} must retain its nested imported identity"
         );
     }
@@ -2989,10 +3189,18 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let format_path =
         ModulePathKey::try_new(["std", "format"]).unwrap_or_else(|| panic!("format module path must be valid"));
 
-    let format =
-        skeleton.module_by_path(package.id(), &format_path).unwrap_or_else(|| panic!("format module must be imported"));
+    let format = skeleton
+        .module_by_path(package.id(), &format_path)
+        .unwrap_or_else(|| panic!("format module must be imported"));
 
-    for name in ["Argument", "ByteSink", "ByteSinkFormatting", "Options", "write", "write_to"] {
+    for name in [
+        "Argument",
+        "ByteSink",
+        "ByteSinkFormatting",
+        "Options",
+        "write",
+        "write_to",
+    ] {
         assert!(
             matches!(skeleton.lookup(format.id().into(), name), MemberLookupResult::Found(_)),
             "{name} must be supplied by the imported package interface"
@@ -3002,22 +3210,32 @@ fn standard_formatting_surface_round_trips_and_specializes_without_provider_sour
     let bytes_path =
         ModulePathKey::try_new(["std", "bytes"]).unwrap_or_else(|| panic!("bytes module path must be valid"));
 
-    let bytes =
-        skeleton.module_by_path(package.id(), &bytes_path).unwrap_or_else(|| panic!("bytes module must be imported"));
+    let bytes = skeleton
+        .module_by_path(package.id(), &bytes_path)
+        .unwrap_or_else(|| panic!("bytes module must be imported"));
 
-    assert!(matches!(skeleton.lookup(bytes.id().into(), "slice_length"), MemberLookupResult::NotFound));
+    assert!(matches!(
+        skeleton.lookup(bytes.id().into(), "slice_length"),
+        MemberLookupResult::NotFound
+    ));
 
     let memory_path =
         ModulePathKey::try_new(["std", "memory"]).unwrap_or_else(|| panic!("memory module path must be valid"));
 
-    let memory =
-        skeleton.module_by_path(package.id(), &memory_path).unwrap_or_else(|| panic!("memory module must be imported"));
+    let memory = skeleton
+        .module_by_path(package.id(), &memory_path)
+        .unwrap_or_else(|| panic!("memory module must be imported"));
 
-    assert!(matches!(skeleton.lookup(memory.id().into(), "slice_length"), MemberLookupResult::NotFound));
+    assert!(matches!(
+        skeleton.lookup(memory.id().into(), "slice_length"),
+        MemberLookupResult::NotFound
+    ));
 
     let io_path = ModulePathKey::try_new(["std", "io"]).unwrap_or_else(|| panic!("io module path must be valid"));
 
-    let io = skeleton.module_by_path(package.id(), &io_path).unwrap_or_else(|| panic!("io module must be imported"));
+    let io = skeleton
+        .module_by_path(package.id(), &io_path)
+        .unwrap_or_else(|| panic!("io module must be imported"));
 
     for name in ["IoError", "Writer", "WriterFormattingSink"] {
         assert!(
@@ -3092,7 +3310,11 @@ fn empty_raw_copies_preserve_deallocation_authority() {
 
         let compilation = memory_library_compilation([source.as_str()]);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{operation}: {:#?}", compilation.check_diagnostics(),);
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{operation}: {:#?}",
+            compilation.check_diagnostics(),
+        );
     }
 }
 
@@ -3176,7 +3398,11 @@ fn thread_storage_load_only_initializes_successful_outputs() {
         ]);
 
         if guarded {
-            assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics(),);
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{:#?}",
+                compilation.check_diagnostics(),
+            );
         } else {
             let diagnostics = compilation.check_diagnostics();
             let kind = bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven;
@@ -3187,7 +3413,9 @@ fn thread_storage_load_only_initializes_successful_outputs() {
                 diagnostics.iter().any(|diagnostic| {
                     diagnostic.kind() == kind
                         && diagnostic.primary_span().is_some_and(|span| {
-                            compilation.source(span.source_id()).is_some_and(|document| document.text() == caller)
+                            compilation
+                                .source(span.source_id())
+                                .is_some_and(|document| document.text() == caller)
                                 && crate::test_support::diagnostic_at_call(
                                     diagnostic,
                                     span.source_id(),
@@ -3309,14 +3537,17 @@ fn unix_native_outputs_remain_in_typed_storage() {
             )
         );
 
-        let options =
-            CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::for_native(target))
-                .with_native_link_inputs(["c", "pthread"].map(|name| {
-                    bray_symbols::NativeLinkRequirement::new(
-                        bray_base::NonEmptySharedStr::try_new(name).expect("native library name is valid"),
-                        bray_symbols::NativeLinkKind::System,
-                    )
-                }));
+        let options = CompilationOptions::new(
+            WorkerBudget::default(),
+            ProductKind::Library,
+            SelectedTarget::for_native(target),
+        )
+        .with_native_link_inputs(["c", "pthread"].map(|name| {
+            bray_symbols::NativeLinkRequirement::new(
+                bray_base::NonEmptySharedStr::try_new(name).expect("native library name is valid"),
+                bray_symbols::NativeLinkKind::System,
+            )
+        }));
 
         let sources = [
             include_str!("../../../../../../../standard-library/std/src/os/unix/thread.bray"),
@@ -3329,7 +3560,11 @@ fn unix_native_outputs_remain_in_typed_storage() {
         let compilation =
             standard_library_compilation_with_options(MEMORY_SOURCES.into_iter().chain(sources), options.clone());
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{target:?}: {:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{target:?}: {:#?}",
+            compilation.check_diagnostics()
+        );
 
         export(&compilation);
 
@@ -3428,11 +3663,15 @@ fn production_path_view_preserves_its_borrowed_storage() {
 
     let key = source_function_body_key(&compilation, "platform_path");
 
-    let checked = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+    let checked = compilation
+        .lowered_unit(key.clone())
+        .expect("fixture callable must lower successfully");
 
     assert!(!checked.diagnostics().has_errors(), "{:?}", checked.diagnostics());
 
-    let proof = compilation.execution_properties(key).expect("fixture callable must resolve its execution properties");
+    let proof = compilation
+        .execution_properties(key)
+        .expect("fixture callable must resolve its execution properties");
 
     assert!(!proof.diagnostics().has_errors(), "{:?}", proof.diagnostics());
 }
@@ -3530,10 +3769,22 @@ fn guard_lifetime_anchors_are_not_opaque_call_targets() {
 
     for application in [&source, &consumer] {
         for (name, kind) in [
-            ("reconstructed_preparation", bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
-            ("fabricated_owner", bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            ("fabricated_guard", bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven),
-            ("replaced_storage", bray_diagnostics::DiagnosticKind::CheckingMissingMutationAuthority),
+            (
+                "reconstructed_preparation",
+                bray_diagnostics::DiagnosticKind::CheckingTrustedWitnessTransferNotProven,
+            ),
+            (
+                "fabricated_owner",
+                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+            ),
+            (
+                "fabricated_guard",
+                bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven,
+            ),
+            (
+                "replaced_storage",
+                bray_diagnostics::DiagnosticKind::CheckingMissingMutationAuthority,
+            ),
         ] {
             let checked = application
                 .lowered_unit(source_function_body_key(application, name))
@@ -3562,7 +3813,11 @@ fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
         ",
     ]);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let consumer = super::fixtures::execution_consumer(
         &provider,
@@ -3579,7 +3834,11 @@ fn imported_nested_integer_truncation_retains_compiler_operation_proofs() {
     ",
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 }
 
 #[test]
@@ -3599,7 +3858,10 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
         )
     );
 
-    let sources = [include_str!("../../../../../../../standard-library/std/src/std.bray"), declarations.as_str()];
+    let sources = [
+        include_str!("../../../../../../../standard-library/std/src/std.bray"),
+        declarations.as_str(),
+    ];
 
     let provider = standard_library_compilation(sources);
 
@@ -3641,7 +3903,11 @@ fn layout_queries_in_runtime_requirements_reach_native_predicate_operations() {
         let imported = super::fixtures::execution_consumer(&provider, &source);
 
         for compilation in [&local, &imported] {
-            assert!(!compilation.check_diagnostics().has_errors(), "{query}: {:#?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{query}: {:#?}",
+                compilation.check_diagnostics()
+            );
 
             let graph = compilation.codegen_graph_for_test().expect("the checked layout query lowers");
 
@@ -3738,7 +4004,11 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 
         let provider = memory_library_compilation([declarations.as_str()]);
 
-        assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{:#?}",
+            provider.check_diagnostics()
+        );
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, "create_buffer");
 
@@ -3768,8 +4038,9 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                         let Some(span) = diagnostic.primary_span() else {
                             return false;
                         };
-                        let document =
-                            compilation.source(span.source_id()).expect("diagnostic source belongs to the compilation");
+                        let document = compilation
+                            .source(span.source_id())
+                            .expect("diagnostic source belongs to the compilation");
                         let Some(start) = document.text().find("inspect(&owner)") else {
                             return false;
                         };
@@ -3830,7 +4101,11 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 
     let provider = memory_library_compilation([declarations]);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let mut failures = Vec::new();
 
@@ -3873,7 +4148,10 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
                     .lowered_unit(crate::test_support::source_function_body_key(compilation, "caller"))
                     .expect("generic stored-value composition reaches lowering");
 
-                assert!(!lowered.diagnostics().has_errors() && lowered.value().is_some(), "{mode}: {lowered:#?}");
+                assert!(
+                    !lowered.diagnostics().has_errors() && lowered.value().is_some(),
+                    "{mode}: {lowered:#?}"
+                );
             }
         }
     }
@@ -3899,8 +4177,20 @@ fn raw_buffer_reachability_preserves_reference_bearing_payload_dependencies() {
 #[test]
 fn typed_links_preserve_pure_pointer_transport_without_address_observation() {
     for (ty, empty, projected, is_empty, valid) in [
-        ("DataPointer<u8>", "std.memory.null<u8>()", "owner.pointer", "std.memory.is_null<u8>(self.value)", true),
-        ("usize", "0", "core.target.expose_address<u8>(owner.pointer)", "self.value == 0", false),
+        (
+            "DataPointer<u8>",
+            "std.memory.null<u8>()",
+            "owner.pointer",
+            "std.memory.is_null<u8>(self.value)",
+            true,
+        ),
+        (
+            "usize",
+            "0",
+            "core.target.expose_address<u8>(owner.pointer)",
+            "self.value == 0",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -4104,7 +4394,11 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
 
     let provider = standard_library_compilation(declarations);
 
-    assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+    assert!(
+        !provider.check_diagnostics().has_errors(),
+        "{:#?}",
+        provider.check_diagnostics()
+    );
 
     let escaping = Some(bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency);
 
@@ -4139,12 +4433,47 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
             "state.link",
             Some(bray_diagnostics::DiagnosticKind::CheckingConflictingBorrow),
         ),
-        ("std.loan_fixture.Link", "", "guard", "", "std.loan_fixture.read_link(state)", None),
-        ("DataPointer<u32>", "", "guard", "", "std.loan_fixture.read_pointer(state)", None),
+        (
+            "std.loan_fixture.Link",
+            "",
+            "guard",
+            "",
+            "std.loan_fixture.read_link(state)",
+            None,
+        ),
+        (
+            "DataPointer<u32>",
+            "",
+            "guard",
+            "",
+            "std.loan_fixture.read_pointer(state)",
+            None,
+        ),
         ("std.loan_fixture.Link", envelope, "envelope.owner", "", "state.link", None),
-        ("std.loan_fixture.Link", envelope, "envelope.owner", "", "std.loan_fixture.read_link(state)", None),
-        ("&std.loan_fixture.Link", envelope, "envelope.owner", "", "&state.link", escaping),
-        ("std.loan_fixture.Link", envelope, "envelope.owner", "", "std.loan_fixture.take_link(state)", None),
+        (
+            "std.loan_fixture.Link",
+            envelope,
+            "envelope.owner",
+            "",
+            "std.loan_fixture.read_link(state)",
+            None,
+        ),
+        (
+            "&std.loan_fixture.Link",
+            envelope,
+            "envelope.owner",
+            "",
+            "&state.link",
+            escaping,
+        ),
+        (
+            "std.loan_fixture.Link",
+            envelope,
+            "envelope.owner",
+            "",
+            "std.loan_fixture.take_link(state)",
+            None,
+        ),
         (
             "std.loan_fixture.Link?",
             envelope,
@@ -4161,8 +4490,22 @@ fn copied_opaque_pointee_fields_do_not_retain_the_reading_loan() {
             "(0, false, link)",
             None,
         ),
-        ("std.loan_fixture.Link", "", "", "", "trusted std.loan_fixture.read_link_from_guard(&mut guard)", None),
-        ("&std.loan_fixture.Link", "", "", "", "trusted std.loan_fixture.read_borrow_from_guard(&mut guard)", escaping),
+        (
+            "std.loan_fixture.Link",
+            "",
+            "",
+            "",
+            "trusted std.loan_fixture.read_link_from_guard(&mut guard)",
+            None,
+        ),
+        (
+            "&std.loan_fixture.Link",
+            "",
+            "",
+            "",
+            "trusted std.loan_fixture.read_borrow_from_guard(&mut guard)",
+            escaping,
+        ),
     ] {
         let valid = failure.is_none();
 
@@ -4279,7 +4622,10 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
     )]);
 
     let provider = standard_library_compilation_with_options(
-        [include_str!("../../../../../../../standard-library/std/src/std.bray"), declarations],
+        [
+            include_str!("../../../../../../../standard-library/std/src/std.bray"),
+            declarations,
+        ],
         options.clone(),
     );
 
@@ -4309,9 +4655,33 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
 
     for (name, parameters, setup, call, observed, valid, capabilities) in [
         ("conditional address", "", address, conditional, "pointer", true, ""),
-        ("conditional parameter", "pos pointer: DataPointer<u32>", "", conditional, "pointer", true, ""),
-        ("unconditional address", "", address, "std.memory.make_ready(pointer);", "pointer", true, ""),
-        ("pure control", "", address, "std.memory.make_ready_pure(pointer);", "pointer", true, "uses(foreign_call)"),
+        (
+            "conditional parameter",
+            "pos pointer: DataPointer<u32>",
+            "",
+            conditional,
+            "pointer",
+            true,
+            "",
+        ),
+        (
+            "unconditional address",
+            "",
+            address,
+            "std.memory.make_ready(pointer);",
+            "pointer",
+            true,
+            "",
+        ),
+        (
+            "pure control",
+            "",
+            address,
+            "std.memory.make_ready_pure(pointer);",
+            "pointer",
+            true,
+            "uses(foreign_call)",
+        ),
         (
             "overwritten pointer",
             "",
@@ -4355,7 +4725,11 @@ fn pointer_postconditions_keep_the_evaluated_value_across_call_mutation() {
                 super::fixtures::execution_consumer(&provider, &source)
             } else {
                 standard_library_compilation_with_options(
-                    [include_str!("../../../../../../../standard-library/std/src/std.bray"), declarations, &source],
+                    [
+                        include_str!("../../../../../../../standard-library/std/src/std.bray"),
+                        declarations,
+                        &source,
+                    ],
                     options.clone(),
                 )
             };
@@ -4643,9 +5017,27 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
     "#;
 
     for (name, requirement, setup, observed, valid) in [
-        ("value", "", "std.function_evidence.supply_value(owner.pointer);", "owner.pointer", true),
-        ("borrowed field", "", "std.function_evidence.supply_field(&owner);", "owner.pointer", true),
-        ("result", "", "let pointer = std.function_evidence.supply_result(callback);", "pointer", true),
+        (
+            "value",
+            "",
+            "std.function_evidence.supply_value(owner.pointer);",
+            "owner.pointer",
+            true,
+        ),
+        (
+            "borrowed field",
+            "",
+            "std.function_evidence.supply_field(&owner);",
+            "owner.pointer",
+            true,
+        ),
+        (
+            "result",
+            "",
+            "let pointer = std.function_evidence.supply_result(callback);",
+            "pointer",
+            true,
+        ),
         (
             "constructed field",
             "",
@@ -4704,7 +5096,13 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             "owner.pointer",
             false,
         ),
-        ("different value", "", "std.function_evidence.supply_field(&owner);", "owner.replacement", false),
+        (
+            "different value",
+            "",
+            "std.function_evidence.supply_field(&owner);",
+            "owner.replacement",
+            false,
+        ),
         (
             "replacement",
             "",
@@ -4738,7 +5136,13 @@ fn callable_address_evidence_follows_the_actual_function_pointer() {
             "original",
             true,
         ),
-        ("entry replacement", required, "owner.pointer = owner.replacement;", "owner.pointer", false),
+        (
+            "entry replacement",
+            required,
+            "owner.pointer = owner.replacement;",
+            "owner.pointer",
+            false,
+        ),
         (
             "copied slot authority",
             "",
@@ -4851,7 +5255,11 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
         }
     "#;
 
-    let sources = [include_str!("../../../../../../../standard-library/std/src/std.bray"), declarations];
+    let sources = [
+        include_str!("../../../../../../../standard-library/std/src/std.bray"),
+        declarations,
+    ];
+
     let provider = standard_library_compilation(sources);
 
     assert!(!provider.check_diagnostics().has_errors(), "{:?}", provider.check_diagnostics());
@@ -4859,7 +5267,13 @@ fn numeric_field_requirements_match_shared_borrow_observations() {
     for (borrow, before, after, observed, valid) in [
         ("&", "", "", "owner.value", true),
         ("&", "", "", "owner.other", false),
-        ("&mut ", "let original = owner.value;", "owner.value = owner.other;", "original", true),
+        (
+            "&mut ",
+            "let original = owner.value;",
+            "owner.value = owner.other;",
+            "original",
+            true,
+        ),
         ("&mut ", "", "owner.value = owner.other;", "owner.value", false),
     ] {
         let supplied = if borrow == "&" {

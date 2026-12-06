@@ -61,8 +61,10 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency =
-        context.semantic_values().empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)?;
+    let dependency = context
+        .semantic_values()
+        .empty_dependency_contract_template()
+        .map_err(BindingQueryError::SemanticValue)?;
 
     for (clause, _, postcondition, _) in clauses {
         let (entries, clause_diagnostics) = callable_clause_entries(context, owner, syntax, clause)?.into_parts();
@@ -94,8 +96,9 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
                 domain = domain.max(*guard_domain);
             }
 
-            let predicate =
-                PredicateSemanticSummary::new(dependency).with_condition(term, domain).with_assertion(assertion);
+            let predicate = PredicateSemanticSummary::new(dependency)
+                .with_condition(term, domain)
+                .with_assertion(assertion);
 
             if postcondition {
                 guarantees.push(predicate);
@@ -108,15 +111,18 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     let capabilities = super::super::contract::bind_trusted_capability_clauses(
         context,
         owner,
-        super::super::contract::direct_contract_clauses(syntax).into_iter().filter_map(|clause| match clause {
-            super::super::contract::ContractClauseSyntax::Uses(clause)
-                if selected_clauses
-                    .is_none_or(|selected| selected.contains(&bray_declarations::SyntaxAnchor::from_node(&clause))) =>
-            {
-                Some(clause)
-            }
-            _ => None,
-        }),
+        super::super::contract::direct_contract_clauses(syntax)
+            .into_iter()
+            .filter_map(|clause| match clause {
+                super::super::contract::ContractClauseSyntax::Uses(clause)
+                    if selected_clauses.is_none_or(|selected| {
+                        selected.contains(&bray_declarations::SyntaxAnchor::from_node(&clause))
+                    }) =>
+                {
+                    Some(clause)
+                }
+                _ => None,
+            }),
         Some(&parameters),
     )?;
 
@@ -208,8 +214,9 @@ pub(in crate::compilation) fn callable_clause_entries(
 
     let bound = computation.result().value();
 
-    let references =
-        compilation.execution_unit_inputs(&key, context.cancellation).map_err(super::super::binding::binder_error)?;
+    let references = compilation
+        .execution_unit_inputs(&key, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
 
     let guard_expressions = callable_type_guard_expressions(bound, guard_count);
 
@@ -287,10 +294,15 @@ pub(in crate::compilation) fn callable_clause_entries(
         });
     }
 
-    diagnostics
-        .add_range(DiagnosticBag::merged_all([computation.result().diagnostics(), checked.result().diagnostics()]));
+    diagnostics.add_range(DiagnosticBag::merged_all([
+        computation.result().diagnostics(),
+        checked.result().diagnostics(),
+    ]));
 
-    Ok(DiagnosticResult::new(CallableClauseEntries { inputs: references, entries }, diagnostics))
+    Ok(DiagnosticResult::new(
+        CallableClauseEntries { inputs: references, entries },
+        diagnostics,
+    ))
 }
 
 fn checked_callable_execution_promises(
@@ -321,8 +333,12 @@ fn checked_callable_execution_promises(
     Ok(DiagnosticResult::new(execution_promises, diagnostics))
 }
 
-type CallableTypeClause =
-    (bray_declarations::SyntaxAnchor, Vec<bray_syntax::ExpressionSyntax>, bool, Vec<bray_syntax::ExpressionSyntax>);
+type CallableTypeClause = (
+    bray_declarations::SyntaxAnchor,
+    Vec<bray_syntax::ExpressionSyntax>,
+    bool,
+    Vec<bray_syntax::ExpressionSyntax>,
+);
 
 fn callable_type_clauses(syntax: SyntaxNodeView<'_>) -> (bray_syntax::ParameterListSyntax, Vec<CallableTypeClause>) {
     let mut parameter_list = None;
@@ -386,8 +402,13 @@ fn callable_type_guard_expressions(
 
     while let Some(expression) = pending.pop() {
         if guard_expressions.insert(expression) {
-            pending
-                .extend(bound.view().expression(expression).expect("guard owns its descendants").child_expressions());
+            pending.extend(
+                bound
+                    .view()
+                    .expression(expression)
+                    .expect("guard owns its descendants")
+                    .child_expressions(),
+            );
         }
     }
 
@@ -406,8 +427,10 @@ pub(in crate::compilation) fn callable_clause_header(
         .execution_declaration_node(anchor.syntax())
         .map_err(super::super::binding::binder_error)?;
 
-    let owner =
-        context.symbols().symbol_for_key(key.declared_owner()).expect("type clause retains its lexical declaration");
+    let owner = context
+        .symbols()
+        .symbol_for_key(key.declared_owner())
+        .expect("type clause retains its lexical declaration");
 
     let template = super::super::environment::type_binder(context, owner)?.bind_callable_header(syntax)?;
 
@@ -455,7 +478,11 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
         .iter()
         .zip(parameters.parameters())
         .map(|(parameter, syntax)| {
-            (parameter.name().clone(), parameter.ty(), bray_declarations::SyntaxAnchor::from_node(&syntax))
+            (
+                parameter.name().clone(),
+                parameter.ty(),
+                bray_declarations::SyntaxAnchor::from_node(&syntax),
+            )
         })
         .collect::<Vec<_>>();
 
@@ -468,8 +495,10 @@ pub(in crate::compilation) fn bind_callable_clause_unit(
 
         vec![guard.condition()]
     } else {
-        let (_, expressions, _, guards) =
-            clauses.into_iter().find(|(clause, ..)| *clause == anchor).expect("header owns its selected clause");
+        let (_, expressions, _, guards) = clauses
+            .into_iter()
+            .find(|(clause, ..)| *clause == anchor)
+            .expect("header owns its selected clause");
 
         guards.into_iter().chain(expressions).collect()
     };

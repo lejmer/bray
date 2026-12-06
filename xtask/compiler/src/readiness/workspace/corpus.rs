@@ -293,11 +293,29 @@ pub(super) mod tests {
             ("", "", "parse_root", "orphan::source_case", false),
             ("mod orphan;", "", "orphan::parse_source", "orphan::source_case", true),
             ("", "", "orphan::parse_source", "root_case", false),
-            ("#[path = \"orphan.rs\"] mod renamed;", "", "parse_root", "orphan::source_case", false),
-            ("#[path = \"orphan.rs\"] mod renamed;", "", "renamed::parse_source", "renamed::source_case", true),
+            (
+                "#[path = \"orphan.rs\"] mod renamed;",
+                "",
+                "parse_root",
+                "orphan::source_case",
+                false,
+            ),
+            (
+                "#[path = \"orphan.rs\"] mod renamed;",
+                "",
+                "renamed::parse_source",
+                "renamed::source_case",
+                true,
+            ),
             ("mod nested;", "", "parse_root", "nested::child::source_case", true),
             ("mod separate;", "", "parse_root", "separate::child::source_case", true),
-            ("mod inline { mod child; }", "", "parse_root", "inline::child::source_case", true),
+            (
+                "mod inline { mod child; }",
+                "",
+                "parse_root",
+                "inline::child::source_case",
+                true,
+            ),
             ("#[cfg(not(test))] mod orphan;", "", "parse_root", "orphan::source_case", false),
             ("#[cfg(any())] mod orphan;", "", "orphan::parse_source", "root_case", false),
             ("mod orphan;", "[lib]\ntest = false", "parse_root", "orphan::source_case", false),
@@ -321,7 +339,10 @@ pub(super) mod tests {
             let root = directory.path();
 
             let sources = [
-                ("Cargo.toml", "[workspace]\nmembers = [\"crates/bray-parser\"]\nresolver = \"3\"".to_owned()),
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/bray-parser\"]\nresolver = \"3\"".to_owned(),
+                ),
                 (
                     "crates/bray-parser/Cargo.toml",
                     format!(
@@ -337,11 +358,23 @@ pub(super) mod tests {
                     "pub fn parse_source() {}\n#[test] fn source_case() {}".to_owned(),
                 ),
                 ("crates/bray-parser/src/nested/mod.rs", "mod child;".to_owned()),
-                ("crates/bray-parser/src/nested/child.rs", "#[test] fn source_case() {}".to_owned()),
+                (
+                    "crates/bray-parser/src/nested/child.rs",
+                    "#[test] fn source_case() {}".to_owned(),
+                ),
                 ("crates/bray-parser/src/separate.rs", "mod child;".to_owned()),
-                ("crates/bray-parser/src/separate/child.rs", "#[test] fn source_case() {}".to_owned()),
-                ("crates/bray-parser/src/inline/child.rs", "#[test] fn source_case() {}".to_owned()),
-                ("crates/bray-parser/tests/different_filename.rs", "#[test] fn source_case() {}".to_owned()),
+                (
+                    "crates/bray-parser/src/separate/child.rs",
+                    "#[test] fn source_case() {}".to_owned(),
+                ),
+                (
+                    "crates/bray-parser/src/inline/child.rs",
+                    "#[test] fn source_case() {}".to_owned(),
+                ),
+                (
+                    "crates/bray-parser/tests/different_filename.rs",
+                    "#[test] fn source_case() {}".to_owned(),
+                ),
                 ("docs/language/syntax-grammar.ebnf", "source = identifier ;".to_owned()),
                 (
                     "crates/bray-parser/tests/fixtures/parser-coverage.md",
@@ -360,7 +393,11 @@ pub(super) mod tests {
             let workspace = RustWorkspace::load(root.to_owned()).expect("module fixture corpus");
             let result = crate::readiness::parser::audit(&workspace);
 
-            assert_eq!(result.is_ok(), valid, "{declaration}: {manifest}: {production}, {test}: {result:?}");
+            assert_eq!(
+                result.is_ok(),
+                valid,
+                "{declaration}: {manifest}: {production}, {test}: {result:?}"
+            );
 
             if let Err(error) = result {
                 assert!(error.contains("source"), "{error}");

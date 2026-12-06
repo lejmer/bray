@@ -195,7 +195,9 @@ fn comment_is_separated(comment: &SyntaxToken) -> bool {
         return true;
     }
 
-    previous.prev_token().is_some_and(|token| token.text() == "{" || ast::Comment::cast(token).is_some())
+    previous
+        .prev_token()
+        .is_some_and(|token| token.text() == "{" || ast::Comment::cast(token).is_some())
 }
 
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
@@ -229,8 +231,10 @@ struct Statement {
 
 fn check_statement_lists(source: &str, syntax: &SyntaxNode, diagnostics: &mut Vec<Diagnostic>) {
     for statement_list in syntax.descendants().filter_map(ast::StmtList::cast) {
-        let mut statements =
-            statement_list.statements().map(|statement| statement_info(source, &statement)).collect::<Vec<_>>();
+        let mut statements = statement_list
+            .statements()
+            .map(|statement| statement_info(source, &statement))
+            .collect::<Vec<_>>();
 
         if let Some(tail_expression) = statement_list.tail_expr() {
             statements.push(Statement {
@@ -538,7 +542,13 @@ fn example() {
         ];
 
         for source in cases {
-            assert_eq!(rules(source), [Rule::DestructuringLetSeparation, Rule::DestructuringLetSeparation]);
+            assert_eq!(
+                rules(source),
+                [
+                    Rule::DestructuringLetSeparation,
+                    Rule::DestructuringLetSeparation
+                ]
+            );
         }
     }
 
@@ -589,7 +599,13 @@ fn example(condition: bool) -> usize {
 }
 ";
 
-        assert_eq!(rules(source), [Rule::ReturnedExpressionSeparation, Rule::ReturnedExpressionSeparation]);
+        assert_eq!(
+            rules(source),
+            [
+                Rule::ReturnedExpressionSeparation,
+                Rule::ReturnedExpressionSeparation
+            ]
+        );
     }
 
     #[test]
@@ -737,7 +753,9 @@ enum Example {
         let mut source = String::new();
 
         for index in 0..128 {
-            source.push_str(&format!("fn item_{index}() -> usize {{\n    let value = {index};\n    value\n}}\n\n"));
+            source.push_str(&format!(
+                "fn item_{index}() -> usize {{\n    let value = {index};\n    value\n}}\n\n"
+            ));
         }
 
         let (fixed, count) = fixed_source(&source);

@@ -17,7 +17,9 @@ pub(super) fn product_store_relative(public_directory: &Path, product: &ProductI
 
     (public_directory, product).hash(&mut identity);
 
-    Path::new(METADATA_DIRECTORY).join("products").join(lowercase_hex(&identity.finalize()))
+    Path::new(METADATA_DIRECTORY)
+        .join("products")
+        .join(lowercase_hex(&identity.finalize()))
 }
 
 pub(in crate::publication) fn product_store(
@@ -70,6 +72,9 @@ mod tests {
             product_store_relative(Path::new("native/release"), &first)
         );
 
-        assert_ne!(product_store_relative(Path::new(""), &first), product_store_relative(Path::new(""), &second));
+        assert_ne!(
+            product_store_relative(Path::new(""), &first),
+            product_store_relative(Path::new(""), &second)
+        );
     }
 }

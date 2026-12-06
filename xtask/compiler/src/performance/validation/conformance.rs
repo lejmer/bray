@@ -25,9 +25,12 @@ pub(in crate::performance) fn conformance_failures(report: &PerformanceReport) -
     let mut failures = report.conformance_failures.clone();
 
     for workload in &report.workloads {
-        for (owner, artifacts) in std::iter::once(("Bray".to_owned(), workload.artifacts.as_slice()))
-            .chain(workload.peers.iter().map(|(language, peer)| (format!("{language:?}"), peer.artifacts.as_slice())))
-        {
+        for (owner, artifacts) in std::iter::once(("Bray".to_owned(), workload.artifacts.as_slice())).chain(
+            workload
+                .peers
+                .iter()
+                .map(|(language, peer)| (format!("{language:?}"), peer.artifacts.as_slice())),
+        ) {
             for artifact in artifacts {
                 if let Err(error) = validate_runtime_dependencies(artifact, target) {
                     failures.push(format!(
@@ -74,15 +77,20 @@ fn validate_runtime_dependencies(artifact: &ArtifactReport, target: NativeTarget
 
 fn validate_static_runtime_dependencies(artifact: &ArtifactReport, object_format: ObjectFormat) -> Result<(), String> {
     let has_dynamic_runtime =
-        artifact.dependencies.dynamic_libraries.entries.iter().any(|library| match object_format {
-            ObjectFormat::Coff => crate::windows_crt::is_dynamic_library(library),
-            ObjectFormat::Elf => {
-                let library = library.to_ascii_lowercase();
+        artifact
+            .dependencies
+            .dynamic_libraries
+            .entries
+            .iter()
+            .any(|library| match object_format {
+                ObjectFormat::Coff => crate::windows_crt::is_dynamic_library(library),
+                ObjectFormat::Elf => {
+                    let library = library.to_ascii_lowercase();
 
-                library.starts_with("libstdc++.") || library.starts_with("libgcc_s.")
-            }
-            ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => true,
-        });
+                    library.starts_with("libstdc++.") || library.starts_with("libgcc_s.")
+                }
+                ObjectFormat::MachO | ObjectFormat::WebAssembly | ObjectFormat::Xcoff => true,
+            });
 
     if has_dynamic_runtime {
         return Err(format!("{:?} artifact loads a dynamic application runtime", artifact.kind));
@@ -98,7 +106,14 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
         .entries
         .iter()
         .map(String::as_str)
-        .chain(artifact.dependencies.static_inputs.entries.iter().map(|input| input.artifact.as_str()))
+        .chain(
+            artifact
+                .dependencies
+                .static_inputs
+                .entries
+                .iter()
+                .map(|input| input.artifact.as_str()),
+        )
         .find(|library| crate::windows_crt::is_static_library(library));
 
     if let Some(library) = static_runtime {
@@ -117,7 +132,10 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
             .iter()
             .any(|library| crate::windows_crt::is_dynamic_library(library))
     {
-        return Err(format!("executable '{}' does not import the dynamic Windows CRT", artifact.path,));
+        return Err(format!(
+            "executable '{}' does not import the dynamic Windows CRT",
+            artifact.path,
+        ));
     }
 
     Ok(())
@@ -125,7 +143,10 @@ fn validate_dynamic_windows_crt(artifact: &ArtifactReport) -> Result<(), String>
 
 fn validate_rust_peer_size(workload: &WorkloadReport) -> Result<(), String> {
     let executable_bytes = |artifacts: &[ArtifactReport]| {
-        artifacts.iter().find(|artifact| artifact.kind == ArtifactKind::Executable).map(|artifact| artifact.bytes)
+        artifacts
+            .iter()
+            .find(|artifact| artifact.kind == ArtifactKind::Executable)
+            .map(|artifact| artifact.bytes)
     };
 
     let bray = executable_bytes(&workload.artifacts).ok_or_else(|| "the Bray executable is missing".to_owned())?;
@@ -202,7 +223,11 @@ mod tests {
 
         report.workloads[0].artifacts[0].bytes -= 1;
 
-        assert!(conformance_failures(&report).expect("executable within the allowance").is_empty());
+        assert!(
+            conformance_failures(&report)
+                .expect("executable within the allowance")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -232,7 +257,11 @@ mod tests {
 
         assert!(failures.iter().all(|failure| failure.contains("libgcc_s.so.1")));
 
-        assert!(failures.iter().any(|failure| failure.contains("Bray") && failure.contains("libstdc++.so.6")));
+        assert!(
+            failures
+                .iter()
+                .any(|failure| failure.contains("Bray") && failure.contains("libstdc++.so.6"))
+        );
 
         assert!(failures.iter().any(|failure| failure.contains("Rust")));
         assert!(failures.iter().any(|failure| failure.contains("Cpp")));

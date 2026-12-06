@@ -325,7 +325,15 @@ impl TackInvocation {
 
     pub(crate) fn into_parts(
         self,
-    ) -> (PathBuf, Option<PathBuf>, bool, usize, OutputFormat, Option<TackProfileConfiguration>, TackCommand) {
+    ) -> (
+        PathBuf,
+        Option<PathBuf>,
+        bool,
+        usize,
+        OutputFormat,
+        Option<TackProfileConfiguration>,
+        TackCommand,
+    ) {
         (
             self.workspace_root,
             self.toolchain_root,

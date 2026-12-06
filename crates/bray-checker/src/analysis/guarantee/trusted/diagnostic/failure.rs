@@ -17,7 +17,9 @@ pub(in crate::analysis::guarantee::trusted) fn with_obligation<C: CheckerRequest
         .with_arg(DiagnosticArg::contract_obligation(super::super::super::diagnostic::obligation(
             domain, kind, failed,
         )?))
-        .with_arg(DiagnosticArg::execution_proof_failure(DiagnosticExecutionProofFailure::Unproven));
+        .with_arg(DiagnosticArg::execution_proof_failure(
+            DiagnosticExecutionProofFailure::Unproven,
+        ));
 
     for mutation in failed.actual().observed_mutations() {
         let origin = crate::diagnostic::bound_node_origin(domain.request, mutation.occurrence().node())
@@ -49,9 +51,12 @@ pub(in crate::analysis::guarantee::trusted) fn failed_obligation<C: CheckerReque
         super::super::check::contract_diagnostic(domain.request, domain.semantics, node, diagnostic_kind)?,
     )?;
 
-    if let Some(anchor) =
-        callable.and_then(|callable| domain.request.symbols().declaration_syntax_anchor(callable.definition().symbol()))
-    {
+    if let Some(anchor) = callable.and_then(|callable| {
+        domain
+            .request
+            .symbols()
+            .declaration_syntax_anchor(callable.definition().symbol())
+    }) {
         diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::RequirementOrigin,
             domain.request.source_syntax(anchor).span(),

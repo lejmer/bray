@@ -126,7 +126,10 @@ mod tests {
 
         assert_eq!(match_expression.match_body().match_arms().count(), 1);
 
-        assert!(skipped.iter().any(|skipped_syntax| skipped_syntax.full_text().contains('$')), "{skipped:?}");
+        assert!(
+            skipped.iter().any(|skipped_syntax| skipped_syntax.full_text().contains('$')),
+            "{skipped:?}"
+        );
 
         let diagnostic_kinds = diagnostic_kinds(&diagnostics);
 

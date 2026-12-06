@@ -43,7 +43,11 @@ impl PackageInterfaceSurface {
         let symbols = ImportedPackageIdentitySurface::try_new(identity.package().clone(), symbols)
             .map_err(PackageInterfaceSurfaceBuildError::Identity)?;
 
-        let symbol_index = symbols.symbols().iter().map(|symbol| (symbol.key().clone(), symbol.id())).collect();
+        let symbol_index = symbols
+            .symbols()
+            .iter()
+            .map(|symbol| (symbol.key().clone(), symbol.id()))
+            .collect();
 
         let relationships = canonical_relationships(&symbols, relationships)?;
 
@@ -74,7 +78,9 @@ fn canonical_dependencies(
 
     for pair in dependencies.windows(2) {
         if pair[0].1.package() == pair[1].1.package() {
-            return Err(PackageInterfaceSurfaceBuildError::DuplicateDependencyPackage(pair[1].1.package().clone()));
+            return Err(PackageInterfaceSurfaceBuildError::DuplicateDependencyPackage(
+                pair[1].1.package().clone(),
+            ));
         }
     }
 
@@ -149,7 +155,8 @@ fn canonical_exports(
     let mut exports: Vec<_> = exports
         .into_iter()
         .map(|edge| {
-            edge.remap_dependency(dependency_remap).map_err(PackageInterfaceSurfaceBuildError::DependencyOutOfBounds)
+            edge.remap_dependency(dependency_remap)
+                .map_err(PackageInterfaceSurfaceBuildError::DependencyOutOfBounds)
         })
         .collect::<Result<_, _>>()?;
 
@@ -263,7 +270,9 @@ mod tests {
                 [],
                 []
             ),
-            Err(PackageInterfaceSurfaceBuildError::DuplicateDependencyPackage(package("dependency")))
+            Err(PackageInterfaceSurfaceBuildError::DuplicateDependencyPackage(package(
+                "dependency"
+            )))
         );
     }
 

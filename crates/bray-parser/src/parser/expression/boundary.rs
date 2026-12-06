@@ -198,7 +198,10 @@ impl Parser {
 
         kind == SyntaxKind::OpenBraceToken
             || at_primary_hard_boundary(kind)
-            || matches!(kind, SyntaxKind::CaseKeyword | SyntaxKind::ElseKeyword | SyntaxKind::WhenKeyword)
+            || matches!(
+                kind,
+                SyntaxKind::CaseKeyword | SyntaxKind::ElseKeyword | SyntaxKind::WhenKeyword
+            )
     }
 
     pub(in crate::parser::expression) fn at_flow_block_missing_boundary(&mut self) -> bool {
@@ -206,7 +209,10 @@ impl Parser {
 
         EXPRESSION_START_KINDS.contains(&kind)
             || at_primary_hard_boundary(kind)
-            || matches!(kind, SyntaxKind::CaseKeyword | SyntaxKind::ElseKeyword | SyntaxKind::WhenKeyword)
+            || matches!(
+                kind,
+                SyntaxKind::CaseKeyword | SyntaxKind::ElseKeyword | SyntaxKind::WhenKeyword
+            )
     }
 
     pub(in crate::parser::expression) fn at_expression_operand_boundary(

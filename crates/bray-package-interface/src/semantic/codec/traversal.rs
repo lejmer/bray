@@ -384,7 +384,11 @@ mod tests {
             Requirement::result_call(
                 InterfaceCallableInstanceId::new(15),
                 Some((ty, application)),
-                [DependencyCallInput::new(DependencySubjectRoot::Receiver, direct.iter().cloned(), [])],
+                [DependencyCallInput::new(
+                    DependencySubjectRoot::Receiver,
+                    direct.iter().cloned(),
+                    [],
+                )],
                 DependencyCallOutput::AbnormalReport,
             ),
             Requirement::result_call(InterfaceCallableInstanceId::new(16), None, [], DependencyCallOutput::Value),
@@ -427,10 +431,19 @@ mod tests {
         assert_eq!(decode(encoder.bytes(), InterfaceValidationLimits::default()), Ok(requirements));
 
         // Only nested requirements count toward the limit, as validation counts them.
-        assert!(decode(encoder.bytes(), InterfaceValidationLimits::default().with_semantic_type_depth(1)).is_ok());
+        assert!(
+            decode(
+                encoder.bytes(),
+                InterfaceValidationLimits::default().with_semantic_type_depth(1)
+            )
+            .is_ok()
+        );
 
         assert!(matches!(
-            decode(encoder.bytes(), InterfaceValidationLimits::default().with_semantic_type_depth(0)),
+            decode(
+                encoder.bytes(),
+                InterfaceValidationLimits::default().with_semantic_type_depth(0)
+            ),
             Err(InterfaceValidationError::ResourceLimitExceeded { limit: InterfaceLimit::SemanticTypeDepth, .. })
         ));
     }
@@ -466,7 +479,10 @@ mod tests {
 
             assert_eq!(
                 decode(&bytes, InterfaceValidationLimits::default()),
-                Err(crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::Dependency, tag)),
+                Err(crate::semantic::codec::invalid_discriminant(
+                    crate::InterfaceValidationField::Dependency,
+                    tag
+                )),
             );
         }
     }
@@ -476,7 +492,11 @@ mod tests {
 
         encode_value(&mut encoder, value);
 
-        encoder.bytes().chunks_exact(4).map(|word| u32::from_le_bytes(word.try_into().expect("a word"))).collect()
+        encoder
+            .bytes()
+            .chunks_exact(4)
+            .map(|word| u32::from_le_bytes(word.try_into().expect("a word")))
+            .collect()
     }
 
     /// Wire tags define the format, so each one is pinned here. Changing one needs a format revision.
@@ -496,17 +516,32 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(tags(roots), [1, 3, 4, 5, 6, 7, 8, 9, 10]);
-        assert_eq!(words(&DependencySubjectRoot::<InterfaceIds>::Parameter(SymbolOrdinal::new(4))), [2, 4]);
+
+        assert_eq!(
+            words(&DependencySubjectRoot::<InterfaceIds>::Parameter(SymbolOrdinal::new(4))),
+            [2, 4]
+        );
 
         let Requirement::SynchronousInputCleanup { subject: projected, .. } = &every_requirement()[1] else {
             unreachable!("the fixture's second requirement is an input cleanup")
         };
 
-        assert_eq!(tags(projected.projections().iter().map(words).collect()), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+        assert_eq!(
+            tags(projected.projections().iter().map(words).collect()),
+            [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        );
 
-        assert_eq!(tags(every_requirement().iter().take(10).map(words).collect()), [1, 2, 3, 4, 5, 6, 9, 9, 10, 10]);
+        assert_eq!(
+            tags(every_requirement().iter().take(10).map(words).collect()),
+            [1, 2, 3, 4, 5, 6, 9, 9, 10, 10]
+        );
+
         assert_eq!(words(&Requirement::variable(1, SymbolOrdinal::new(2))), [7, 1, 2]);
-        assert_eq!(words(&Requirement::direct(receiver.clone(), DependencyRequirementKind::StorageAlive))[0], 8);
+
+        assert_eq!(
+            words(&Requirement::direct(receiver.clone(), DependencyRequirementKind::StorageAlive))[0],
+            8
+        );
 
         assert_eq!(
             tags(
@@ -527,7 +562,11 @@ mod tests {
         );
 
         assert_eq!(words(&DependencyGuard::NullablePresent(receiver.clone()))[0], 1);
-        assert_eq!(words(&DependencyGuard::ActiveUnionVariant { subject: receiver, variant: symbol(0) })[0], 2);
+
+        assert_eq!(
+            words(&DependencyGuard::ActiveUnionVariant { subject: receiver, variant: symbol(0) })[0],
+            2
+        );
 
         assert_eq!(
             tags(
@@ -544,7 +583,10 @@ mod tests {
             [1, 2, 3, 4]
         );
 
-        assert_eq!(tags([BorrowKind::Shared, BorrowKind::Mutable].iter().map(words).collect()), [1, 2]);
+        assert_eq!(
+            tags([BorrowKind::Shared, BorrowKind::Mutable].iter().map(words).collect()),
+            [1, 2]
+        );
 
         assert_eq!(
             tags(
@@ -562,7 +604,15 @@ mod tests {
         );
 
         assert_eq!(
-            tags([StaticStorageDuration::Product, StaticStorageDuration::ExactThread].iter().map(words).collect()),
+            tags(
+                [
+                    StaticStorageDuration::Product,
+                    StaticStorageDuration::ExactThread
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
             [1, 2]
         );
 
@@ -619,23 +669,59 @@ mod tests {
             assert_eq!(decode_words(&words(&ty)), Ok(ty));
         }
 
-        assert_eq!(tags([Argument::Type(ty), Argument::Constant(term)].iter().map(words).collect()), [1, 2]);
-
         assert_eq!(
-            tags([CallableAbi::Bray, CallableAbi::C, CallableAbi::System].iter().map(words).collect()),
-            [1, 2, 3]
-        );
-
-        assert_eq!(tags([CallableConstness::Runtime, CallableConstness::Constant].iter().map(words).collect()), [1, 2]);
-        assert_eq!(tags([CallableTrust::Safe, CallableTrust::Trusted].iter().map(words).collect()), [1, 2]);
-
-        assert_eq!(
-            tags([CallablePosition::NamedOnly, CallablePosition::PositionalOrNamed].iter().map(words).collect()),
+            tags([Argument::Type(ty), Argument::Constant(term)].iter().map(words).collect()),
             [1, 2]
         );
 
         assert_eq!(
-            tags([CallableParameterMode::Immutable, CallableParameterMode::Mutable].iter().map(words).collect()),
+            tags(
+                [CallableAbi::Bray, CallableAbi::C, CallableAbi::System]
+                    .iter()
+                    .map(words)
+                    .collect()
+            ),
+            [1, 2, 3]
+        );
+
+        assert_eq!(
+            tags(
+                [CallableConstness::Runtime, CallableConstness::Constant]
+                    .iter()
+                    .map(words)
+                    .collect()
+            ),
+            [1, 2]
+        );
+
+        assert_eq!(
+            tags([CallableTrust::Safe, CallableTrust::Trusted].iter().map(words).collect()),
+            [1, 2]
+        );
+
+        assert_eq!(
+            tags(
+                [
+                    CallablePosition::NamedOnly,
+                    CallablePosition::PositionalOrNamed
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
+            [1, 2]
+        );
+
+        assert_eq!(
+            tags(
+                [
+                    CallableParameterMode::Immutable,
+                    CallableParameterMode::Mutable
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
             [1, 2]
         );
     }
@@ -695,7 +781,10 @@ mod tests {
             },
         ];
 
-        assert_eq!(tags(values.iter().map(words).collect()), [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16]);
+        assert_eq!(
+            tags(values.iter().map(words).collect()),
+            [2, 3, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16]
+        );
 
         for value in values {
             assert_eq!(decode_words(&words(&value)), Ok(value));
@@ -747,7 +836,12 @@ mod tests {
         }
 
         assert_eq!(
-            tags([TargetSizedIntegerType::Isize, TargetSizedIntegerType::Usize].iter().map(words).collect()),
+            tags(
+                [TargetSizedIntegerType::Isize, TargetSizedIntegerType::Usize]
+                    .iter()
+                    .map(words)
+                    .collect()
+            ),
             [1, 2]
         );
 
@@ -869,14 +963,21 @@ mod tests {
         let ordinal = SymbolOrdinal::new(5);
         let tags = |values: Vec<Vec<u32>>| values.iter().map(|words| words[0]).collect::<Vec<_>>();
 
-        assert_eq!(tags([ExecutionProperty::Pure, ExecutionProperty::Total].iter().map(words).collect()), [1, 2]);
+        assert_eq!(
+            tags([ExecutionProperty::Pure, ExecutionProperty::Total].iter().map(words).collect()),
+            [1, 2]
+        );
 
         assert_eq!(
             tags(
-                [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution,]
-                    .iter()
-                    .map(words)
-                    .collect()
+                [
+                    PredicateDomain::Value,
+                    PredicateDomain::Trusted,
+                    PredicateDomain::Execution,
+                ]
+                .iter()
+                .map(words)
+                .collect()
             ),
             [1, 2, 3]
         );
@@ -897,10 +998,13 @@ mod tests {
 
         assert_eq!(
             tags(
-                [Clause::Predicate(predicate), Clause::TraitSatisfaction { subject: ty, application },]
-                    .iter()
-                    .map(words)
-                    .collect()
+                [
+                    Clause::Predicate(predicate),
+                    Clause::TraitSatisfaction { subject: ty, application },
+                ]
+                .iter()
+                .map(words)
+                .collect()
             ),
             [1, 2]
         );
@@ -920,7 +1024,15 @@ mod tests {
         );
 
         assert_eq!(
-            tags([CurrentRunCancellation::NotEntered, CurrentRunCancellation::MayEnter,].iter().map(words).collect()),
+            tags(
+                [
+                    CurrentRunCancellation::NotEntered,
+                    CurrentRunCancellation::MayEnter,
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
             [1, 2]
         );
 
@@ -993,7 +1105,9 @@ mod tests {
         // No execution domains or evidence, then one clause of ordinal, kind, tag and predicate.
         assert_eq!(valid[..7], [0, 0, 1, 0, 1, 1, 4]);
 
-        let malformed = Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Dependency));
+        let malformed = Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::Dependency,
+        ));
 
         for (word, value) in [
             // A postcondition among the preconditions.
@@ -1085,7 +1199,15 @@ mod tests {
         );
 
         assert_eq!(
-            tags([DependencyFailureKind::Panic, DependencyFailureKind::Cancellation].iter().map(words).collect()),
+            tags(
+                [
+                    DependencyFailureKind::Panic,
+                    DependencyFailureKind::Cancellation
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
             [1, 2]
         );
 
@@ -1162,10 +1284,15 @@ mod tests {
 
         assert_eq!(
             tags(
-                [transfer.clone(), Owned::All([].into()), Owned::Choice([].into()), Owned::case(term, transfer),]
-                    .iter()
-                    .map(words)
-                    .collect()
+                [
+                    transfer.clone(),
+                    Owned::All([].into()),
+                    Owned::Choice([].into()),
+                    Owned::case(term, transfer),
+                ]
+                .iter()
+                .map(words)
+                .collect()
             ),
             [1, 2, 3, 4]
         );
@@ -1191,7 +1318,15 @@ mod tests {
         let kind = DependencyReferenceKind::Borrow;
 
         assert_eq!(
-            tags([DependencyReferenceKind::Borrow, DependencyReferenceKind::Address].iter().map(words).collect()),
+            tags(
+                [
+                    DependencyReferenceKind::Borrow,
+                    DependencyReferenceKind::Address
+                ]
+                .iter()
+                .map(words)
+                .collect()
+            ),
             [1, 2]
         );
 

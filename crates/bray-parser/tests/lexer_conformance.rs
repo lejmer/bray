@@ -26,7 +26,10 @@ fn source_unit_parser_preserves_lexer_output_and_reconstructs_sources() {
 
         assert_lexical_diagnostics_are_preserved(source_unit_result.diagnostics(), lex_result.diagnostics());
 
-        let source_unit_tokens = source_unit.tokens().filter(bray_syntax::SyntaxToken::is_present).collect::<Vec<_>>();
+        let source_unit_tokens = source_unit
+            .tokens()
+            .filter(bray_syntax::SyntaxToken::is_present)
+            .collect::<Vec<_>>();
 
         assert_eq!(source_unit_tokens, lex_result.tokens());
 
@@ -84,7 +87,12 @@ fn character_literals_reject_surrogate_code_points() {
 }
 
 fn assert_lexical_diagnostics_are_preserved(parse_diagnostics: &DiagnosticBag, lexical_diagnostics: &DiagnosticBag) {
-    assert!(parse_diagnostics.iter().take(lexical_diagnostics.len()).eq(lexical_diagnostics.iter()));
+    assert!(
+        parse_diagnostics
+            .iter()
+            .take(lexical_diagnostics.len())
+            .eq(lexical_diagnostics.iter())
+    );
 }
 
 fn conformance_sources() -> Vec<String> {

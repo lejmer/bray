@@ -43,7 +43,9 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::file_path("bray-package.json"))
-    .with_arg(DiagnosticArg::project_manifest_field(DiagnosticProjectManifestField::TargetPredicate))
+    .with_arg(DiagnosticArg::project_manifest_field(
+        DiagnosticProjectManifestField::TargetPredicate,
+    ))
     .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("target.unknown")));
 
     let mismatch = Diagnostic::new(
@@ -52,10 +54,16 @@ fn renderer_preserves_both_target_predicate_failure_shapes() {
         SeverityKind::Error,
     )
     .with_arg(DiagnosticArg::file_path("bray-package.json"))
-    .with_arg(DiagnosticArg::project_manifest_field(DiagnosticProjectManifestField::TargetPredicate))
+    .with_arg(DiagnosticArg::project_manifest_field(
+        DiagnosticProjectManifestField::TargetPredicate,
+    ))
     .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("target.pointer.BITS")))
-    .with_arg(DiagnosticArg::expected_target_predicate_value_kind(DiagnosticTargetPredicateValueKind::UnsignedInteger))
-    .with_arg(DiagnosticArg::actual_target_predicate_value_kind(DiagnosticTargetPredicateValueKind::String));
+    .with_arg(DiagnosticArg::expected_target_predicate_value_kind(
+        DiagnosticTargetPredicateValueKind::UnsignedInteger,
+    ))
+    .with_arg(DiagnosticArg::actual_target_predicate_value_kind(
+        DiagnosticTargetPredicateValueKind::String,
+    ));
 
     let renderer = DiagnosticRenderer::english();
 
@@ -187,7 +195,10 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             },
             "cannot read input 'schema.json': not found",
         ),
-        (Failure::DependencyCycle, "product, host-tool, and generated-source dependencies form a cycle"),
+        (
+            Failure::DependencyCycle,
+            "product, host-tool, and generated-source dependencies form a cycle",
+        ),
         (Failure::ExecutorUnavailable, "the host has not supplied a sandbox executor"),
         (
             Failure::ToolUnavailable {
@@ -196,20 +207,32 @@ fn generator_failures_identify_the_generator_and_preserve_each_specific_cause() 
             "the host has not supplied the exact tool artifact 'sample/tool/native'",
         ),
         (Failure::Cancelled, "generation was cancelled before publication"),
-        (Failure::SandboxUnavailable, "the executor cannot enforce the required filesystem and network isolation"),
+        (
+            Failure::SandboxUnavailable,
+            "the executor cannot enforce the required filesystem and network isolation",
+        ),
         (
             Failure::AccessDenied { resource: crate::test_support::snippet("network") },
             "the sandbox denied access to 'network'",
         ),
         (Failure::ExecutionFailed { code: Some(7) }, "the generator exited with code 7"),
-        (Failure::ExecutionFailed { code: None }, "the generator was terminated without an exit code"),
-        (Failure::ExecutorIo { kind: DiagnosticIoErrorKind::NotFound }, "the sandbox executor failed: not found"),
+        (
+            Failure::ExecutionFailed { code: None },
+            "the generator was terminated without an exit code",
+        ),
+        (
+            Failure::ExecutorIo { kind: DiagnosticIoErrorKind::NotFound },
+            "the sandbox executor failed: not found",
+        ),
     ] {
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectGeneratorFailed, SeverityKind::Error)
-                .with_arg(DiagnosticArg::file_path("bray-package.json"))
-                .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("sample/bindings")))
-                .with_arg(DiagnosticArg::project_generator_failure(failure));
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectGeneratorFailed,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::file_path("bray-package.json"))
+        .with_arg(DiagnosticArg::referenced_name(crate::test_support::name("sample/bindings")))
+        .with_arg(DiagnosticArg::project_generator_failure(failure));
 
         assert_eq!(
             DiagnosticRenderer::english().render(&diagnostic).message(),

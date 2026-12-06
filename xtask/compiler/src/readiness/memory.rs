@@ -79,13 +79,17 @@ struct SourceAnchor {
 pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let fixture: CoverageFixture = workspace.read_fixture("memory-operations.json")?;
 
-    let expected =
-        ImplementationHook::MEMORY_OPERATIONS.iter().map(|hook| format!("{hook:?}")).collect::<BTreeSet<_>>();
+    let expected = ImplementationHook::MEMORY_OPERATIONS
+        .iter()
+        .map(|hook| format!("{hook:?}"))
+        .collect::<BTreeSet<_>>();
 
     let actual = fixture.operations.iter().map(|row| row.name.clone()).collect::<BTreeSet<_>>();
 
     if actual != expected {
-        return Err(format!("memory operation coverage drifted: expected {expected:?}, found {actual:?}"));
+        return Err(format!(
+            "memory operation coverage drifted: expected {expected:?}, found {actual:?}"
+        ));
     }
 
     if fixture.operations.len() != actual.len() {
@@ -109,7 +113,10 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 
     for contract in &fixture.contracts {
         if !is_fixture_anchor(&contract.test) || !tests.contains(contract.test.as_str()) {
-            return Err(format!("missing executable memory operation test for {}: {}", contract.name, contract.test));
+            return Err(format!(
+                "missing executable memory operation test for {}: {}",
+                contract.name, contract.test
+            ));
         }
     }
 
@@ -216,6 +223,9 @@ fn require_source_anchor(
     if contents.contains(&anchor.symbol) {
         Ok(())
     } else {
-        Err(format!("missing {phase} implementation for {operation}: {} in {}", anchor.symbol, anchor.path))
+        Err(format!(
+            "missing {phase} implementation for {operation}: {} in {}",
+            anchor.symbol, anchor.path
+        ))
     }
 }

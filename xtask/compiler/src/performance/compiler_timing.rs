@@ -107,7 +107,9 @@ pub(in crate::performance) fn bray(
     let profile: bray_compilation::CompilationProfileReport = serde_json::from_slice(&profile_bytes)
         .map_err(|error| format!("could not decode compiler profile: {error}"))?;
 
-    profile.validate().map_err(|error| format!("compiler profile is invalid: {error:?}"))?;
+    profile
+        .validate()
+        .map_err(|error| format!("compiler profile is invalid: {error:?}"))?;
 
     let elapsed_nanoseconds = profile.elapsed_nanoseconds;
 
@@ -208,14 +210,23 @@ struct LlvmTraceEvent {
 fn llvm_trace_nanoseconds(path: &Path, event_name: &str) -> Result<u64, String> {
     let trace = read_llvm_trace(path)?;
 
-    let durations =
-        trace.events.iter().filter(|event| event.name == event_name).filter_map(|event| event.dur).collect::<Vec<_>>();
+    let durations = trace
+        .events
+        .iter()
+        .filter(|event| event.name == event_name)
+        .filter_map(|event| event.dur)
+        .collect::<Vec<_>>();
 
     let [microseconds] = durations.as_slice() else {
-        return Err(format!("LLVM timing trace {} must contain one {event_name} event", path.display()));
+        return Err(format!(
+            "LLVM timing trace {} must contain one {event_name} event",
+            path.display()
+        ));
     };
 
-    microseconds.checked_mul(1_000).ok_or_else(|| format!("LLVM timing trace {} exceeds its bound", path.display()))
+    microseconds
+        .checked_mul(1_000)
+        .ok_or_else(|| format!("LLVM timing trace {} exceeds its bound", path.display()))
 }
 
 fn llvm_linker_trace_nanoseconds(path: &Path) -> Result<u64, String> {
@@ -234,10 +245,15 @@ fn llvm_linker_trace_nanoseconds(path: &Path) -> Result<u64, String> {
         .collect::<Vec<_>>();
 
     let [microseconds] = durations.as_slice() else {
-        return Err(format!("LLVM timing trace {} must contain one total link event", path.display()));
+        return Err(format!(
+            "LLVM timing trace {} must contain one total link event",
+            path.display()
+        ));
     };
 
-    microseconds.checked_mul(1_000).ok_or_else(|| format!("LLVM timing trace {} exceeds its bound", path.display()))
+    microseconds
+        .checked_mul(1_000)
+        .ok_or_else(|| format!("LLVM timing trace {} exceeds its bound", path.display()))
 }
 
 fn read_llvm_trace(path: &Path) -> Result<LlvmTrace, String> {

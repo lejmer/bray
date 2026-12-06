@@ -74,8 +74,10 @@ pub(crate) struct ExecutionFlowDomain<'a, 'view, C: CheckerRequestContext + ?Siz
     pub(in crate::analysis::guarantee) dependencies: &'a bray_bound_tree::CheckedDependencyContracts,
     pub(in crate::analysis::guarantee) has_restricted_operations: bool,
     pub(in crate::analysis::guarantee) certify_predicate: bool,
-    pub(in crate::analysis::guarantee) sequence_length:
-        Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
+    pub(in crate::analysis::guarantee) sequence_length: Option<(
+        bray_symbols::CallableInstanceData,
+        crate::execution_guarantees::ExecutionCallResult,
+    )>,
     pub(super) observed_types: &'a Arc<BTreeMap<crate::ExecutionPlace, Option<bray_symbols::TypeId>>>,
     pub(in crate::analysis::guarantee) value_types: &'a Arc<crate::execution_guarantees::ValueTypes>,
     pub(super) absent_at_entry: &'a Arc<BTreeSet<crate::ExecutionPlace>>,
@@ -117,7 +119,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         path: &bray_bound_tree::StoragePath,
     ) -> Option<crate::ExecutionPlace> {
-        if let Some(place) = self.storage_places.lock().expect("storage place cache lock is not poisoned").get(path) {
+        if let Some(place) = self
+            .storage_places
+            .lock()
+            .expect("storage place cache lock is not poisoned")
+            .get(path)
+        {
             return place.clone();
         }
 
@@ -159,7 +166,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        let flow = self.checked_body.expect("failure replay retains the checked transition").storage_flow();
+        let flow = self
+            .checked_body
+            .expect("failure replay retains the checked transition")
+            .storage_flow();
 
         for (row, invalidation) in flow.invocation_failure_mutations(occurrence, kind, edge.id()) {
             let mutation =
@@ -225,7 +235,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let rows = if deferred.is_some() || !reachable {
             Some(&[][..])
         } else {
-            self.dependencies.calls().get(&occurrence).and_then(|call| call.reports().failures())
+            self.dependencies
+                .calls()
+                .get(&occurrence)
+                .and_then(|call| call.reports().failures())
         };
 
         let entry = state.admitted_call(occurrence);
@@ -237,8 +250,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         });
 
         let frames = deferred.into_iter().flatten().filter_map(move |row| {
-            (row.covers(kind) && row.guard.as_ref().is_none_or(|guard| state.ordinary_proof().can_assume(guard, true)))
-                .then_some(Some(row.index))
+            (row.covers(kind)
+                && row
+                    .guard
+                    .as_ref()
+                    .is_none_or(|guard| state.ordinary_proof().can_assume(guard, true)))
+            .then_some(Some(row.index))
         });
 
         let admitted = calls.chain(frames);
@@ -324,7 +341,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .is_none_or(|frame| self.deferred_normal_completion(&state.assumptions, frame, &result));
         }
 
-        self.dependencies.calls().get(&invocation).is_none_or(|contract| contract.normal_completion())
+        self.dependencies
+            .calls()
+            .get(&invocation)
+            .is_none_or(|contract| contract.normal_completion())
     }
 
     pub(super) fn deferred_normal_completion(
@@ -472,9 +492,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             {
                 // A prospective Boolean has no owner or initialized storage.
                 // This outcome is its first actual value, published by Result Completion.
-                state
-                    .pending_results
-                    .insert(expression, ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)));
+                state.pending_results.insert(
+                    expression,
+                    ExecutionCondition::new(crate::ExecutionConditionKind::Boolean(value)),
+                );
             }
         }
 
@@ -493,7 +514,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 self.propagate_result(state, expression);
             }
 
-            if matches!(outcome, AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_)) {
+            if matches!(
+                outcome,
+                AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_)
+            ) {
                 self.consume_value_slots(
                     state,
                     expression.into(),
@@ -539,7 +563,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         for place in self.observed_types.keys() {
             if place.is_callable_input()
                 || place.reference().is_some_and(|reference| {
-                    self.request.trusted_contracts().is_some_and(|contracts| contracts.inputs.contains(&reference))
+                    self.request
+                        .trusted_contracts()
+                        .is_some_and(|contracts| contracts.inputs.contains(&reference))
                 })
             {
                 // Entry places and their immutable snapshots retain the shared field path.
@@ -589,7 +615,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let contracts = self.request.trusted_contracts();
 
         for condition in self.assumptions.iter().chain(
-            contracts.into_iter().flat_map(|contracts| contracts.requirements.iter().chain(&contracts.preconditions)),
+            contracts
+                .into_iter()
+                .flat_map(|contracts| contracts.requirements.iter().chain(&contracts.preconditions)),
         ) {
             for place in condition.inputs().into_iter().filter_map(crate::ValueName::initial_place) {
                 state.current.observe_input(&place);
@@ -687,8 +715,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     state.current.observe_input(&place);
 
-                    let carrier =
-                        place.value_in(&state.current).expect("a checked entry witness names an observed carrier");
+                    let carrier = place
+                        .value_in(&state.current)
+                        .expect("a checked entry witness names an observed carrier");
 
                     state.carry_guarantee(carrier, witness.clone());
                 }
@@ -789,7 +818,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         for address in addresses.keys() {
-            state.witnesses.entry(address.clone()).or_default().carry(requirement, false, &addresses);
+            state
+                .witnesses
+                .entry(address.clone())
+                .or_default()
+                .carry(requirement, false, &addresses);
         }
     }
 }

@@ -135,8 +135,9 @@ pub(super) fn encode_with_native_variants(
         .map(|(index, entry)| {
             let kind = entry.kind.expect("compiler-produced implementation has known payload kinds");
 
-            let decoded =
-                original.payload(index, entry).map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
+            let decoded = original
+                .payload(index, entry)
+                .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
 
             Ok(EncodedImplementationPayload::new(
                 entry.owner,
@@ -188,10 +189,13 @@ fn encode_payloads(
 ) -> Result<Arc<[u8]>, PackageImplementationArtifactBuildError> {
     payloads.sort_by_key(EncodedImplementationPayload::directory_key);
 
-    if payloads.windows(2).any(|pair| pair[0].directory_key() == pair[1].directory_key()) {
-        return Err(PackageImplementationArtifactBuildError::InvalidArtifact(crate::implementation::invalid_value(
-            crate::InterfaceValidationField::Value,
-        )));
+    if payloads
+        .windows(2)
+        .any(|pair| pair[0].directory_key() == pair[1].directory_key())
+    {
+        return Err(PackageImplementationArtifactBuildError::InvalidArtifact(
+            crate::implementation::invalid_value(crate::InterfaceValidationField::Value),
+        ));
     }
 
     let payloads = payloads
@@ -200,7 +204,9 @@ fn encode_payloads(
         .collect::<Result<Vec<_>, _>>()
         .map_err(PackageImplementationArtifactBuildError::InvalidArtifact)?;
 
-    let payload_length = payloads.iter().try_fold(0_usize, |total, payload| total.checked_add(payload.encoded.len()));
+    let payload_length = payloads
+        .iter()
+        .try_fold(0_usize, |total, payload| total.checked_add(payload.encoded.len()));
 
     let directory_length = payloads.len().checked_mul(DIRECTORY_ENTRY_LENGTH).ok_or(
         PackageImplementationArtifactBuildError::InvalidArtifact(numeric_overflow(
@@ -210,15 +216,15 @@ fn encode_payloads(
         )),
     )?;
 
-    let directory_offset = HEADER_LENGTH
-        .checked_add(payload_length.ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
-            HEADER_LENGTH as u64,
-            u64::MAX,
-        )))?)
-        .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
-            HEADER_LENGTH as u64,
-            u64::MAX,
-        )))?;
+    let directory_offset =
+        HEADER_LENGTH
+            .checked_add(payload_length.ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(
+                range_overflow(HEADER_LENGTH as u64, u64::MAX),
+            ))?)
+            .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
+                HEADER_LENGTH as u64,
+                u64::MAX,
+            )))?;
 
     let file_length = directory_offset.checked_add(directory_length).ok_or(
         PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
@@ -386,9 +392,12 @@ impl StoredImplementationPayload {
         offset: usize,
     ) -> Result<ImplementationDirectoryEntry, PackageImplementationArtifactBuildError> {
         let end =
-            offset.checked_add(self.encoded.len()).ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(
-                range_overflow(offset as u64, self.encoded.len() as u64),
-            ))?;
+            offset
+                .checked_add(self.encoded.len())
+                .ok_or(PackageImplementationArtifactBuildError::InvalidArtifact(range_overflow(
+                    offset as u64,
+                    self.encoded.len() as u64,
+                )))?;
 
         let mut entry = ImplementationDirectoryEntry {
             index,

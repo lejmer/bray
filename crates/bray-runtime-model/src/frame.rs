@@ -432,7 +432,10 @@ mod tests {
         let dependencies = state.dependencies().as_ptr();
 
         let updated = state.with_execution_requirements(
-            [ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute],
+            [
+                ExecutionLaneRequirement::Blocking,
+                ExecutionLaneRequirement::Compute,
+            ],
             ProtectedFrameAffinity::OriginThread,
         );
 
@@ -443,7 +446,10 @@ mod tests {
 
         assert_eq!(
             updated.lane_requirements(),
-            [ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute]
+            [
+                ExecutionLaneRequirement::Blocking,
+                ExecutionLaneRequirement::Compute
+            ]
         );
 
         let empty = ProtectedFrameStateDescriptor::new(
@@ -546,7 +552,10 @@ mod tests {
 
         assert_eq!(ProtectedFrameOperation::Resume.as_str(), "resume");
 
-        assert_eq!(operations.symbol(ProtectedFrameOperation::Resume).as_str(), "__bray_test_resume");
+        assert_eq!(
+            operations.symbol(ProtectedFrameOperation::Resume).as_str(),
+            "__bray_test_resume"
+        );
 
         assert_eq!(
             operations.symbol(ProtectedFrameOperation::LifecycleResolution).as_str(),

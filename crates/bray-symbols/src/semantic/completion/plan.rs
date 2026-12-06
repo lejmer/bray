@@ -136,16 +136,18 @@ fn completion_query_is_applicable(graph: &SymbolGraph, symbol: AnySymbolId, kind
         (
             SymbolQueryKind::StructFieldDefault | SymbolQueryKind::UnevaluatedDefaultTemplate,
             AnySymbolId::StructField(id),
-        ) => graph.struct_field(id).is_some_and(|field| field.default_presence() != RuntimeDefaultPresence::Absent),
+        ) => graph
+            .struct_field(id)
+            .is_some_and(|field| field.default_presence() != RuntimeDefaultPresence::Absent),
         (
             SymbolQueryKind::UnionPayloadFieldDefault | SymbolQueryKind::UnevaluatedDefaultTemplate,
             AnySymbolId::UnionPayloadField(id),
         ) => graph
             .union_payload_field(id)
             .is_some_and(|field| field.default_presence() != RuntimeDefaultPresence::Absent),
-        (SymbolQueryKind::PredicateDefinition, AnySymbolId::Predicate(id)) => {
-            graph.predicate(id).is_some_and(|predicate| predicate.origin() != crate::SymbolOrigin::CompilerProvided)
-        }
+        (SymbolQueryKind::PredicateDefinition, AnySymbolId::Predicate(id)) => graph
+            .predicate(id)
+            .is_some_and(|predicate| predicate.origin() != crate::SymbolOrigin::CompilerProvided),
         _ => true,
     }
 }
@@ -258,10 +260,16 @@ mod tests {
         let plan = completion_plan(&graph, package);
 
         assert!(
-            plan.units().iter().any(|unit| matches!(unit.symbol(), AnySymbolId::CallableParameterDefaultProvider(_)))
+            plan.units()
+                .iter()
+                .any(|unit| matches!(unit.symbol(), AnySymbolId::CallableParameterDefaultProvider(_)))
         );
 
-        assert!(plan.requests().iter().any(|request| request.kind() == SymbolQueryKind::UnevaluatedDefaultTemplate));
+        assert!(
+            plan.requests()
+                .iter()
+                .any(|request| request.kind() == SymbolQueryKind::UnevaluatedDefaultTemplate)
+        );
     }
 
     #[test]
@@ -287,7 +295,10 @@ mod tests {
     fn referenced_semantic_recursion_does_not_expand_owned_completion() {
         let graph = graph(&["module app; func recurse() { recurse() }"]);
 
-        let Some(function) = graph.functions().iter().find(|function| function.origin() == crate::SymbolOrigin::Source)
+        let Some(function) = graph
+            .functions()
+            .iter()
+            .find(|function| function.origin() == crate::SymbolOrigin::Source)
         else {
             panic!("test source should declare one source function");
         };

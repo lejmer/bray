@@ -131,7 +131,9 @@ impl CheckedDependencyContracts {
             &mut contract_ids,
             |expression| {
                 expression.node().unit() == unit.unit()
-                    && expression.expression().is_some_and(|expression| unit.view().expression(expression).is_some())
+                    && expression
+                        .expression()
+                        .is_some_and(|expression| unit.view().expression(expression).is_some())
             },
             DependencyContractsBuildError::InvalidExpression,
         )?;
@@ -143,7 +145,9 @@ impl CheckedDependencyContracts {
             &mut contract_ids,
             |expression| {
                 expression.node().unit() == unit.unit()
-                    && expression.expression().is_some_and(|expression| unit.view().expression(expression).is_some())
+                    && expression
+                        .expression()
+                        .is_some_and(|expression| unit.view().expression(expression).is_some())
             },
             DependencyContractsBuildError::InvalidExpression,
         )?;
@@ -264,7 +268,9 @@ impl CheckedDependencyContracts {
             return None;
         }
 
-        usize::try_from(id.contract_slot()).ok().and_then(|index| self.contracts.get(index))
+        usize::try_from(id.contract_slot())
+            .ok()
+            .and_then(|index| self.contracts.get(index))
     }
 
     /// Returns the contract carried by one source or implicit invocation occurrence.
@@ -435,13 +441,15 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("unit-local dependency table must build: {error:?}"));
 
-        let expression_contract =
-            table.expression(expression).unwrap_or_else(|| panic!("expression contract must exist"));
+        let expression_contract = table
+            .expression(expression)
+            .unwrap_or_else(|| panic!("expression contract must exist"));
 
         assert_eq!(table.access(access), Some(expression_contract));
 
-        let deferred_contract =
-            table.deferred_expression(expression).unwrap_or_else(|| panic!("deferred expression contract must exist"));
+        let deferred_contract = table
+            .deferred_expression(expression)
+            .unwrap_or_else(|| panic!("deferred expression contract must exist"));
 
         assert_eq!(
             table.contract(expression_contract).map(BoundDependencyContract::requirements),
@@ -476,7 +484,10 @@ mod tests {
             CheckedDependencyContracts::try_new(
                 &bound,
                 &storage,
-                [(BoundExpressionId::from_slot(BoundUnitId::new(4), 0).into(), BoundDependencyContract::new([]),)],
+                [(
+                    BoundExpressionId::from_slot(BoundUnitId::new(4), 0).into(),
+                    BoundDependencyContract::new([]),
+                )],
                 [],
                 [(StorageAccessId::from_slot(unit, 0), BoundDependencyContract::new([]),)],
                 [],
@@ -553,9 +564,9 @@ mod tests {
                 .with_deferred_result(deferred_result.clone());
 
         let relation = bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(0),
-            ))),
+            Some(bray_symbols::DependencySubject::root(
+                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
+            )),
             bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result),
             bray_symbols::DependencyReferenceKind::Borrow,
         );
@@ -597,15 +608,19 @@ mod tests {
             table().try_with_calls(
                 [(
                     expression.into(),
-                    phases.clone().with_retained_inputs(Some(std::collections::BTreeSet::from([missing.into()])))
+                    phases
+                        .clone()
+                        .with_retained_inputs(Some(std::collections::BTreeSet::from([missing.into()])))
                 )]
                 .into()
             ),
             Err(DependencyContractsBuildError::InvalidExpression)
         );
 
-        for occurrence in [BoundExpressionId::from_slot(BoundUnitId::new(6), 0), BoundExpressionId::from_slot(unit, 1)]
-        {
+        for occurrence in [
+            BoundExpressionId::from_slot(BoundUnitId::new(6), 0),
+            BoundExpressionId::from_slot(unit, 1),
+        ] {
             assert_eq!(
                 table().try_with_calls([(occurrence.into(), phases.clone())].into()),
                 Err(DependencyContractsBuildError::InvalidExpression),
@@ -631,7 +646,10 @@ mod tests {
 
     fn expression_unit_with_storage(unit: BoundUnitId) -> (BoundUnit, BoundExpressionId, StoragePlan, StorageAccessId) {
         let (bound, expressions) = crate::test_support::expression_unit(unit, |tree, _| {
-            vec![crate::test_support::push_expression(tree, crate::test_support::error_expression())]
+            vec![crate::test_support::push_expression(
+                tree,
+                crate::test_support::error_expression(),
+            )]
         });
 
         let [expression] = expressions.as_slice() else {

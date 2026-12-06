@@ -82,7 +82,10 @@ mod tests {
         assert_eq!(declaration.identifier_token().kind(), SyntaxKind::IdentifierToken);
 
         assert_eq!(
-            declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body")).full_text(),
+            declaration
+                .struct_body()
+                .unwrap_or_else(|| panic!("test struct must have a body"))
+                .full_text(),
             "{}"
         );
     }

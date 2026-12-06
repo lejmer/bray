@@ -12,7 +12,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         path.access_id(self.storage)
             .and_then(|access| self.storage.access(access))
             .map(|access| access.reached_type())
-            .or_else(|| path.projections.is_empty().then(|| self.storage.storage_type(path.root)).flatten())
+            .or_else(|| {
+                path.projections
+                    .is_empty()
+                    .then(|| self.storage.storage_type(path.root))
+                    .flatten()
+            })
     }
 
     /// The established typed slot and whether a language loan is used to reach it.
@@ -97,7 +102,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let owner = ExecutionPlace::pointee(self.storage, &enclosing.target, enclosing.pointee?);
             let path = &target.projections()[enclosing.target.projections().len()..];
 
-            state.current.live_value(&owner.project(path)?).map(|value| self.typed_pointee_value(value, ty, false))
+            state
+                .current
+                .live_value(&owner.project(path)?)
+                .map(|value| self.typed_pointee_value(value, ty, false))
         })
     }
 
@@ -132,9 +140,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let ty = observation.pointee.expect("a completed reference retains its checked pointee type");
+            let ty = observation
+                .pointee
+                .expect("a completed reference retains its checked pointee type");
+
             let projections = &place.projections[output.projections.len()..];
-            let reference = projections.iter().fold(result.clone(), |value, projection| value.project(*projection));
+
+            let reference = projections
+                .iter()
+                .fold(result.clone(), |value, projection| value.project(*projection));
 
             let enclosing = reference
                 .inline_captured_storage()
@@ -196,7 +210,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             bray_bound_tree::StorageOrigin::Static { .. } => true,
             bray_bound_tree::StorageOrigin::Storage(path)
             | bray_bound_tree::StorageOrigin::Entry { reference: path, .. } => {
-                matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_)))
+                matches!(
+                    self.storage.identity(path.root),
+                    Some(bray_bound_tree::StorageIdentity::Static(_))
+                )
             }
             _ => false,
         };

@@ -73,8 +73,11 @@ impl LifecycleCallable {
 
     /// Replaces the signature cancellation with the checked behavior of the lifecycle body.
     pub fn with_checked_cancellation(mut self, cancellation: bray_symbols::CurrentRunCancellation) -> Self {
-        self.phase_behaviors =
-            Arc::new((*self.phase_behaviors).clone().with_invocation_current_run_cancellation(cancellation));
+        self.phase_behaviors = Arc::new(
+            (*self.phase_behaviors)
+                .clone()
+                .with_invocation_current_run_cancellation(cancellation),
+        );
 
         self
     }

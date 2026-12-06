@@ -320,7 +320,10 @@ mod tests {
             std::thread::yield_now();
         }
 
-        assert_eq!(AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed), AWAITED_BLOCKING_CHILD_COUNT);
+        assert_eq!(
+            AWAITED_BLOCKING_COMPLETIONS.load(Ordering::Relaxed),
+            AWAITED_BLOCKING_CHILD_COUNT
+        );
 
         assert_eq!(crate::event::NativeCallback::task_count(), 1);
 
@@ -464,7 +467,11 @@ mod tests {
 
             assert!(output.status.success(), "incident fixture failed: {stderr}");
 
-            assert_eq!(stderr.matches(&format!(" frame={} state=1", "07".repeat(32))).count(), 1, "{stderr}");
+            assert_eq!(
+                stderr.matches(&format!(" frame={} state=1", "07".repeat(32))).count(),
+                1,
+                "{stderr}"
+            );
 
             return;
         }
@@ -581,7 +588,10 @@ mod tests {
 
         assert_eq!(bray_runtime_main_thread_lane_drive(), NativeRuntimeStatus::SUCCESS);
 
-        assert_eq!(super::bray_runtime_root_cancellation_request(root), NativeRuntimeStatus::SUCCESS);
+        assert_eq!(
+            super::bray_runtime_root_cancellation_request(root),
+            NativeRuntimeStatus::SUCCESS
+        );
 
         let outcome = bray_runtime_root_terminal_observation(root);
 
@@ -751,7 +761,10 @@ mod tests {
             let root = start.root().expect("frame bridge root must transfer");
 
             if phase == 1 {
-                assert_eq!(super::bray_runtime_root_cancellation_request(root), NativeRuntimeStatus::SUCCESS);
+                assert_eq!(
+                    super::bray_runtime_root_cancellation_request(root),
+                    NativeRuntimeStatus::SUCCESS
+                );
             }
 
             let mut outcome = bray_runtime_root_terminal_observation(root);
@@ -823,7 +836,10 @@ mod tests {
             Ordering::Relaxed,
         );
 
-        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::RUNTIME_FAILURE);
+        assert_eq!(
+            bray_runtime_root_terminal_observation(root).state(),
+            NativeRunState::RUNTIME_FAILURE
+        );
 
         assert_eq!(FAILURE_RESUMES.load(Ordering::Relaxed), 2);
         assert_eq!(FAILURE_BROADCASTS.load(Ordering::Relaxed), 1);
@@ -906,7 +922,9 @@ mod tests {
         extern "C" fn state(_: usize, _: u32, _: u32, _: usize) -> NativeFrameState {
             QUERIES.set(QUERIES.get() + 1);
 
-            let task = bray_runtime_task_allocation().task().expect("reentrant Source admission succeeds");
+            let task = bray_runtime_task_allocation()
+                .task()
+                .expect("reentrant Source admission succeeds");
 
             let locked = !bray_runtime_task_destruction(task).is_success();
 
@@ -949,7 +967,9 @@ mod tests {
         static RELEASED: AtomicUsize = AtomicUsize::new(0);
 
         extern "C" fn release(_: usize, _: usize, outcome: &mut NativeRunOutcome) {
-            let task = bray_runtime_task_allocation().task().expect("report release can reenter Source admission");
+            let task = bray_runtime_task_allocation()
+                .task()
+                .expect("report release can reenter Source admission");
 
             assert!(bray_runtime_task_destruction(task).is_success());
             RELEASED.fetch_add(1, Ordering::Relaxed);
@@ -1193,7 +1213,9 @@ mod tests {
 
         let failure = crate::outgoing::tests::reject_admission();
 
-        let task = bray_runtime_task_allocation().task().expect("task registration has no unused outgoing reservation");
+        let task = bray_runtime_task_allocation()
+            .task()
+            .expect("task registration has no unused outgoing reservation");
 
         assert_eq!(DESTROYED.load(Ordering::Relaxed), 0);
         drop(failure);
@@ -1227,11 +1249,16 @@ mod tests {
 
         assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-        let task = bray_runtime_task_allocation().task().expect("native task storage must allocate");
+        let task = bray_runtime_task_allocation()
+            .task()
+            .expect("native task storage must allocate");
 
         assert!(
-            start_test_task(task, protected_frame(8, resume_runtime_failure, ignore_completion_move, ignore_action))
-                .is_success()
+            start_test_task(
+                task,
+                protected_frame(8, resume_runtime_failure, ignore_completion_move, ignore_action)
+            )
+            .is_success()
         );
 
         // The drive reports its dispatched turn. The task's terminal record owns the failure.
@@ -1256,7 +1283,9 @@ mod tests {
         if std::env::var_os(CHILD).is_some() {
             assert!(bray_runtime_main_thread_lane_startup(NativeRuntimeConfiguration::new(1, 1)).is_success());
 
-            let task = bray_runtime_task_allocation().task().expect("native task storage must allocate");
+            let task = bray_runtime_task_allocation()
+                .task()
+                .expect("native task storage must allocate");
 
             assert!(
                 start_test_task(
@@ -1353,7 +1382,9 @@ mod tests {
     #[test]
     fn foreign_callback_boundary_reuses_an_attached_runtime_thread() {
         extern "C-unwind" fn observe_attachment(expected: usize, outcome: &mut NativeRunOutcome) {
-            let identity = crate::bootstrap::current_runtime_thread().expect("the callback has an attachment").id();
+            let identity = crate::bootstrap::current_runtime_thread()
+                .expect("the callback has an attachment")
+                .id();
 
             assert_eq!(usize::try_from(identity.raw()), Ok(expected));
             *outcome = NativeRunOutcome::new(NativeRunState::COMPLETED, expected);
@@ -1371,7 +1402,12 @@ mod tests {
 
         assert_eq!(outcome.state(), NativeRunState::COMPLETED);
         assert_eq!(outcome.payload(), payload);
-        assert_eq!(crate::bootstrap::current_runtime_thread().map(|thread| thread.id()), Some(identity));
+
+        assert_eq!(
+            crate::bootstrap::current_runtime_thread().map(|thread| thread.id()),
+            Some(identity)
+        );
+
         assert_eq!(thread.finish(), 0);
     }
 
@@ -1598,7 +1634,10 @@ mod tests {
 
         let root = start.root().unwrap_or_else(|| panic!("parent frame must transfer"));
 
-        assert_eq!(bray_runtime_root_terminal_observation(root).state(), NativeRunState::RUNTIME_FAILURE);
+        assert_eq!(
+            bray_runtime_root_terminal_observation(root).state(),
+            NativeRunState::RUNTIME_FAILURE
+        );
 
         assert_eq!(REJECTED_CHILD_MOVES.load(Ordering::Relaxed), 1);
         assert_eq!(REJECTED_CHILD_DESTRUCTIONS.load(Ordering::Relaxed), 1);
@@ -1713,9 +1752,13 @@ mod tests {
         let root_allocation = bray_runtime_task_allocation();
         let competitor_allocation = bray_runtime_task_allocation();
 
-        let root = root_allocation.task().unwrap_or_else(|| panic!("deep-await root must allocate"));
+        let root = root_allocation
+            .task()
+            .unwrap_or_else(|| panic!("deep-await root must allocate"));
 
-        let competitor = competitor_allocation.task().unwrap_or_else(|| panic!("competitor must allocate"));
+        let competitor = competitor_allocation
+            .task()
+            .unwrap_or_else(|| panic!("competitor must allocate"));
 
         assert_eq!(
             start_test_task(root, composed_frame(1, resume_deep_await, record_deep_completion)),
@@ -2159,7 +2202,13 @@ mod tests {
     }
 
     extern "C" fn move_blocking_child(_: usize) -> NativeInactiveFrame {
-        protected_frame_with_state(8, movable_blocking_frame_state, resume_frame, ignore_completion_move, ignore_action)
+        protected_frame_with_state(
+            8,
+            movable_blocking_frame_state,
+            resume_frame,
+            ignore_completion_move,
+            ignore_action,
+        )
     }
 
     extern "C" fn move_combined_child(_: usize) -> NativeInactiveFrame {

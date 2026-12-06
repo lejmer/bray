@@ -55,10 +55,22 @@ mod tests {
     fn storage_failures_map_to_exact_structured_diagnostics() {
         let cases = [
             (StorageOperationStatus::Moved, DiagnosticKind::CheckingUseOfMovedStorage),
-            (StorageOperationStatus::ConflictingBorrow, DiagnosticKind::CheckingConflictingBorrow),
-            (StorageOperationStatus::MissingMutationAuthority, DiagnosticKind::CheckingMissingMutationAuthority),
-            (StorageOperationStatus::MissingOwnership, DiagnosticKind::CheckingMissingStorageOwnership),
-            (StorageOperationStatus::InactiveUnionPayload, DiagnosticKind::CheckingInactiveUnionPayload),
+            (
+                StorageOperationStatus::ConflictingBorrow,
+                DiagnosticKind::CheckingConflictingBorrow,
+            ),
+            (
+                StorageOperationStatus::MissingMutationAuthority,
+                DiagnosticKind::CheckingMissingMutationAuthority,
+            ),
+            (
+                StorageOperationStatus::MissingOwnership,
+                DiagnosticKind::CheckingMissingStorageOwnership,
+            ),
+            (
+                StorageOperationStatus::InactiveUnionPayload,
+                DiagnosticKind::CheckingInactiveUnionPayload,
+            ),
         ];
 
         for (status, expected) in cases {

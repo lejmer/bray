@@ -276,7 +276,10 @@ define_catalog_enum! {
 impl ImplementationHook {
     /// Whether this hook implements the recognized numeric truncation contract.
     pub const fn is_numeric_policy(self) -> bool {
-        matches!(self, Self::NumericTruncate | Self::NumericTruncationSupported | Self::NumericTruncationDomain)
+        matches!(
+            self,
+            Self::NumericTruncate | Self::NumericTruncationSupported | Self::NumericTruncationDomain
+        )
     }
 
     /// Fixed operations that observe supplied values deterministically and always complete.
@@ -337,7 +340,10 @@ impl ImplementationHook {
 
     /// Whether this predicate describes the current runtime execution lane.
     pub const fn is_execution_requirement(self) -> bool {
-        matches!(self, Self::BlockingExecution | Self::ComputeExecution | Self::MainThreadExecution)
+        matches!(
+            self,
+            Self::BlockingExecution | Self::ComputeExecution | Self::MainThreadExecution
+        )
     }
 
     /// Compiler-provided raw-memory and layout operations.

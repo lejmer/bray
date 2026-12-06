@@ -17,8 +17,11 @@ const IMPLEMENTATION_AFTER_SUBJECT_BOUNDARY_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const IMPLEMENTATION_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum BorrowPrefixPolicy {
@@ -303,7 +306,10 @@ mod tests {
             panic!("expected one block module declaration: {modules:?}");
         };
 
-        let declarations = module.module_body().unnamed_trait_implementation_declarations().collect::<Vec<_>>();
+        let declarations = module
+            .module_body()
+            .unnamed_trait_implementation_declarations()
+            .collect::<Vec<_>>();
 
         let [declaration] = declarations.as_slice() else {
             panic!("expected one unnamed trait implementation declaration: {declarations:?}");
@@ -453,7 +459,10 @@ mod tests {
 
         let inherent_constants = inherent.implementation_body().constant_declarations().collect::<Vec<_>>();
 
-        let trait_constants = trait_implementation.implementation_body().constant_declarations().collect::<Vec<_>>();
+        let trait_constants = trait_implementation
+            .implementation_body()
+            .constant_declarations()
+            .collect::<Vec<_>>();
 
         let [inherent_constant] = inherent_constants.as_slice() else {
             panic!("expected one inherent constant declaration: {inherent_constants:?}");
@@ -469,9 +478,15 @@ mod tests {
 
         assert_eq!(trait_constant.full_text(), "const Sides: Int = 4; ");
 
-        assert_eq!(inherent_constant.expression().map(|expression| expression.full_text()), Some(String::from("zero")));
+        assert_eq!(
+            inherent_constant.expression().map(|expression| expression.full_text()),
+            Some(String::from("zero"))
+        );
 
-        assert_eq!(trait_constant.expression().map(|expression| expression.full_text()), Some(String::from("4")));
+        assert_eq!(
+            trait_constant.expression().map(|expression| expression.full_text()),
+            Some(String::from("4"))
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -543,13 +558,20 @@ mod tests {
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
+            [
+                DiagnosticKind::SyntaxExpectedToken,
+                DiagnosticKind::SyntaxExpectedToken
+            ]
         );
     }
 
     #[test]
     fn parser_scan_ahead_recognizes_implementation_forms_without_consuming_tokens() {
-        let sources = source_store(["impl Point {}", "impl Point(Equatable) {}", "impl PointEq = Point(Equatable) {}"]);
+        let sources = source_store([
+            "impl Point {}",
+            "impl Point(Equatable) {}",
+            "impl PointEq = Point(Equatable) {}",
+        ]);
 
         let mut inherent = Parser::new(source(&sources, 0));
         let mut unnamed = Parser::new(source(&sources, 1));

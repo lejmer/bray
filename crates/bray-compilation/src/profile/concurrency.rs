@@ -35,7 +35,9 @@ impl ProfileConcurrency {
             return;
         }
 
-        let active = self.operation_active_workers[operation.index()].fetch_add(1, Ordering::Relaxed).saturating_add(1);
+        let active = self.operation_active_workers[operation.index()]
+            .fetch_add(1, Ordering::Relaxed)
+            .saturating_add(1);
 
         self.operation_maximum_workers[operation.index()].fetch_max(active, Ordering::Relaxed);
     }
@@ -69,7 +71,10 @@ impl ProfileConcurrency {
 
     pub(super) fn finish_worker(&self) {
         self.with_thread_state(|state| {
-            assert!(state.slots > 0, "a profile worker activity must finish on the thread that began it");
+            assert!(
+                state.slots > 0,
+                "a profile worker activity must finish on the thread that began it"
+            );
 
             state.slots -= 1;
 
@@ -103,7 +108,10 @@ impl ProfileConcurrency {
         self.with_thread_state(|state| {
             let entered = state.waves.pop().expect("a wave item must finish on the thread that began it");
 
-            assert!(Arc::ptr_eq(&entered, wave), "wave items must finish in reverse order of their start");
+            assert!(
+                Arc::ptr_eq(&entered, wave),
+                "wave items must finish in reverse order of their start"
+            );
 
             if state.slots > 0 {
                 wave.finish();

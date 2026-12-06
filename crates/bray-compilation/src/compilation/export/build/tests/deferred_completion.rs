@@ -705,7 +705,11 @@ const CASES: &[(&str, &str, bool)] = &[
         r"let mut take = false; let pending = api.optional_extract(api.seal(), take); take = true; _ = await pending;",
         true,
     ),
-    ("direct", r"let value = await api.pass<api.Marker>(api.make()); api.observe(&value);", true),
+    (
+        "direct",
+        r"let value = await api.pass<api.Marker>(api.make()); api.observe(&value);",
+        true,
+    ),
     (
         "alias",
         r"let first = api.pass<api.Marker>(api.make()); let second = first; let value = await second; api.observe(&value);",
@@ -1232,7 +1236,11 @@ const CASES: &[(&str, &str, bool)] = &[
 ",
         false,
     ),
-    ("returned_fresh_carrier", r"let value = await api.returned_fresh_frame(); api.observe(&value);", true),
+    (
+        "returned_fresh_carrier",
+        r"let value = await api.returned_fresh_frame(); api.observe(&value);",
+        true,
+    ),
     (
         "same_site_nested_frames",
         r"
@@ -1280,7 +1288,9 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
         let consumer = if imported {
             execution_consumer(
                 provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(provider, &source)
@@ -1316,15 +1326,26 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
             );
 
             for diagnostic in diagnostics.iter() {
-                assert_eq!(diagnostic.kind(), bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven);
+                assert_eq!(
+                    diagnostic.kind(),
+                    bray_diagnostics::DiagnosticKind::CheckingTrustedObligationNotProven
+                );
 
-                let span = diagnostic.primary_span().expect("rejected operation retains its source location");
-                let document = consumer.source(span.source_id()).expect("diagnostic source belongs to the consumer");
+                let span = diagnostic
+                    .primary_span()
+                    .expect("rejected operation retains its source location");
+
+                let document = consumer
+                    .source(span.source_id())
+                    .expect("diagnostic source belongs to the consumer");
+
                 let start = usize::try_from(span.start().bytes()).expect("fixture offset fits the host");
                 let end = usize::try_from(span.end().bytes()).expect("fixture offset fits the host");
 
-                let call =
-                    document.text().rfind(&rejection_site).expect("negative control retains its checked operation");
+                let call = document
+                    .text()
+                    .rfind(&rejection_site)
+                    .expect("negative control retains its checked operation");
 
                 assert!(
                     start >= call && end <= call + rejection_site.len(),
@@ -1352,7 +1373,11 @@ fn check_cases(provider: &crate::Compilation, imported: bool, cases: &[(&str, &s
             let dependencies =
                 crate::compilation::result_dependencies::source_function_dependencies(&consumer, "caller");
 
-            assert_eq!(dependencies.normal_completion(), expected, "deferred case {name}, imported={imported}");
+            assert_eq!(
+                dependencies.normal_completion(),
+                expected,
+                "deferred case {name}, imported={imported}"
+            );
         }
 
         if diagnostics.has_errors() == *valid {
@@ -1398,7 +1423,13 @@ fn check_matrix_case(imported: bool, index: usize, expected: &str) {
     let provider = &*PROVIDER;
 
     drop(wait);
-    assert_eq!(CASES[index].0.to_ascii_lowercase(), expected, "matrix registration must match its row");
+
+    assert_eq!(
+        CASES[index].0.to_ascii_lowercase(),
+        expected,
+        "matrix registration must match its row"
+    );
+
     check_cases(provider, imported, &CASES[index..index + 1]);
 }
 
@@ -1452,7 +1483,9 @@ fn returned_frame_contributes_its_body_only_when_executed() {
         let consumer = if imported {
             execution_consumer(
                 &provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
@@ -1504,8 +1537,11 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
     for index in 0..9 {
         use std::fmt::Write;
 
-        write!(selections, "if selector == {index} {{ yield api.pass<api.Marker>(api.make()); }} else ")
-            .expect("writing fixture selections cannot fail");
+        write!(
+            selections,
+            "if selector == {index} {{ yield api.pass<api.Marker>(api.make()); }} else "
+        )
+        .expect("writing fixture selections cannot fail");
     }
 
     for imported in [false, true] {
@@ -1532,7 +1568,9 @@ fn widened_frame_producers_keep_only_authority_from_normal_completions() {
             let consumer = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 crate::test_support::with_fixture_caller(&provider, &source)
@@ -1560,8 +1598,11 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
     for index in 0..9 {
         use std::fmt::Write;
 
-        write!(selections, "if selector == {index} {{ yield api.retain_state_in_report(state, cell); }} else ")
-            .expect("writing fixture selections cannot fail");
+        write!(
+            selections,
+            "if selector == {index} {{ yield api.retain_state_in_report(state, cell); }} else "
+        )
+        .expect("writing fixture selections cannot fail");
     }
 
     let source = format!(
@@ -1588,7 +1629,9 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
         let consumer = if imported {
             execution_consumer(
                 &provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(&provider, &source)
@@ -1598,7 +1641,10 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
 
         let lowered = crate::test_support::source_function_lowering(&consumer, name);
 
-        assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
+        assert!(
+            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+            "imported={imported}: {lowered:#?}"
+        );
 
         let expected = DependencyRequirement::direct(
             DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1))),
@@ -1607,7 +1653,11 @@ fn widened_task_observation_keeps_completed_report_dependencies() {
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
-        assert_eq!(summary.completion_reports().as_deref(), Some(&[expected][..]), "imported={imported}");
+        assert_eq!(
+            summary.completion_reports().as_deref(),
+            Some(&[expected][..]),
+            "imported={imported}"
+        );
     }
 }
 
@@ -1667,7 +1717,9 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
             let consumer = if imported {
                 execution_consumer(
                     &provider,
-                    &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                    &source
+                        .replace("using api;", "using example.package.api;")
+                        .replace("api.", "example.package.api."),
                 )
             } else {
                 crate::test_support::with_fixture_caller(&provider, &source)
@@ -1681,14 +1733,21 @@ fn fully_widened_task_result_retains_the_possible_panic_payload() {
                     bray_diagnostics::DiagnosticKind::CheckingEscapingStorageDependency,
                 );
             } else {
-                assert!(!flow.diagnostics().has_errors(), "imported={imported}: {:?}", flow.diagnostics());
+                assert!(
+                    !flow.diagnostics().has_errors(),
+                    "imported={imported}: {:?}",
+                    flow.diagnostics()
+                );
 
                 let expected = DependencyRequirement::direct(
                     DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(2))),
                     DependencyRequirementKind::ValueDependencies,
                 );
 
-                assert!(flow.value().dependencies().requirements().contains(&expected), "imported={imported}");
+                assert!(
+                    flow.value().dependencies().requirements().contains(&expected),
+                    "imported={imported}"
+                );
             }
         }
     }
@@ -1848,7 +1907,9 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
         let consumer = if imported {
             execution_consumer(
                 &provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
@@ -1904,7 +1965,10 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, name);
 
-            assert!(summary.completion_reports().is_none(), "{name}, imported={imported}: {summary:#?}");
+            assert!(
+                summary.completion_reports().is_none(),
+                "{name}, imported={imported}: {summary:#?}"
+            );
 
             if name == "propagate_right" {
                 let rows = summary.failure_outcomes().expect("propagated report has a panic outcome");
@@ -1929,10 +1993,17 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
 
         let lowered = crate::test_support::source_function_lowering(&consumer, "forward_both");
 
-        assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
+        assert!(
+            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+            "imported={imported}: {lowered:#?}"
+        );
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&consumer, "forward_both");
-        let values = consumer.semantic_value_store().expect("array selectors belong to the consumer's semantic store");
+
+        let values = consumer
+            .semantic_value_store()
+            .expect("array selectors belong to the consumer's semantic store");
+
         let mut carried = std::collections::BTreeSet::new();
 
         for payload in summary.captured_values().iter().flat_map(|row| &*row.report_payloads) {
@@ -1951,7 +2022,11 @@ fn task_panic_report_moves_from_a_value_to_its_propagation_boundary() {
                 .expect("array report selector is a checked ordinal");
 
             if !payload.requirements.is_empty() {
-                assert_eq!(payload.requirements.as_ref(), &[dependency(index)], "imported={imported}: {payload:?}");
+                assert_eq!(
+                    payload.requirements.as_ref(),
+                    &[dependency(index)],
+                    "imported={imported}: {payload:?}"
+                );
 
                 carried.insert(index);
             }
@@ -1971,8 +2046,11 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
     for index in 0..8 {
         write!(fields, "mut slot{index}: bool; ").expect("writing fixture fields cannot fail");
 
-        write!(panics, "if selector == {index} {{ target.slot{index} = true; panic(\"stop\"); }} ")
-            .expect("writing fixture branches cannot fail");
+        write!(
+            panics,
+            "if selector == {index} {{ target.slot{index} = true; panic(\"stop\"); }} "
+        )
+        .expect("writing fixture branches cannot fail");
     }
 
     let provider = super::matrix::provider(
@@ -2002,7 +2080,9 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
         let consumer = if imported {
             execution_consumer(
                 &provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
@@ -2013,7 +2093,10 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
         let flow = consumer.storage_flow(key.clone()).expect("task observer checks");
         let lowered = consumer.lowered_unit(key).expect("task observer lowers");
 
-        assert!(lowered.value().is_some() && !lowered.diagnostics().has_errors(), "imported={imported}: {lowered:#?}");
+        assert!(
+            lowered.value().is_some() && !lowered.diagnostics().has_errors(),
+            "imported={imported}: {lowered:#?}"
+        );
 
         let await_site = unit
             .value()
@@ -2022,7 +2105,11 @@ fn task_observation_keeps_both_failure_kinds_when_panic_rows_fill_the_budget() {
             .find_map(|(id, expression)| matches!(expression, BoundExpression::Await(_)).then_some(id.into()))
             .expect("caller awaits the task observation");
 
-        let outcomes = flow.value().task_outcome_mutations(await_site).map(|(outcome, _)| outcome).collect::<Vec<_>>();
+        let outcomes = flow
+            .value()
+            .task_outcome_mutations(await_site)
+            .map(|(outcome, _)| outcome)
+            .collect::<Vec<_>>();
 
         assert!(
             outcomes.contains(&StorageTaskOutcome::Abnormal {
@@ -2095,7 +2182,9 @@ fn task_observation_keeps_the_selected_panic_row() {
         let consumer = if imported {
             execution_consumer(
                 &provider,
-                &source.replace("using api;", "using example.package.api;").replace("api.", "example.package.api."),
+                &source
+                    .replace("using api;", "using example.package.api;")
+                    .replace("api.", "example.package.api."),
             )
         } else {
             crate::test_support::with_fixture_caller(&provider, source)
@@ -2380,7 +2469,11 @@ fn private_formal_task_admission_preserves_only_its_carrier() {
 ";
 
     let cases = [
-        ("tuple_owned", r"let value = await api.formal_tuple((api.make(), 0), choice); api.observe(&value.0);", true),
+        (
+            "tuple_owned",
+            r"let value = await api.formal_tuple((api.make(), 0), choice); api.observe(&value.0);",
+            true,
+        ),
         (
             "array_owned",
             r"let input: [api.Marker; 2] = [api.Marker {}, api.make()]; let value = await api.formal_array(input, choice); api.observe(&value[1]);",

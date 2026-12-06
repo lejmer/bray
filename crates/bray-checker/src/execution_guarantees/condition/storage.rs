@@ -12,7 +12,11 @@ impl ExecutionCondition {
         frame: std::sync::Arc<crate::execution_guarantees::ExecutionDeferredValue>,
     ) -> Self {
         if let K::CapturedValue { value, storage } = self.kind() {
-            return value.as_ref().clone().with_deferred_value(frame).captured_value(storage.clone());
+            return value
+                .as_ref()
+                .clone()
+                .with_deferred_value(frame)
+                .captured_value(storage.clone());
         }
 
         let value = match self.kind() {
@@ -101,8 +105,10 @@ impl ExecutionCondition {
             .then(|| {
                 value.complete_carried_regions()?;
 
-                let mut raw =
-                    value.carried_sources().map(bray_bound_tree::StorageTarget::exposure_region).collect::<Vec<_>>();
+                let mut raw = value
+                    .carried_sources()
+                    .map(bray_bound_tree::StorageTarget::exposure_region)
+                    .collect::<Vec<_>>();
 
                 let mut borrowed = Vec::new();
 
@@ -175,11 +181,14 @@ impl ExecutionCondition {
             match value.computed_value().kind() {
                 K::Tagged(_, contents) => pending.push((path, contents)),
                 K::Constructed(_, fields) => pending.extend(
-                    fields.iter().map(|(field, value)| (path.iter().copied().chain([*field]).collect(), value)),
+                    fields
+                        .iter()
+                        .map(|(field, value)| (path.iter().copied().chain([*field]).collect(), value)),
                 ),
-                K::Present(contents) => {
-                    pending.push((path.iter().copied().chain([StorageProjection::NullableValue]).collect(), contents))
-                }
+                K::Present(contents) => pending.push((
+                    path.iter().copied().chain([StorageProjection::NullableValue]).collect(),
+                    contents,
+                )),
                 K::StorageValue(Operation::OwningStorage(_), contents) => {
                     let mut prefix = &contents[0];
                     let mut index = 0u32;
@@ -188,7 +197,9 @@ impl ExecutionCondition {
                         pending.push((
                             path.iter()
                                 .copied()
-                                .chain([StorageProjection::ElementFromEnd(bray_symbols::SymbolOrdinal::new(index))])
+                                .chain([StorageProjection::ElementFromEnd(
+                                    bray_symbols::SymbolOrdinal::new(index),
+                                )])
                                 .collect(),
                             &values[1],
                         ));
@@ -213,11 +224,9 @@ impl ExecutionCondition {
         Self::map_value_metadata(
             Self::contains_storage,
             move |storage| {
-                Some(Arc::clone(
-                    snapshots
-                        .entry(Arc::as_ptr(storage))
-                        .or_insert_with(|| storage.retired(retirements).map_or_else(|| Arc::clone(storage), Arc::new)),
-                ))
+                Some(Arc::clone(snapshots.entry(Arc::as_ptr(storage)).or_insert_with(|| {
+                    storage.retired(retirements).map_or_else(|| Arc::clone(storage), Arc::new)
+                })))
             },
             |_| true,
             move |_, frame| Some(frame.retiring_storage(retirements)),
@@ -377,9 +386,11 @@ impl ExecutionCondition {
             K::CapturedValue { value, storage } => {
                 value.as_ref().clone().with_producer(producer).captured_value(storage.clone())
             }
-            K::DeferredValue { value, frame } => {
-                value.as_ref().clone().with_producer(producer).with_deferred_value(std::sync::Arc::clone(frame))
-            }
+            K::DeferredValue { value, frame } => value
+                .as_ref()
+                .clone()
+                .with_producer(producer)
+                .with_deferred_value(std::sync::Arc::clone(frame)),
             K::Unknown => producer,
             // A symbolic selection with unknown backing cannot identify the
             // delivered element. Its captured storage remains on the wrapper.
@@ -441,7 +452,11 @@ impl ExecutionCondition {
     }
     /// Applies a checked value operation. Bounds never enter this constructor.
     pub(crate) fn storage_value(operation: Operation<StorageProjection>, operands: ExecutionOperands) -> Self {
-        assert_eq!(operation.operand_count(), operands.len(), "checked captured-value operation retains its operands");
+        assert_eq!(
+            operation.operand_count(),
+            operands.len(),
+            "checked captured-value operation retains its operands"
+        );
 
         match (operation, operands.as_ref()) {
             (Operation::Present, [value]) => return Self::new(K::Present(std::sync::Arc::new(value.clone()))),
@@ -455,8 +470,11 @@ impl ExecutionCondition {
                 if let K::StorageValue(Operation::OwningStorage(pointer), values) = prefix.computed_value().kind() {
                     return Self::storage_value(
                         Operation::OwningStorage(*pointer),
-                        vec![Self::storage_value(Operation::Append, vec![values[0].clone(), value.clone()].into())]
-                            .into(),
+                        vec![Self::storage_value(
+                            Operation::Append,
+                            vec![values[0].clone(), value.clone()].into(),
+                        )]
+                        .into(),
                     );
                 }
             }
@@ -489,7 +507,10 @@ impl ExecutionCondition {
                     } else {
                         bray_bound_tree::BoundOperator::Subtract
                     },
-                    vec![left.computed_value().clone(), right.computed_value().clone()],
+                    vec![
+                        left.computed_value().clone(),
+                        right.computed_value().clone(),
+                    ],
                 );
             }
             (Operation::Reference, [owner, contents]) => {

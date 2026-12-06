@@ -182,7 +182,10 @@ impl ExecutionAssumptions {
         map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
     ) -> Result<Self, E> {
         let mut mapped = |facts: &BTreeSet<Fact>| {
-            facts.iter().map(|(condition, holds)| Ok((map(condition)?, *holds))).collect::<Result<BTreeSet<_>, E>>()
+            facts
+                .iter()
+                .map(|(condition, holds)| Ok((map(condition)?, *holds)))
+                .collect::<Result<BTreeSet<_>, E>>()
         };
 
         let facts = AssumedFacts {

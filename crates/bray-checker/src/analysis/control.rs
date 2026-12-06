@@ -231,14 +231,20 @@ where
                     completed,
                     entered,
                     AnalysisEdgeKind::ResultSuccess,
-                    Some(AnalysisRefinement::InvocationVariant(invocation, representation.success_variant())),
+                    Some(AnalysisRefinement::InvocationVariant(
+                        invocation,
+                        representation.success_variant(),
+                    )),
                 );
 
                 self.push_edge(
                     completed,
                     failed,
                     AnalysisEdgeKind::ResultErrorPropagation,
-                    Some(AnalysisRefinement::InvocationVariant(invocation, representation.error_variant())),
+                    Some(AnalysisRefinement::InvocationVariant(
+                        invocation,
+                        representation.error_variant(),
+                    )),
                 );
 
                 self.storage.push_operation(
@@ -332,10 +338,14 @@ where
             return;
         };
 
-        let ty = storage.storage_type(slot).expect("scoped fallthrough has its checked region type");
+        let ty = storage
+            .storage_type(slot)
+            .expect("scoped fallthrough has its checked region type");
 
-        let Some(([body, _], representation)) =
-            self.request().available_compiler_known_symbols().result_payloads(self.request().semantic_values(), ty)
+        let Some(([body, _], representation)) = self
+            .request()
+            .available_compiler_known_symbols()
+            .result_payloads(self.request().semantic_values(), ty)
         else {
             return;
         };
@@ -516,7 +526,12 @@ where
     ) -> Option<Option<AnalysisBlockId>> {
         let entry = self.push_block();
 
-        self.push_edge(current, entry, AnalysisEdgeKind::Sequential, Some(AnalysisRefinement::TrustBoundary(id)));
+        self.push_edge(
+            current,
+            entry,
+            AnalysisEdgeKind::Sequential,
+            Some(AnalysisRefinement::TrustBoundary(id)),
+        );
 
         let mut current = self.build_operands(operands, entry)?;
 
@@ -575,7 +590,10 @@ where
     fn has_complete_iteration(&self, id: BoundExpressionId) -> bool {
         self.view().node_is_recovered(id.into()) == Some(false)
             && self.selections().is_some_and(|selections| {
-                matches!(selections.expression(id), Some(bray_bound_tree::SemanticSelection::Iteration(_)))
+                matches!(
+                    selections.expression(id),
+                    Some(bray_bound_tree::SemanticSelection::Iteration(_))
+                )
             })
     }
 
@@ -742,7 +760,9 @@ where
                 None => arm_entry,
             };
 
-            let body_entry = self.build_pattern(arm.pattern(), body_entry)?.unwrap_or_else(|| self.push_block());
+            let body_entry = self
+                .build_pattern(arm.pattern(), body_entry)?
+                .unwrap_or_else(|| self.push_block());
 
             if let Some(completion) = self.build_result_branch(id, arm.body(), body_entry, join, self.scope_depth())? {
                 self.push_edge(completion, join, AnalysisEdgeKind::Sequential, None);
@@ -801,8 +821,9 @@ where
         });
 
         if let Some(body_exit) = self.build_block(body, body_entry)? {
-            let body_exit =
-                scope.map_or(body_exit, |scope| self.push_scope_exit(body_exit, scope.into(), body.into(), None));
+            let body_exit = scope.map_or(body_exit, |scope| {
+                self.push_scope_exit(body_exit, scope.into(), body.into(), None)
+            });
 
             self.push_edge(body_exit, header, AnalysisEdgeKind::LoopBack, None);
         }

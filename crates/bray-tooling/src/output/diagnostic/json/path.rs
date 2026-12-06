@@ -26,7 +26,10 @@ impl DiagnosticPathJson {
 fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
     use std::os::unix::ffi::OsStrExt;
 
-    ("unix_bytes", path.as_os_str().as_bytes().iter().copied().map(u32::from).collect())
+    (
+        "unix_bytes",
+        path.as_os_str().as_bytes().iter().copied().map(u32::from).collect(),
+    )
 }
 
 #[cfg(test)]
@@ -73,5 +76,8 @@ fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
 
 #[cfg(not(any(unix, windows)))]
 fn encoded_path(path: &Path) -> (&'static str, Vec<u32>) {
-    ("platform_bytes", path.as_os_str().as_encoded_bytes().iter().copied().map(u32::from).collect())
+    (
+        "platform_bytes",
+        path.as_os_str().as_encoded_bytes().iter().copied().map(u32::from).collect(),
+    )
 }

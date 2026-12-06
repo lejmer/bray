@@ -216,7 +216,9 @@ mod tests {
             };
 
             report.retain_provider(
-                NativeProviderReference::new(0, &CALLBACKS).retain().expect("fixture supplies a valid native owner"),
+                NativeProviderReference::new(0, &CALLBACKS)
+                    .retain()
+                    .expect("fixture supplies a valid native owner"),
             );
 
             assert_eq!(REFERENCES.load(Ordering::SeqCst), 1);

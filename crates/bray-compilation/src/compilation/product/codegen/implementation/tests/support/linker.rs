@@ -74,5 +74,11 @@ pub(in super::super) fn run_native_caller(
 
     assert!(linked.status.success(), "{}", String::from_utf8_lossy(&linked.stderr));
 
-    assert_eq!(std::process::Command::new(executable).status().expect("fixture command must execute").code(), Some(0));
+    assert_eq!(
+        std::process::Command::new(executable)
+            .status()
+            .expect("fixture command must execute")
+            .code(),
+        Some(0)
+    );
 }

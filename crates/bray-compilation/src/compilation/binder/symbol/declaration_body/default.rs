@@ -65,7 +65,12 @@ fn bind_callable_parameter_default(
     let signature =
         context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(parameter.owner()))?;
 
-    let earlier = signature.value().parameters().iter().copied().take(parameter.ordinal() as usize);
+    let earlier = signature
+        .value()
+        .parameters()
+        .iter()
+        .copied()
+        .take(parameter.ordinal() as usize);
 
     let receiver = signature.value().receiver().map(|receiver| receiver.parameter());
 
@@ -82,7 +87,10 @@ fn bind_callable_parameter_default(
         ))
     };
 
-    Ok(DiagnosticResult::new(CheckedCallableParameterDefault::new(owner, provider, value), diagnostics))
+    Ok(DiagnosticResult::new(
+        CheckedCallableParameterDefault::new(owner, provider, value),
+        diagnostics,
+    ))
 }
 
 fn bind_struct_field_default(
@@ -108,7 +116,10 @@ fn bind_struct_field_default(
         ))
     };
 
-    Ok(DiagnosticResult::new(CheckedStructFieldDefault::new(owner, provider, value), diagnostics))
+    Ok(DiagnosticResult::new(
+        CheckedStructFieldDefault::new(owner, provider, value),
+        diagnostics,
+    ))
 }
 
 fn bind_union_payload_field_default(
@@ -135,7 +146,10 @@ fn bind_union_payload_field_default(
         ))
     };
 
-    Ok(DiagnosticResult::new(CheckedUnionPayloadDefault::new(owner, provider, value), diagnostics))
+    Ok(DiagnosticResult::new(
+        CheckedUnionPayloadDefault::new(owner, provider, value),
+        diagnostics,
+    ))
 }
 
 fn checked_runtime_default(
@@ -368,11 +382,16 @@ fn runtime_default_behavior(
 
     Ok(RuntimeDefaultBehavior::new(
         ownership,
-        body.effects().iter().map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(effect.declaration())),
+        body.effects()
+            .iter()
+            .map(|effect| bray_symbols::RuntimeDefaultEffectRequirement::new(effect.declaration())),
         body.capabilities()
             .iter()
             .map(|capability| bray_symbols::RuntimeDefaultCapabilityRequirement::new(capability.declaration())),
-        body.trusted_capabilities().iter().copied().map(bray_symbols::RuntimeDefaultTrustedObligation::new),
+        body.trusted_capabilities()
+            .iter()
+            .copied()
+            .map(bray_symbols::RuntimeDefaultTrustedObligation::new),
         body.lifecycle_obligations().iter().copied(),
         dependency,
         result_dependencies,
@@ -515,7 +534,9 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let parameters = symbols
             .callable_parameters()
@@ -547,16 +568,25 @@ mod tests {
             panic!("parameter default must be valid");
         };
 
-        assert_eq!(parameter_surface.inputs(), [RuntimeDefaultProviderInput::EarlierParameter(first.id())]);
+        assert_eq!(
+            parameter_surface.inputs(),
+            [RuntimeDefaultProviderInput::EarlierParameter(first.id())]
+        );
 
         assert_parameter_dependency_contract(
             &compilation,
             parameter_surface.behavior().dependency_contract(),
             0,
-            &[DependencyRequirementKind::StorageAlive, DependencyRequirementKind::StorageInitialized],
+            &[
+                DependencyRequirementKind::StorageAlive,
+                DependencyRequirementKind::StorageInitialized,
+            ],
         );
 
-        assert!(matches!(parameter_surface.template_reference(), RuntimeDefaultTemplateReference::Source(_)));
+        assert!(matches!(
+            parameter_surface.template_reference(),
+            RuntimeDefaultTemplateReference::Source(_)
+        ));
 
         let field = symbols
             .struct_fields()
@@ -574,7 +604,10 @@ mod tests {
             panic!("struct field default must be valid");
         };
 
-        assert!(matches!(field_surface.template_reference(), RuntimeDefaultTemplateReference::Source(_)));
+        assert!(matches!(
+            field_surface.template_reference(),
+            RuntimeDefaultTemplateReference::Source(_)
+        ));
 
         let payload = symbols
             .union_payload_fields()
@@ -592,7 +625,10 @@ mod tests {
             panic!("union payload default must be valid");
         };
 
-        assert!(matches!(payload_surface.template_reference(), RuntimeDefaultTemplateReference::Source(_)));
+        assert!(matches!(
+            payload_surface.template_reference(),
+            RuntimeDefaultTemplateReference::Source(_)
+        ));
 
         assert_eq!(parameter_surface.result(), field_surface.result());
         assert_eq!(field_surface.result(), payload_surface.result());
@@ -600,10 +636,16 @@ mod tests {
 
     #[test]
     fn generic_runtime_defaults_retain_their_open_substitution() {
-        let compilation =
-            compilation(concat!("module app;\n", "func choose<T>(first: &T, second: &T = first)\n", "{\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "func choose<T>(first: &T, second: &T = first)\n",
+            "{\n",
+            "}\n",
+        ));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let parameters = symbols
             .callable_parameters()
@@ -629,10 +671,16 @@ mod tests {
 
     #[test]
     fn borrowed_runtime_defaults_retain_result_ownership() {
-        let compilation =
-            compilation(concat!("module app;\n", "func choose(first: &i32, second: &i32 = first)\n", "{\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "func choose(first: &i32, second: &i32 = first)\n",
+            "{\n",
+            "}\n",
+        ));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let parameter = symbols
             .callable_parameters()
@@ -649,7 +697,10 @@ mod tests {
             panic!("borrowed parameter default must be valid");
         };
 
-        assert_eq!(surface.behavior().ownership(), RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared));
+        assert_eq!(
+            surface.behavior().ownership(),
+            RuntimeDefaultOwnership::Borrowed(BorrowKind::Shared)
+        );
     }
 
     #[test]
@@ -680,8 +731,9 @@ mod tests {
         ] {
             let compilation = compilation(source);
 
-            let symbols =
-                compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+            let symbols = compilation
+                .symbol_graph()
+                .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
             let parameter = symbols
                 .callable_parameters()
@@ -722,7 +774,9 @@ mod tests {
     fn recovered_runtime_defaults_publish_error_values_with_diagnostics() {
         let compilation = compilation(concat!("module app;\n", "func broken(value: i32 = @value)\n", "{\n", "}\n",));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let parameter = symbols
             .callable_parameters()

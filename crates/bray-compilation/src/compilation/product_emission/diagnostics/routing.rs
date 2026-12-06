@@ -29,17 +29,33 @@ pub(super) fn product_emission_failure_diagnostics(
     match kind {
         ProductEmissionErrorKind::Cancelled => DiagnosticBag::new(),
         ProductEmissionErrorKind::ProductMismatch { requested, selected_package, .. } => DiagnosticBag::single(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionProductMismatch, SeverityKind::Error)
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&requested)))
-                .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
-                    &selected_package,
-                ))),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::EmissionProductMismatch,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                &requested,
+            )))
+            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                &selected_package,
+            ))),
         ),
         ProductEmissionErrorKind::TargetMismatch { requested, selected } => DiagnosticBag::single(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionTargetMismatch, SeverityKind::Error)
-                .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
-                .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(&requested)))
-                .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(&selected))),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::EmissionTargetMismatch,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+                &product,
+            )))
+            .with_arg(DiagnosticArg::actual_target_triple(bray_diagnostics::DiagnosticName::of(
+                &requested,
+            )))
+            .with_arg(DiagnosticArg::expected_target_triple(bray_diagnostics::DiagnosticName::of(
+                &selected,
+            ))),
         ),
         ProductEmissionErrorKind::PackageInterfaceUnavailable
         | ProductEmissionErrorKind::PackageInterface(_)

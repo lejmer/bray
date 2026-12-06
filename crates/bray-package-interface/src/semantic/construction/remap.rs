@@ -31,7 +31,10 @@ fn renumber<T: SemanticValue<InterfaceIds, Mapped<InterfaceIds> = T>>(
     records: &mut Arc<[T]>,
     remap: &InterfaceSemanticIdRemap,
 ) -> Result<(), InterfaceSemanticCommitError> {
-    *records = records.iter().map(|record| record.map_ids(&mut Renumber(remap))).collect::<Result<_, _>>()?;
+    *records = records
+        .iter()
+        .map(|record| record.map_ids(&mut Renumber(remap)))
+        .collect::<Result<_, _>>()?;
 
     Ok(())
 }
@@ -40,9 +43,15 @@ fn unexpected_package_table(fragment: &InterfaceSemantics) -> Option<InterfaceSe
     [
         (!fragment.implementations.is_empty(), InterfaceSemanticTableKind::Implementation),
         (!fragment.coherence.is_empty(), InterfaceSemanticTableKind::Coherence),
-        (!fragment.target_dependencies.is_empty(), InterfaceSemanticTableKind::TargetDependency),
+        (
+            !fragment.target_dependencies.is_empty(),
+            InterfaceSemanticTableKind::TargetDependency,
+        ),
         (!fragment.abi_dependencies.is_empty(), InterfaceSemanticTableKind::AbiDependency),
-        (!fragment.runtime_requirements.is_empty(), InterfaceSemanticTableKind::RuntimeRequirement),
+        (
+            !fragment.runtime_requirements.is_empty(),
+            InterfaceSemanticTableKind::RuntimeRequirement,
+        ),
         (!fragment.provenance.is_empty(), InterfaceSemanticTableKind::Provenance),
     ]
     .into_iter()
@@ -123,7 +132,12 @@ mod tests {
         assert_eq!(semantics.types().len(), 1);
         assert_eq!(semantics.declared_types().len(), 2);
 
-        assert!(semantics.declared_types().iter().all(|declaration| declaration.ty() == InterfaceTypeId::new(0)));
+        assert!(
+            semantics
+                .declared_types()
+                .iter()
+                .all(|declaration| declaration.ty() == InterfaceTypeId::new(0))
+        );
     }
 
     #[test]
@@ -163,14 +177,21 @@ mod tests {
             [dependency],
             [],
             [],
-            [InterfaceConstantTermId::new(1), InterfaceConstantTermId::new(0)],
+            [
+                InterfaceConstantTermId::new(1),
+                InterfaceConstantTermId::new(0),
+            ],
         );
 
         let semantics = commit_interface_semantic_fragments(base, [(fragment, remap)])
             .unwrap_or_else(|error| panic!("fragment must commit: {error:?}"));
 
         assert_eq!(
-            semantics.callable_contracts()[0].contract().phase_behaviors().invocation().predicate_requirements(),
+            semantics.callable_contracts()[0]
+                .contract()
+                .phase_behaviors()
+                .invocation()
+                .predicate_requirements(),
             predicates
         );
     }
@@ -198,7 +219,10 @@ mod tests {
     fn conflicting_declaration_records_report_their_category() {
         let base = InterfaceSemantics::new().with_values(
             [],
-            [InterfaceType::Tuple(Arc::new([])), InterfaceType::Tuple(Arc::new([InterfaceTypeId::new(0)]))],
+            [
+                InterfaceType::Tuple(Arc::new([])),
+                InterfaceType::Tuple(Arc::new([InterfaceTypeId::new(0)])),
+            ],
             [],
             [],
         );
@@ -208,7 +232,10 @@ mod tests {
         let fragments = [InterfaceTypeId::new(0), InterfaceTypeId::new(1)].map(|ty| {
             let fragment = InterfaceSemantics::new()
                 .with_values([], [InterfaceType::Tuple(Arc::new([]))], [], [])
-                .with_declared_types([InterfaceDeclaredType::new(owner.clone(), InterfaceTypeId::new(0))]);
+                .with_declared_types([InterfaceDeclaredType::new(
+                    owner.clone(),
+                    InterfaceTypeId::new(0),
+                )]);
 
             let remap = InterfaceSemanticIdRemap::new().with_values([], [ty], [], []);
 
@@ -241,7 +268,10 @@ mod tests {
         let error = commit_interface_semantic_fragments(InterfaceSemantics::new(), [(fragment, remap)])
             .expect_err("cyclic fragment type tables must be rejected");
 
-        assert_eq!(error, InterfaceSemanticCommitError::CyclicReference(InterfaceSemanticTableKind::Type));
+        assert_eq!(
+            error,
+            InterfaceSemanticCommitError::CyclicReference(InterfaceSemanticTableKind::Type)
+        );
     }
 
     #[test]

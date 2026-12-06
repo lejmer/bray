@@ -11,7 +11,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         operation: MirOperationKind,
     ) -> Result<(), C::Error> {
-        builder.push_operation(block, source.clone(), operation, None).map_err(|cause| self.capacity_error(cause))?;
+        builder
+            .push_operation(block, source.clone(), operation, None)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         Ok(())
     }
@@ -24,11 +26,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         place: MirPlace,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let boolean = self.context.representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
+        let boolean = self
+            .context
+            .representation_type(bray_compiler_known::RepresentationRole::ScalarBool)?;
 
         let outcome = self.cleanup_outcome(builder, block, source)?;
 
-        let action = self.context.lifecycle_action(place.ty(), bray_bound_tree::LifecyclePhase::Finalize)?;
+        let action = self
+            .context
+            .lifecycle_action(place.ty(), bray_bound_tree::LifecyclePhase::Finalize)?;
 
         let (block, abandoned) = match action {
             bray_bound_tree::LifecycleAction::None => (
@@ -69,7 +75,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        let end = outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))?;
+        let end = outcome
+            .check(builder, block, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         self.finish_cleanup_outcome(builder, end, source, &outcome, &mut None)
     }
@@ -106,7 +114,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 source,
                 bray_ir::MirOperand::Value(value),
                 &place,
-                (bray_ir::MirCallableReference::new(callable.callable, callable.abi), callable.result),
+                (
+                    bray_ir::MirCallableReference::new(callable.callable, callable.abi),
+                    callable.result,
+                ),
                 payloads,
                 self.context.callable_completion_reports(callable.callable)?,
             )
@@ -174,7 +185,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         self.frame_states.push(state);
 
-        outcome.check_abandonment(builder, resume, source).map_err(|cause| self.capacity_error(cause))
+        outcome
+            .check_abandonment(builder, resume, source)
+            .map_err(|cause| self.capacity_error(cause))
     }
 
     fn cleanup_continuation(
@@ -184,7 +197,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         outcome: &crate::cleanup_outcome::CleanupOutcome,
     ) -> Result<
-        (bray_runtime_interface::ProtectedAsyncFrameId, bray_ir::MirFrameState, bray_ir::MirCleanupEdge),
+        (
+            bray_runtime_interface::ProtectedAsyncFrameId,
+            bray_ir::MirFrameState,
+            bray_ir::MirCleanupEdge,
+        ),
         C::Error,
     > {
         let parent = self
@@ -193,7 +210,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let collection = outcome.collection();
 
-        let retention = collection.retention().expect("suspending cleanup retains its established source contract");
+        let retention = collection
+            .retention()
+            .expect("suspending cleanup retains its established source contract");
 
         let resume = builder
             .push_block(source.clone(), builder.block_kind(block))
@@ -243,7 +262,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         if reports && self.collection.is_none() && self.pending_reports.is_none() {
             let pending = self.allocate_outcome(builder, source)?;
 
-            pending.initialize_pending(builder, block, source).map_err(|cause| self.capacity_error(cause))?;
+            pending
+                .initialize_pending(builder, block, source)
+                .map_err(|cause| self.capacity_error(cause))?;
 
             self.pending_reports = Some(pending);
         }

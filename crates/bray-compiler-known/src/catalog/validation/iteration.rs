@@ -37,9 +37,15 @@ pub(super) fn validate_iteration_protocol(declarations: &[RawDeclaration], diagn
     }
 
     if CompilerKnownIterationRole::ALL.iter().any(|role| !roles.contains_key(role)) {
-        let anchor = roles.values().next().map_or(declarations[0].anchor, |index| declarations[*index].anchor);
+        let anchor = roles
+            .values()
+            .next()
+            .map_or(declarations[0].anchor, |index| declarations[*index].anchor);
 
-        diagnostics.push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::IncompleteIterationProtocol));
+        diagnostics.push(CatalogDiagnostic::new(
+            anchor,
+            CatalogDiagnosticKind::IncompleteIterationProtocol,
+        ));
 
         return;
     }
@@ -60,7 +66,10 @@ pub(super) fn validate_iteration_protocol(declarations: &[RawDeclaration], diagn
         declarations,
         &roles,
         CompilerKnownIterationRole::IteratorTrait,
-        [CompilerKnownIterationRole::IteratorElement, CompilerKnownIterationRole::IteratorNext],
+        [
+            CompilerKnownIterationRole::IteratorElement,
+            CompilerKnownIterationRole::IteratorNext,
+        ],
         diagnostics,
     );
 }

@@ -21,7 +21,9 @@ impl Compilation {
             MirPredicateReference::Clause { callable, ordinal } => {
                 let callee = self.concrete_codegen_callable_data(owner, &callable.instance(), target, cancellation)?;
 
-                let instance = callee.callable_instance().expect("selected requirement retains its callable instance");
+                let instance = callee
+                    .callable_instance()
+                    .expect("selected requirement retains its callable instance");
 
                 (
                     callee,
@@ -198,7 +200,8 @@ impl Compilation {
             bray_ir::MirPredicateReference::Predicate(predicate) => {
                 hasher.write_u8(1);
 
-                self.portable_codegen_symbol_key(&context, predicate.definition().into_any())?.hash(&mut hasher);
+                self.portable_codegen_symbol_key(&context, predicate.definition().into_any())?
+                    .hash(&mut hasher);
             }
             bray_ir::MirPredicateReference::Condition { condition, input_types } => {
                 hasher.write_u8(2);

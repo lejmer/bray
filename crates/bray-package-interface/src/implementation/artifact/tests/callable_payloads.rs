@@ -80,15 +80,19 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
 
     let mut bytes = encoded.to_vec();
 
-    let payload =
-        bytes.get_mut(entry.payload.clone()).unwrap_or_else(|| panic!("second body payload must be in bounds"));
+    let payload = bytes
+        .get_mut(entry.payload.clone())
+        .unwrap_or_else(|| panic!("second body payload must be in bounds"));
 
     payload[0] ^= 0xff;
 
     let checksum = compute_payload_hash(entry, payload);
 
-    let directory_offset =
-        u64::from_le_bytes(bytes[32..40].try_into().unwrap_or_else(|_| panic!("directory offset must be encoded")));
+    let directory_offset = u64::from_le_bytes(
+        bytes[32..40]
+            .try_into()
+            .unwrap_or_else(|_| panic!("directory offset must be encoded")),
+    );
 
     let directory_offset =
         usize::try_from(directory_offset).unwrap_or_else(|_| panic!("directory offset must fit the test target"));
@@ -115,7 +119,11 @@ fn malformed_unrequested_payloads_do_not_block_other_body_lookups() {
 
     assert_eq!(first.map(|body| body.is_some()), Ok(true));
 
-    assert!(artifact.constant_callable_body(second_owner, fixture.bundle.surface(),).is_err());
+    assert!(
+        artifact
+            .constant_callable_body(second_owner, fixture.bundle.surface(),)
+            .is_err()
+    );
 }
 
 #[test]
@@ -153,11 +161,17 @@ fn artifacts_load_executable_templates_independently() {
         )
     );
 
-    assert_eq!(artifact.executable_template_key(owner, consumer_owner, bray_ir::MirExecutableTemplateId::new(1)), None);
+    assert_eq!(
+        artifact.executable_template_key(owner, consumer_owner, bray_ir::MirExecutableTemplateId::new(1)),
+        None
+    );
 
     assert_eq!(artifact.access_statistics(), before);
 
-    assert_eq!(artifact.executable_template(owner, bray_ir::MirExecutableTemplateId::ROOT), Ok(Some(template)));
+    assert_eq!(
+        artifact.executable_template(owner, bray_ir::MirExecutableTemplateId::ROOT),
+        Ok(Some(template))
+    );
 }
 
 #[test]
@@ -175,14 +189,18 @@ fn artifacts_load_native_boundaries_by_declaration_owner() {
         NativeSymbolContract::required_name(symbol),
     )
     .with_links(
-        [NativeLinkKind::System, NativeLinkKind::Static, NativeLinkKind::Dynamic, NativeLinkKind::Framework].map(
-            |kind| {
-                NativeLinkRequirement::new(
-                    NonEmptySharedStr::try_new("native_dependency").expect("native link name must be valid"),
-                    kind,
-                )
-            },
-        ),
+        [
+            NativeLinkKind::System,
+            NativeLinkKind::Static,
+            NativeLinkKind::Dynamic,
+            NativeLinkKind::Framework,
+        ]
+        .map(|kind| {
+            NativeLinkRequirement::new(
+                NonEmptySharedStr::try_new("native_dependency").expect("native link name must be valid"),
+                kind,
+            )
+        }),
     );
 
     let artifact = PackageImplementationArtifact::try_new(
@@ -266,7 +284,9 @@ fn pre_specialized_mir_uses_the_complete_specialization_identity() {
         .map(bray_symbols::ImportedSymbolIdentity::key)
         .unwrap_or_else(|| panic!("test callable identity must be present"));
 
-    let owner = skeleton.symbol_by_external_key(owner_key).unwrap_or_else(|| panic!("test callable must import"));
+    let owner = skeleton
+        .symbol_by_external_key(owner_key)
+        .unwrap_or_else(|| panic!("test callable must import"));
 
     let target = bray_ir::MirTargetContract::new(
         bray_target::NativeTarget::X86_64LinuxGnu.profile(),
@@ -275,9 +295,9 @@ fn pre_specialized_mir_uses_the_complete_specialization_identity() {
 
     assert!(matches!(
         artifact.pre_specialized_mir(&key, owner, bray_ir::MirUnitId::new(0), target, &properties, &resolver,),
-        Err(PreSpecializedMirDecodeError::Executable(crate::ExecutableTemplateDecodeError::Validation(
-            InterfaceValidationError::Truncated { .. }
-        ),))
+        Err(PreSpecializedMirDecodeError::Executable(
+            crate::ExecutableTemplateDecodeError::Validation(InterfaceValidationError::Truncated { .. }),
+        ))
     ));
 }
 
@@ -287,7 +307,10 @@ fn specialization_key(fixture: &ArtifactFixture, argument: [u8; 32]) -> PackageI
 
     PackageImplementationSpecializationKey::new(
         ImplementationExternalSymbolIdentity::new(&ExternalSymbolKey::package(package)),
-        [ImplementationSpecializationArgument::new(ImplementationSpecializationArgumentKind::Type, argument)],
+        [ImplementationSpecializationArgument::new(
+            ImplementationSpecializationArgumentKind::Type,
+            argument,
+        )],
         [],
         fixture.bundle.implementation_configuration().clone(),
         CURRENT_TEMPLATE_SCHEMA_REVISION,

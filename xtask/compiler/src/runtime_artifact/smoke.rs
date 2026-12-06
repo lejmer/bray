@@ -32,8 +32,15 @@ const BOOTSTRAP_SMOKE_SOURCE: &str = concat!(
 pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     xtask::progress::message("Compiling the allocation probe smoke executable");
 
-    let (executable, _) =
-        compile_c_smoke(ALLOCATION_PROBE_SMOKE_SOURCE, "allocation-probe-smoke", &[], target, directory, &[], &[])?;
+    let (executable, _) = compile_c_smoke(
+        ALLOCATION_PROBE_SMOKE_SOURCE,
+        "allocation-probe-smoke",
+        &[],
+        target,
+        directory,
+        &[],
+        &[],
+    )?;
 
     xtask::progress::message("Running the allocation probe smoke executable");
 
@@ -56,8 +63,15 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
 
     xtask::progress::message("Compiling the asynchronous runtime smoke executable");
 
-    let executable =
-        compile_smoke(SMOKE_SOURCE, "runtime-smoke", &archives, target, directory, None, &package.native_links)?;
+    let executable = compile_smoke(
+        SMOKE_SOURCE,
+        "runtime-smoke",
+        &archives,
+        target,
+        directory,
+        None,
+        &package.native_links,
+    )?;
 
     xtask::progress::message("Running the asynchronous runtime smoke executable");
 
@@ -101,15 +115,21 @@ pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Pa
 
     audit_synchronous_link_map(&map)?;
 
-    xtask::progress::run("Running bootstrap smoke tests", || smoke_test_bootstrap(package, target, directory))?;
+    xtask::progress::run("Running bootstrap smoke tests", || {
+        smoke_test_bootstrap(package, target, directory)
+    })?;
 
     xtask::progress::run("Running observation smoke tests", || {
         super::observation_smoke::smoke_test(package, target, directory)
     })?;
 
-    xtask::progress::run("Running entry smoke tests", || super::entry_smoke::smoke_test(package, target, directory))?;
+    xtask::progress::run("Running entry smoke tests", || {
+        super::entry_smoke::smoke_test(package, target, directory)
+    })?;
 
-    xtask::progress::run("Running execution smoke tests", || super::execution::smoke_test(package, target, directory))?;
+    xtask::progress::run("Running execution smoke tests", || {
+        super::execution::smoke_test(package, target, directory)
+    })?;
 
     xtask::progress::run("Running thread schedule smoke tests", || {
         super::schedule::smoke_test(package, target, directory)
@@ -129,7 +149,10 @@ pub(super) fn add_package_dependencies(
 ) -> Result<(), CommandError> {
     let standard_library = standard_library(target)?;
 
-    let output = package.metadata.parent().expect("runtime package must have an artifact directory");
+    let output = package
+        .metadata
+        .parent()
+        .expect("runtime package must have an artifact directory");
 
     let owned = super::bootstrap::BrayRuntimeComponent::ALL
         .into_iter()
@@ -173,8 +196,9 @@ pub(super) fn add_package_dependencies(
     // only the dependency members its own runtime components reach. Fallback
     // providers stay plain objects because an archive index cannot select them,
     // and the linker discards their unreferenced definitions.
-    let (objects, inputs): (Vec<_>, Vec<_>) =
-        inputs.into_iter().partition(|input| input.kind == NativeUnitKind::Object && !input.fallback);
+    let (objects, inputs): (Vec<_>, Vec<_>) = inputs
+        .into_iter()
+        .partition(|input| input.kind == NativeUnitKind::Object && !input.fallback);
 
     if !objects.is_empty() {
         let members = objects
@@ -199,7 +223,11 @@ pub(super) fn add_package_dependencies(
         package.components.push(PackageComponent { kind: None, archive });
     }
 
-    package.components.extend(inputs.into_iter().map(|input| PackageComponent { kind: None, archive: input.path }));
+    package.components.extend(
+        inputs
+            .into_iter()
+            .map(|input| PackageComponent { kind: None, archive: input.path }),
+    );
 
     Ok(())
 }
@@ -313,7 +341,11 @@ pub(super) fn compile_c_smoke(
         command.arg("-static-libgcc");
     }
 
-    for directory in archives.iter().filter_map(|archive| archive.parent()).collect::<std::collections::BTreeSet<_>>() {
+    for directory in archives
+        .iter()
+        .filter_map(|archive| archive.parent())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
         command.arg("-L").arg(directory);
     }
 
@@ -352,7 +384,11 @@ pub(super) fn compile_c_smoke(
         }
     }
 
-    let status = command.arg("-o").arg(&executable).status().map_err(CommandError::NativeCompiler)?;
+    let status = command
+        .arg("-o")
+        .arg(&executable)
+        .status()
+        .map_err(CommandError::NativeCompiler)?;
 
     if !status.success() {
         return Err(CommandError::NativeSmokeLinkFailed(name.to_owned()));
@@ -396,7 +432,11 @@ fn compile_smoke(
         command.arg("-C").arg(format!("link-arg={archive}"));
     }
 
-    for directory in archives.iter().filter_map(|archive| archive.parent()).collect::<std::collections::BTreeSet<_>>() {
+    for directory in archives
+        .iter()
+        .filter_map(|archive| archive.parent())
+        .collect::<std::collections::BTreeSet<_>>()
+    {
         command.arg("-L").arg(format!("native={}", directory.display()));
     }
 
@@ -408,7 +448,12 @@ fn compile_smoke(
         command.arg("-C").arg(format!("link-arg={}", linker_map_argument(target, map)?));
     }
 
-    let status = command.arg("-o").arg(&executable).arg(&source).status().map_err(CommandError::Rustc)?;
+    let status = command
+        .arg("-o")
+        .arg(&executable)
+        .arg(&source)
+        .status()
+        .map_err(CommandError::Rustc)?;
 
     if !status.success() {
         return Err(CommandError::SmokeLinkFailed);
@@ -572,11 +617,17 @@ fn audit_bootstrap_link_map(map: &Path) -> Result<(), CommandError> {
 }
 
 pub(super) fn audit_link_symbols(contents: &str, required: &[&str], forbidden: &[&str]) -> Result<(), String> {
-    if let Some(symbol) = required.iter().find(|symbol| !crate::link_map::contains_symbol(contents, symbol)) {
+    if let Some(symbol) = required
+        .iter()
+        .find(|symbol| !crate::link_map::contains_symbol(contents, symbol))
+    {
         return Err(format!("missing {symbol}"));
     }
 
-    if let Some(symbol) = forbidden.iter().find(|symbol| crate::link_map::contains_symbol(contents, symbol)) {
+    if let Some(symbol) = forbidden
+        .iter()
+        .find(|symbol| crate::link_map::contains_symbol(contents, symbol))
+    {
         return Err(format!("retained {symbol}"));
     }
 

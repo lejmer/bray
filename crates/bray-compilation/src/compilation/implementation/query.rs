@@ -147,15 +147,21 @@ impl super::super::Compilation {
                 coherence.value().subject(),
                 trait_application,
                 generic,
-                contribution_gate
-                    .into_iter()
-                    .flat_map(|gate| gate.dependencies().iter().copied().map(bray_symbols::TargetDependency::Property)),
+                contribution_gate.into_iter().flat_map(|gate| {
+                    gate.dependencies()
+                        .iter()
+                        .copied()
+                        .map(bray_symbols::TargetDependency::Property)
+                }),
                 diagnostics,
             ));
         }
 
         let diagnostics = DiagnosticBag::merged_all(
-            headers.iter().map(ImplementationHeader::diagnostics).chain([participation.diagnostics()]),
+            headers
+                .iter()
+                .map(ImplementationHeader::diagnostics)
+                .chain([participation.diagnostics()]),
         );
 
         let index = ImplementationHeaderIndex::new(headers, values);
@@ -173,7 +179,9 @@ impl super::super::Compilation {
 
         let trait_application = values.trait_application_data(key.trait_application());
 
-        let compatible = index.value().compatible_headers(key.subject(), trait_application.definition(), values);
+        let compatible = index
+            .value()
+            .compatible_headers(key.subject(), trait_application.definition(), values);
 
         let diagnostics = DiagnosticBag::merged_all(compatible.iter().map(|header| header.diagnostics()));
 
@@ -378,7 +386,10 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         };
 
         assert_eq!(
-            compilation.available_compiler_known_symbols().provider().symbol_target_property(dependency.property()),
+            compilation
+                .available_compiler_known_symbols()
+                .provider()
+                .symbol_target_property(dependency.property()),
             Some(TargetPropertyKind::ScalarU64)
         );
     }
@@ -396,10 +407,16 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         assert!(candidates.diagnostics().is_empty());
         assert!(candidates.value().candidates().is_empty());
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
-        assert!(symbols.named_trait_implementations().iter().all(|symbol| symbol.origin() != SymbolOrigin::Source));
+        assert!(
+            symbols
+                .named_trait_implementations()
+                .iter()
+                .all(|symbol| symbol.origin() != SymbolOrigin::Source)
+        );
     }
 
     #[test]
@@ -445,7 +462,13 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
             Err(crate::FactQueryError::Cancelled)
         );
 
-        assert_eq!(compilation.state.implementation_candidate_sets.is_published(&fixture.requirement), Ok(false));
+        assert_eq!(
+            compilation
+                .state
+                .implementation_candidate_sets
+                .is_published(&fixture.requirement),
+            Ok(false)
+        );
     }
 
     #[test]
@@ -456,8 +479,9 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
             panic!("HeapStorageImplementation must be a valid declaration key");
         };
 
-        let Some(implementation) =
-            compilation.available_compiler_known_symbols().declaration_symbol::<NamedTraitImplementationSymbolId>(&key)
+        let Some(implementation) = compilation
+            .available_compiler_known_symbols()
+            .declaration_symbol::<NamedTraitImplementationSymbolId>(&key)
         else {
             panic!("catalog must expose the HeapStorage implementation");
         };
@@ -494,7 +518,13 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
 
         assert_eq!(compilation.state.implementation_participation.is_published(&domain), Ok(false));
 
-        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
+        assert!(
+            compilation
+                .state
+                .loaded_dependency_interfaces
+                .iter()
+                .all(|interface| interface.get().is_none())
+        );
 
         let candidates = compilation
             .implementation_candidate_set_result(fixture.requirement)
@@ -504,7 +534,13 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
 
         assert_eq!(compilation.state.implementation_participation.is_published(&domain), Ok(true));
 
-        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
+        assert!(
+            compilation
+                .state
+                .loaded_dependency_interfaces
+                .iter()
+                .all(|interface| interface.get().is_none())
+        );
 
         let dependencies = compilation
             .state
@@ -527,8 +563,9 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         fn new(compilation: &Compilation) -> Self {
             let requirement = candidate_requirement(compilation);
 
-            let symbols =
-                compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+            let symbols = compilation
+                .symbol_graph()
+                .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
             let implementations = symbols
                 .named_trait_implementations()
@@ -559,22 +596,29 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
     }
 
     fn candidate_requirement(compilation: &Compilation) -> CandidateRequirement {
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let values = compilation
             .semantic_value_store()
             .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}"));
 
-        let structures =
-            symbols.structures().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
+        let structures = symbols
+            .structures()
+            .iter()
+            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+            .collect::<Vec<_>>();
 
         let [structure] = structures.as_slice() else {
             panic!("fixture must declare one source structure: {structures:?}");
         };
 
-        let traits =
-            symbols.traits().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
+        let traits = symbols
+            .traits()
+            .iter()
+            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+            .collect::<Vec<_>>();
 
         let [trait_symbol] = traits.as_slice() else {
             panic!("fixture must declare one source trait: {traits:?}");
@@ -591,14 +635,22 @@ impl WrapperConverts = Wrapper<T>(Converts<T>)
         let subject = named_type(
             values,
             structure.id(),
-            structure.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+            structure
+                .generic_type_parameters()
+                .iter()
+                .copied()
+                .map(GenericParameterSymbolId::Type),
             [GenericArgument::Type(boolean)],
         );
 
         let trait_substitution = substitution(
             values,
             trait_symbol.id().into(),
-            trait_symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+            trait_symbol
+                .generic_type_parameters()
+                .iter()
+                .copied()
+                .map(GenericParameterSymbolId::Type),
             [GenericArgument::Type(boolean)],
         );
 

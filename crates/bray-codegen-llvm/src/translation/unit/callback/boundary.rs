@@ -90,7 +90,10 @@ pub(super) fn translate_runtime_boundary<'context>(
 
         let completed = native_run_state_is(&builder, state, NativeRunState::COMPLETED, "runtime.completed")?;
 
-        let status = call.try_as_basic_value().basic().expect("runtime status body returns its native status");
+        let status = call
+            .try_as_basic_value()
+            .basic()
+            .expect("runtime status body returns its native status");
 
         let failure = if kind == bray_runtime_interface::NativeEntryKind::EntryStatus {
             // The adapter has already transferred or consumed this terminal report.
@@ -136,8 +139,10 @@ fn merge_entry_cleanup<'context>(
     cleanup: PointerValue<'context>,
     cleanup_value: BasicValueEnum<'context>,
 ) -> Result<(), CodegenFailure> {
-    let destination =
-        trampoline.get_last_param().and_then(pointer_value).expect("entry ABI ends with the caller-owned body outcome");
+    let destination = trampoline
+        .get_last_param()
+        .and_then(pointer_value)
+        .expect("entry ABI ends with the caller-owned body outcome");
 
     let outcome_type = crate::native::run_outcome_type(context, request.target());
     let body = llvm(builder.build_load(outcome_type, destination, "entry.body.outcome"))?;
@@ -249,12 +254,16 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
         "entry.failed",
     ))?;
 
-    let unreported = llvm(builder.build_int_compare(
-        inkwell::IntPredicate::NE,
-        status,
-        status.get_type().const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()), false),
-        "entry.unreported",
-    ))?;
+    let unreported = llvm(
+        builder.build_int_compare(
+            inkwell::IntPredicate::NE,
+            status,
+            status
+                .get_type()
+                .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::PANICKED.code()), false),
+            "entry.unreported",
+        ),
+    )?;
 
     let failed = llvm(builder.build_and(failed, unreported, "entry.unreported_failure"))?;
     let report = context.append_basic_block(trampoline, "entry.report.failure");
@@ -268,7 +277,10 @@ pub(in crate::translation::unit) fn resolve_terminal_status<'context>(
     let report = super::super::support::insert_value(
         builder,
         report.into(),
-        context.i32_type().const_int(u64::from(bray_runtime_abi::NativePanicCause::ENTRY_FAILURE.code()), false).into(),
+        context
+            .i32_type()
+            .const_int(u64::from(bray_runtime_abi::NativePanicCause::ENTRY_FAILURE.code()), false)
+            .into(),
         bray_runtime_interface::NATIVE_PANIC_REPORT_CAUSE as usize,
     )?;
 

@@ -12,8 +12,12 @@ const STRUCT_FIELD_TYPE_BOUNDARY_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const STRUCT_FIELD_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken, SyntaxKind::FuncKeyword];
+const STRUCT_FIELD_DEFAULT_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+    SyntaxKind::FuncKeyword,
+];
 
 impl Parser {
     pub(super) fn parse_struct_field_declaration(&mut self) -> StructFieldDeclarationSyntax {

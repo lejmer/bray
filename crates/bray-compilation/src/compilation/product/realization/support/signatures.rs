@@ -60,7 +60,10 @@ pub(in crate::compilation::product::realization) fn callable_type_signature(
     };
 
     let signature = CodegenCallableSignature::new(
-        callable.parameters().iter().map(|parameter| CodegenParameterMapping::direct(parameter.ty(), None, [])),
+        callable
+            .parameters()
+            .iter()
+            .map(|parameter| CodegenParameterMapping::direct(parameter.ty(), None, [])),
         result,
         callable.abi(),
         false,
@@ -85,7 +88,10 @@ pub(in crate::compilation::product::realization) fn operation_result_type(
     mir: &MirUnit,
     operation: &MirOperation,
 ) -> Option<TypeId> {
-    operation.result().and_then(|result| mir.value(result)).map(bray_ir::MirValue::ty)
+    operation
+        .result()
+        .and_then(|result| mir.value(result))
+        .map(bray_ir::MirValue::ty)
 }
 
 pub(in crate::compilation::product::realization) fn void_signature(abi: CallableAbi) -> CodegenCallableSignature {

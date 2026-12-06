@@ -17,7 +17,9 @@ pub(in crate::execution_guarantees) fn cached_condition<T: Clone>(
 
     let result = compute();
 
-    memo.lock().expect("condition query memo lock is not poisoned").insert(value.clone(), result.clone());
+    memo.lock()
+        .expect("condition query memo lock is not poisoned")
+        .insert(value.clone(), result.clone());
 
     result
 }

@@ -58,7 +58,15 @@ pub(crate) struct ValueTypes {
 impl Ord for ValueTypes {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         fn parts(types: &ValueTypes) -> impl Ord {
-            (&types.names, &types.expressions, &types.exact, types.result, &types.parts, &types.scalars, &types.sizes)
+            (
+                &types.names,
+                &types.expressions,
+                &types.exact,
+                types.result,
+                &types.parts,
+                &types.scalars,
+                &types.sizes,
+            )
         }
 
         if std::ptr::eq(self, other) {
@@ -96,9 +104,10 @@ impl ValueTypes {
                 StorageProjection::ProductField(field) => {
                     request.context().struct_field(field)?.map(|field| field.containing_symbol())
                 }
-                StorageProjection::ActiveUnionPayloadField { variant, .. } => {
-                    request.context().union_variant(variant)?.map(|variant| variant.containing_symbol())
-                }
+                StorageProjection::ActiveUnionPayloadField { variant, .. } => request
+                    .context()
+                    .union_variant(variant)?
+                    .map(|variant| variant.containing_symbol()),
                 StorageProjection::SliceRange { .. } => continue,
                 _ => None,
             };
@@ -131,7 +140,10 @@ impl ValueTypes {
                 None => {}
             }
 
-            let owner = match request.semantic_values().type_data(request.semantic_values().unborrowed_type(ty)) {
+            let owner = match request
+                .semantic_values()
+                .type_data(request.semantic_values().unborrowed_type(ty))
+            {
                 TypeData::Named { definition, .. } => Some(Some(definition.into_any())),
                 _ => None,
             };
@@ -164,7 +176,11 @@ impl ValueTypes {
                 .expect("closed size limit declaration key must be valid")
         };
 
-        let predicate = |name| known.declaration_symbol::<bray_symbols::PredicateSymbolId>(&key(name)).map(Into::into);
+        let predicate = |name| {
+            known
+                .declaration_symbol::<bray_symbols::PredicateSymbolId>(&key(name))
+                .map(Into::into)
+        };
 
         let pointees = types
             .iter()
@@ -187,14 +203,18 @@ impl ValueTypes {
             })
             .collect::<Vec<_>>();
 
-        let has_slices =
-            types.iter().any(|ty| matches!(values.type_data(values.unborrowed_type(*ty)), TypeData::Slice(_)));
+        let has_slices = types
+            .iter()
+            .any(|ty| matches!(values.type_data(values.unborrowed_type(*ty)), TypeData::Slice(_)));
 
         if pointees.is_empty() && !has_slices {
             return Ok(());
         }
 
-        let stride = request.context().recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
+        let stride = request
+            .context()
+            .recognized_standard_library_callable(ImplementationHook::MemoryStrideOf)?;
+
         let usize = crate::representation::representation_type(request, RepresentationRole::ScalarUsize);
 
         let strides = pointees
@@ -222,20 +242,28 @@ impl ValueTypes {
 
                 let returned = super::super::ExecutionCallResult::new(values, usize);
 
-                Some((pointer, ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned))))
+                Some((
+                    pointer,
+                    ExecutionCondition::call(callable, None, [], Vec::new(), Some(returned)),
+                ))
             })
             .collect();
 
         let limit = request.selected_target().machine().size_limit();
 
-        let literal =
-            ConstantValueData::new(usize, ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(limit)));
+        let literal = ConstantValueData::new(
+            usize,
+            ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(limit)),
+        );
 
         self.sizes = Some(Sizes {
             range: Range::new(BigInt::ZERO, BigInt::from(limit)),
             limit: ExecutionCondition::new(K::Literal(Arc::new(literal))),
             length,
-            counts: ["ValidRead", "ValidWrite", "InitializedRangeAs"].into_iter().filter_map(predicate).collect(),
+            counts: ["ValidRead", "ValidWrite", "InitializedRangeAs"]
+                .into_iter()
+                .filter_map(predicate)
+                .collect(),
             allocation: predicate("OwnedAllocation"),
             strides,
         });
@@ -259,9 +287,11 @@ impl ValueTypes {
         };
 
         let bytes = if sizes.counts.contains(predicate) {
-            self.type_of(pointer).and_then(|pointer| sizes.strides.get(&pointer)).map(|stride| {
-                ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()])
-            })
+            self.type_of(pointer)
+                .and_then(|pointer| sizes.strides.get(&pointer))
+                .map(|stride| {
+                    ExecutionCondition::operation(BoundOperator::Multiply, vec![count.clone(), stride.clone()])
+                })
         } else if sizes.allocation == Some(*predicate) {
             None
         } else {
@@ -303,7 +333,9 @@ impl ValueTypes {
                     projections: Arc::default(),
                 };
 
-                name.projections.iter().try_fold(self.named(&root)?, |owner, part| self.part(owner, *part))
+                name.projections
+                    .iter()
+                    .try_fold(self.named(&root)?, |owner, part| self.part(owner, *part))
             }
             ValueOrigin::Initial(PlaceRoot::Pointee { ty, .. }) => Some(*ty),
             ValueOrigin::FrameInput { source, .. } => self.type_of(source),

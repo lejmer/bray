@@ -106,7 +106,11 @@ fn initialize_project_for_target(
     require_directory_or_absent(workspace_root)?;
     require_directory_or_absent(&source_directory)?;
 
-    for path in [&workspace_manifest_path, &package_manifest_path, &entrypoint_path] {
+    for path in [
+        &workspace_manifest_path,
+        &package_manifest_path,
+        &entrypoint_path,
+    ] {
         require_absent(path)?;
     }
 
@@ -226,13 +230,19 @@ fn invalid_identity(identity: DiagnosticSnippet) -> DiagnosticBag {
 }
 
 fn path_conflict(path: &Path) -> DiagnosticBag {
-    diagnostic(DiagnosticKind::ProjectInitializationPathConflict, [DiagnosticArg::file_path(path)])
+    diagnostic(
+        DiagnosticKind::ProjectInitializationPathConflict,
+        [DiagnosticArg::file_path(path)],
+    )
 }
 
 fn write_failed(path: &Path, kind: io::ErrorKind) -> DiagnosticBag {
     diagnostic(
         DiagnosticKind::ProjectInitializationWriteFailed,
-        [DiagnosticArg::file_path(path), DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind))],
+        [
+            DiagnosticArg::file_path(path),
+            DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::from(kind)),
+        ],
     )
 }
 
@@ -244,9 +254,10 @@ fn diagnostic<const ARGUMENT_COUNT: usize>(
     kind: DiagnosticKind,
     arguments: [DiagnosticArg; ARGUMENT_COUNT],
 ) -> DiagnosticBag {
-    let diagnostic = arguments
-        .into_iter()
-        .fold(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), Diagnostic::with_arg);
+    let diagnostic = arguments.into_iter().fold(
+        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
+        Diagnostic::with_arg,
+    );
 
     DiagnosticBag::single(diagnostic)
 }
@@ -304,7 +315,10 @@ mod tests {
             panic!("existing project files should be rejected");
         };
 
-        assert_eq!(diagnostics.by_kind(DiagnosticKind::ProjectInitializationPathConflict).count(), 1);
+        assert_eq!(
+            diagnostics.by_kind(DiagnosticKind::ProjectInitializationPathConflict).count(),
+            1
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &diagnostics,
@@ -333,7 +347,12 @@ mod tests {
             panic!("invalid package identity should produce a diagnostic: {diagnostics:?}");
         };
 
-        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::PackageIdentityMustBeValid)]);
+        assert_eq!(
+            diagnostic.notes(),
+            &[DiagnosticNote::new(
+                DiagnosticNoteKind::PackageIdentityMustBeValid
+            )]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &diagnostics,

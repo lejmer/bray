@@ -71,8 +71,10 @@ impl HostContext {
         let mut pending = vec![Arc::clone(&self.state)];
 
         while let Some(state) = pending.pop() {
-            let state_changed =
-                state.requested.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_ok();
+            let state_changed = state
+                .requested
+                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok();
 
             if Arc::ptr_eq(&state, &self.state) {
                 changed = state_changed;
@@ -223,8 +225,14 @@ fn notify_if_observable(state: &CancellationState) {
         return;
     }
 
-    let wakes: Vec<_> =
-        state.wakes.lock().unwrap_or_else(std::sync::PoisonError::into_inner).registered.values().cloned().collect();
+    let wakes: Vec<_> = state
+        .wakes
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .registered
+        .values()
+        .cloned()
+        .collect();
 
     for wake in wakes {
         wake.wake();

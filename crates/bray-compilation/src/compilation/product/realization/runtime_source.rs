@@ -37,8 +37,17 @@ const PANIC_REPORT: AbiField = AbiField::Struct(&PANIC_REPORT_FIELDS);
 const RUN_OUTCOME: AbiField = AbiField::Struct(&[U32, USIZE, PANIC_REPORT]);
 const FRAME_PROGRESS: AbiField = AbiField::Struct(&[U32, U32, USIZE, PANIC_REPORT]);
 const PRODUCT_IDENTITY_FIELDS: &[AbiField] = &[AbiField::Array { element: RepresentationRole::ScalarU8, length: 32 }];
-const PRODUCT_OBSERVATION_FIELDS: &[AbiField] =
-    &[U32, U32, USIZE, USIZE, USIZE, USIZE, USIZE, USIZE, AbiField::Struct(PRODUCT_IDENTITY_FIELDS)];
+const PRODUCT_OBSERVATION_FIELDS: &[AbiField] = &[
+    U32,
+    U32,
+    USIZE,
+    USIZE,
+    USIZE,
+    USIZE,
+    USIZE,
+    USIZE,
+    AbiField::Struct(PRODUCT_IDENTITY_FIELDS),
+];
 macro_rules! define_runtime_source_fields {
     ($( $role:ident {
         $documentation:literal, $name:literal,
@@ -91,9 +100,14 @@ bray_runtime_abi::runtime_role_catalog!(define_runtime_source_fields);
 
 fn runtime_source_fields(role: RuntimeAbiRole) -> Option<(&'static [AbiField], Option<AbiField>)> {
     match role {
-        RuntimeAbiRole::ProductHostControl => {
-            Some((&[USIZE, U32, AbiField::PointerStruct(PRODUCT_OBSERVATION_FIELDS)], Some(U32)))
-        }
+        RuntimeAbiRole::ProductHostControl => Some((
+            &[
+                USIZE,
+                U32,
+                AbiField::PointerStruct(PRODUCT_OBSERVATION_FIELDS),
+            ],
+            Some(U32),
+        )),
         _ => catalog_runtime_source_fields(role),
     }
 }
@@ -193,12 +207,14 @@ pub(super) fn runtime_source_contract_matches(
         let mut execution = 0;
 
         for requirement in behavior.result().value().execution_requirements() {
-            let bit =
-                match compilation.available_compiler_known_symbols().symbol_implementation(requirement.declaration()) {
-                    Some(bray_compiler_known::ImplementationHook::BlockingExecution) => 1,
-                    Some(bray_compiler_known::ImplementationHook::ComputeExecution) => 2,
-                    _ => return Ok(false),
-                };
+            let bit = match compilation
+                .available_compiler_known_symbols()
+                .symbol_implementation(requirement.declaration())
+            {
+                Some(bray_compiler_known::ImplementationHook::BlockingExecution) => 1,
+                Some(bray_compiler_known::ImplementationHook::ComputeExecution) => 2,
+                _ => return Ok(false),
+            };
 
             execution |= bit;
         }
@@ -236,7 +252,11 @@ pub(super) fn runtime_source_contract_matches(
     };
 
     if !arguments.is_empty()
-        || !compilation.semantic_value_store()?.generic_substitution_data(*substitution).bindings().is_empty()
+        || !compilation
+            .semantic_value_store()?
+            .generic_substitution_data(*substitution)
+            .bindings()
+            .is_empty()
     {
         return Ok(false);
     }
@@ -288,14 +308,23 @@ pub(super) fn runtime_source_signature_matches(
         return Ok(Some(false));
     };
 
-    Ok(Some(attributes.is_empty() && abi_type_matches(compilation, *ty, expected_result, cancellation, diagnostics)?))
+    Ok(Some(
+        attributes.is_empty() && abi_type_matches(compilation, *ty, expected_result, cancellation, diagnostics)?,
+    ))
 }
 
 pub(super) fn runtime_role_abi(compilation: &Compilation, role: RuntimeAbiRole, declared: CallableAbi) -> CallableAbi {
     if matches!(
         role,
         RuntimeAbiRole::ThreadStorageExit | RuntimeAbiRole::ContextStorageExit | RuntimeAbiRole::WorkerWordEntry
-    ) && compilation.selected_target().target().profile().properties().identity().system() == "windows"
+    ) && compilation
+        .selected_target()
+        .target()
+        .profile()
+        .properties()
+        .identity()
+        .system()
+        == "windows"
     {
         return CallableAbi::System;
     }
@@ -353,7 +382,11 @@ mod tests {
             crate::test_support::compilation_with_sources_and_worker_budget(&sources, crate::WorkerBudget::serial());
 
         // The fixture omits host contributions that consume some of the shared module imports.
-        assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]
@@ -371,9 +404,17 @@ mod tests {
             (RuntimeAbiRole::ThreadAttachmentEnter, "thread_attachment_enter"),
         ] {
             for (module, requirement, expected) in [
-                ("bray.runtime.bootstrap.thread.destruction", "requires(trusted native_attachment_exit())", true),
+                (
+                    "bray.runtime.bootstrap.thread.destruction",
+                    "requires(trusted native_attachment_exit())",
+                    true,
+                ),
                 ("bray.runtime.bootstrap.thread.destruction", "", false),
-                ("bray.runtime.bootstrap.thread.destruction", "requires(trusted unrelated())", true),
+                (
+                    "bray.runtime.bootstrap.thread.destruction",
+                    "requires(trusted unrelated())",
+                    true,
+                ),
                 (
                     "bray.runtime.bootstrap.thread.destruction",
                     "requires(trusted native_attachment_exit(), value != core.memory.null<u8>())",
@@ -485,16 +526,21 @@ mod tests {
                 crate::SelectedTarget::for_native(target),
             );
 
-            let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+            let symbols = compilation
+                .symbol_graph()
+                .expect("fixture compilation must build its symbol graph");
 
-            let values =
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+            let values = compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store");
 
             let definition = symbols
                 .structures()
                 .iter()
                 .find(|symbol| {
-                    symbols.member_name(symbol.id().into()).is_some_and(|name| name.as_str() == "PanicReportData")
+                    symbols
+                        .member_name(symbol.id().into())
+                        .is_some_and(|name| name.as_str() == "PanicReportData")
                 })
                 .expect("the production runtime declares its report carrier");
 
@@ -579,7 +625,10 @@ mod tests {
             (CallableAbi::Bray, &[][..], true, false),
         ] {
             let signature = CodegenCallableSignature::new(
-                parameters.iter().copied().map(|parameter| CodegenParameterMapping::direct(parameter, None, [])),
+                parameters
+                    .iter()
+                    .copied()
+                    .map(|parameter| CodegenParameterMapping::direct(parameter, None, [])),
                 CodegenResultMapping::direct(u32, None, []),
                 abi,
                 false,
@@ -616,7 +665,9 @@ mod tests {
         let pointer = compilation
             .available_compiler_known_symbols()
             .unary_representation_type(
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+                compilation
+                    .semantic_value_store()
+                    .expect("fixture compilation must provide its semantic value store"),
                 RepresentationRole::RawPointer,
                 usize,
             )
@@ -716,10 +767,13 @@ mod tests {
                 assert!(!checked.diagnostics().has_errors(), "{target:?}, {name}: {checked:#?}");
             }
 
-            let values =
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+            let values = compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store");
 
-            let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+            let symbols = compilation
+                .symbol_graph()
+                .expect("fixture compilation must build its symbol graph");
 
             // The numeric runtime declares its own `Product`. Host layouts live elsewhere.
             let host_structure = |symbol: bray_symbols::AnySymbolId| {
@@ -779,7 +833,9 @@ mod tests {
                     .iter()
                     .find(|symbol| {
                         host_structure(symbol.id().into())
-                            && symbols.member_name(symbol.id().into()).is_some_and(|actual| actual.as_str() == name)
+                            && symbols
+                                .member_name(symbol.id().into())
+                                .is_some_and(|actual| actual.as_str() == name)
                     })
                     .expect("fixture lookup must find its expected value");
 
@@ -796,10 +852,18 @@ mod tests {
                     .layout()
                     .expect("fixture `layout` call must succeed");
 
-                eprintln!("{} {name}: bytes={} align={}", target.triple(), layout.size(), layout.alignment().get());
+                eprintln!(
+                    "{} {name}: bytes={} align={}",
+                    target.triple(),
+                    layout.size(),
+                    layout.alignment().get()
+                );
 
                 if name == "NativeExecution" {
-                    assert_eq!(layout.size(), std::mem::size_of::<bray_runtime_abi::NativeProductExecution>() as u64);
+                    assert_eq!(
+                        layout.size(),
+                        std::mem::size_of::<bray_runtime_abi::NativeProductExecution>() as u64
+                    );
                 }
             }
         }
@@ -849,7 +913,10 @@ mod tests {
                 )
                 .with_panic_report_context();
 
-                for role in [RuntimeAbiRole::ThreadStorageExit, RuntimeAbiRole::ContextStorageExit] {
+                for role in [
+                    RuntimeAbiRole::ThreadStorageExit,
+                    RuntimeAbiRole::ContextStorageExit,
+                ] {
                     assert_eq!(
                         runtime_source_signature_matches(
                             &compilation,
@@ -879,8 +946,9 @@ mod tests {
         "#,
         );
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let function = crate::test_support::source_function(&compilation, "callback");
 
@@ -901,7 +969,11 @@ mod tests {
             .constant_callable_signature(callable, &context, &cancellation)
             .expect("fixture `constant_callable_signature` call must succeed");
 
-        let callable_type = signature.value().as_ref().expect("fixture optional value must be present").callable_type();
+        let callable_type = signature
+            .value()
+            .as_ref()
+            .expect("fixture optional value must be present")
+            .callable_type();
 
         let byte = compilation
             .codegen_representation_type(RepresentationRole::ScalarU8)
@@ -919,14 +991,22 @@ mod tests {
             .expect("fixture unary representation must resolve")
             .expect("successful fixture query must contain its expected result");
 
-        let nullable =
-            values.intern_type(bray_symbols::TypeData::Nullable(function)).expect("fixture type must be interned");
+        let nullable = values
+            .intern_type(bray_symbols::TypeData::Nullable(function))
+            .expect("fixture type must be interned");
 
-        for (parameter, accepted) in
-            [(data, true), (function, true), (callable_type, false), (nullable, false), (byte, false)]
-        {
+        for (parameter, accepted) in [
+            (data, true),
+            (function, true),
+            (callable_type, false),
+            (nullable, false),
+            (byte, false),
+        ] {
             let signature = CodegenCallableSignature::new(
-                [CodegenParameterMapping::direct(parameter, None, []), CodegenParameterMapping::direct(data, None, [])],
+                [
+                    CodegenParameterMapping::direct(parameter, None, []),
+                    CodegenParameterMapping::direct(data, None, []),
+                ],
                 CodegenResultMapping::Void,
                 CallableAbi::C,
                 false,

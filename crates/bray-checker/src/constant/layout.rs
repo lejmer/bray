@@ -175,11 +175,14 @@ where
     let properties = context.available_compiler_known_symbols().provider();
 
     let targets = TargetInputs::new(
-        [bray_target::TargetPropertyKind::PointerBits, bray_target::TargetPropertyKind::AlignmentMaxAllocation]
-            .into_iter()
-            .filter_map(|property| properties.target_property_symbol(property))
-            .map(TargetInput::Property)
-            .chain([TargetInput::Layout(ty)]),
+        [
+            bray_target::TargetPropertyKind::PointerBits,
+            bray_target::TargetPropertyKind::AlignmentMaxAllocation,
+        ]
+        .into_iter()
+        .filter_map(|property| properties.target_property_symbol(property))
+        .map(TargetInput::Property)
+        .chain([TargetInput::Layout(ty)]),
     );
 
     Ok(DiagnosticResult::new(Some((value, elements, targets)), diagnostics))
@@ -215,7 +218,10 @@ where
 {
     context
         .semantic_values()
-        .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Integer(IntegerConstant::from_u64(value))))
+        .intern_constant_value(ConstantValueData::new(
+            ty,
+            ConstantValueKind::Integer(IntegerConstant::from_u64(value)),
+        ))
         .map_err(|error| CheckerQueryError::Upstream(error.into()))
 }
 
@@ -291,8 +297,10 @@ where
                 panic!("recognized MemoryLayoutError is a union");
             };
 
-            let variant =
-                context.union(definition)?.expect("recognized MemoryLayoutError declaration").variants()[ordinal];
+            let variant = context
+                .union(definition)?
+                .expect("recognized MemoryLayoutError declaration")
+                .variants()[ordinal];
 
             let payload = values
                 .intern_constant_value(ConstantValueData::new(*error_type, ConstantValueKind::union(variant, [])))

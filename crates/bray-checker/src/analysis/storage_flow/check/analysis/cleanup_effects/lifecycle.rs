@@ -29,9 +29,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let route = route?;
 
         let reached = if let Some((assignment, _)) = replacement.filter(|&(_, destination)| destination == access) {
-            self.assignment_destination(memory, assignment, access)?.address.single_location()?.clone()
+            self.assignment_destination(memory, assignment, access)?
+                .address
+                .single_location()?
+                .clone()
         } else {
-            self.input.reference_target(self.request.semantic_values(), memory, self.storage, access)?
+            self.input
+                .reference_target(self.request.semantic_values(), memory, self.storage, access)?
         };
 
         let locations = memory.reference_locations(self.request.semantic_values(), reached, route, None)?;
@@ -54,8 +58,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         failure: Option<(bray_symbols::DependencyFailureKind, Option<usize>)>,
         normal: Option<usize>,
     ) -> Vec<bray_bound_tree::BoundCallReference> {
-        let failure_rows =
-            failure.map(|(kind, row)| call.failure_outcomes(kind, row).collect::<Vec<_>>()).unwrap_or_default();
+        let failure_rows = failure
+            .map(|(kind, row)| call.failure_outcomes(kind, row).collect::<Vec<_>>())
+            .unwrap_or_default();
 
         let storage = &self.input.lifecycle_storage[&call.lifecycle.call.callable];
 
@@ -249,10 +254,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return None;
         }
 
-        let input =
-            memory.capture_reached_value(receiver).with_observations(self.input.footprint.typed_observations(call.ty));
+        let input = memory
+            .capture_reached_value(receiver)
+            .with_observations(self.input.footprint.typed_observations(call.ty));
 
-        let values = self.execution.bind_cleanup_receiver_outputs(execution, call.entry, mutation, &input, &transition);
+        let values = self
+            .execution
+            .bind_cleanup_receiver_outputs(execution, call.entry, mutation, &input, &transition);
 
         Some(ReceiverWrites {
             input: Arc::new(input),
@@ -303,7 +311,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .with_observations(self.input.footprint.typed_observations(*ty)),
             );
 
-            self.execution.publish_current_value(execution, target, *ty, value.captured_value(snapshot.clone()));
+            self.execution
+                .publish_current_value(execution, target, *ty, value.captured_value(snapshot.clone()));
+
             completion.publish(destination, snapshot);
         }
     }

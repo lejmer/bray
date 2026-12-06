@@ -247,7 +247,10 @@ mod tests {
     fn invalid_external_key_shapes_are_rejected() {
         assert_eq!(SymbolName::try_new(""), None);
 
-        assert_eq!(ExternalSymbolKey::named(module_key(), SymbolKind::LocalBinding, name("local")), None);
+        assert_eq!(
+            ExternalSymbolKey::named(module_key(), SymbolKind::LocalBinding, name("local")),
+            None
+        );
 
         let Some(path) = ModulePathKey::try_new(["nested"]) else {
             panic!("test module path must be valid");

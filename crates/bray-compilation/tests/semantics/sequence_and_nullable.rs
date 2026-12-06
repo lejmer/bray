@@ -73,8 +73,9 @@ func inspect(pos slice: &[u8], pos array: [u8; 4]) -> (usize, bool, usize, bool)
         ]
     );
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("sequence operations must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("sequence operations must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
@@ -151,8 +152,9 @@ func inspect<T>(pos value: T?, pos borrowed: &(T?)) -> (bool, bool, bool, bool)
         ]
     );
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("nullable queries must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("nullable queries must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 

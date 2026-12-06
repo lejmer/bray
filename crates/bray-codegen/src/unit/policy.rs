@@ -280,7 +280,10 @@ fn estimate_mir_work(mir: &MirUnit) -> CodegenWork {
     for block in mir.blocks() {
         let mut successors = 0_u64;
 
-        block.terminator().kind().for_each_successor(|_| successors = successors.saturating_add(1));
+        block
+            .terminator()
+            .kind()
+            .for_each_successor(|_| successors = successors.saturating_add(1));
 
         work = work.saturating_add(CodegenWork::new(2_u64.saturating_add(successors)));
     }

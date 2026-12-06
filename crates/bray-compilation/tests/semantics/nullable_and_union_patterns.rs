@@ -194,7 +194,14 @@ fn single_variant_tagless_unions_preserve_exact_variant_knowledge() {
 
     assert_eq!(analysis.value().matches().len(), 2);
 
-    assert!(analysis.value().matches().iter().all(bray_bound_tree::MatchCoverageEntry::is_exhaustive), "{analysis:?}");
+    assert!(
+        analysis
+            .value()
+            .matches()
+            .iter()
+            .all(bray_bound_tree::MatchCoverageEntry::is_exhaustive),
+        "{analysis:?}"
+    );
 
     assert!(!analysis.value().is_recovered(), "{analysis:?}");
 

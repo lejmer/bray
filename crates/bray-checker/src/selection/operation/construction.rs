@@ -224,6 +224,8 @@ fn construction_surface_is_valid(target: ConstructionTarget, surfaces: &[&Constr
             && ordinals.insert(surface.ordinal())
             && (!saw_named_only || surface.position() == CallablePosition::NamedOnly)
             && target.accepts_input(surface.input())
-            && surface.default().is_none_or(|provider| surface.input().accepts_default(provider))
+            && surface
+                .default()
+                .is_none_or(|provider| surface.input().accepts_default(provider))
     })
 }

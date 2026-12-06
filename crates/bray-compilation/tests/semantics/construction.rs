@@ -40,7 +40,10 @@ fn construction_selections_retain_struct_and_union_targets() {
         Some(construction.target())
     });
 
-    assert_eq!(targets.filter(|target| matches!(target, ConstructionTarget::Struct(_))).count(), 1);
+    assert_eq!(
+        targets.filter(|target| matches!(target, ConstructionTarget::Struct(_))).count(),
+        1
+    );
 
     assert_eq!(
         selections
@@ -87,7 +90,10 @@ fn invalid_source_construction_reports_incompatible_candidate() {
     };
 
     assert_eq!(
-        selections.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleCandidate).count(),
+        selections
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingIncompatibleCandidate)
+            .count(),
         1,
         "{:?}",
         selections.diagnostics()
@@ -155,15 +161,23 @@ fn narrowing_integer_conversions_reach_the_user_as_conversion_diagnostics() {
         .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate)
         .unwrap_or_else(|| panic!("narrowing conversion diagnostic must be published"));
 
-    assert_eq!(DiagnosticRenderer::english().render(diagnostic).message(), "no applicable conversion candidate");
+    assert_eq!(
+        DiagnosticRenderer::english().render(diagnostic).message(),
+        "no applicable conversion candidate"
+    );
 
     assert!(diagnostic.primary_span().is_some());
 }
 
 #[test]
 fn box_construction_selection_retains_the_storage_implementation() {
-    let compilation =
-        compilation(concat!("module app;\n", "func main()\n", "{\n", "    let stored: box i32 = box(1);\n", "}\n",));
+    let compilation = compilation(concat!(
+        "module app;\n",
+        "func main()\n",
+        "{\n",
+        "    let stored: box i32 = box(1);\n",
+        "}\n",
+    ));
 
     let key = source_callable_body_key(&compilation);
 
@@ -203,7 +217,11 @@ fn construction_inputs_retain_identity_and_one_nullable_insertion() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let selections = application
         .semantic_selections(source_callable_body_key(&application))
@@ -272,7 +290,11 @@ fn construction_inputs_adapt_array_literals_to_their_field_types() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let selections = application
         .semantic_selections(source_callable_body_key(&application))

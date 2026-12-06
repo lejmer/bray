@@ -30,7 +30,9 @@ pub(crate) fn merge_diagnostics<'diagnostic>(
 
     let diagnostics = diagnostics.into_iter().collect::<Vec<_>>();
 
-    let volume = diagnostics.iter().fold(0_usize, |total, diagnostics| total.saturating_add(diagnostics.len()));
+    let volume = diagnostics
+        .iter()
+        .fold(0_usize, |total, diagnostics| total.saturating_add(diagnostics.len()));
 
     let merged = bray_diagnostics::DiagnosticBag::merged_all(diagnostics);
 

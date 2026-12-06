@@ -102,11 +102,14 @@ pub(super) fn set_native_codegen_plan(
         .instances()
         .iter()
         .flat_map(|instance| {
-            instance.dependencies().iter().map(|dependency| CompilationProfileCodegenDependency {
-                source: identities[instance.key()],
-                target: identities[dependency.instance()],
-                kind: dependency_kind(dependency.kind()).to_owned(),
-            })
+            instance
+                .dependencies()
+                .iter()
+                .map(|dependency| CompilationProfileCodegenDependency {
+                    source: identities[instance.key()],
+                    target: identities[dependency.instance()],
+                    kind: dependency_kind(dependency.kind()).to_owned(),
+                })
         })
         .collect::<Vec<_>>();
 
@@ -130,7 +133,11 @@ pub(super) fn set_native_codegen_plan(
                 visibilities.insert(visibility_name(compatibility.visibility()).to_owned());
             }
 
-            let instances = unit.instances().iter().map(|instance| identities[instance.key()]).collect::<Vec<_>>();
+            let instances = unit
+                .instances()
+                .iter()
+                .map(|instance| identities[instance.key()])
+                .collect::<Vec<_>>();
 
             let inclusion_path = instances
                 .iter()
@@ -156,13 +163,15 @@ pub(super) fn set_native_codegen_plan(
 }
 
 fn mir_blocks(reachability: &bray_codegen::CodegenReachability, key: &bray_codegen::CodegenInstanceKey) -> u64 {
-    reachability.instance(key).map_or(0, |instance| u64::try_from(instance.mir().blocks().len()).unwrap_or(u64::MAX))
+    reachability
+        .instance(key)
+        .map_or(0, |instance| u64::try_from(instance.mir().blocks().len()).unwrap_or(u64::MAX))
 }
 
 fn mir_operations(reachability: &bray_codegen::CodegenReachability, key: &bray_codegen::CodegenInstanceKey) -> u64 {
-    reachability
-        .instance(key)
-        .map_or(0, |instance| u64::try_from(instance.mir().operations().len()).unwrap_or(u64::MAX))
+    reachability.instance(key).map_or(0, |instance| {
+        u64::try_from(instance.mir().operations().len()).unwrap_or(u64::MAX)
+    })
 }
 
 fn canonical_inclusion_paths(instance_count: usize, demands: &[CompilationProfileNativeDemand]) -> Vec<Vec<u32>> {
@@ -214,7 +223,10 @@ fn canonical_inclusion_paths(instance_count: usize, demands: &[CompilationProfil
 }
 
 fn retain_shorter_path(current: &mut Option<Vec<u32>>, candidate: Vec<u32>) -> bool {
-    if current.as_ref().is_some_and(|path| (path.len(), path) <= (candidate.len(), &candidate)) {
+    if current
+        .as_ref()
+        .is_some_and(|path| (path.len(), path) <= (candidate.len(), &candidate))
+    {
         return false;
     }
 
@@ -324,6 +336,9 @@ mod tests {
             demand(Some(2), 3, CompilationProfileNativeDemandKind::GeneratedHelper),
         ];
 
-        assert_eq!(canonical_inclusion_paths(4, &demands), [vec![0], vec![1], vec![0, 2], vec![0, 2, 4]]);
+        assert_eq!(
+            canonical_inclusion_paths(4, &demands),
+            [vec![0], vec![1], vec![0, 2], vec![0, 2, 4]]
+        );
     }
 }

@@ -60,7 +60,10 @@ impl GenerationReference {
         let bytes = match crate::storage::read_owned_file(path) {
             Ok(bytes) => bytes,
             Err(error)
-                if matches!(error.kind(), crate::StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }) =>
+                if matches!(
+                    error.kind(),
+                    crate::StorageErrorKind::Io { cause: std::io::ErrorKind::NotFound, .. }
+                ) =>
             {
                 return Ok(None);
             }
@@ -82,7 +85,11 @@ impl GenerationReference {
             entry.identity()?;
         }
 
-        if reference.previous.as_ref().is_some_and(|previous| previous == &reference.current) {
+        if reference
+            .previous
+            .as_ref()
+            .is_some_and(|previous| previous == &reference.current)
+        {
             return Err(PublishedGenerationReadError::InvalidGenerationReference);
         }
 

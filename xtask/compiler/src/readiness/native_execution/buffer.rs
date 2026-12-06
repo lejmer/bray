@@ -53,8 +53,10 @@ const STANDARD_FORMAT_FIXTURES: &[&str] = &[
     STANDARD_FORMAT_RENDERING_SOURCE,
     STANDARD_FORMAT_FIXTURE,
 ];
-const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] =
-    &["standard-library/std/src/runtime.bray", "standard-library/std/src/runtime/memory.bray"];
+const STANDARD_MEMORY_RUNTIME_SOURCES: &[&str] = &[
+    "standard-library/std/src/runtime.bray",
+    "standard-library/std/src/runtime/memory.bray",
+];
 const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
     "standard-library/std/src/runtime/text.bray",
     "standard-library/std/src/runtime/character.bray",
@@ -63,8 +65,13 @@ const STANDARD_TEXT_RUNTIME_SOURCES: &[&str] = &[
 
 pub(super) fn audit_standard_buffer(root: &Path, target: NativeTarget, runtime: &Path) -> Result<(), String> {
     for fixture in STANDARD_BUFFER_FIXTURES {
-        let fixtures =
-            [STANDARD_ROOT_SOURCE, STANDARD_MEMORY_SOURCE, STANDARD_BYTES_ROOT_SOURCE, STANDARD_BYTES_SOURCE, fixture];
+        let fixtures = [
+            STANDARD_ROOT_SOURCE,
+            STANDARD_MEMORY_SOURCE,
+            STANDARD_BYTES_ROOT_SOURCE,
+            STANDARD_BYTES_SOURCE,
+            fixture,
+        ];
 
         let output = BuiltFixture::build_standard_library("bray-native-standard-buffer-", target, |output| {
             build_standard_library_fixtures(root, target, runtime, output, &fixtures)
@@ -98,7 +105,9 @@ pub(super) fn build_standard_library_fixtures(
     let diagnostics = compilation.check_diagnostics();
 
     if diagnostics.has_errors() {
-        return Err(format!("standard-library fixture sources did not pass compilation checks: {diagnostics:?}"));
+        return Err(format!(
+            "standard-library fixture sources did not pass compilation checks: {diagnostics:?}"
+        ));
     }
 
     let package =
@@ -210,12 +219,18 @@ mod tests {
 
     #[test]
     fn text_cursor_fixture_source_authority_is_complete() {
-        assert_source_authority(&[STANDARD_STRING_SOURCE, "xtask/fixtures/native-execution/standard-text-cursor.bray"]);
+        assert_source_authority(&[
+            STANDARD_STRING_SOURCE,
+            "xtask/fixtures/native-execution/standard-text-cursor.bray",
+        ]);
     }
 
     #[test]
     fn memory_layout_fixture_source_authority_is_complete() {
-        assert_source_authority(&[STANDARD_MEMORY_SOURCE, "xtask/fixtures/native-execution/memory-layout.bray"]);
+        assert_source_authority(&[
+            STANDARD_MEMORY_SOURCE,
+            "xtask/fixtures/native-execution/memory-layout.bray",
+        ]);
     }
 
     fn assert_source_authority(fixtures: &[&str]) {

@@ -192,7 +192,10 @@ impl Registers {
                 if matches!(mapping.kind(), CodegenTypeKind::Float(_)) {
                     (0, 1)
                 } else {
-                    (mapping.layout().expect("direct parameter layout").size().div_ceil(8) as usize, 0)
+                    (
+                        mapping.layout().expect("direct parameter layout").size().div_ceil(8) as usize,
+                        0,
+                    )
                 }
             }
             CodegenParameterMapping::Ignore | CodegenParameterMapping::Indirect { .. } => {

@@ -25,7 +25,9 @@ pub(super) fn semantic_query_failure_diagnostics(
 ) -> DiagnosticBag {
     let anchor = key.source().syntax();
 
-    let source = error.source().unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.range()));
+    let source = error
+        .source()
+        .unwrap_or_else(|| SourceSpan::new(anchor.source_id(), anchor.range()));
 
     let failure = DiagnosticEmissionFailure::Evaluation(DiagnosticEmissionEvaluationFailure::SemanticQuery(
         crate::fact::diagnostic_semantic_query_failure(error),
@@ -82,7 +84,10 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let (_, sources) = self.semantic_unit_diagnostic_sources(key, cancellation)?;
 
-        Ok(publish_diagnostics(self.state.fact_runtime.profile(), ordered_diagnostic_collections(sources.iter())))
+        Ok(publish_diagnostics(
+            self.state.fact_runtime.profile(),
+            ordered_diagnostic_collections(sources.iter()),
+        ))
     }
 
     pub(super) fn semantic_unit_diagnostic_sources(
@@ -212,8 +217,11 @@ impl Compilation {
                 continue;
             };
 
-            let Some(role) =
-                self.available_compiler_known_symbols().provider().role_registry().symbol_representation(*definition)
+            let Some(role) = self
+                .available_compiler_known_symbols()
+                .provider()
+                .role_registry()
+                .symbol_representation(*definition)
             else {
                 continue;
             };

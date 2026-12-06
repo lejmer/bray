@@ -31,8 +31,9 @@ pub(in crate::analysis::guarantee) fn check_scope_cleanup<C: CheckerRequestConte
     dependencies: &mut Vec<ExecutionDependency>,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-    let mut valid =
-        flow.exit(bray_bound_tree::StorageExitPoint::new(scope, exit)).is_none_or(|plan| !plan.is_recovered());
+    let mut valid = flow
+        .exit(bray_bound_tree::StorageExitPoint::new(scope, exit))
+        .is_none_or(|plan| !plan.is_recovered());
 
     let Some(reached) = reached else {
         return Ok(valid);
@@ -80,13 +81,17 @@ pub(in crate::analysis::guarantee) fn check_cleanup<C: CheckerRequestContext + ?
     let types = match parts {
         None => vec![access.reached_type()],
         Some(parts) => {
-            valid &= parts.iter().all(|part| part.release().is_none() && !part.phases().includes_cancellation());
+            valid &= parts
+                .iter()
+                .all(|part| part.release().is_none() && !part.phases().includes_cancellation());
 
             parts
                 .iter()
                 .filter(|part| part.phases().includes_lifecycle())
                 .map(|part| {
-                    part.projections().last().map_or(access.reached_type(), |projection| projection.result_type())
+                    part.projections()
+                        .last()
+                        .map_or(access.reached_type(), |projection| projection.result_type())
                 })
                 .collect()
         }

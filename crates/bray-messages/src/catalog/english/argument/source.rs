@@ -240,7 +240,11 @@ pub(super) fn format_english_foreign_text(text: &DiagnosticForeignText) -> Strin
 
 /// Presents multi-line output from an external tool as a quoted block, one `> ` line per line.
 pub(super) fn format_english_foreign_block(text: &DiagnosticForeignText) -> String {
-    text.as_str().lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n")
+    text.as_str()
+        .lines()
+        .map(|line| format!("> {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 pub(super) fn format_english_quoted_code(text: &str) -> String {
@@ -306,7 +310,12 @@ pub(super) const fn format_english_source_input_kind(kind: SourceInputKind) -> &
 }
 
 pub(crate) fn format_source_span(span: SourceSpan) -> String {
-    format!("source {}:{}..{}", span.source_id().raw(), span.start().bytes(), span.end().bytes())
+    format!(
+        "source {}:{}..{}",
+        span.source_id().raw(),
+        span.start().bytes(),
+        span.end().bytes()
+    )
 }
 
 pub(crate) fn format_source_location(location: SourceLocation<'_>) -> String {
@@ -361,7 +370,10 @@ mod tests {
             abi: DiagnosticCallableAbi::Bray,
         };
 
-        assert_eq!(super::format_english_type(&ty), "trusted async func(pos mut value: u32) -> bool");
+        assert_eq!(
+            super::format_english_type(&ty),
+            "trusted async func(pos mut value: u32) -> bool"
+        );
 
         let DiagnosticType::Callable { execution, abi, variadic, .. } = &mut ty else {
             unreachable!()
@@ -371,7 +383,10 @@ mod tests {
         *abi = DiagnosticCallableAbi::C;
         *variadic = true;
 
-        assert_eq!(super::format_english_type(&ty), "@abi(c) trusted func(pos mut value: u32, ...) -> bool");
+        assert_eq!(
+            super::format_english_type(&ty),
+            "@abi(c) trusted func(pos mut value: u32, ...) -> bool"
+        );
     }
 
     #[test]

@@ -30,8 +30,9 @@ pub(super) fn decode_templates(
     context: &mut SemanticDecodeContext,
     semantics: &mut InterfaceSemantics,
 ) -> Result<(), InterfaceValidationError> {
-    semantics.declaration_templates =
-        decode_template_table(section, context)?.decode_all(context, decode_value)?.into();
+    semantics.declaration_templates = decode_template_table(section, context)?
+        .decode_all(context, decode_value)?
+        .into();
 
     Ok(())
 }
@@ -108,13 +109,17 @@ mod tests {
         let store =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
-        let imported =
-            semantics.intern(&store, &resolver).unwrap_or_else(|error| panic!("template interning failed: {error:?}"));
+        let imported = semantics
+            .intern(&store, &resolver)
+            .unwrap_or_else(|error| panic!("template interning failed: {error:?}"));
 
         assert_eq!(imported.declaration_templates().len(), 5);
         assert_eq!(imported.predicate_definitions().len(), 1);
 
-        assert!(matches!(imported.predicate_definitions()[0].state(), PredicateDefinitionState::Defined(_)));
+        assert!(matches!(
+            imported.predicate_definitions()[0].state(),
+            PredicateDefinitionState::Defined(_)
+        ));
 
         for template in imported.declaration_templates() {
             assert_eq!(template.kind(), template.template().kind());
@@ -158,9 +163,11 @@ mod tests {
                 substitution: crate::InterfaceGenericSubstitutionId::new(3),
             },
         ] {
-            for (lower, upper) in
-                [(None, None), (Some(CheckedTemplateNodeId::new(1)), None), (None, Some(CheckedTemplateNodeId::new(1)))]
-            {
+            for (lower, upper) in [
+                (None, None),
+                (Some(CheckedTemplateNodeId::new(1)), None),
+                (None, Some(CheckedTemplateNodeId::new(1))),
+            ] {
                 let mut nodes = original.nodes().to_vec();
 
                 nodes.push(InterfaceCheckedTemplateNode::new(
@@ -189,7 +196,10 @@ mod tests {
 
                 let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-                assert_eq!(super::decode_template_payload(&bytes, InterfaceValidationLimits::default()), Ok(template));
+                assert_eq!(
+                    super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
+                    Ok(template)
+                );
             }
         }
     }
@@ -218,7 +228,10 @@ mod tests {
 
             let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-            assert_eq!(super::decode_template_payload(&bytes, InterfaceValidationLimits::default()), Ok(template),);
+            assert_eq!(
+                super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
+                Ok(template),
+            );
         }
     }
 
@@ -314,8 +327,9 @@ mod tests {
         let store =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store creation failed: {error:?}"));
 
-        let imported =
-            semantics.intern(&store, &resolver).unwrap_or_else(|error| panic!("operation interning failed: {error:?}"));
+        let imported = semantics
+            .intern(&store, &resolver)
+            .unwrap_or_else(|error| panic!("operation interning failed: {error:?}"));
 
         let [template] = imported.declaration_templates() else {
             panic!("operation fixture must intern one declaration template");
@@ -367,7 +381,10 @@ mod tests {
 
         let bytes = crate::semantic::codec::encoding::encode_template_payload(&template);
 
-        assert_eq!(super::decode_template_payload(&bytes, InterfaceValidationLimits::default()), Ok(template));
+        assert_eq!(
+            super::decode_template_payload(&bytes, InterfaceValidationLimits::default()),
+            Ok(template)
+        );
     }
 
     #[test]
@@ -463,12 +480,16 @@ mod tests {
             with_first_template(&semantics, invalid_template)
         };
 
-        let missing =
-            invalid_semantics(10, InterfaceCheckedTemplateOperation::Temporary(CheckedTemplateTemporaryId::new(1)));
+        let missing = invalid_semantics(
+            10,
+            InterfaceCheckedTemplateOperation::Temporary(CheckedTemplateTemporaryId::new(1)),
+        );
 
         assert_eq!(
             encode_semantics(&missing, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Discriminant))
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Discriminant
+            ))
         );
 
         for node in [3, 4] {
@@ -534,8 +555,9 @@ mod tests {
 
         let mut owned = owned_sections(&sections);
 
-        let Some((_, _, templates)) =
-            owned.iter_mut().find(|(tag, _, _)| *tag == InterfaceSectionTag::DeclarationTemplates)
+        let Some((_, _, templates)) = owned
+            .iter_mut()
+            .find(|(tag, _, _)| *tag == InterfaceSectionTag::DeclarationTemplates)
         else {
             panic!("template section must be encoded");
         };
@@ -919,8 +941,14 @@ mod tests {
 
             InterfaceCheckedTemplate::from_checked_parts(
                 kind,
-                [CheckedTemplateInput::new(input_kind, InterfaceTypeId::new(0))],
-                [InterfaceCheckedTemplateNode::new(operation, InterfaceTypeId::new(0))],
+                [CheckedTemplateInput::new(
+                    input_kind,
+                    InterfaceTypeId::new(0),
+                )],
+                [InterfaceCheckedTemplateNode::new(
+                    operation,
+                    InterfaceTypeId::new(0),
+                )],
                 [],
                 CheckedTemplateNodeId::new(0),
                 behavior,
@@ -1216,11 +1244,23 @@ mod tests {
         ));
 
         let behavior = InterfaceCheckedTemplateBehavior::new(
-            [CheckedTemplateEffect::new(symbol_reference(surface, SymbolKind::Function))],
-            [CheckedTemplateCapability::new(symbol_reference(surface, SymbolKind::Function))],
-            [CheckedTemplateTrustedObligation::new(symbol_reference(surface, SymbolKind::Function))],
+            [CheckedTemplateEffect::new(symbol_reference(
+                surface,
+                SymbolKind::Function,
+            ))],
+            [CheckedTemplateCapability::new(symbol_reference(
+                surface,
+                SymbolKind::Function,
+            ))],
+            [CheckedTemplateTrustedObligation::new(symbol_reference(
+                surface,
+                SymbolKind::Function,
+            ))],
             CheckedTemplateExecution::new(
-                [CheckedTemplateExecutionRequirement::new(symbol_reference(surface, SymbolKind::Function))],
+                [CheckedTemplateExecutionRequirement::new(symbol_reference(
+                    surface,
+                    SymbolKind::Function,
+                ))],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
             [LifecycleObligationKind::Joining],
@@ -1231,9 +1271,15 @@ mod tests {
 
         let template = InterfaceCheckedTemplate::from_checked_parts(
             CheckedTemplateKind::RuntimeDefault,
-            [CheckedTemplateInput::new(InterfaceCheckedTemplateInputKind::Receiver, InterfaceTypeId::new(0))],
+            [CheckedTemplateInput::new(
+                InterfaceCheckedTemplateInputKind::Receiver,
+                InterfaceTypeId::new(0),
+            )],
             nodes,
-            [CheckedTemplateTemporary::new(CheckedTemplateNodeId::new(4), InterfaceTypeId::new(0))],
+            [CheckedTemplateTemporary::new(
+                CheckedTemplateNodeId::new(4),
+                InterfaceTypeId::new(0),
+            )],
             CheckedTemplateNodeId::new(14),
             behavior,
         );
@@ -1272,7 +1318,10 @@ mod tests {
             .with_values(
                 [InterfaceDependencyContract::new([])],
                 types,
-                [InterfaceConstantValue::new(InterfaceTypeId::new(0), InterfaceConstantValueKind::Boolean(false))],
+                [InterfaceConstantValue::new(
+                    InterfaceTypeId::new(0),
+                    InterfaceConstantValueKind::Boolean(false),
+                )],
                 [
                     InterfaceConstantTerm::Value(InterfaceConstantValueId::new(0)),
                     InterfaceConstantTerm::IntegerLiteral {
@@ -1328,7 +1377,12 @@ mod tests {
     }
 
     fn resolver(surface: &crate::PackageInterfaceSurface) -> Resolver {
-        let keys = surface.symbols().symbols().iter().map(|identity| identity.key().clone()).collect();
+        let keys = surface
+            .symbols()
+            .symbols()
+            .iter()
+            .map(|identity| identity.key().clone())
+            .collect();
 
         let symbols = surface
             .symbols()

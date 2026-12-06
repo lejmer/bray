@@ -202,11 +202,13 @@ where
 
         let value = match (projection, subject_data.kind()) {
             (None, _) => subject,
-            (Some(PatternProjection::ProductField(field)), ConstantValueKind::Product(fields)) => {
-                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1).unwrap_or_else(|| {
+            (Some(PatternProjection::ProductField(field)), ConstantValueKind::Product(fields)) => fields
+                .iter()
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1)
+                .unwrap_or_else(|| {
                     panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")
-                })
-            }
+                }),
             (Some(PatternProjection::TupleElement(ordinal)), ConstantValueKind::Tuple(elements))
             | (Some(PatternProjection::ElementFromStart(ordinal)), ConstantValueKind::Array(elements)) => {
                 elements.get(ordinal.raw() as usize).copied().unwrap_or_else(|| {
@@ -223,11 +225,13 @@ where
             (
                 Some(PatternProjection::ActiveUnionPayloadField { variant, field }),
                 ConstantValueKind::Union { variant: active, fields },
-            ) if *active == variant => {
-                fields.iter().find(|entry| entry.0 == field).map(|entry| entry.1).unwrap_or_else(|| {
+            ) if *active == variant => fields
+                .iter()
+                .find(|entry| entry.0 == field)
+                .map(|entry| entry.1)
+                .unwrap_or_else(|| {
                     panic!("project_pattern_subject requires constant pattern field, subject: {subject:?}")
-                })
-            }
+                }),
             (Some(PatternProjection::NullableValue), ConstantValueKind::NullablePresent(value)) => *value,
             (Some(PatternProjection::OwnedTarget), _) | (Some(_), _) => {
                 panic!("checked pattern projection must match its constant subject {subject:?}");

@@ -55,8 +55,10 @@ impl Exemption {
 
     fn unused_diagnostic(self) -> Option<Diagnostic> {
         (!self.used).then(|| {
-            Diagnostic::new(Rule::UnusedExemption, self.offset)
-                .with_message(format!("style/{} exemption does not suppress a diagnostic", self.rule.identifier()))
+            Diagnostic::new(Rule::UnusedExemption, self.offset).with_message(format!(
+                "style/{} exemption does not suppress a diagnostic",
+                self.rule.identifier()
+            ))
         })
     }
 }
@@ -155,7 +157,11 @@ fn adjacent_expression_range(source: &str, syntax: &SyntaxNode, comment_end: Tex
 
             (start >= comment_end).then_some((range, start))
         })
-        .filter(|(_, start)| source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace))
+        .filter(|(_, start)| {
+            source_text(source, TextRange::new(comment_end, *start))
+                .chars()
+                .all(char::is_whitespace)
+        })
         .min_by_key(|(range, start)| (*start, std::cmp::Reverse(range.end())))
         .map(|(range, _)| range)
 }
@@ -167,7 +173,10 @@ fn directive_text(comment: &str) -> Option<&str> {
 }
 
 fn parse_rule(directive: &str) -> Result<Rule, String> {
-    let Some(arguments) = directive.strip_prefix("allow(").and_then(|arguments| arguments.strip_suffix(')')) else {
+    let Some(arguments) = directive
+        .strip_prefix("allow(")
+        .and_then(|arguments| arguments.strip_suffix(')'))
+    else {
         return Err("style exemption must use allow(rule, reason = \"justification\")".to_owned());
     };
 
@@ -204,9 +213,10 @@ fn adjacent_item_range(rule: Rule, source: &str, syntax: &SyntaxNode, comment_en
             .filter_map(ast::Use::cast)
             .map(|use_item| use_item.syntax().text_range())
             .collect::<Vec<_>>(),
-        Rule::NonThinLibRoot | Rule::NonThinModuleRoot => {
-            ast::SourceFile::cast(syntax.clone())?.items().map(|item| item.syntax().text_range()).collect::<Vec<_>>()
-        }
+        Rule::NonThinLibRoot | Rule::NonThinModuleRoot => ast::SourceFile::cast(syntax.clone())?
+            .items()
+            .map(|item| item.syntax().text_range())
+            .collect::<Vec<_>>(),
         _ => return None,
     };
 
@@ -219,7 +229,11 @@ fn adjacent_item_range(rule: Rule, source: &str, syntax: &SyntaxNode, comment_en
             (start >= comment_end).then_some((range, start))
         })
         .min_by_key(|(_, start)| *start)
-        .filter(|(_, start)| source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace))
+        .filter(|(_, start)| {
+            source_text(source, TextRange::new(comment_end, *start))
+                .chars()
+                .all(char::is_whitespace)
+        })
         .map(|(range, _)| range)
 }
 
@@ -267,7 +281,11 @@ pub use ordinary::*;
 
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        let uses = file.syntax().descendants().filter_map(ra_ap_syntax::ast::Use::cast).collect::<Vec<_>>();
+        let uses = file
+            .syntax()
+            .descendants()
+            .filter_map(ra_ap_syntax::ast::Use::cast)
+            .collect::<Vec<_>>();
 
         let diagnostics = uses
             .iter()
@@ -318,7 +336,12 @@ fn third() {}
 
         assert_eq!(
             retained.into_iter().map(|diagnostic| diagnostic.rule).collect::<Vec<_>>(),
-            [Rule::InvalidExemption, Rule::InvalidExemption, Rule::InvalidExemption, Rule::InvalidExemption]
+            [
+                Rule::InvalidExemption,
+                Rule::InvalidExemption,
+                Rule::InvalidExemption,
+                Rule::InvalidExemption
+            ]
         );
     }
 }

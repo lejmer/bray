@@ -60,7 +60,9 @@ pub(crate) trait GreenSeparatedSyntaxNode: GreenSyntaxNode {
 
 impl<T: GreenSeparatedSyntaxNode> SeparatedSyntaxNode for T {
     fn separator_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.green_node().child_tokens(self.start()).filter(|token| token.kind() == Self::SEPARATOR_KIND)
+        self.green_node()
+            .child_tokens(self.start())
+            .filter(|token| token.kind() == Self::SEPARATOR_KIND)
     }
 }
 

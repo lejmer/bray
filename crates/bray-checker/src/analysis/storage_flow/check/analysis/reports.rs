@@ -40,9 +40,9 @@ impl StorageFlowInput {
             .filter_map(|subject| match subject {
                 BoundDependencySubject::Storage(root) => Some(*root),
                 BoundDependencySubject::StorageAccess(access) => storage.root_identity(*access),
-                BoundDependencySubject::BorrowCapability(borrow) => {
-                    storage.borrow_capability(*borrow).and_then(|borrow| storage.root_identity(borrow.access()))
-                }
+                BoundDependencySubject::BorrowCapability(borrow) => storage
+                    .borrow_capability(*borrow)
+                    .and_then(|borrow| storage.root_identity(borrow.access())),
                 _ => None,
             })
             .collect::<BTreeSet<_>>();
@@ -52,14 +52,23 @@ impl StorageFlowInput {
                 .captured_values()
                 .iter()
                 .filter_map(|outcome| outcome.report.as_deref())
-                .chain(contract.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()))
+                .chain(
+                    contract
+                        .failure_outcomes()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|row| row.report.as_deref()),
+                )
                 .any(|requirements| !requirements.is_empty())
         }) {
             roots.extend(cleanup.requirements.entries().iter().map(|requirement| requirement.identity()));
         }
 
         roots.retain(|root| {
-            !matches!(storage.identity(*root), Some(bray_bound_tree::StorageIdentity::InvocationInput { .. }))
+            !matches!(
+                storage.identity(*root),
+                Some(bray_bound_tree::StorageIdentity::InvocationInput { .. })
+            )
         });
 
         if roots.is_empty() {
@@ -189,7 +198,10 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                 })
                 .collect(),
             // A received open value carries these reports only when it is selected as a future.
-            None if open => vec![bray_symbols::DependencyRequirement::cleanup_dependencies(ty, [dependencies])],
+            None if open => vec![bray_symbols::DependencyRequirement::cleanup_dependencies(
+                ty,
+                [dependencies],
+            )],
             None => vec![dependencies],
         };
 
@@ -255,12 +267,15 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             }) => None,
             Some(outcome) => self.execution.observed_task_reports(execution, expression, outcome),
             None => {
-                self.execution.awaited_report_dependencies(execution, expression, CallReportOutput::Completed, None)
+                self.execution
+                    .awaited_report_dependencies(execution, expression, CallReportOutput::Completed, None)
             }
         });
 
         if let Some(dependencies) = acquired {
-            state.result_dependencies.prepare_reports(invocation, CallReportOutput::Completed, None, dependencies);
+            state
+                .result_dependencies
+                .prepare_reports(invocation, CallReportOutput::Completed, None, dependencies);
         }
 
         let outputs = execution.admitted_call(invocation).map(|entry| &entry.outputs);
@@ -331,7 +346,10 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             unreachable!("run propagation retains the checked panic payload");
         };
 
-        let operand = *operation.operands().first().expect("run propagation retains its evaluated operand");
+        let operand = *operation
+            .operands()
+            .first()
+            .expect("run propagation retains its evaluated operand");
 
         let projection =
             bray_bound_tree::StorageProjection::ActiveUnionPayloadField { variant: *variant, field: *field };
@@ -378,7 +396,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         use bray_bound_tree::StorageProjection::ActiveUnionPayloadField;
 
         if let Some(report) = &report {
-            state.result_dependencies.publish_catch_value(expression, report.requirements.clone());
+            state
+                .result_dependencies
+                .publish_catch_value(expression, report.requirements.clone());
         }
 
         let Some(place) = self.expression_result_storage(expression) else {
@@ -554,8 +574,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
 
         let mut supports = std::collections::BTreeMap::<_, Arc<ReportDependencies>>::new();
 
-        for (_, destination, report) in
-            reports.payloads().filter(|(index, _, _)| admitted.binary_search_by_key(index, |(index, _)| *index).is_ok())
+        for (_, destination, report) in reports
+            .payloads()
+            .filter(|(index, _, _)| admitted.binary_search_by_key(index, |(index, _)| *index).is_ok())
         {
             match self.report_snapshot(&transfer, occurrence, report) {
                 Ok(snapshot) => {
@@ -582,7 +603,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
                 .iter()
                 .all(|(_, outcome)| outcome.accounts_for_report_payload(destination, DependencySubject::contains));
 
-            state.memory.stage_report(occurrence, root.clone(), Target::storage(path), support, complete);
+            state
+                .memory
+                .stage_report(occurrence, root.clone(), Target::storage(path), support, complete);
         }
     }
 
@@ -596,7 +619,11 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
         let candidates = reports
             .completed()
             .map(|(row, report)| (CallReportOutput::Completed, Some(row), report))
-            .chain(reports.abnormal().map(|(row, kind, report)| (CallReportOutput::Abnormal(kind), Some(row), report)));
+            .chain(
+                reports
+                    .abnormal()
+                    .map(|(row, kind, report)| (CallReportOutput::Abnormal(kind), Some(row), report)),
+            );
 
         for (output, row, report) in candidates {
             let transfer = crate::dependency::ResultTransfer::new(
@@ -611,7 +638,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
 
             match self.report_snapshot(&transfer, occurrence, report) {
                 Ok(snapshot) => {
-                    state.result_dependencies.prepare_reports(occurrence, output, row, std::sync::Arc::new(snapshot))
+                    state
+                        .result_dependencies
+                        .prepare_reports(occurrence, output, row, std::sync::Arc::new(snapshot))
                 }
                 Err(error) => self.fail_query(error),
             }
@@ -644,14 +673,22 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             }
         };
 
-        let root = self.storage.root_identity(access).expect("cleanup report has its original receiver storage");
+        let root = self
+            .storage
+            .root_identity(access)
+            .expect("cleanup report has its original receiver storage");
 
-        let inputs = state.result_dependencies.owner_requirements(self.storage, root, self.formal_root(root));
+        let inputs = state
+            .result_dependencies
+            .owner_requirements(self.storage, root, self.formal_root(root));
 
         let portable =
             crate::dependency::map_requirements::<std::convert::Infallible>(requirements, &mut |subject, kind, _| {
                 if subject.subject_root() != bray_symbols::DependencySubjectRoot::Receiver {
-                    return Ok(vec![bray_symbols::DependencyRequirement::direct(subject.clone(), kind)]);
+                    return Ok(vec![bray_symbols::DependencyRequirement::direct(
+                        subject.clone(),
+                        kind,
+                    )]);
                 }
 
                 if kind == bray_symbols::DependencyRequirementKind::ValueDependencies {
@@ -665,7 +702,9 @@ impl<'analysis, C: CheckerRequestContext + ?Sized> StorageFlowCollector<'analysi
             })
             .expect("cleanup report requirements preserve checked variable bindings");
 
-        Some(Arc::new(self.bind_report_dependencies(&contract, portable.into_iter().collect())))
+        Some(Arc::new(
+            self.bind_report_dependencies(&contract, portable.into_iter().collect()),
+        ))
     }
 
     fn bind_report_dependencies(

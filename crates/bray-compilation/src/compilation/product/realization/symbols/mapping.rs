@@ -247,7 +247,11 @@ fn append_frame_data_symbols(
             .iter()
             .filter_map(CodegenOperationMapping::outgoing_requirements)
             .flatten()
-            .chain(static_storages.iter().flat_map(bray_codegen::CodegenStaticStorageMapping::outgoing_requirements))
+            .chain(
+                static_storages
+                    .iter()
+                    .flat_map(bray_codegen::CodegenStaticStorageMapping::outgoing_requirements),
+            )
             .filter(|requirement| requirement.execution() == bray_symbols::CallableExecution::Asynchronous)
             .map(|requirement| requirement.callable().clone()),
     );
@@ -291,7 +295,10 @@ fn append_frame_data_symbols(
                 panic!(
                     "frame companion data for {:?} requires its mapped constructor in {:?}",
                     instance.template(),
-                    unit.instances().iter().map(|member| member.key().template()).collect::<Vec<_>>()
+                    unit.instances()
+                        .iter()
+                        .map(|member| member.key().template())
+                        .collect::<Vec<_>>()
                 )
             });
 

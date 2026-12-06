@@ -221,7 +221,10 @@ impl ProjectWorkspace {
 
         workspace.write("std/src/std.bray", "module std;\n");
 
-        workspace.write("std/tests/api/api.bray", "module std.tests.api;\n\n@test\nfunc api_contract()\n{\n}\n");
+        workspace.write(
+            "std/tests/api/api.bray",
+            "module std.tests.api;\n\n@test\nfunc api_contract()\n{\n}\n",
+        );
 
         workspace
     }
@@ -271,7 +274,9 @@ impl ProjectWorkspace {
     }
 
     pub(crate) fn write(&self, relative_path: &str, contents: &str) {
-        let path = relative_path.split('/').fold(self.path().to_path_buf(), |path, part| path.join(part));
+        let path = relative_path
+            .split('/')
+            .fold(self.path().to_path_buf(), |path, part| path.join(part));
 
         let parent = path.parent().unwrap_or_else(|| panic!("test file should have a parent"));
 

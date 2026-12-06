@@ -130,8 +130,10 @@ pub fn construct_imported_symbol_skeletons<'surface>(
 
     validate_dependencies(&surfaces, &package_index)?;
 
-    let inputs =
-        surfaces.iter().map(|loaded| construction_input(*loaded, &package_index)).collect::<Result<Vec<_>, _>>()?;
+    let inputs = surfaces
+        .iter()
+        .map(|loaded| construction_input(*loaded, &package_index))
+        .collect::<Result<Vec<_>, _>>()?;
 
     ImportedSymbolSkeleton::try_new(first_symbol_id, inputs).map_err(ImportedSymbolConstructionError::Symbols)
 }
@@ -169,7 +171,10 @@ impl<'surface> ImportedInterfaceSymbolResolver<'surface> {
     }
 
     fn resolve_compiler_known(&self, reference: &crate::CompilerKnownSymbolReference) -> Option<AnySymbolId> {
-        self.compiler_known.get(reference.key()).copied().filter(|symbol| symbol.kind() == reference.kind())
+        self.compiler_known
+            .get(reference.key())
+            .copied()
+            .filter(|symbol| symbol.kind() == reference.kind())
     }
 }
 
@@ -277,11 +282,21 @@ fn construction_input(
         .map(|edge| {
             let target = lookup_target_key(loaded, package_index, edge.target())?;
 
-            Ok(ImportedLookupEdge::new(edge.owner(), edge.name().clone(), target, edge.visibility()))
+            Ok(ImportedLookupEdge::new(
+                edge.owner(),
+                edge.name().clone(),
+                target,
+                edge.visibility(),
+            ))
         })
         .collect::<Result<Vec<_>, ImportedSymbolConstructionError>>()?;
 
-    Ok(ImportedSymbolSkeletonInput::new(loaded.interface(), loaded.surface().symbols().clone(), relationships, lookups))
+    Ok(ImportedSymbolSkeletonInput::new(
+        loaded.interface(),
+        loaded.surface().symbols().clone(),
+        relationships,
+        lookups,
+    ))
 }
 
 fn lookup_target_key(
@@ -290,13 +305,19 @@ fn lookup_target_key(
     target: &InterfaceSymbolReference,
 ) -> Result<ExternalSymbolKey, ImportedSymbolConstructionError> {
     match target {
-        InterfaceSymbolReference::Local(symbol) => {
-            loaded.surface().symbols().symbol(*symbol).map(|identity| identity.key().clone()).ok_or(
-                ImportedSymbolConstructionError::SymbolOutOfBounds { interface: loaded.interface(), symbol: *symbol },
-            )
-        }
+        InterfaceSymbolReference::Local(symbol) => loaded
+            .surface()
+            .symbols()
+            .symbol(*symbol)
+            .map(|identity| identity.key().clone())
+            .ok_or(ImportedSymbolConstructionError::SymbolOutOfBounds {
+                interface: loaded.interface(),
+                symbol: *symbol,
+            }),
         InterfaceSymbolReference::Dependency { dependency, key } => {
-            let Some(reference) = dependency.to_index().and_then(|index| loaded.surface().dependencies().get(index))
+            let Some(reference) = dependency
+                .to_index()
+                .and_then(|index| loaded.surface().dependencies().get(index))
             else {
                 return Err(ImportedSymbolConstructionError::DependencyOutOfBounds {
                     interface: loaded.interface(),
@@ -364,13 +385,19 @@ mod tests {
         let forward = construct(
             &dependency,
             &consumer,
-            [loaded(9, DEPENDENCY_HASH, &dependency), loaded(4, CONSUMER_HASH, &consumer)],
+            [
+                loaded(9, DEPENDENCY_HASH, &dependency),
+                loaded(4, CONSUMER_HASH, &consumer),
+            ],
         );
 
         let reverse = construct(
             &dependency,
             &consumer,
-            [loaded(4, CONSUMER_HASH, &consumer), loaded(9, DEPENDENCY_HASH, &dependency)],
+            [
+                loaded(4, CONSUMER_HASH, &consumer),
+                loaded(9, DEPENDENCY_HASH, &dependency),
+            ],
         );
 
         assert_eq!(forward, reverse);
@@ -385,7 +412,10 @@ mod tests {
             panic!("dependency function key must resolve");
         };
 
-        assert_eq!(forward.lookup(consumer_module.into(), "dep_run"), MemberLookupResult::Found(dependency_function));
+        assert_eq!(
+            forward.lookup(consumer_module.into(), "dep_run"),
+            MemberLookupResult::Found(dependency_function)
+        );
     }
 
     #[test]
@@ -397,7 +427,10 @@ mod tests {
         assert_eq!(
             construct_imported_symbol_skeletons(
                 SymbolId::new(0),
-                [loaded(1, DEPENDENCY_HASH, &dependency), loaded(2, CONSUMER_HASH, &consumer),],
+                [
+                    loaded(1, DEPENDENCY_HASH, &dependency),
+                    loaded(2, CONSUMER_HASH, &consumer),
+                ],
             ),
             Err(ImportedSymbolConstructionError::DependencyProductMismatch {
                 importing: ImportedInterfaceId::new(2),
@@ -435,7 +468,10 @@ mod tests {
         assert_eq!(
             construct_imported_symbol_skeletons(
                 SymbolId::new(0),
-                [loaded(1, DEPENDENCY_HASH, &dependency), loaded(2, CONSUMER_HASH, &consumer),],
+                [
+                    loaded(1, DEPENDENCY_HASH, &dependency),
+                    loaded(2, CONSUMER_HASH, &consumer),
+                ],
             ),
             Err(ImportedSymbolConstructionError::MissingDependencySymbol {
                 importing: ImportedInterfaceId::new(2),
@@ -481,7 +517,10 @@ mod tests {
                 .unwrap_or_else(|| panic!("test compiler-known reference must be valid")),
         );
 
-        assert_eq!(crate::InterfaceSymbolResolver::resolve(&resolver, &compiler_known_reference), Some(symbol));
+        assert_eq!(
+            crate::InterfaceSymbolResolver::resolve(&resolver, &compiler_known_reference),
+            Some(symbol)
+        );
 
         assert_eq!(
             crate::InterfaceSymbolResolver::symbol_key(&resolver, &compiler_known_reference),
@@ -520,7 +559,11 @@ mod tests {
         surface(
             "consumer.package",
             "consumer-product",
-            [InterfaceDependency::new(package("dependency.package"), product(dependency_product), dependency_hash)],
+            [InterfaceDependency::new(
+                package("dependency.package"),
+                product(dependency_product),
+                dependency_hash,
+            )],
             Some((
                 "dep_run",
                 InterfaceSymbolReference::Dependency {

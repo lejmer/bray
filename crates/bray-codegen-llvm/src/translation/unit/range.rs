@@ -37,8 +37,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let present = llvm(self.builder.build_int_compare(predicate, start, end, "range.present"))?;
 
-        let incremented =
-            llvm(self.builder.build_int_add(start, start.get_type().const_int(1, false), "range.incremented"))?;
+        let incremented = llvm(self.builder.build_int_add(
+            start,
+            start.get_type().const_int(1, false),
+            "range.incremented",
+        ))?;
 
         let next = llvm(self.builder.build_select(present, incremented, start, "range.next"))?;
 
@@ -51,8 +54,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(pointer, range))?;
 
-        let item_block =
-            self.unit.block(item).expect("checked MIR translation requires an established mapping or value");
+        let item_block = self
+            .unit
+            .block(item)
+            .expect("checked MIR translation requires an established mapping or value");
 
         let [parameter] = item_block.parameters() else {
             panic!("checked MIR translation violated an established compiler contract");

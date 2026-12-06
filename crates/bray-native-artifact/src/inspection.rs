@@ -35,7 +35,9 @@ fn add_fallback_definitions(
     }
 
     if unique.values().any(|implementation| {
-        !definitions.iter().any(|definition| definition.symbol().identity().name() == Some(implementation.as_str()))
+        !definitions
+            .iter()
+            .any(|definition| definition.symbol().identity().name() == Some(implementation.as_str()))
     }) {
         // An alternate name may lead outside the unit or through another alias.
         // Preserve every reference when that foreign resolution contract is unknown.
@@ -43,7 +45,10 @@ fn add_fallback_definitions(
     }
 
     for (name, _) in unique {
-        if definitions.iter().any(|definition| definition.symbol().identity().name() == Some(name.as_str())) {
+        if definitions
+            .iter()
+            .any(|definition| definition.symbol().identity().name() == Some(name.as_str()))
+        {
             continue;
         }
 
@@ -291,7 +296,10 @@ pub fn scan_object_archive_summary(bytes: &[u8]) -> Result<NativeUnitSummary, ob
         NativeUnitSummary::lazy_archive(members, imports)
     } else {
         NativeUnitSummary::opaque_archive(
-            members.iter().flat_map(|member| member.provided().iter().cloned()).chain(imports),
+            members
+                .iter()
+                .flat_map(|member| member.provided().iter().cloned())
+                .chain(imports),
             members.iter().flat_map(|member| member.references().iter().cloned()),
         )
     })
@@ -313,7 +321,9 @@ fn lazy_member_directives(section: &object::Section<'_, '_>) -> bool {
 
         // A default library joins the link with the extracted member, a mismatch check
         // validates it, and an alternate name resolves only symbols that remain undefined.
-        ["defaultlib", "failifmismatch", "alternatename"].iter().any(|accepted| name.eq_ignore_ascii_case(accepted))
+        ["defaultlib", "failifmismatch", "alternatename"]
+            .iter()
+            .any(|accepted| name.eq_ignore_ascii_case(accepted))
     })
 }
 
@@ -441,8 +451,10 @@ mod tests {
 
         let summary = scan_object_archive_summary(&archive(&object)).expect("native archive inventory");
 
-        assert!(matches!(summary, NativeUnitSummary::LazyArchive { provided, references, members, .. }
-            if provided.len() == 1 && references.len() == 1 && members.len() == 1));
+        assert!(
+            matches!(summary, NativeUnitSummary::LazyArchive { provided, references, members, .. }
+            if provided.len() == 1 && references.len() == 1 && members.len() == 1)
+        );
 
         let summary = scan_object_archive_summary(&archive(b"unsupported member")).expect("opaque archive inventory");
 
@@ -569,7 +581,10 @@ mod tests {
 
     #[test]
     fn object_symbols_and_lifecycle_sections_are_scanned_without_tools() {
-        for (format, section) in [(BinaryFormat::Coff, ".CRT$XCU"), (BinaryFormat::Elf, ".init_array")] {
+        for (format, section) in [
+            (BinaryFormat::Coff, ".CRT$XCU"),
+            (BinaryFormat::Elf, ".init_array"),
+        ] {
             let bytes = object_fixture(format, section);
 
             let summary = scan_object_unit_summary(&bytes).expect("fixture object unit must have a native summary");
@@ -595,11 +610,19 @@ mod tests {
 
         assert_eq!(references.len(), 2);
 
-        assert!(references.iter().any(|reference| reference.identity().name() == Some("required")
-            && reference.presence() == bray_symbols::NativeSymbolPresence::Required));
+        assert!(
+            references
+                .iter()
+                .any(|reference| reference.identity().name() == Some("required")
+                    && reference.presence() == bray_symbols::NativeSymbolPresence::Required)
+        );
 
-        assert!(references.iter().any(|reference| reference.identity().name() == Some("optional")
-            && reference.presence() == bray_symbols::NativeSymbolPresence::Optional));
+        assert!(
+            references
+                .iter()
+                .any(|reference| reference.identity().name() == Some("optional")
+                    && reference.presence() == bray_symbols::NativeSymbolPresence::Optional)
+        );
     }
 
     #[test]
@@ -708,7 +731,16 @@ mod tests {
         let mut bytes = b"!<arch>\n".to_vec();
 
         bytes.extend(
-            format!("{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n", "entry.o/", 0, 0, 0, "100644", member.len()).as_bytes(),
+            format!(
+                "{:<16}{:<12}{:<6}{:<6}{:<8}{:<10}`\n",
+                "entry.o/",
+                0,
+                0,
+                0,
+                "100644",
+                member.len()
+            )
+            .as_bytes(),
         );
 
         bytes.extend_from_slice(member);

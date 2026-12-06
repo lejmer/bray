@@ -83,7 +83,9 @@ impl RecordingExternalToolHost {
     }
 
     pub(crate) fn invocations(&self) -> MutexGuard<'_, Vec<ExternalToolInvocation>> {
-        self.invocations.lock().unwrap_or_else(|error| panic!("test invocation lock must be available: {error:?}"))
+        self.invocations
+            .lock()
+            .unwrap_or_else(|error| panic!("test invocation lock must be available: {error:?}"))
     }
 
     pub(crate) fn only_invocation(&self) -> ExternalToolInvocation {
@@ -162,11 +164,19 @@ impl TestOutput {
 }
 
 pub(crate) fn link_plan_builder() -> LinkPlanBuilder {
-    link_plan_builder_for(LinkedProductKind::Executable, driver(), crate::LinkStartupMode::PlatformCompilerDriver)
+    link_plan_builder_for(
+        LinkedProductKind::Executable,
+        driver(),
+        crate::LinkStartupMode::PlatformCompilerDriver,
+    )
 }
 
 pub(crate) fn link_plan_builder_with_driver(driver: LinkerDriverIdentity) -> LinkPlanBuilder {
-    link_plan_builder_for(LinkedProductKind::Executable, driver, crate::LinkStartupMode::PlatformCompilerDriver)
+    link_plan_builder_for(
+        LinkedProductKind::Executable,
+        driver,
+        crate::LinkStartupMode::PlatformCompilerDriver,
+    )
 }
 
 pub(crate) fn link_plan_builder_for(
@@ -280,11 +290,23 @@ pub(crate) fn product() -> ProductIdentity {
 }
 
 pub(crate) fn target(architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {
-    target_with_identity("test-target", "test-target-triple", architecture, object_format, LinkModel::Dynamic)
+    target_with_identity(
+        "test-target",
+        "test-target-triple",
+        architecture,
+        object_format,
+        LinkModel::Dynamic,
+    )
 }
 
 pub(crate) fn archive_target(architecture: TargetArchitecture, object_format: ObjectFormat) -> LinkTarget {
-    target_with_identity("test-target", "test-target-triple", architecture, object_format, LinkModel::Static)
+    target_with_identity(
+        "test-target",
+        "test-target-triple",
+        architecture,
+        object_format,
+        LinkModel::Static,
+    )
 }
 
 fn target_with_identity(

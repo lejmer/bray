@@ -246,7 +246,10 @@ impl SymbolKind {
 
     /// Returns whether this kind denotes an inherent or trait implementation declaration.
     pub const fn is_implementation(self) -> bool {
-        matches!(self, Self::InherentImplementation | Self::UnnamedTraitImplementation | Self::NamedTraitImplementation)
+        matches!(
+            self,
+            Self::InherentImplementation | Self::UnnamedTraitImplementation | Self::NamedTraitImplementation
+        )
     }
 
     /// Returns whether declarations of this kind may introduce generic parameters.
@@ -400,8 +403,10 @@ impl SymbolRelationshipKind {
             Self::PredicateParameter => owner == SymbolKind::Predicate && member == SymbolKind::PredicateParameter,
             Self::OverloadArm => matches!(owner, SymbolKind::CallableOverload | SymbolKind::ImplementationOverload),
             Self::ImplementationFulfillment => {
-                matches!(owner, SymbolKind::NamedTraitImplementation | SymbolKind::UnnamedTraitImplementation)
-                    && is_trait_fulfillment(member)
+                matches!(
+                    owner,
+                    SymbolKind::NamedTraitImplementation | SymbolKind::UnnamedTraitImplementation
+                ) && is_trait_fulfillment(member)
             }
             Self::DefaultProvider => is_default_provider_pair(owner, member),
         }
@@ -555,7 +560,10 @@ mod tests {
 
     #[test]
     fn relationship_support_retains_trait_callable_generics_and_lifecycle_parameters() {
-        for owner in [SymbolKind::TraitCallableMember, SymbolKind::TraitCallableFulfillment] {
+        for owner in [
+            SymbolKind::TraitCallableMember,
+            SymbolKind::TraitCallableFulfillment,
+        ] {
             assert!(SymbolRelationshipKind::GenericParameter.supports(owner, SymbolKind::GenericTypeParameter));
 
             assert!(SymbolRelationshipKind::GenericParameter.supports(owner, SymbolKind::GenericConstParameter));
@@ -626,20 +634,32 @@ mod tests {
             SymbolRelationshipKind::UnionPayloadField => {
                 vec![(SymbolKind::UnionVariant, SymbolKind::UnionPayloadField)]
             }
-            SymbolRelationshipKind::GenericParameter => {
-                cross(&generic_owners(), &[SymbolKind::GenericTypeParameter, SymbolKind::GenericConstParameter])
-            }
-            SymbolRelationshipKind::CallableParameter => {
-                cross(&callable_owners(), &[SymbolKind::CallableParameter, SymbolKind::ReceiverParameter])
-            }
+            SymbolRelationshipKind::GenericParameter => cross(
+                &generic_owners(),
+                &[
+                    SymbolKind::GenericTypeParameter,
+                    SymbolKind::GenericConstParameter,
+                ],
+            ),
+            SymbolRelationshipKind::CallableParameter => cross(
+                &callable_owners(),
+                &[SymbolKind::CallableParameter, SymbolKind::ReceiverParameter],
+            ),
             SymbolRelationshipKind::PredicateParameter => {
                 vec![(SymbolKind::Predicate, SymbolKind::PredicateParameter)]
             }
-            SymbolRelationshipKind::OverloadArm => {
-                cross(&[SymbolKind::CallableOverload, SymbolKind::ImplementationOverload], all_kinds)
-            }
+            SymbolRelationshipKind::OverloadArm => cross(
+                &[
+                    SymbolKind::CallableOverload,
+                    SymbolKind::ImplementationOverload,
+                ],
+                all_kinds,
+            ),
             SymbolRelationshipKind::ImplementationFulfillment => cross(
-                &[SymbolKind::NamedTraitImplementation, SymbolKind::UnnamedTraitImplementation],
+                &[
+                    SymbolKind::NamedTraitImplementation,
+                    SymbolKind::UnnamedTraitImplementation,
+                ],
                 &[
                     SymbolKind::TraitCallableFulfillment,
                     SymbolKind::TraitConstantFulfillment,
@@ -713,7 +733,10 @@ mod tests {
     }
 
     fn cross(owners: &[SymbolKind], members: &[SymbolKind]) -> Vec<(SymbolKind, SymbolKind)> {
-        owners.iter().flat_map(|owner| members.iter().map(move |member| (*owner, *member))).collect()
+        owners
+            .iter()
+            .flat_map(|owner| members.iter().map(move |member| (*owner, *member)))
+            .collect()
     }
 
     fn all_symbol_kinds() -> Vec<SymbolKind> {

@@ -198,7 +198,10 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
         &mut self,
         id: &ImplementationRequirementKey,
     ) -> Result<(InterfaceTypeId, InterfaceTraitApplicationId), Self::Error> {
-        Ok((self.0.type_id(id.subject())?, self.0.trait_application_id(id.trait_application())?))
+        Ok((
+            self.0.type_id(id.subject())?,
+            self.0.trait_application_id(id.trait_application())?,
+        ))
     }
 
     fn symbol<S: bray_symbols::SemanticSymbol>(&mut self, id: &S) -> Result<InterfaceSymbolReference, Self::Error> {
@@ -212,7 +215,11 @@ impl IdMap<SymbolIds, InterfaceIds> for ExportMap<'_, '_> {
     }
 
     fn declared_type(&mut self, ty: &TypeExpressionTemplate) -> Result<InterfaceTypeId, Self::Error> {
-        let owner = self.0.declaration.expect("only a declaration's own exporter maps its declared types");
+        let owner = self
+            .0
+            .declaration
+            .expect("only a declaration's own exporter maps its declared types");
+
         let ty = self.0.resolve_type_template(owner, ty)?;
 
         self.0.type_id(ty)
@@ -257,7 +264,9 @@ mod tests {
                     .semantic_value_store()
                     .expect("fixture compilation must provide its semantic value store");
 
-                let graph = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+                let graph = compilation
+                    .symbol_graph()
+                    .expect("fixture compilation must build its symbol graph");
 
                 let bundle = bray_package_interface::test_support::package_interface_export_bundle();
 
@@ -265,7 +274,9 @@ mod tests {
 
                 let mut export = SemanticExporter::new(&compilation, graph, bundle.surface(), &keys, values);
 
-                let unit = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
+                let unit = values
+                    .intern_type(TypeData::Tuple([].into()))
+                    .expect("fixture type must be interned");
 
                 let mut requirements = Vec::new();
                 let mut borrows = Vec::new();
@@ -289,8 +300,10 @@ mod tests {
                         ))
                         .expect("fixture type must be interned");
 
-                    requirements
-                        .push(DependencyRequirement::direct(subject.clone(), DependencyRequirementKind::StorageAlive));
+                    requirements.push(DependencyRequirement::direct(
+                        subject.clone(),
+                        DependencyRequirementKind::StorageAlive,
+                    ));
 
                     borrows.push(DependencyBorrowRelation::new(
                         Some(subject),
@@ -341,7 +354,9 @@ mod tests {
                     .intern_dependency_contract_template(data)
                     .expect("fixture dependency contract must be interned");
 
-                export.dependency_contract_id(contract).expect("fixture `dependency_contract_id` call must succeed");
+                export
+                    .dependency_contract_id(contract)
+                    .expect("fixture `dependency_contract_id` call must succeed");
 
                 exported.push((export.types, export.constant_terms, export.dependency_contracts));
             }
@@ -354,10 +369,13 @@ mod tests {
     fn nested_callable_contracts_receive_distinct_export_indices() {
         let compilation = crate::test_support::compilation("module app;");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
-        let graph = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let graph = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         let bundle = bray_package_interface::test_support::package_interface_export_bundle();
         let keys = BTreeMap::new();
@@ -368,7 +386,9 @@ mod tests {
             .empty_dependency_contract_template()
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
-        let unit = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
+        let unit = values
+            .intern_type(TypeData::Tuple([].into()))
+            .expect("fixture type must be interned");
 
         let callable = values
             .intern_type(TypeData::Callable(CallableTypeData::new(
@@ -393,11 +413,13 @@ mod tests {
             )
             .expect("fixture dependency contract must be interned");
 
-        let outer_id =
-            export.dependency_contract_id(outer).expect("fixture `dependency_contract_id` call must succeed");
+        let outer_id = export
+            .dependency_contract_id(outer)
+            .expect("fixture `dependency_contract_id` call must succeed");
 
-        let nested_id =
-            export.dependency_contract_id(nested).expect("fixture `dependency_contract_id` call must succeed");
+        let nested_id = export
+            .dependency_contract_id(nested)
+            .expect("fixture `dependency_contract_id` call must succeed");
 
         let callable_id = export.type_id(callable).expect("fixture `type_id` call must succeed");
 

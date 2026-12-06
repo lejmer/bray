@@ -133,15 +133,17 @@ impl ExecutionState {
         self.refine_deferred_witnesses();
 
         let retained_owner = |value: &ExecutionCondition| {
-            retained_snapshots
-                .as_ref()
-                .map_or_else(|| retained_observations.contains(value), |snapshots| snapshots.retains_owner(value))
+            retained_snapshots.as_ref().map_or_else(
+                || retained_observations.contains(value),
+                |snapshots| snapshots.retains_owner(value),
+            )
         };
 
         let retained_data = |value: &ExecutionCondition| {
-            retained_snapshots
-                .as_ref()
-                .map_or_else(|| retained_observations.preserves(value), |snapshots| snapshots.retains_contents(value))
+            retained_snapshots.as_ref().map_or_else(
+                || retained_observations.preserves(value),
+                |snapshots| snapshots.retains_contents(value),
+            )
         };
 
         // A moved child or an independently live referent does not expire with
@@ -162,17 +164,23 @@ impl ExecutionState {
 
         let invalidated = self.retired_owners(pending, kind, retained_snapshots.is_some(), &retained_owner);
 
-        let invalidated_observations =
-            invalidated.iter().cloned().collect::<crate::execution_guarantees::ObservationSet>();
+        let invalidated_observations = invalidated
+            .iter()
+            .cloned()
+            .collect::<crate::execution_guarantees::ObservationSet>();
 
-        let invalidated_owners =
-            invalidated.iter().filter_map(ExecutionCondition::ownership_identity).collect::<BTreeSet<_>>();
+        let invalidated_owners = invalidated
+            .iter()
+            .filter_map(ExecutionCondition::ownership_identity)
+            .collect::<BTreeSet<_>>();
 
         let retired_names = retired_input_names(kind, &invalidated_owners);
 
         let retired_owner = |value: &ExecutionCondition| {
             if retained_snapshots.is_some() {
-                value.ownership_identity().is_some_and(|owner| invalidated_owners.contains(&owner))
+                value
+                    .ownership_identity()
+                    .is_some_and(|owner| invalidated_owners.contains(&owner))
             } else {
                 invalidated_observations.contains(value)
             }
@@ -361,7 +369,11 @@ impl ExecutionState {
             .collect::<HashSet<_>>();
 
         self.update_stored_values(ExecutionCondition::mapping_frames(
-            |value| value.deferred_value().is_none_or(|frame| !retired_frames.contains(&Arc::as_ptr(frame))),
+            |value| {
+                value
+                    .deferred_value()
+                    .is_none_or(|frame| !retired_frames.contains(&Arc::as_ptr(frame)))
+            },
             |_, frame| Some(frame.retire_selection(&observes_selection)),
         ));
     }
@@ -452,8 +464,9 @@ impl ExecutionState {
                     }
                 }
 
-                for (_, carriers) in
-                    input_dependents.range(name.clone()..).take_while(|(observed, _)| name.contains(observed))
+                for (_, carriers) in input_dependents
+                    .range(name.clone()..)
+                    .take_while(|(observed, _)| name.contains(observed))
                 {
                     pending.extend(carriers.iter().cloned());
                 }
@@ -487,7 +500,10 @@ impl ExecutionState {
                     let mut owner = &observed;
 
                     loop {
-                        dependents.entry(owner.owner_identity().clone()).or_default().insert(carrier.clone());
+                        dependents
+                            .entry(owner.owner_identity().clone())
+                            .or_default()
+                            .insert(carrier.clone());
 
                         let crate::ExecutionConditionKind::Projection(_, parent) = owner.kind() else {
                             break;
@@ -564,7 +580,8 @@ impl ExecutionState {
 
         self.assumptions.retain(|(condition, _)| !revokes_observation(condition));
 
-        self.trusted_assumptions.retain(|(condition, _)| !revokes_observation(condition));
+        self.trusted_assumptions
+            .retain(|(condition, _)| !revokes_observation(condition));
 
         self.witnesses.retain(|_, witness| {
             witness.retain_conditions(|condition, _| !revokes_observation(condition));
@@ -574,7 +591,13 @@ impl ExecutionState {
 
         self.allocation_owners.retain(|condition, _| !revokes_observation(condition));
 
-        self.retire_entry_context(&revokes_observation, &BTreeSet::new(), &|_, _| false, &|_, _, _| false, extraction);
+        self.retire_entry_context(
+            &revokes_observation,
+            &BTreeSet::new(),
+            &|_, _| false,
+            &|_, _, _| false,
+            extraction,
+        );
     }
 
     pub(in crate::analysis::guarantee) fn invalidate_contents(
@@ -617,7 +640,12 @@ impl ExecutionState {
 
         let ended = |condition: &ExecutionCondition| condition.observations().any(ended_snapshot);
 
-        if !self.assumptions.iter().chain(self.assumptions.bounds()).any(|(condition, _)| ended(condition)) {
+        if !self
+            .assumptions
+            .iter()
+            .chain(self.assumptions.bounds())
+            .any(|(condition, _)| ended(condition))
+        {
             return;
         }
 
@@ -639,8 +667,9 @@ impl ExecutionState {
         let mut consequences = crate::execution_guarantees::ExecutionAssumptions::default();
 
         for (condition, holds) in self.assumptions.iter().filter(|(condition, _)| ended(condition)) {
-            let condition =
-                substitution.as_ref().map_or_else(|| condition.clone(), |substitution| substitution.apply(condition));
+            let condition = substitution
+                .as_ref()
+                .map_or_else(|| condition.clone(), |substitution| substitution.apply(condition));
 
             let condition = if *holds {
                 condition
@@ -766,7 +795,9 @@ fn retain_ordinary_facts(
     let substitution = crate::execution_guarantees::GuardSubstitution::new(known);
     let mut consequences = crate::execution_guarantees::ExecutionAssumptions::default();
 
-    for (condition, holds) in facts.iter().filter(|(condition, _)| !condition.contains_trusted() && expired(condition))
+    for (condition, holds) in facts
+        .iter()
+        .filter(|(condition, _)| !condition.contains_trusted() && expired(condition))
     {
         let condition = substitution.apply(condition);
 
@@ -798,7 +829,10 @@ fn weaken_observations(
             operands,
         ) => ExecutionCondition::operation(
             *operator,
-            operands.iter().map(|operand| weaken_observations(operand, positive, affected)).collect(),
+            operands
+                .iter()
+                .map(|operand| weaken_observations(operand, positive, affected))
+                .collect(),
         ),
         crate::ExecutionConditionKind::Operation(BoundOperator::LogicalNot, operands) if operands.len() == 1 => {
             ExecutionCondition::operation(
@@ -827,7 +861,10 @@ mod tests {
         use std::sync::Arc;
 
         let (_, expressions) = expression_unit(BoundUnitId::new(92), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let expression = expressions[0];
@@ -876,7 +913,10 @@ mod tests {
         use std::sync::Arc;
 
         let (_, expressions) = expression_unit(BoundUnitId::new(91), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let place = ExecutionPlace::slot(0);
@@ -922,7 +962,12 @@ mod tests {
                     entry: (),
                     completed: None,
                     reports: Default::default(),
-                    selection: [(selector.clone(), true), (unrelated.clone(), false), (captured.clone(), true)].into(),
+                    selection: [
+                        (selector.clone(), true),
+                        (unrelated.clone(), false),
+                        (captured.clone(), true),
+                    ]
+                    .into(),
                 }),
                 ..Default::default()
             })),
@@ -960,8 +1005,15 @@ mod tests {
             None,
         );
 
-        assert_ne!(field_claim.prove_trusted(&state.trusted_assumptions, &state.assumptions), Some(true));
-        assert_eq!(sibling_claim.prove_trusted(&state.trusted_assumptions, &state.assumptions), Some(true));
+        assert_ne!(
+            field_claim.prove_trusted(&state.trusted_assumptions, &state.assumptions),
+            Some(true)
+        );
+
+        assert_eq!(
+            sibling_claim.prove_trusted(&state.trusted_assumptions, &state.assumptions),
+            Some(true)
+        );
 
         let mut retained_data = crate::execution_guarantees::ObservationSet::default();
 
@@ -995,8 +1047,9 @@ mod tests {
             Arc::new(owner.clone()),
         ));
 
-        let tag = ExecutionCondition::result()
-            .matches_variant(bray_symbols::UnionVariantSymbolId::from_symbol_id(bray_symbols::SymbolId::new(920)));
+        let tag = ExecutionCondition::result().matches_variant(bray_symbols::UnionVariantSymbolId::from_symbol_id(
+            bray_symbols::SymbolId::new(920),
+        ));
 
         let not = |value| ExecutionCondition::operation(LogicalNot, vec![value]);
 
@@ -1067,7 +1120,10 @@ mod tests {
             state.trusted_assumptions.insert((first.clone(), true));
             state.retire_trusted_values(owners, &BTreeSet::new());
 
-            assert!(!state.owns_witness(&first), "retirement retained authority with {count} invalidated owners");
+            assert!(
+                !state.owns_witness(&first),
+                "retirement retained authority with {count} invalidated owners"
+            );
         }
     }
 
@@ -1086,7 +1142,11 @@ mod tests {
             root.clone(),
             ExecutionCondition::constructed(
                 root.clone(),
-                [(field, ExecutionCondition::boolean(false)), (sibling, ExecutionCondition::boolean(true))].into(),
+                [
+                    (field, ExecutionCondition::boolean(false)),
+                    (sibling, ExecutionCondition::boolean(true)),
+                ]
+                .into(),
             ),
         );
 
@@ -1115,7 +1175,10 @@ mod tests {
                 ),
                 true,
             ),
-            (ExecutionCondition::owned_value(root.clone(), ExecutionCondition::unknown()), false),
+            (
+                ExecutionCondition::owned_value(root.clone(), ExecutionCondition::unknown()),
+                false,
+            ),
             (changed, false),
         ] {
             let mut state = ExecutionState::default();
@@ -1168,7 +1231,11 @@ mod tests {
 
             state.retire_trusted_values([copied, loan.clone()], &retained);
 
-            assert!(state.owns_witness(&owner), "ending a view cannot retire its independently live source");
+            assert!(
+                state.owns_witness(&owner),
+                "ending a view cannot retire its independently live source"
+            );
+
             assert!(state.trusted_assumptions.contains(&(condition.clone(), true)));
 
             let scope = ExecutionPlace::slot(1);
@@ -1358,7 +1425,10 @@ mod tests {
 
         stable.insert(before.clone());
 
-        assert!(stable.preserves(&before), "a newly retained snapshot invalidates the earlier negative query");
+        assert!(
+            stable.preserves(&before),
+            "a newly retained snapshot invalidates the earlier negative query"
+        );
 
         let borrowed = root.borrowed();
 
@@ -1382,7 +1452,9 @@ mod tests {
                 projections: Arc::new([]),
             },
             Arc::new(ExecutionCondition::boolean(true)),
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
+            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(
+                9,
+            )))),
         ));
 
         let live = |ordinal| ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(ordinal)));
@@ -1407,7 +1479,10 @@ mod tests {
 
         ExecutionCondition::operation(
             BoundOperator::LogicalOr,
-            vec![and(initialized.clone(), live(0)), and(not(&initialized), live(1))],
+            vec![
+                and(initialized.clone(), live(0)),
+                and(not(&initialized), live(1)),
+            ],
         )
         .assume(true, &mut state.assumptions);
 
@@ -1448,7 +1523,10 @@ mod tests {
 
         ExecutionCondition::operation(
             BoundOperator::LogicalOr,
-            vec![and(initialized.clone(), live(4)), and(not(&initialized), live(4))],
+            vec![
+                and(initialized.clone(), live(4)),
+                and(not(&initialized), live(4)),
+            ],
         )
         .assume(true, &mut state.assumptions);
 
@@ -1484,7 +1562,9 @@ mod tests {
                 projections: Arc::new([]),
             },
             Arc::new(ExecutionCondition::boolean(true)),
-            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9)))),
+            Arc::new(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(
+                9,
+            )))),
         ));
 
         let live = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));

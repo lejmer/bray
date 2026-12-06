@@ -82,7 +82,11 @@ pub(super) fn production_sync_compilation_for_target(caller: &str, target: crate
 
 fn build_production_sync(caller: &str, target: crate::SelectedTarget) -> Compilation {
     let sources = production_source_inputs(
-        &["standard-library/std/src", "runtime/bootstrap/src/atomic.bray", "runtime/bootstrap/src/atomic"],
+        &[
+            "standard-library/std/src",
+            "runtime/bootstrap/src/atomic.bray",
+            "runtime/bootstrap/src/atomic",
+        ],
         caller,
     );
 
@@ -111,9 +115,13 @@ pub(super) fn body_belongs_to(
     modules: &[&[&str]],
     types: &[&str],
 ) -> bool {
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
-    let mut symbol = symbols.symbol_for_key(key.declared_owner()).expect("declared body retains its symbol");
+    let mut symbol = symbols
+        .symbol_for_key(key.declared_owner())
+        .expect("declared body retains its symbol");
 
     let module = symbols.containing_module(symbol).expect("declared body belongs to its module");
 
@@ -139,7 +147,9 @@ pub(super) use crate::test_support::diagnostic_at_call;
 /// Accepts any of several `|`-separated predicates when a case loses more than one
 /// witness and the checker reports whichever failure it reaches first.
 fn condition_contains_any_predicate(condition: &bray_diagnostics::DiagnosticCondition, predicates: &str) -> bool {
-    predicates.split('|').any(|predicate| condition_contains_predicate(condition, predicate))
+    predicates
+        .split('|')
+        .any(|predicate| condition_contains_predicate(condition, predicate))
 }
 
 fn condition_contains_predicate(condition: &bray_diagnostics::DiagnosticCondition, predicate: &str) -> bool {
@@ -148,7 +158,9 @@ fn condition_contains_predicate(condition: &bray_diagnostics::DiagnosticConditio
     match condition {
         DiagnosticCondition::Application { path, arguments, .. } => {
             path.last().is_some_and(|name| name == predicate)
-                || arguments.iter().any(|argument| condition_contains_predicate(argument, predicate))
+                || arguments
+                    .iter()
+                    .any(|argument| condition_contains_predicate(argument, predicate))
         }
         DiagnosticCondition::Operation { operands, .. } => {
             operands.iter().any(|operand| condition_contains_predicate(operand, predicate))
@@ -291,7 +303,9 @@ pub(super) fn assert_production_probes(
 }
 
 pub(super) fn check_probe_storage(compilation: &Compilation, key: BoundUnitKey) -> DiagnosticBag {
-    let checked = compilation.storage_flow(key).expect("production probe reaches the storage checker");
+    let checked = compilation
+        .storage_flow(key)
+        .expect("production probe reaches the storage checker");
 
     checked.diagnostics().clone()
 }
@@ -310,7 +324,9 @@ fn production_probe_diagnostics(
 }
 
 fn lowered_probe_diagnostics(compilation: &Compilation, key: BoundUnitKey) -> DiagnosticBag {
-    let lowered = compilation.lowered_unit(key).expect("accepted production probe reaches lowering");
+    let lowered = compilation
+        .lowered_unit(key)
+        .expect("accepted production probe reaches lowering");
 
     assert!(
         lowered.value().is_some() || lowered.diagnostics().has_errors(),
@@ -349,7 +365,11 @@ fn production_probe_compilation() -> &'static Compilation {
             "module app;",
         );
 
-        build_production_host(sources, crate::SelectedTarget::baseline(), WorkerBudget::available_parallelism())
+        build_production_host(
+            sources,
+            crate::SelectedTarget::baseline(),
+            WorkerBudget::available_parallelism(),
+        )
     })
 }
 

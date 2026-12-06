@@ -172,8 +172,9 @@ mod tests {
     fn literal_value_tables_validate_completeness_and_canonicalize_order() {
         let values = semantic_values();
 
-        let ty =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(80), |tree, origin| {
             (0..2)
@@ -251,7 +252,9 @@ mod tests {
     fn literal_value_tables_preserve_foreign_store_identity() {
         let values = semantic_values();
 
-        let ty = values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(81), |tree, origin| {
             vec![push_expression(
@@ -273,8 +276,9 @@ mod tests {
         let foreign =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
 
-        let foreign_type =
-            foreign.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
+        let foreign_type = foreign
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
 
         let foreign_value = foreign
             .intern_constant_value(ConstantValueData::new(foreign_type, ConstantValueKind::Error))

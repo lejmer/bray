@@ -430,13 +430,16 @@ where
             && self.view.node_is_recovered(id.into()) == Some(false)
             && matches!(
                 selections.and_then(|selections| selections.expression(id)),
-                Some(SemanticSelection::Operation(bray_bound_tree::SelectedOperation::CompoundAssignment(_)))
+                Some(SemanticSelection::Operation(
+                    bray_bound_tree::SelectedOperation::CompoundAssignment(_)
+                ))
             );
 
         let mut current = if selected_assignment {
             let called = self.push_invocation(id, current, self.source_operation_may_propagate_panic(id));
 
-            self.storage.push_operation(called, AnalysisOperationKind::AssignmentInstall(id));
+            self.storage
+                .push_operation(called, AnalysisOperationKind::AssignmentInstall(id));
 
             called
         } else {
@@ -564,7 +567,8 @@ where
             self.build_pattern_observations(*child, current)?;
         }
 
-        self.storage.push_operation(current, super::model::AnalysisOperationKind::PatternObservation(id));
+        self.storage
+            .push_operation(current, super::model::AnalysisOperationKind::PatternObservation(id));
 
         Some(())
     }
@@ -618,7 +622,8 @@ where
             return Some(current);
         };
 
-        self.build_expression(operand, current).map(|completion| completion.unwrap_or_else(|| self.push_block()))
+        self.build_expression(operand, current)
+            .map(|completion| completion.unwrap_or_else(|| self.push_block()))
     }
 
     fn push_control_transfer(
@@ -703,7 +708,10 @@ where
         }
 
         let region = target.and_then(|target| {
-            self.yield_regions.iter().rev().find_map(|(anchor, region)| (*anchor == target).then_some(*region))
+            self.yield_regions
+                .iter()
+                .rev()
+                .find_map(|(anchor, region)| (*anchor == target).then_some(*region))
         });
 
         let block = if let Some(region) = region
@@ -738,7 +746,11 @@ where
     }
 
     pub(super) fn result_yield_target(&self, target: SyntaxAnchor) -> Option<ResultYieldContext> {
-        self.result_yields.iter().rev().find(|context| context.target == target).copied()
+        self.result_yields
+            .iter()
+            .rev()
+            .find(|context| context.target == target)
+            .copied()
     }
 
     pub(super) fn push_result_yield(
@@ -772,7 +784,9 @@ where
         invocation: bray_bound_tree::BoundExecutionSite,
         phase: AnalysisCallPhase,
     ) {
-        let expression = invocation.expression().expect("selected invocation retains its actual expression owner");
+        let expression = invocation
+            .expression()
+            .expect("selected invocation retains its actual expression owner");
 
         match self.view.node_is_recovered(expression.into()) {
             Some(false) => self.storage.push_call(block, invocation, phase),
@@ -831,7 +845,10 @@ where
     }
 
     fn finish(self, entry: AnalysisBlockId) -> ControlFlowGraph {
-        self.storage.finish(entry).with_scoped_uses(self.scoped_uses).with_generator_yields(self.generator_yields)
+        self.storage
+            .finish(entry)
+            .with_scoped_uses(self.scoped_uses)
+            .with_generator_yields(self.generator_yields)
     }
 }
 
@@ -944,7 +961,11 @@ mod tests {
 
         assert_eq!(
             result_phases,
-            [AnalysisResultPhase::Begin, AnalysisResultPhase::Production, AnalysisResultPhase::Completion,]
+            [
+                AnalysisResultPhase::Begin,
+                AnalysisResultPhase::Production,
+                AnalysisResultPhase::Completion,
+            ]
         );
 
         let publication = graph.blocks().iter().find(|block| block.operations().iter().any(|id| {
@@ -953,7 +974,15 @@ mod tests {
         })).expect("the selected Boolean publishes after its paths rejoin");
 
         assert_eq!(publication.predecessors().len(), 2);
-        assert_eq!(graph.operations().iter().filter(|operation| operation.kind().node() == left.into()).count(), 1);
+
+        assert_eq!(
+            graph
+                .operations()
+                .iter()
+                .filter(|operation| operation.kind().node() == left.into())
+                .count(),
+            1
+        );
 
         assert!(!graph.operations().iter().any(|operation| matches!(
             operation.kind(), AnalysisOperationKind::Bound(node) if node == binary.into()
@@ -1129,11 +1158,11 @@ mod tests {
 
         let else_block = block_containing(&graph, else_value.into());
 
-        assert!(
-            else_block.predecessors().iter().any(|edge| {
-                graph.edge(*edge).is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
-            })
-        );
+        assert!(else_block.predecessors().iter().any(|edge| {
+            graph
+                .edge(*edge)
+                .is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
+        }));
 
         assert!(!graph.exits().iter().any(|exit| exit.kind() == AnalysisExitKind::Panic));
 
@@ -1148,8 +1177,10 @@ mod tests {
         let mut builder = BoundTreeBuilder::new(unit);
         let callee = push_error_expression(&mut builder, origin);
 
-        let call =
-            push_expression(&mut builder, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
+        let call = push_expression(
+            &mut builder,
+            BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
+        );
 
         let root = push_callable_root(&mut builder, origin, [call]);
         let tree = builder.finish();
@@ -1180,7 +1211,11 @@ mod tests {
         let tree = builder.finish();
         let graph = graph(&tree, &key, root);
 
-        for edge in [AnalysisEdgeKind::Suspension, AnalysisEdgeKind::Resume, AnalysisEdgeKind::RunCancellation] {
+        for edge in [
+            AnalysisEdgeKind::Suspension,
+            AnalysisEdgeKind::Resume,
+            AnalysisEdgeKind::RunCancellation,
+        ] {
             assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
@@ -1215,7 +1250,11 @@ mod tests {
 
         assert!(
             matches!(
-                completion.operations().last().and_then(|id| graph.operation(*id)).map(|operation| operation.kind()),
+                completion
+                    .operations()
+                    .last()
+                    .and_then(|id| graph.operation(*id))
+                    .map(|operation| operation.kind()),
                 Some(AnalysisOperationKind::Call {
                     phase: super::super::model::AnalysisCallPhase::Completion,
                     ..
@@ -1368,7 +1407,10 @@ mod tests {
         let tree = builder.finish();
         let graph = graph(&tree, &key, root);
 
-        for edge in [AnalysisEdgeKind::ResultSuccess, AnalysisEdgeKind::ResultErrorPropagation] {
+        for edge in [
+            AnalysisEdgeKind::ResultSuccess,
+            AnalysisEdgeKind::ResultErrorPropagation,
+        ] {
             assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
@@ -1501,11 +1543,19 @@ mod tests {
             panic!("checked storage graph construction must complete");
         };
 
-        for edge in [AnalysisEdgeKind::ResultSuccess, AnalysisEdgeKind::ResultErrorPropagation] {
+        for edge in [
+            AnalysisEdgeKind::ResultSuccess,
+            AnalysisEdgeKind::ResultErrorPropagation,
+        ] {
             assert!(graph.edges().iter().any(|candidate| candidate.kind() == edge));
         }
 
-        assert!(graph.exits().iter().any(|candidate| candidate.kind() == AnalysisExitKind::ResultErrorPropagation));
+        assert!(
+            graph
+                .exits()
+                .iter()
+                .any(|candidate| candidate.kind() == AnalysisExitKind::ResultErrorPropagation)
+        );
     }
 
     #[test]
@@ -1619,28 +1669,27 @@ mod tests {
 
         assert_eq!(else_block.predecessors().len(), 1);
 
-        assert!(
-            else_block.predecessors().iter().all(|edge| {
-                graph.edge(*edge).is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
-            })
-        );
+        assert!(else_block.predecessors().iter().all(|edge| {
+            graph
+                .edge(*edge)
+                .is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
+        }));
 
         let arm_block = block_containing(&graph, arm_value.into());
 
-        assert!(
-            arm_block
-                .predecessors()
-                .iter()
-                .any(|edge| { graph.edge(*edge).is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalTrue) })
-        );
+        assert!(arm_block.predecessors().iter().any(|edge| {
+            graph
+                .edge(*edge)
+                .is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalTrue)
+        }));
 
         let guard_block = block_containing(&graph, guard.into());
 
-        assert!(
-            guard_block.successors().iter().any(|edge| {
-                graph.edge(*edge).is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
-            })
-        );
+        assert!(guard_block.successors().iter().any(|edge| {
+            graph
+                .edge(*edge)
+                .is_some_and(|edge| edge.kind() == AnalysisEdgeKind::ConditionalFalse)
+        }));
     }
 
     fn graph(tree: &BoundTree, key: &BoundUnitKey, root: bray_bound_tree::BoundCallableBodyId) -> ControlFlowGraph {
@@ -1844,10 +1893,11 @@ mod tests {
 
     fn block_containing(graph: &ControlFlowGraph, node: AnyBoundNodeId) -> &crate::analysis::model::AnalysisBlock {
         let Some(block) = graph.blocks().iter().find(|block| {
-            block
-                .operations()
-                .iter()
-                .any(|operation| graph.operation(*operation).is_some_and(|operation| operation.kind().node() == node))
+            block.operations().iter().any(|operation| {
+                graph
+                    .operation(*operation)
+                    .is_some_and(|operation| operation.kind().node() == node)
+            })
         }) else {
             panic!("test graph must retain the requested bound node");
         };

@@ -132,7 +132,9 @@ pub fn toolchain_path_digest(path: &Path) -> Result<[u8; 32], BuildInputDigestEr
 
     match std::fs::read_dir(path) {
         Ok(entries) => {
-            let mut entries = entries.collect::<Result<Vec<_>, _>>().map_err(|error| digest_error(path, error))?;
+            let mut entries = entries
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|error| digest_error(path, error))?;
 
             entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
 
@@ -199,7 +201,9 @@ fn collect_files(root: &Path, path: &Path, files: &mut Vec<(PathBuf, PathBuf)>) 
 
     let entries = std::fs::read_dir(path).map_err(|error| digest_error(path, error))?;
 
-    let mut entries = entries.collect::<Result<Vec<_>, _>>().map_err(|error| digest_error(path, error))?;
+    let mut entries = entries
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| digest_error(path, error))?;
 
     entries.sort_unstable_by_key(std::fs::DirEntry::file_name);
 
@@ -300,14 +304,26 @@ mod tests {
         let baseline = identity([[0; 32]; 5], [1, 1]);
 
         let cases = [
-            (identity([[1; 32], [0; 32], [0; 32], [0; 32], [0; 32]], [1, 1]), ProductBuildIdentityPart::Inputs),
-            (identity([[0; 32], [1; 32], [0; 32], [0; 32], [0; 32]], [1, 1]), ProductBuildIdentityPart::Compiler),
-            (identity([[0; 32], [0; 32], [1; 32], [0; 32], [0; 32]], [1, 1]), ProductBuildIdentityPart::Toolchain),
+            (
+                identity([[1; 32], [0; 32], [0; 32], [0; 32], [0; 32]], [1, 1]),
+                ProductBuildIdentityPart::Inputs,
+            ),
+            (
+                identity([[0; 32], [1; 32], [0; 32], [0; 32], [0; 32]], [1, 1]),
+                ProductBuildIdentityPart::Compiler,
+            ),
+            (
+                identity([[0; 32], [0; 32], [1; 32], [0; 32], [0; 32]], [1, 1]),
+                ProductBuildIdentityPart::Toolchain,
+            ),
             (
                 identity([[0; 32], [0; 32], [0; 32], [1; 32], [0; 32]], [1, 1]),
                 ProductBuildIdentityPart::StandardLibrary,
             ),
-            (identity([[0; 32], [0; 32], [0; 32], [0; 32], [1; 32]], [1, 1]), ProductBuildIdentityPart::Runtime),
+            (
+                identity([[0; 32], [0; 32], [0; 32], [0; 32], [1; 32]], [1, 1]),
+                ProductBuildIdentityPart::Runtime,
+            ),
             (identity([[0; 32]; 5], [2, 1]), ProductBuildIdentityPart::CatalogProtocol),
             (identity([[0; 32]; 5], [1, 2]), ProductBuildIdentityPart::RunnerProtocol),
         ];

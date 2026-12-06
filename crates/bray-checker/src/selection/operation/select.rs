@@ -29,7 +29,11 @@ where
 
     assert_unit_inputs(request, [("expression types", (types.unit(), types.kind()))]);
 
-    assert_ne!(input.kind(), SelectionKind::Callable, "operation selection must use a non-call request");
+    assert_ne!(
+        input.kind(),
+        SelectionKind::Callable,
+        "operation selection must use a non-call request"
+    );
 
     let OperationSelectionRequest { expression, kind, operands, mut candidates } = input;
 
@@ -164,7 +168,11 @@ where
                 );
             }
 
-            if !operand_types.iter().zip(actual_types).all(|(expected, actual)| *expected == actual.ty()) {
+            if !operand_types
+                .iter()
+                .zip(actual_types)
+                .all(|(expected, actual)| *expected == actual.ty())
+            {
                 return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::OperandTypes {
                     provided: actual_types.iter().map(|actual| actual.ty()).collect(),
                 }));
@@ -198,9 +206,9 @@ where
             let inputs = match map_construction_inputs(request, types, expression, target, &inputs) {
                 ConstructionInputMapping::Mapped(inputs) => inputs,
                 ConstructionInputMapping::Rejected(reason) => {
-                    return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::ConstructionInput(
-                        reason,
-                    )));
+                    return Ok(CandidateCheck::Incompatible(
+                        SelectionCandidateRejectionReason::ConstructionInput(reason),
+                    ));
                 }
             };
 
@@ -225,7 +233,9 @@ where
     validate_operation_instances(&operation);
 
     if !implementation_selections_match(&operation, evidence) {
-        return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::RequiredImplementation));
+        return Ok(CandidateCheck::Incompatible(
+            SelectionCandidateRejectionReason::RequiredImplementation,
+        ));
     }
 
     if !super::validation::compiler_known_operations_match(
@@ -235,7 +245,9 @@ where
         actual_types,
         compiler_known_operations,
     ) {
-        return Ok(CandidateCheck::Incompatible(SelectionCandidateRejectionReason::RequiredLanguageOperation));
+        return Ok(CandidateCheck::Incompatible(
+            SelectionCandidateRejectionReason::RequiredLanguageOperation,
+        ));
     }
 
     Ok(CandidateCheck::Applicable(operation))
@@ -400,7 +412,10 @@ mod tests {
 
         let result = select(&fixture, candidates);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Ambiguous(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Ambiguous(_))
+        ));
     }
 
     #[test]
@@ -418,7 +433,10 @@ mod tests {
 
         let result = select(&fixture, [candidate]);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+        ));
     }
 
     #[test]
@@ -448,8 +466,14 @@ mod tests {
         let types = checked_expression_types_from_entries(
             &unit,
             [
-                (expressions[0], ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid)),
-                (expressions[1], ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid)),
+                (
+                    expressions[0],
+                    ExpressionTypeResult::new(source_type, ExpressionTypeStatus::Valid),
+                ),
+                (
+                    expressions[1],
+                    ExpressionTypeResult::new(target_type, ExpressionTypeStatus::Valid),
+                ),
             ],
         );
 
@@ -468,7 +492,10 @@ mod tests {
 
         let result = select_request(&unit, &types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Failed(SelectionFailure::Incompatible(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Failed(SelectionFailure::Incompatible(_))
+        ));
     }
 
     #[test]
@@ -587,7 +614,10 @@ mod tests {
 
         let result = select_request(&fixture.unit, &types, input);
 
-        assert!(matches!(result.value(), CandidateSelection::Selected(SelectedOperation::Construction(_))));
+        assert!(matches!(
+            result.value(),
+            CandidateSelection::Selected(SelectedOperation::Construction(_))
+        ));
     }
 
     #[test]
@@ -598,7 +628,10 @@ mod tests {
             fixture.member,
             SelectionKind::Member,
             [fixture.receiver],
-            [member_candidate(2, fixture.value_type), member_candidate(1, fixture.value_type)],
+            [
+                member_candidate(2, fixture.value_type),
+                member_candidate(1, fixture.value_type),
+            ],
         );
 
         let result = select_request(&fixture.unit, &fixture.types, input);
@@ -622,24 +655,46 @@ mod tests {
 
         let inaccessible = select(
             &fixture,
-            [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Inaccessible)],
+            [operator_candidate_with_state(
+                fixture.value_type,
+                OperationCandidateState::Inaccessible,
+            )],
         );
 
-        assert!(matches!(inaccessible.value(), CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })));
+        assert!(matches!(
+            inaccessible.value(),
+            CandidateSelection::Failed(SelectionFailure::Inaccessible { .. })
+        ));
 
         assert!(inaccessible.diagnostics().is_empty());
 
-        let unavailable =
-            select(&fixture, [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Unavailable)]);
+        let unavailable = select(
+            &fixture,
+            [operator_candidate_with_state(
+                fixture.value_type,
+                OperationCandidateState::Unavailable,
+            )],
+        );
 
-        assert!(matches!(unavailable.value(), CandidateSelection::Failed(SelectionFailure::Unavailable)));
+        assert!(matches!(
+            unavailable.value(),
+            CandidateSelection::Failed(SelectionFailure::Unavailable)
+        ));
 
         assert!(!unavailable.diagnostics().is_empty());
 
-        let recovered =
-            select(&fixture, [operator_candidate_with_state(fixture.value_type, OperationCandidateState::Recovered)]);
+        let recovered = select(
+            &fixture,
+            [operator_candidate_with_state(
+                fixture.value_type,
+                OperationCandidateState::Recovered,
+            )],
+        );
 
-        assert!(matches!(recovered.value(), CandidateSelection::Failed(SelectionFailure::Recovered)));
+        assert!(matches!(
+            recovered.value(),
+            CandidateSelection::Failed(SelectionFailure::Recovered)
+        ));
 
         assert!(recovered.diagnostics().is_empty());
     }
@@ -784,7 +839,11 @@ mod tests {
                 BoundExpression::StructConstruction(BoundStructConstructionExpression::new(
                     origin,
                     None,
-                    [BoundStructFieldInitializer::new(Some(symbol_name("second")), value, false)],
+                    [BoundStructFieldInitializer::new(
+                        Some(symbol_name("second")),
+                        value,
+                        false,
+                    )],
                     None,
                     false,
                 )),

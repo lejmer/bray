@@ -163,17 +163,26 @@ fn validate_capabilities(generator: &dyn CodeGenerator, request: CodegenRequest<
         }
     }
 
-    let protected_frames =
-        request.unit().mir_units().any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
+    let protected_frames = request
+        .unit()
+        .mir_units()
+        .any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ProtectedAsyncFrame(_)));
 
-    let executable_hosts =
-        request.unit().mir_units().any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ExecutableHost(_)));
+    let executable_hosts = request
+        .unit()
+        .mir_units()
+        .any(|unit| matches!(unit.kind(), bray_ir::MirUnitKind::ExecutableHost(_)));
 
-    if !capabilities.runtime().supports(request.unit().target().runtime_abi(), protected_frames, executable_hosts) {
+    if !capabilities
+        .runtime()
+        .supports(request.unit().target().runtime_abi(), protected_frames, executable_hosts)
+    {
         return Err(CodegenFailure::InvalidConfiguration);
     }
 
-    if !capabilities.optimization().supports(request.options().optimization(), request.options().size_preference())
+    if !capabilities
+        .optimization()
+        .supports(request.options().optimization(), request.options().size_preference())
         || capabilities.reproducibility() < request.options().reproducibility()
     {
         return Err(CodegenFailure::InvalidConfiguration);
@@ -200,8 +209,11 @@ fn validate_capabilities(generator: &dyn CodeGenerator, request: CodegenRequest<
 
     let bitcode_semantics = request.artifacts().serialization().bitcode_semantics();
 
-    let requests_bitcode =
-        request.artifacts().entries().iter().any(|entry| entry.id().kind() == BackendArtifactKind::BackendBitcode);
+    let requests_bitcode = request
+        .artifacts()
+        .entries()
+        .iter()
+        .any(|entry| entry.id().kind() == BackendArtifactKind::BackendBitcode);
 
     if requests_bitcode && !capabilities.supports_bitcode_semantics(bitcode_semantics) {
         return Err(CodegenFailure::InvalidConfiguration);
@@ -240,8 +252,10 @@ mod tests {
         let second = Arc::new(TestCodeGenerator::new("same"));
         let identity = first.identity().clone();
 
-        let result =
-            CodeGeneratorRegistry::try_new([first as Arc<dyn CodeGenerator>, second as Arc<dyn CodeGenerator>]);
+        let result = CodeGeneratorRegistry::try_new([
+            first as Arc<dyn CodeGenerator>,
+            second as Arc<dyn CodeGenerator>,
+        ]);
 
         assert!(matches!(
             result,
@@ -263,7 +277,10 @@ mod tests {
             .generate(fixture.request())
             .unwrap_or_else(|error| panic!("registered backend must be selected: {error:?}"));
 
-        assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::UnsupportedTarget)));
+        assert!(matches!(
+            outcome.status(),
+            CodegenStatus::Failed(CodegenFailure::UnsupportedTarget)
+        ));
     }
 
     #[test]
@@ -279,7 +296,10 @@ mod tests {
             .generate(fixture.request())
             .unwrap_or_else(|error| panic!("registered backend must be selected: {error:?}"));
 
-        assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::InvalidConfiguration)));
+        assert!(matches!(
+            outcome.status(),
+            CodegenStatus::Failed(CodegenFailure::InvalidConfiguration)
+        ));
     }
 
     #[test]
@@ -380,7 +400,10 @@ mod tests {
                 DiagnosticBag::new(),
             );
 
-            assert!(matches!(outcome.status(), CodegenStatus::Failed(CodegenFailure::BackendLibrary { .. })));
+            assert!(matches!(
+                outcome.status(),
+                CodegenStatus::Failed(CodegenFailure::BackendLibrary { .. })
+            ));
 
             outcome
         }

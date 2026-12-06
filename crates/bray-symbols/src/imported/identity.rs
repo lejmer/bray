@@ -529,7 +529,10 @@ mod tests {
         assert_eq!(function.symbol(), InterfaceSymbolId::new(2));
         assert_eq!(function.kind(), SymbolKind::Function);
 
-        assert_eq!(surface.symbol_semantic_key::<PredicateSymbolId>(interface, InterfaceSymbolId::new(2)), None);
+        assert_eq!(
+            surface.symbol_semantic_key::<PredicateSymbolId>(interface, InterfaceSymbolId::new(2)),
+            None
+        );
     }
 
     #[test]

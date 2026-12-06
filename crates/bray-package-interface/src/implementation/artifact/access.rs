@@ -154,9 +154,11 @@ impl PackageImplementationArtifact {
         key: &PackageImplementationSpecializationKey,
         requested_options: bray_codegen::CodegenOptions,
     ) -> Result<Option<InterfaceNativeBinding>, super::native::PackageNativeArtifactError> {
-        let Some((index, entry)) =
-            self.entry(owner, ImplementationPayloadKind::NativeBinding, specialization_discriminator(key))
-        else {
+        let Some((index, entry)) = self.entry(
+            owner,
+            ImplementationPayloadKind::NativeBinding,
+            specialization_discriminator(key),
+        ) else {
             return Ok(None);
         };
 
@@ -217,9 +219,11 @@ impl PackageImplementationArtifact {
         owner: InterfaceSymbolId,
         identity: MirExecutableTemplateId,
     ) -> Result<Option<InterfaceExecutableTemplate>, InterfaceValidationError> {
-        let Some((index, entry)) =
-            self.entry(owner, ImplementationPayloadKind::ExecutableTemplate, executable_discriminator(identity.raw()))
-        else {
+        let Some((index, entry)) = self.entry(
+            owner,
+            ImplementationPayloadKind::ExecutableTemplate,
+            executable_discriminator(identity.raw()),
+        ) else {
             return Ok(None);
         };
 
@@ -257,9 +261,11 @@ impl PackageImplementationArtifact {
     ) -> Result<Option<MirUnit>, PreSpecializedMirDecodeError> {
         let discriminator = specialization_discriminator(key);
 
-        let Some((index, entry)) =
-            self.entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::PreSpecializedMir, discriminator)
-        else {
+        let Some((index, entry)) = self.entry(
+            InterfaceSymbolId::new(0),
+            ImplementationPayloadKind::PreSpecializedMir,
+            discriminator,
+        ) else {
             return Ok(None);
         };
 
@@ -363,8 +369,10 @@ impl PackageImplementationArtifact {
         index: usize,
         entry: &ImplementationDirectoryEntry,
     ) -> Result<Arc<[u8]>, InterfaceValidationError> {
-        let cache =
-            self.decoded.get(index).expect("validated implementation directory entry must have a payload cache slot");
+        let cache = self
+            .decoded
+            .get(index)
+            .expect("validated implementation directory entry must have a payload cache slot");
 
         cache
             .get_or_init(|| {

@@ -122,8 +122,10 @@ where
             .intern_type(TypeData::ContextualSelf(context))
             .expect("cleanup abstraction retains its selected Self context");
 
-        let basis =
-            scheme.as_ref().map_or(selected, |scheme| scheme.basis).with_contextual_self(Some((context, subject)));
+        let basis = scheme
+            .as_ref()
+            .map_or(selected, |scheme| scheme.basis)
+            .with_contextual_self(Some((context, subject)));
 
         if let std::collections::btree_map::Entry::Vacant(e) = proofs.entry(basis) {
             let result = prove(request, basis, maximum_depth, completed)?;
@@ -179,8 +181,14 @@ where
 
         let template = key.template(request)?;
 
-        let Some(calls) =
-            expand(request, &mut cleanup, template.synchronous_cleanup(), &mut assumptions, true, completed)?
+        let Some(calls) = expand(
+            request,
+            &mut cleanup,
+            template.synchronous_cleanup(),
+            &mut assumptions,
+            true,
+            completed,
+        )?
         else {
             return Ok(None);
         };
@@ -200,8 +208,14 @@ where
     for cycle in cycles {
         let transformed = cycle.instantiate(request, template)?;
 
-        let Some(calls) =
-            expand(request, &mut cleanup, transformed.synchronous_cleanup(), &mut assumptions, false, completed)?
+        let Some(calls) = expand(
+            request,
+            &mut cleanup,
+            transformed.synchronous_cleanup(),
+            &mut assumptions,
+            false,
+            completed,
+        )?
         else {
             return Ok(None);
         };
@@ -225,8 +239,14 @@ where
 
             let template = key.template(request)?;
 
-            let Some(calls) =
-                expand(request, &mut cleanup, template.synchronous_cleanup(), &mut assumptions, false, completed)?
+            let Some(calls) = expand(
+                request,
+                &mut cleanup,
+                template.synchronous_cleanup(),
+                &mut assumptions,
+                false,
+                completed,
+            )?
             else {
                 return Ok(None);
             };
@@ -255,7 +275,11 @@ where
     F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
 {
     // Cleanup proofs have no actual inputs, so input subjects keep only their types.
-    let mut pending = requirements.iter().cloned().map(DependencyRequirement::without_input).collect::<Vec<_>>();
+    let mut pending = requirements
+        .iter()
+        .cloned()
+        .map(DependencyRequirement::without_input)
+        .collect::<Vec<_>>();
 
     let mut seen = BTreeSet::new();
     let mut calls = Vec::new();

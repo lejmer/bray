@@ -149,6 +149,9 @@ mod tests {
 
     #[test]
     fn check_command_rejects_arguments() {
-        assert_eq!(run(["check".to_owned(), "--check".to_owned(),].into_iter()), std::process::ExitCode::FAILURE);
+        assert_eq!(
+            run(["check".to_owned(), "--check".to_owned(),].into_iter()),
+            std::process::ExitCode::FAILURE
+        );
     }
 }

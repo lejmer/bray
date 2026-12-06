@@ -12,7 +12,9 @@ pub(crate) fn validate(
 
     for component in components {
         if !identities.insert(component.identity()) {
-            return Err(RuntimeArtifactMetadataBuildError::DuplicateComponent(component.identity().clone()));
+            return Err(RuntimeArtifactMetadataBuildError::DuplicateComponent(
+                component.identity().clone(),
+            ));
         }
 
         if let Some(role) = component.roles().iter().find(|role| contract.role_binding(**role).is_none()) {
@@ -30,7 +32,9 @@ pub(crate) fn validate(
         if component.purpose() == RuntimeArtifactPurpose::Product
             && component.roles().iter().any(|role| !role.available_to_product())
         {
-            return Err(RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(component.identity().clone()));
+            return Err(RuntimeArtifactMetadataBuildError::TestRoleInProductComponent(
+                component.identity().clone(),
+            ));
         }
     }
 
@@ -119,5 +123,8 @@ fn ownership_count(
     purpose: RuntimeArtifactPurpose,
     owns: impl Fn(&RuntimeArtifactComponentMetadata) -> bool,
 ) -> usize {
-    components.iter().filter(|component| component.purpose() == purpose && owns(component)).count()
+    components
+        .iter()
+        .filter(|component| component.purpose() == purpose && owns(component))
+        .count()
 }

@@ -58,7 +58,8 @@ impl DiagnosticNameSource for DeclarationName {
         match self {
             Self::Identifier(name) => Cow::Borrowed(name),
             Self::Keyword(kind) => Cow::Borrowed(
-                kind.fixed_text().unwrap_or_else(|| panic!("keyword declaration name {kind:?} has source text")),
+                kind.fixed_text()
+                    .unwrap_or_else(|| panic!("keyword declaration name {kind:?} has source text")),
             ),
             Self::Path(path) => path.diagnostic_name(),
             Self::Implementation(name) => name.subject().diagnostic_name(),
@@ -177,6 +178,9 @@ mod tests {
         assert_eq!(implementation.as_path(), None);
         assert_eq!(implementation_name.subject().dotted(), "Point");
 
-        assert_eq!(implementation_name.trait_path().map(ModulePath::dotted), Some(String::from("Display")));
+        assert_eq!(
+            implementation_name.trait_path().map(ModulePath::dotted),
+            Some(String::from("Display"))
+        );
     }
 }

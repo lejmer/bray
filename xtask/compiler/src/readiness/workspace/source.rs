@@ -57,8 +57,9 @@ pub(super) fn collect_parser_sources(
     tests: &mut Vec<RustTest>,
     functions: &mut Vec<String>,
 ) -> Result<(), String> {
-    for target in
-        targets.iter().filter(|target| target.kind.iter().any(|kind| matches!(kind.as_str(), "lib" | "bin" | "test")))
+    for target in targets
+        .iter()
+        .filter(|target| target.kind.iter().any(|kind| matches!(kind.as_str(), "lib" | "bin" | "test")))
     {
         let relative = target
             .src_path
@@ -67,8 +68,9 @@ pub(super) fn collect_parser_sources(
             .to_string_lossy()
             .replace('\\', "/");
 
-        let (path, file) =
-            sources.get_key_value(&relative).ok_or_else(|| format!("missing parser target source: {relative}"))?;
+        let (path, file) = sources
+            .get_key_value(&relative)
+            .ok_or_else(|| format!("missing parser target source: {relative}"))?;
 
         let integration = target.kind.iter().any(|kind| kind == "test");
 
@@ -149,7 +151,10 @@ impl<'input, 'output> SourceCollector<'input, 'output> {
         } else {
             let name = module.ident.to_string().trim_start_matches("r#").to_owned();
 
-            vec![directory.join(format!("{name}.rs")), directory.join(name).join("mod.rs")]
+            vec![
+                directory.join(format!("{name}.rs")),
+                directory.join(name).join("mod.rs"),
+            ]
         };
 
         let sources = self.sources.expect("parser module traversal retains parsed files");
@@ -289,7 +294,8 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
             && self.production_enabled
             && cfg_allows(&function.attrs, false)
         {
-            self.parser_functions.push(qualified_name(&self.modules, &function.sig.ident.to_string()));
+            self.parser_functions
+                .push(qualified_name(&self.modules, &function.sig.ident.to_string()));
         }
     }
 
@@ -313,14 +319,18 @@ impl<'syntax, 'input: 'syntax> Visit<'syntax> for SourceCollector<'input, '_> {
             if let syn::ImplItem::Fn(function) = item
                 && cfg_allows(&function.attrs, false)
             {
-                self.parser_functions.push(qualified_name(&self.modules, &format!("Parser::{}", function.sig.ident)));
+                self.parser_functions
+                    .push(qualified_name(&self.modules, &format!("Parser::{}", function.sig.ident)));
             }
         }
     }
 }
 
 pub(super) fn source_module_path(path: &str) -> Vec<String> {
-    let relative = path.split_once("/src/").or_else(|| path.split_once("/tests/")).map_or(path, |(_, source)| source);
+    let relative = path
+        .split_once("/src/")
+        .or_else(|| path.split_once("/tests/"))
+        .map_or(path, |(_, source)| source);
 
     relative
         .trim_end_matches(".rs")
@@ -335,9 +345,16 @@ fn qualified_name(modules: &[String], name: &str) -> String {
 }
 
 fn cfg_allows(attributes: &[syn::Attribute], test: bool) -> bool {
-    attributes.iter().filter(|attribute| attribute.path().is_ident("cfg")).all(|attribute| {
-        attribute.parse_args::<syn::Meta>().ok().and_then(|condition| cfg_value(&condition, test)) != Some(false)
-    })
+    attributes
+        .iter()
+        .filter(|attribute| attribute.path().is_ident("cfg"))
+        .all(|attribute| {
+            attribute
+                .parse_args::<syn::Meta>()
+                .ok()
+                .and_then(|condition| cfg_value(&condition, test))
+                != Some(false)
+        })
 }
 
 // The test harness fixes `test`; feature/target predicates remain potential source evidence.
@@ -351,7 +368,10 @@ fn cfg_value(condition: &syn::Meta, test: bool) -> Option<bool> {
                 .parse2(list.tokens.clone())
                 .ok()?;
 
-            let values = conditions.iter().map(|condition| cfg_value(condition, test)).collect::<Vec<_>>();
+            let values = conditions
+                .iter()
+                .map(|condition| cfg_value(condition, test))
+                .collect::<Vec<_>>();
 
             if list.path.is_ident("not") {
                 match values.as_slice() {
@@ -532,7 +552,11 @@ fn diagnostic_kind_path(path: &syn::Path) -> Option<String> {
 }
 
 fn path_ends_with(path: &syn::Path, expected: &[&str]) -> bool {
-    path.segments.iter().rev().zip(expected.iter().rev()).all(|(actual, expected)| actual.ident == *expected)
+    path.segments
+        .iter()
+        .rev()
+        .zip(expected.iter().rev())
+        .all(|(actual, expected)| actual.ident == *expected)
         && path.segments.len() >= expected.len()
 }
 
@@ -585,7 +609,13 @@ pub(super) mod tests {
 
         assert_eq!(functions, ["parser::state::Parser::source", "parser::state::helper"]);
 
-        assert_eq!(tests, ["parser::state::tests::real_case", "parser::state::tests::nested::real_case"],);
+        assert_eq!(
+            tests,
+            [
+                "parser::state::tests::real_case",
+                "parser::state::tests::nested::real_case"
+            ],
+        );
     }
 
     pub(in crate::readiness) fn parsed_parser_anchors(source: &str) -> (Vec<String>, Vec<String>) {
@@ -596,7 +626,10 @@ pub(super) mod tests {
 
         SourceCollector::new(path, source_module_path(path), &mut tests, &mut functions).visit_file(&file);
 
-        (functions, tests.into_iter().map(|test| test.qualified_name().to_owned()).collect())
+        (
+            functions,
+            tests.into_iter().map(|test| test.qualified_name().to_owned()).collect(),
+        )
     }
 
     #[test]

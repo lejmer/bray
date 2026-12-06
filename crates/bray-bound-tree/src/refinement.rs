@@ -137,7 +137,10 @@ impl StorageInvalidation {
                 ..
             } => {
                 stable_reference_slots.iter().all(|target| target.is_valid_for(unit))
-                    && stable_descriptors.iter().chain(stable_values.keys()).all(|path| path.is_valid_for(unit))
+                    && stable_descriptors
+                        .iter()
+                        .chain(stable_values.keys())
+                        .all(|path| path.is_valid_for(unit))
                     && stable_allocation_addresses
                         .iter()
                         .all(|path| path.is_valid_for(unit) && stable_values.contains_key(path))
@@ -300,7 +303,9 @@ impl StorageInvalidation {
         };
 
         normal_snapshots.retain(|subject, kind| {
-            incoming.normal_snapshots().is_some_and(|incoming| incoming.get(subject) == Some(kind))
+            incoming
+                .normal_snapshots()
+                .is_some_and(|incoming| incoming.get(subject) == Some(kind))
         });
 
         match (&mut *self, incoming) {
@@ -351,7 +356,9 @@ impl StorageInvalidation {
 
                 intersect_preserved_values(stable_values, values, |path| {
                     unchanged(path)
-                        && referents.iter().all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
+                        && referents
+                            .iter()
+                            .all(|changed| changed.relationship(path) == StorageRelationship::Disjoint)
                 });
 
                 if next == Change::Unchanged || next.changes_contents_only() {
@@ -526,13 +533,16 @@ impl StorageInvalidation {
         match self {
             Self::All { .. } => true,
             Self::Observed { stable_values, .. }
-                if stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path)) =>
+                if stable_values
+                    .iter()
+                    .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path)) =>
             {
                 false
             }
-            Self::Observed { accesses, .. } => {
-                accesses.values().flatten().any(|changed| changed.relationship(path) != StorageRelationship::Disjoint)
-            }
+            Self::Observed { accesses, .. } => accesses
+                .values()
+                .flatten()
+                .any(|changed| changed.relationship(path) != StorageRelationship::Disjoint),
             Self::Unchanged => false,
         }
     }
@@ -573,7 +583,9 @@ impl StorageInvalidation {
             Self::Observed { accesses, stable_values, .. } => {
                 accesses.contains_key(&access)
                     && !storage.logical_path(access).is_some_and(|path| {
-                        stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
+                        stable_values
+                            .iter()
+                            .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
                     })
             }
             Self::Unchanged => false,
@@ -788,8 +800,14 @@ mod tests {
         assert!(descriptors.contains(&path));
         assert!(contents.is_empty(), "identity survival does not preserve reached contents");
 
-        for weaker in [StorageObservationKind::Discriminant, StorageObservationKind::Address] {
-            for kinds in [[StorageObservationKind::Value, weaker], [weaker, StorageObservationKind::Value]] {
+        for weaker in [
+            StorageObservationKind::Discriminant,
+            StorageObservationKind::Address,
+        ] {
+            for kinds in [
+                [StorageObservationKind::Value, weaker],
+                [weaker, StorageObservationKind::Value],
+            ] {
                 let mut values = std::collections::BTreeMap::new();
                 let mut descriptors = BTreeSet::new();
 
@@ -837,8 +855,10 @@ mod tests {
         let second = BoundExpressionId::from_slot(unit, 1);
         let dependency = StorageAccessId::from_slot(unit, 0);
 
-        let refinement =
-            Refinement::new(RefinementKind::Condition { expression: first, value: true }, [dependency, dependency]);
+        let refinement = Refinement::new(
+            RefinementKind::Condition { expression: first, value: true },
+            [dependency, dependency],
+        );
 
         let result = CheckedRefinements::try_new(
             unit,
@@ -853,7 +873,10 @@ mod tests {
 
         assert_eq!(
             result.occurrences().iter().map(RefinementOccurrence::node).collect::<Vec<_>>(),
-            [AnyBoundNodeId::Expression(first), AnyBoundNodeId::Expression(second)]
+            [
+                AnyBoundNodeId::Expression(first),
+                AnyBoundNodeId::Expression(second)
+            ]
         );
 
         assert_eq!(result.refinements_before(second.into()), &[refinement]);
@@ -883,7 +906,10 @@ mod tests {
             CheckedRefinements::try_new(
                 unit,
                 BoundUnitKind::CallableBody,
-                [RefinementOccurrence::new(expression.into(), [foreign_refinement])],
+                [RefinementOccurrence::new(
+                    expression.into(),
+                    [foreign_refinement]
+                )],
                 false,
             ),
             Err(RefinementSetBuildError::ForeignUnit)
@@ -893,7 +919,10 @@ mod tests {
             CheckedRefinements::try_new(
                 unit,
                 BoundUnitKind::CallableBody,
-                [RefinementOccurrence::new(expression.into(), [foreign_pattern_refinement])],
+                [RefinementOccurrence::new(
+                    expression.into(),
+                    [foreign_pattern_refinement]
+                )],
                 false,
             ),
             Err(RefinementSetBuildError::ForeignUnit)
@@ -903,7 +932,10 @@ mod tests {
             CheckedRefinements::try_new(
                 unit,
                 BoundUnitKind::CallableBody,
-                [RefinementOccurrence::new(expression.into(), []), RefinementOccurrence::new(expression.into(), []),],
+                [
+                    RefinementOccurrence::new(expression.into(), []),
+                    RefinementOccurrence::new(expression.into(), []),
+                ],
                 false,
             ),
             Err(RefinementSetBuildError::DuplicateOccurrence)
@@ -915,8 +947,10 @@ mod tests {
 
         let path = crate::StoragePath {
             root: crate::StorageIdentityId::from_slot(unit, 0),
-            projections: [crate::StorageProjection::Element(BoundExpressionId::from_slot(BoundUnitId::new(5), 0))]
-                .into(),
+            projections: [crate::StorageProjection::Element(
+                BoundExpressionId::from_slot(BoundUnitId::new(5), 0),
+            )]
+            .into(),
         };
 
         let mutation = super::StorageInvalidation::Observed {
@@ -952,8 +986,11 @@ mod tests {
                 [(crate::StorageTarget::storage(first.clone()), StoragePointeeChange::Whole)].into(),
             ),
             accesses: [(access, vec![first.clone()])].into(),
-            snapshots: [(first.clone(), observation(first.clone())), (alias.clone(), observation(first.clone()))]
-                .into(),
+            snapshots: [
+                (first.clone(), observation(first.clone())),
+                (alias.clone(), observation(first.clone())),
+            ]
+            .into(),
             referents: [first.clone()].into(),
             stable_descriptors: [first.clone(), second.clone()].into(),
             stable_values: [first.clone(), second.clone()]
@@ -972,7 +1009,11 @@ mod tests {
                 [(crate::StorageTarget::storage(second.clone()), StoragePointeeChange::Whole)].into(),
             ),
             accesses: [(access, vec![second.clone()])].into(),
-            snapshots: [(first.clone(), observation(first.clone())), (alias, observation(second.clone()))].into(),
+            snapshots: [
+                (first.clone(), observation(first.clone())),
+                (alias, observation(second.clone())),
+            ]
+            .into(),
             referents: [second.clone()].into(),
             stable_descriptors: [first.clone()].into(),
             stable_values: [first.clone()]
@@ -1047,13 +1088,19 @@ mod tests {
 
         let field = |ordinal| crate::StoragePath {
             root: owner.root,
-            projections: [crate::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(ordinal))].into(),
+            projections: [crate::StorageProjection::TupleElement(
+                bray_symbols::SymbolOrdinal::new(ordinal),
+            )]
+            .into(),
         };
 
         let changed = field(0);
         let sibling = field(1);
         let other = crate::StoragePath::root(crate::StorageIdentityId::from_slot(unit, 1));
-        let retained = [owner, changed.clone(), sibling.clone(), other.clone()].into_iter().collect::<BTreeSet<_>>();
+
+        let retained = [owner, changed.clone(), sibling.clone(), other.clone()]
+            .into_iter()
+            .collect::<BTreeSet<_>>();
 
         let precise = super::StorageInvalidation::Observed {
             transition: Default::default(),
@@ -1178,10 +1225,14 @@ mod tests {
             stable_pointees: Default::default(),
         };
 
-        for resolved in
-            [observed.clone(), observed.with_observation_transition(crate::StorageObservationTransition::Contents)]
-        {
-            for (mut left, right) in [(effects.clone(), resolved.clone()), (resolved, effects.clone())] {
+        for resolved in [
+            observed.clone(),
+            observed.with_observation_transition(crate::StorageObservationTransition::Contents),
+        ] {
+            for (mut left, right) in [
+                (effects.clone(), resolved.clone()),
+                (resolved, effects.clone()),
+            ] {
                 left.merge(&right);
                 assert_eq!(left, effects);
             }
@@ -1212,7 +1263,11 @@ mod tests {
         for (mut left, right) in [(retained.clone(), different.clone()), (different, retained)] {
             left.merge(&right);
             assert!(!left.preserves_reference_slot(&physical));
-            assert!(!left.preserves_reference_slot(&retired), "different physical epochs cannot retain each other");
+
+            assert!(
+                !left.preserves_reference_slot(&retired),
+                "different physical epochs cannot retain each other"
+            );
         }
     }
 }

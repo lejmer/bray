@@ -428,7 +428,11 @@ mod tests {
 
         assert_eq!(
             merged.iter().cloned().collect::<Vec<_>>(),
-            [first, diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning), third]
+            [
+                first,
+                diagnostic(1, DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Warning),
+                third
+            ]
         );
     }
 

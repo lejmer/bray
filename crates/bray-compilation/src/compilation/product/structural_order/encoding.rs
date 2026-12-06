@@ -51,7 +51,11 @@ pub(super) fn term(name: &str, children: impl IntoIterator<Item = OrderKey>) -> 
 
     sequence([
         name.as_bytes().to_vec().into(),
-        u64::try_from(children.len()).expect("structural term arity must fit u64").to_be_bytes().to_vec().into(),
+        u64::try_from(children.len())
+            .expect("structural term arity must fit u64")
+            .to_be_bytes()
+            .to_vec()
+            .into(),
         sequence(children),
     ])
 }
@@ -64,7 +68,9 @@ pub(super) fn integer(value: &IntegerConstant) -> OrderKey {
     bytes.push(u8::from(!negative));
 
     bytes.extend_from_slice(
-        &u64::try_from(value.magnitude().len()).expect("integer magnitude length must fit u64").to_be_bytes(),
+        &u64::try_from(value.magnitude().len())
+            .expect("integer magnitude length must fit u64")
+            .to_be_bytes(),
     );
 
     bytes.extend_from_slice(value.magnitude());

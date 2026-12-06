@@ -14,8 +14,12 @@ use crate::compilation::Compilation;
 use crate::fact::{CancellationToken, FactQueryError};
 
 type ProofAssertions = BTreeSet<(SyntaxAnchor, bray_checker::ExecutionProperty)>;
-type ProofDependencies =
-    BTreeSet<(SyntaxAnchor, ExecutionObligation, bray_checker::ExecutionDependencyTarget, ExecutionObligation)>;
+type ProofDependencies = BTreeSet<(
+    SyntaxAnchor,
+    ExecutionObligation,
+    bray_checker::ExecutionDependencyTarget,
+    ExecutionObligation,
+)>;
 type CertifiedProof<Failure> = (Option<Failure>, ProofAssertions, ProofDependencies);
 
 impl Compilation {
@@ -116,8 +120,16 @@ impl Compilation {
             let anchor = root.source().syntax();
             let source = source_span(anchor);
 
-            for property in [bray_checker::ExecutionProperty::Pure, bray_checker::ExecutionProperty::Total] {
-                if declared.value().properties().iter().any(|declared| declared.property == property) {
+            for property in [
+                bray_checker::ExecutionProperty::Pure,
+                bray_checker::ExecutionProperty::Total,
+            ] {
+                if declared
+                    .value()
+                    .properties()
+                    .iter()
+                    .any(|declared| declared.property == property)
+                {
                     continue;
                 }
 
@@ -313,7 +325,12 @@ impl Compilation {
                     return Ok(None);
                 };
 
-                let anchors = declaration.requirements().iter().chain(&domain.guards).copied().collect::<Vec<_>>();
+                let anchors = declaration
+                    .requirements()
+                    .iter()
+                    .chain(&domain.guards)
+                    .copied()
+                    .collect::<Vec<_>>();
 
                 let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
 
@@ -323,7 +340,12 @@ impl Compilation {
                     return Ok(None);
                 }
 
-                let conditions = entry.into_parts().0.into_iter().map(|(condition, _)| condition).collect::<Vec<_>>();
+                let conditions = entry
+                    .into_parts()
+                    .0
+                    .into_iter()
+                    .map(|(condition, _)| condition)
+                    .collect::<Vec<_>>();
 
                 let inputs = self.execution_unit_inputs(&owner, cancellation)?;
 
@@ -452,8 +474,14 @@ impl Compilation {
         let mut selected_dependencies = BTreeSet::new();
         let mut visited = BTreeSet::new();
 
-        let mut pending =
-            vec![(root_owner, body, obligation, source.map(|source| (source, obligation)), predicate, 1usize)];
+        let mut pending = vec![(
+            root_owner,
+            body,
+            obligation,
+            source.map(|source| (source, obligation)),
+            predicate,
+            1usize,
+        )];
 
         let mut failure = None;
         let permit_premises = obligation.is_internal();
@@ -651,8 +679,9 @@ impl Compilation {
                         continue;
                     }
 
-                    let original_callable =
-                        original.callable().expect("non-default proof dependency retains its selected callable");
+                    let original_callable = original
+                        .callable()
+                        .expect("non-default proof dependency retains its selected callable");
 
                     if matches!(original_callable, BoundCallableTarget::Predicate(_)) {
                         continue;
@@ -782,11 +811,21 @@ fn candidate_dependencies(
         .map(|dependency| (dependency.target, dependency.obligation, dependency.occurrence, None));
 
     let completion = candidate.completion_dependencies().iter().map(|dependency| {
-        (dependency.target.into(), ExecutionObligation::Postcondition(dependency.source), dependency.node.into(), None)
+        (
+            dependency.target.into(),
+            ExecutionObligation::Postcondition(dependency.source),
+            dependency.node.into(),
+            None,
+        )
     });
 
     let preservation = candidate.preservation_dependencies().iter().map(|(dependency, admissions)| {
-        (dependency.target, dependency.obligation, dependency.occurrence, Some(admissions))
+        (
+            dependency.target,
+            dependency.obligation,
+            dependency.occurrence,
+            Some(admissions),
+        )
     });
 
     execution.chain(completion).chain(preservation)

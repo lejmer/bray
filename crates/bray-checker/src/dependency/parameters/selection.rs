@@ -25,8 +25,12 @@ impl SelectionParameters {
             self.discover(request, selected, output)?;
         }
 
-        Ok(retain_parameters(request.semantic_values(), selected, self.relevant.get(&(selected.definition(), output)))
-            .unwrap_or_else(|error| panic!("key must satisfy its checked construction contract: {error:?}")))
+        Ok(retain_parameters(
+            request.semantic_values(),
+            selected,
+            self.relevant.get(&(selected.definition(), output)),
+        )
+        .unwrap_or_else(|error| panic!("key must satisfy its checked construction contract: {error:?}")))
     }
 
     fn discover<C: CheckerRequestContext + ?Sized>(
@@ -103,7 +107,12 @@ fn selection_requirements(
                 edges.push((*callable, (callable.definition(), *output)));
             }
 
-            Ok(vec![DependencyRequirement::result_call(empty, *requirement, inputs, *output)])
+            Ok(vec![DependencyRequirement::result_call(
+                empty,
+                *requirement,
+                inputs,
+                *output,
+            )])
         })())
     })
 }

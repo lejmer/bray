@@ -95,7 +95,10 @@ pub fn register_host_callbacks(callbacks: NativeHostCallbacks) -> NativeRuntimeS
             CALLBACKS.with(|cell| {
                 let selected = &mut *cell.borrow_mut();
 
-                selected.as_mut().expect("test selection remains installed during admission").bridge = Some(bridge);
+                selected
+                    .as_mut()
+                    .expect("test selection remains installed during admission")
+                    .bridge = Some(bridge);
             });
 
             NativeRuntimeStatus::SUCCESS
@@ -137,11 +140,15 @@ pub(in crate::native) fn record_report(
     primary: &NativePanicPrimary,
     identity: Option<bray_runtime_abi::NativeTypeIdentity>,
 ) -> NativeRuntimeStatus {
-    callbacks().map_or(NativeRuntimeStatus::NOT_INITIALIZED, |callbacks| (callbacks.record_report)(primary, identity))
+    callbacks().map_or(NativeRuntimeStatus::NOT_INITIALIZED, |callbacks| {
+        (callbacks.record_report)(primary, identity)
+    })
 }
 
 pub(in crate::native) fn record_returned_error() -> NativeRuntimeStatus {
-    callbacks().map_or(NativeRuntimeStatus::NOT_INITIALIZED, |callbacks| (callbacks.record_returned_error)())
+    callbacks().map_or(NativeRuntimeStatus::NOT_INITIALIZED, |callbacks| {
+        (callbacks.record_returned_error)()
+    })
 }
 
 pub(crate) fn record_cleanup_failure(count: usize) {
@@ -297,7 +304,11 @@ mod tests {
     }
 
     extern "C-unwind" fn observe_context(main: usize, outcome: &mut NativeRunOutcome) {
-        assert!(super::super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_none());
+        assert!(
+            super::super::super::state::retain_current_runtime()
+                .expect("Source owner query succeeds")
+                .is_none()
+        );
 
         assert_eq!(crate::current_run_cancellation_requested(), main != 0);
         assert!(crate::context::current_task_output().is_some());
@@ -493,7 +504,10 @@ mod tests {
                 .root()
                 .expect("the retained inactive frame starts once the Main lane can run it");
 
-        assert_eq!(export::bray_runtime_root_terminal_observation(root).state(), NativeRunState::COMPLETED);
+        assert_eq!(
+            export::bray_runtime_root_terminal_observation(root).state(),
+            NativeRunState::COMPLETED
+        );
 
         assert!(export::bray_runtime_root_completion_resolution(root).is_success());
         assert!(export::bray_runtime_execution_shutdown().is_success());
@@ -566,7 +580,9 @@ mod tests {
 
         extern "C-unwind" fn start_child(destination: &mut NativeFrameProgress, _: usize) {
             if CHILD.load(Ordering::Acquire) == 0 {
-                let task = export::bray_runtime_task_allocation().task().expect("the child task is admitted");
+                let task = export::bray_runtime_task_allocation()
+                    .task()
+                    .expect("the child task is admitted");
 
                 let child = frame(blocking, print);
                 let mut outcome = NativeRunOutcome::new(NativeRunState::PENDING, 0);
@@ -620,7 +636,10 @@ mod tests {
         .root()
         .expect("the async root must start");
 
-        assert_eq!(export::bray_runtime_root_terminal_observation(root).state(), NativeRunState::CANCELLED);
+        assert_eq!(
+            export::bray_runtime_root_terminal_observation(root).state(),
+            NativeRunState::CANCELLED
+        );
 
         let child = NativeTaskHandle::new(CHILD.load(Ordering::Acquire)).expect("the root started its child");
 
@@ -641,11 +660,17 @@ mod tests {
         assert!(export::bray_runtime_root_completion_resolution(root).is_success());
         assert!(export::bray_runtime_execution_shutdown().is_success());
 
-        let output =
-            OUTPUT.lock().expect("fixture output is available").take().expect("the fixture retains its output");
+        let output = OUTPUT
+            .lock()
+            .expect("fixture output is available")
+            .take()
+            .expect("the fixture retains its output");
 
         assert_eq!(
-            output.captured_stream(RunOutputStream::StandardOutput).as_ref().map(CapturedRunStream::bytes),
+            output
+                .captured_stream(RunOutputStream::StandardOutput)
+                .as_ref()
+                .map(CapturedRunStream::bytes),
             Some(&b"child output"[..])
         );
 
@@ -671,7 +696,9 @@ mod tests {
             assert!(primary.message().copy_to(0, &mut bytes).is_success());
 
             OBSERVED.with_borrow_mut(|observed| {
-                observed.reports.push(String::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
+                observed
+                    .reports
+                    .push(String::from_utf8(bytes).expect("fixture text must be valid UTF-8"))
             });
 
             NativeRuntimeStatus::SUCCESS
@@ -722,7 +749,10 @@ mod tests {
         ) -> NativeRuntimeStatus {
             assert_eq!(identity.expect("fixture `identity` call must succeed").bytes(), [29; 32]);
 
-            assert_eq!(primary.source(), bray_runtime_abi::NativeSourceAnchor::new([7; 32], 2, 3, 9, 11));
+            assert_eq!(
+                primary.source(),
+                bray_runtime_abi::NativeSourceAnchor::new([7; 32], 2, 3, 9, 11)
+            );
 
             assert_eq!(primary.cause(), NativePanicCause::ENTRY_FAILURE);
             OBSERVED.with_borrow_mut(|observed| observed.outcomes += 1);

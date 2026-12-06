@@ -122,8 +122,10 @@ fn validate_target_predicate_values(
 
         let value = target.profile().property(property);
 
-        if let Some(actual) =
-            values.iter().find(|expected| !expected.has_kind_of(value)).map(TargetPredicateValue::kind)
+        if let Some(actual) = values
+            .iter()
+            .find(|expected| !expected.has_kind_of(value))
+            .map(TargetPredicateValue::kind)
         {
             return Err(ProjectLoadError::target_predicate_value_kind_mismatch(
                 manifest_path.to_path_buf(),

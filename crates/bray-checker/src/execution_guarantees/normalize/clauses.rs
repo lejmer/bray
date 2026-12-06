@@ -154,9 +154,10 @@ fn predicate_domain(
                     _ => None,
                 }
             }
-            Some(SemanticSelection::Predicate(predicate)) => {
-                Some(bray_symbols::PredicateInstanceData::new(predicate.predicate(), predicate.substitution()))
-            }
+            Some(SemanticSelection::Predicate(predicate)) => Some(bray_symbols::PredicateInstanceData::new(
+                predicate.predicate(),
+                predicate.substitution(),
+            )),
             _ => None,
         };
 
@@ -174,7 +175,10 @@ fn predicate_domain(
     });
 
     assert!(
-        matches!(outcome, bray_bound_tree::BoundWalkOutcome::Completed | bray_bound_tree::BoundWalkOutcome::Stopped),
+        matches!(
+            outcome,
+            bray_bound_tree::BoundWalkOutcome::Completed | bray_bound_tree::BoundWalkOutcome::Stopped
+        ),
         "checked predicate domain retains its complete source graph: {outcome:?}"
     );
 

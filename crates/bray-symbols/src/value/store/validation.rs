@@ -104,7 +104,10 @@ fn validate_captured_bindings(
     store: SemanticValueStoreId,
     bindings: &[(crate::DependencySubject, crate::CapturedValueTemplate)],
 ) {
-    assert!(bindings.windows(2).all(|pair| pair[0].0 < pair[1].0), "outcome destinations are unique and ordered");
+    assert!(
+        bindings.windows(2).all(|pair| pair[0].0 < pair[1].0),
+        "outcome destinations are unique and ordered"
+    );
 
     for (_, value) in bindings {
         for node in value.nodes() {
@@ -213,8 +216,11 @@ pub(super) fn validate_dependency_template_data(
         );
     }
 
-    let storage_rows =
-        data.captured_values().iter().map(|row| (row.references.as_ref(), row.stored_values.as_ref())).chain(
+    let storage_rows = data
+        .captured_values()
+        .iter()
+        .map(|row| (row.references.as_ref(), row.stored_values.as_ref()))
+        .chain(
             data.failure_outcomes()
                 .into_iter()
                 .flatten()
@@ -378,10 +384,16 @@ fn validate_dependency_variables(requirements: &[DependencyRequirement], scopes:
                 validate_dependency_variables(requirements, scopes);
             }
             DependencyRequirement::Variable { depth, ordinal } => {
-                let count = usize::try_from(*depth).ok().and_then(|depth| scopes.iter().rev().nth(depth)).copied();
+                let count = usize::try_from(*depth)
+                    .ok()
+                    .and_then(|depth| scopes.iter().rev().nth(depth))
+                    .copied();
 
                 if !count.is_some_and(|count| u64::from(ordinal.raw()) < count as u64) {
-                    panic!("dependency variable {depth}:{} is outside its enclosing equations", ordinal.raw());
+                    panic!(
+                        "dependency variable {depth}:{} is outside its enclosing equations",
+                        ordinal.raw()
+                    );
                 }
             }
             DependencyRequirement::FixedPoint { definitions, result } => {

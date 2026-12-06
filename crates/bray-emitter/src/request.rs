@@ -55,7 +55,9 @@ impl ManagedFilesystemDestination {
 
     /// Returns the stable public directory for the selected product's artifacts.
     pub fn directory(&self) -> PathBuf {
-        self.directory.as_ref().map_or_else(|| self.root.clone(), |directory| self.root.join(directory.to_path_buf()))
+        self.directory
+            .as_ref()
+            .map_or_else(|| self.root.clone(), |directory| self.root.join(directory.to_path_buf()))
     }
 
     /// Returns the canonical root-relative public directory, when artifacts are namespaced.
@@ -162,7 +164,10 @@ impl EmissionRequest {
             return Err(EmissionRequestBuildError::DuplicateArtifactKind(pair[0].kind()));
         }
 
-        if !artifacts.iter().any(|artifact| artifact.requirement() == ArtifactRequirement::Required) {
+        if !artifacts
+            .iter()
+            .any(|artifact| artifact.requirement() == ArtifactRequirement::Required)
+        {
             return Err(EmissionRequestBuildError::MissingRequiredArtifact);
         }
 
@@ -244,7 +249,10 @@ impl EmissionRequest {
 
     /// Returns the external artifact selection for one category.
     pub fn artifact(&self, kind: ArtifactKind) -> Option<RequestedArtifact> {
-        self.artifacts.binary_search_by_key(&kind, |artifact| artifact.kind()).ok().map(|index| self.artifacts[index])
+        self.artifacts
+            .binary_search_by_key(&kind, |artifact| artifact.kind())
+            .ok()
+            .map(|index| self.artifacts[index])
     }
 
     /// Returns the requested destination replacement policy.
@@ -284,7 +292,10 @@ mod tests {
 
         assert_eq!(destination.root(), std::path::Path::new("build"));
 
-        assert_eq!(destination.directory(), std::path::Path::new("build/native/debug/example.package"));
+        assert_eq!(
+            destination.directory(),
+            std::path::Path::new("build/native/debug/example.package")
+        );
 
         for invalid in ["", "/native/debug", "native\\debug", "native/../debug"] {
             assert_eq!(ManagedOutputDirectory::try_new(invalid), None, "{invalid}");
@@ -311,8 +322,13 @@ mod tests {
         let object = RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required);
 
         assert_eq!(
-            try_request(RequestedArtifactDestination::FilesystemDirectory("out".into()), [object, object]),
-            Err(EmissionRequestBuildError::DuplicateArtifactKind(ArtifactKind::RelocatableObject))
+            try_request(
+                RequestedArtifactDestination::FilesystemDirectory("out".into()),
+                [object, object]
+            ),
+            Err(EmissionRequestBuildError::DuplicateArtifactKind(
+                ArtifactKind::RelocatableObject
+            ))
         );
     }
 

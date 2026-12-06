@@ -61,7 +61,11 @@ fn declare_constant<'context>(
     global.set_visibility(GlobalVisibility::Hidden);
 
     if defined {
-        assert_eq!(mapping.linkage(), CodegenLinkage::LinkOnce, "frame data shares its concrete callable identity");
+        assert_eq!(
+            mapping.linkage(),
+            CodegenLinkage::LinkOnce,
+            "frame data shares its concrete callable identity"
+        );
 
         global.set_linkage(Linkage::WeakODR);
 
@@ -156,7 +160,10 @@ pub(crate) fn project_fallbacks<'context>(
         }
 
         let function = module.get_function(mapping.name().as_str()).unwrap_or_else(|| {
-            panic!("translated fallback {} must have its declared function", mapping.name().as_str())
+            panic!(
+                "translated fallback {} must have its declared function",
+                mapping.name().as_str()
+            )
         });
 
         let implementation = format!("__bray_fallback.{}", mapping.name().as_str());
@@ -300,7 +307,10 @@ fn apply_signature_attributes(
         }
 
         parameter_index = parameter_index
-            .checked_add(crate::conversion::resource_limit(parameter.machine_value_count(), "ABI parameter count")?)
+            .checked_add(crate::conversion::resource_limit(
+                parameter.machine_value_count(),
+                "ABI parameter count",
+            )?)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
     }
 
@@ -354,7 +364,10 @@ pub(crate) fn apply_signature_call_attributes(
         }
 
         parameter_index = parameter_index
-            .checked_add(crate::conversion::resource_limit(parameter.machine_value_count(), "ABI parameter count")?)
+            .checked_add(crate::conversion::resource_limit(
+                parameter.machine_value_count(),
+                "ABI parameter count",
+            )?)
             .ok_or(CodegenFailure::UnsupportedTarget)?;
     }
 
@@ -518,7 +531,9 @@ pub(crate) fn invoke_with_outcome<'context>(
         arguments.push(outcome.into());
     }
 
-    let call = builder.build_call(function, &arguments, name).map_err(CodegenFailure::backend_library)?;
+    let call = builder
+        .build_call(function, &arguments, name)
+        .map_err(CodegenFailure::backend_library)?;
 
     call.set_call_convention(function.get_call_conventions());
     apply_signature_call_attributes(call, signature, types)?;
@@ -628,7 +643,10 @@ mod tests {
         let reference =
             reference_module.add_function(weak.name().as_str(), context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_linkage(&reference_module, reference, &weak, request.target(), false,), Ok(()));
+        assert_eq!(
+            apply_linkage(&reference_module, reference, &weak, request.target(), false,),
+            Ok(())
+        );
 
         assert_eq!(reference.get_linkage(), Linkage::External);
     }
@@ -658,7 +676,10 @@ mod tests {
                 Ok(())
             );
 
-            function.as_global_value().get_comdat().map(inkwell::comdat::Comdat::get_selection_kind)
+            function
+                .as_global_value()
+                .get_comdat()
+                .map(inkwell::comdat::Comdat::get_selection_kind)
         };
 
         assert_eq!(
@@ -790,7 +811,9 @@ mod tests {
 
             builder.position_at_end(caller_body);
 
-            builder.build_call(function, &[], "").expect("fixture `build_call` call must succeed");
+            builder
+                .build_call(function, &[], "")
+                .expect("fixture `build_call` call must succeed");
 
             builder.build_return(None).expect("fixture `build_return` call must succeed");
 
@@ -801,15 +824,19 @@ mod tests {
             super::project_fallbacks(&module, &mappings, request.target(), &mut types)
                 .expect("fixture `super::project_fallbacks` call must succeed");
 
-            let public =
-                module.get_function(original.name().as_str()).expect("fixture `get_function` call must succeed");
+            let public = module
+                .get_function(original.name().as_str())
+                .expect("fixture `get_function` call must succeed");
 
             let coff = target.object_format() == bray_target::ObjectFormat::Coff;
             let text = module.print_to_string().to_string();
 
             assert_eq!(public.count_basic_blocks(), u32::from(!coff));
 
-            assert_eq!(address.get_initializer(), Some(public.as_global_value().as_pointer_value().into()));
+            assert_eq!(
+                address.get_initializer(),
+                Some(public.as_global_value().as_pointer_value().into())
+            );
 
             assert_eq!(text.contains("/alternatename:"), coff);
             assert!(text.contains(&format!("call void @{}()", original.name().as_str())));
@@ -982,19 +1009,33 @@ mod tests {
         let fulfillment_function =
             module.add_function("trait_fulfillment", context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_instance_optimization_attributes(fulfillment_function, &fulfillment, &types), Ok(()));
+        assert_eq!(
+            apply_instance_optimization_attributes(fulfillment_function, &fulfillment, &types),
+            Ok(())
+        );
 
         let ordinary = CodegenInstance::non_generic(bray_testing::test_mir_unit(8));
 
         let ordinary_function = module.add_function("ordinary", context.void_type().fn_type(&[], false), None);
 
-        assert_eq!(apply_instance_optimization_attributes(ordinary_function, &ordinary, &types), Ok(()));
+        assert_eq!(
+            apply_instance_optimization_attributes(ordinary_function, &ordinary, &types),
+            Ok(())
+        );
 
         let inline_hint = inkwell::attributes::Attribute::get_named_enum_kind_id("inlinehint");
 
-        assert!(fulfillment_function.get_enum_attribute(AttributeLoc::Function, inline_hint).is_some());
+        assert!(
+            fulfillment_function
+                .get_enum_attribute(AttributeLoc::Function, inline_hint)
+                .is_some()
+        );
 
-        assert!(ordinary_function.get_enum_attribute(AttributeLoc::Function, inline_hint).is_none());
+        assert!(
+            ordinary_function
+                .get_enum_attribute(AttributeLoc::Function, inline_hint)
+                .is_none()
+        );
     }
 
     #[test]
@@ -1116,7 +1157,9 @@ mod tests {
 
         let arguments: Vec<_> = caller.get_param_iter().map(Into::into).collect();
 
-        let call = builder.build_call(function, &arguments, "").expect("fixture `build_call` call must succeed");
+        let call = builder
+            .build_call(function, &arguments, "")
+            .expect("fixture `build_call` call must succeed");
 
         super::apply_signature_call_attributes(call, protected.signature(), &mut types)
             .expect("fixture `super::apply_signature_call_attributes` call must succeed");

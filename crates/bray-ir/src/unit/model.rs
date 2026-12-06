@@ -354,22 +354,26 @@ impl MirUnit {
 
     /// Resolves a block owned by this unit.
     pub fn block(&self, id: MirBlockId) -> Option<&MirBlock> {
-        self.local_index(id.unit(), id.to_index()).and_then(|index| self.blocks.get(index))
+        self.local_index(id.unit(), id.to_index())
+            .and_then(|index| self.blocks.get(index))
     }
 
     /// Resolves an operation owned by this unit.
     pub fn operation(&self, id: MirOperationId) -> Option<&MirOperation> {
-        self.local_index(id.unit(), id.to_index()).and_then(|index| self.operations.get(index))
+        self.local_index(id.unit(), id.to_index())
+            .and_then(|index| self.operations.get(index))
     }
 
     /// Resolves a storage allocation owned by this unit.
     pub fn storage(&self, id: MirStorageId) -> Option<&MirStorage> {
-        self.local_index(id.unit(), id.to_index()).and_then(|index| self.storages.get(index))
+        self.local_index(id.unit(), id.to_index())
+            .and_then(|index| self.storages.get(index))
     }
 
     /// Resolves a value owned by this unit.
     pub fn value(&self, id: MirValueId) -> Option<&MirValue> {
-        self.local_index(id.unit(), id.to_index()).and_then(|index| self.values.get(index))
+        self.local_index(id.unit(), id.to_index())
+            .and_then(|index| self.values.get(index))
     }
 
     /// Resolves the semantic type carried by an operand owned by this unit.

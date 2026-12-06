@@ -258,7 +258,10 @@ fn internal_and_trusted_access_do_not_supply_dependency_declarations() {
             "#
         );
 
-        let consumer = compilation_from_sources(["module api; internal func read() -> i32 { return 1; }", &source]);
+        let consumer = compilation_from_sources([
+            "module api; internal func read() -> i32 { return 1; }",
+            &source,
+        ]);
 
         let diagnostics = consumer.check_diagnostics();
 
@@ -309,7 +312,11 @@ fn reexports_and_definition_site_bodies_do_not_import_provider_dependencies() {
             ""
         };
 
-        for (reference, valid) in [("api.value", true), ("api.read", true), ("helper.value", false)] {
+        for (reference, valid) in [
+            ("api.value", true),
+            ("api.read", true),
+            ("helper.value", false),
+        ] {
             let source = format!(
                 r#"
                 module app;

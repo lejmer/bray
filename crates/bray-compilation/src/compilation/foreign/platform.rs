@@ -9,5 +9,10 @@ pub(in crate::compilation) fn platform_service_role(
     compilation: &Compilation,
     function: FunctionSymbolId,
 ) -> Result<Option<PlatformServiceRole>, FactQueryError> {
-    super::source_role::source_role(compilation, function, compilation.platform_services(), ForeignSourceRole::Platform)
+    super::source_role::source_role(
+        compilation,
+        function,
+        compilation.platform_services(),
+        ForeignSourceRole::Platform,
+    )
 }

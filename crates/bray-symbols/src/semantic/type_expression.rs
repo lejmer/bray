@@ -182,7 +182,12 @@ impl CallableParameterTypeTemplate {
     /// Separates the parameter surface from its type template.
     pub fn into_parts(
         self,
-    ) -> (CallableParameterName, CallablePosition, CallableParameterMode, TypeExpressionTemplate) {
+    ) -> (
+        CallableParameterName,
+        CallablePosition,
+        CallableParameterMode,
+        TypeExpressionTemplate,
+    ) {
         (self.name, self.position, self.mode, self.ty)
     }
 }

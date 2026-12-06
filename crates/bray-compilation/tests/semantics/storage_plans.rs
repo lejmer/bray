@@ -34,8 +34,11 @@ fn storage_plans_retain_exact_branch_dependent_alternative_bindings() {
         Err(error) => panic!("alternative-pattern storage planning must publish: {error:?}"),
     };
 
-    let Some((_, StorageBinding::Identity(storage))) =
-        plan.value().bindings().iter().find(|(target, _)| matches!(target, StorageBindingTarget::Local(_)))
+    let Some((_, StorageBinding::Identity(storage))) = plan
+        .value()
+        .bindings()
+        .iter()
+        .find(|(target, _)| matches!(target, StorageBindingTarget::Local(_)))
     else {
         panic!("coherent alternatives must retain one logical local binding");
     };
@@ -260,9 +263,14 @@ func main(pos value: &(Guard?, Guard?)) -> usize
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "main");
 
-        let bound = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+        let bound = compilation
+            .bound_unit(key.clone())
+            .expect("fixture callable must bind successfully");
 
-        let expected = bound.diagnostics().by_kind(DiagnosticKind::BindingNameAlreadyDefined).collect::<Vec<_>>();
+        let expected = bound
+            .diagnostics()
+            .by_kind(DiagnosticKind::BindingNameAlreadyDefined)
+            .collect::<Vec<_>>();
 
         assert_eq!(expected.len(), 1, "{source}: {:?}", bound.diagnostics());
 
@@ -274,17 +282,28 @@ func main(pos value: &(Guard?, Guard?)) -> usize
                 .expect("fixture value must fit the requested representation")
         );
 
-        assert_eq!(span.range().slice_str(&source).expect("fixture `slice_str` call must succeed"), occupied);
+        assert_eq!(
+            span.range().slice_str(&source).expect("fixture `slice_str` call must succeed"),
+            occupied
+        );
 
         assert!(!expected[0].related_locations().is_empty());
 
         let diagnostics = compilation.check_diagnostics();
 
-        let actual = diagnostics.by_kind(DiagnosticKind::BindingNameAlreadyDefined).collect::<Vec<_>>();
+        let actual = diagnostics
+            .by_kind(DiagnosticKind::BindingNameAlreadyDefined)
+            .collect::<Vec<_>>();
 
         assert_eq!(actual, expected, "{source}: {diagnostics:?}");
 
-        assert!(compilation.lowered_unit(key).expect("fixture callable must lower successfully").value().is_none());
+        assert!(
+            compilation
+                .lowered_unit(key)
+                .expect("fixture callable must lower successfully")
+                .value()
+                .is_none()
+        );
     }
 }
 
@@ -313,9 +332,13 @@ func main(pos value: &Guard?) -> usize
 
     let key = source_function_body_key(&compilation, "main");
 
-    let refinements = compilation.refinements(key.clone()).expect("fixture callable must have checked refinements");
+    let refinements = compilation
+        .refinements(key.clone())
+        .expect("fixture callable must have checked refinements");
 
-    let flow = compilation.storage_flow(key).expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation
+        .storage_flow(key)
+        .expect("fixture callable must complete storage-flow analysis");
 
     assert!(!refinements.value().is_recovered());
     assert!(!refinements.value().occurrences().is_empty());
@@ -370,10 +393,13 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
 
         let key = source_trait_callable_fulfillment_body_key(&compilation, "forward");
 
-        let plan = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+        let plan = compilation
+            .storage_plan(key.clone())
+            .expect("fixture callable must have a storage plan");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let mut parameters = 0;
 
@@ -384,7 +410,10 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
 
             parameters += 1;
 
-            let ty = plan.value().storage_type(identity).expect("fixture `storage_type` call must succeed");
+            let ty = plan
+                .value()
+                .storage_type(identity)
+                .expect("fixture `storage_type` call must succeed");
 
             let data = values.type_data(ty);
 
@@ -394,7 +423,9 @@ fn implementation_self_parameter_storage_uses_the_checked_body_type() {
 
             assert!(matches!(values.type_data(*target), TypeData::Named { .. }));
 
-            let lowered = compilation.lowered_unit(key.clone()).expect("fixture callable must lower successfully");
+            let lowered = compilation
+                .lowered_unit(key.clone())
+                .expect("fixture callable must lower successfully");
 
             let mir = crate::test_support::lowered_mir(&lowered);
 

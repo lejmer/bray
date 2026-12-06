@@ -13,11 +13,13 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         left: MirOperand,
         right: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let (left_bits, left_signed) =
-            self.integer_shape(&left).expect("checked integer division retains integer operands");
+        let (left_bits, left_signed) = self
+            .integer_shape(&left)
+            .expect("checked integer division retains integer operands");
 
-        let (right_bits, right_signed) =
-            self.integer_shape(&right).expect("checked integer division retains integer operands");
+        let (right_bits, right_signed) = self
+            .integer_shape(&right)
+            .expect("checked integer division retains integer operands");
 
         let width = u64::from(left_bits.max(right_bits));
         let unsigned = self.integer_type(width, false)?;
@@ -130,11 +132,20 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let remainder_type = self.integer_type(width + 1, false)?;
         let divisor = self.convert(block, divisor, remainder_type)?;
 
-        let header = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let header = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let body = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let body = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let done = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let done = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         let count = MirOperand::Value(self.parameter(header, counter)?);
         let quotient = MirOperand::Value(self.parameter(header, ty)?);
@@ -144,7 +155,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             block,
             MirTerminatorKind::Goto(MirEdge::new(
                 header,
-                [self.integer(counter, width)?, self.integer(ty, 0)?, self.integer(remainder_type, 0)?],
+                [
+                    self.integer(counter, width)?,
+                    self.integer(ty, 0)?,
+                    self.integer(remainder_type, 0)?,
+                ],
             )),
         )?;
 
@@ -166,8 +181,13 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let digit = self.machine(body, Op::BitwiseAnd, digit, self.integer(ty, 1)?, ty)?;
         let digit = self.convert(body, digit, remainder_type)?;
 
-        let remainder =
-            self.machine(body, Op::ShiftLeft, remainder.clone(), self.integer(remainder_type, 1)?, remainder_type)?;
+        let remainder = self.machine(
+            body,
+            Op::ShiftLeft,
+            remainder.clone(),
+            self.integer(remainder_type, 1)?,
+            remainder_type,
+        )?;
 
         let remainder = self.machine(body, Op::BitwiseOr, remainder, digit, remainder_type)?;
 

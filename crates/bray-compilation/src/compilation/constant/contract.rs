@@ -65,8 +65,10 @@ impl Compilation {
                 if diagnostics.has_errors() {
                     None
                 } else {
-                    let signature =
-                        checked.value().as_ref().expect("checked declaration retains its constant signature");
+                    let signature = checked
+                        .value()
+                        .as_ref()
+                        .expect("checked declaration retains its constant signature");
 
                     Some(ConstantCallContract::new(
                         signature.input_types(values)?,
@@ -120,7 +122,10 @@ impl Compilation {
                 if diagnostics.has_errors() {
                     None
                 } else {
-                    let template = checked.value().as_ref().expect("checked default retains its expression template");
+                    let template = checked
+                        .value()
+                        .as_ref()
+                        .expect("checked default retains its expression template");
 
                     let result = values.substitute_type(
                         template.nodes()
@@ -333,7 +338,11 @@ impl Compilation {
 
                 let names = parameter_names(values, ty);
 
-                Ok(contract_entry(Some(span(anchor)), predicate, &argument_names(&names, false, names.len())))
+                Ok(contract_entry(
+                    Some(span(anchor)),
+                    predicate,
+                    &argument_names(&names, false, names.len()),
+                ))
             }
             ConstantCallTarget::Default(_, _) | ConstantCallTarget::Predicate(_) => {
                 panic!("declaration expressions have no independent callable requirements")

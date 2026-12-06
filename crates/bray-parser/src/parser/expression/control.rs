@@ -251,7 +251,10 @@ mod tests {
                 "if ready { yield value; } else if next { yield next; }",
                 "if ready { yield value; } else if next { yield next; }",
             ),
-            ("while ready { continue; } else { break; }", "while ready { continue; } else { break; }"),
+            (
+                "while ready { continue; } else { break; }",
+                "while ready { continue; } else { break; }",
+            ),
             (
                 "for item in mut items { yield item; } else { yield none; }",
                 "for item in mut items { yield item; } else { yield none; }",

@@ -29,7 +29,9 @@ impl Lowerer<'_> {
 
         let source = self.source(pattern_node.origin());
 
-        let bindings = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let bindings = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.lower_pattern_tests(pattern, Self::retained_operand(&subject), current, bindings, unmatched)?;
 
@@ -46,7 +48,10 @@ impl Lowerer<'_> {
                 panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
             });
 
-        if !matches!(check.test(), Some(PatternPredicate::NullableAbsent | PatternPredicate::NullablePresent)) {
+        if !matches!(
+            check.test(),
+            Some(PatternPredicate::NullableAbsent | PatternPredicate::NullablePresent)
+        ) {
             return Ok(subject);
         }
 
@@ -65,7 +70,10 @@ impl Lowerer<'_> {
                 if matches!(projection.kind(), bray_ir::MirProjectionKind::NullableValue)
                     && projection.source_type() == check.input_type() =>
             {
-                (place.projections()[..place.projections().len() - 1].to_vec(), projection.source_type())
+                (
+                    place.projections()[..place.projections().len() - 1].to_vec(),
+                    projection.source_type(),
+                )
             }
             _ => (place.projections().to_vec(), place.ty()),
         };
@@ -145,10 +153,11 @@ impl Lowerer<'_> {
                 panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
             });
 
-        let StorageBinding::Identity(identity) =
-            self.input.storage_plan().binding(StorageBindingTarget::PatternDiscard(pattern)).unwrap_or_else(|| {
-                panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
-            })
+        let StorageBinding::Identity(identity) = self
+            .input
+            .storage_plan()
+            .binding(StorageBindingTarget::PatternDiscard(pattern))
+            .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern))
         else {
             panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern);
         };
@@ -181,12 +190,15 @@ impl Lowerer<'_> {
         let mut candidate = current;
 
         for (index, child) in pattern_node.children().iter().copied().enumerate() {
-            let selected = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let selected = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             let next = if index + 1 == pattern_node.children().len() {
                 unmatched
             } else {
-                self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
+                self.builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
             };
 
             self.lower_pattern_tests(child, Self::retained_operand(&subject), candidate, selected, next)?;
@@ -231,7 +243,8 @@ impl Lowerer<'_> {
                 let next = if index + 1 == pattern_node.children().len() {
                     unmatched
                 } else {
-                    self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
+                    self.builder
+                        .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
                 };
 
                 self.lower_pattern_tests(child, Self::retained_operand(&subject), candidate, matched, next)?;
@@ -269,7 +282,9 @@ impl Lowerer<'_> {
 
         let children_entry = match (check.test(), pattern_node.children().is_empty()) {
             (Some(_), true) => matched,
-            (Some(_), false) => self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?,
+            (Some(_), false) => self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?,
             (None, _) => current,
         };
 
@@ -298,7 +313,8 @@ impl Lowerer<'_> {
             let next = if index + 1 == pattern_node.children().len() {
                 matched
             } else {
-                self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
+                self.builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?
             };
 
             self.lower_pattern_tests(child, Self::retained_operand(&subject), candidate, next, unmatched)?;
@@ -478,10 +494,11 @@ impl Lowerer<'_> {
             binding_type.operation()
         };
 
-        let storage =
-            self.input.storage_plan().binding(StorageBindingTarget::Local(binding)).unwrap_or_else(|| {
-                panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern)
-            });
+        let storage = self
+            .input
+            .storage_plan()
+            .binding(StorageBindingTarget::Local(binding))
+            .unwrap_or_else(|| panic!("lowering contract violation: UnsupportedPattern {value:?}", value = pattern));
 
         if operation == PatternOperation::Observe && matches!(storage, StorageBinding::Access(_)) {
             // Observed bindings already name the checked source access and acquire no storage.

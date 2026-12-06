@@ -45,8 +45,11 @@ pub(crate) fn fixture() -> Fixture {
         Err(error) => panic!("test symbol graph must build: {error:?}"),
     };
 
-    let source_functions =
-        graph.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
+    let source_functions = graph
+        .functions()
+        .iter()
+        .filter(|function| function.origin() == SymbolOrigin::Source)
+        .collect::<Vec<_>>();
 
     let [function, second] = source_functions.as_slice() else {
         panic!("test source must declare two functions");

@@ -209,7 +209,9 @@ impl Compilation {
                 let binding_context = self.binding_context_for(&key, cancellation)?;
                 let unit = self.bound_unit_id(&key)?;
 
-                bind_unit(&binding_context, unit, key).map(BoundUnitComputation::into_parts).map_err(map_binding_error)
+                bind_unit(&binding_context, unit, key)
+                    .map(BoundUnitComputation::into_parts)
+                    .map_err(map_binding_error)
             },
         )
     }
@@ -450,7 +452,11 @@ impl Compilation {
             panic!("compute_expression_semantics must satisfy its checked construction contract: {error:?}")
         });
 
-        let diagnostics = DiagnosticBag::merged_all([candidates.diagnostics(), &diagnostics, &reference_diagnostics]);
+        let diagnostics = DiagnosticBag::merged_all([
+            candidates.diagnostics(),
+            &diagnostics,
+            &reference_diagnostics,
+        ]);
 
         let result = DiagnosticResult::new(value, diagnostics);
 
@@ -481,7 +487,13 @@ impl Compilation {
 
                 let selected_patterns = scoped_pattern_subjects(
                     bound.result().value(),
-                    expressions.result().value().selections().entries().iter().map(|entry| entry.selection()),
+                    expressions
+                        .result()
+                        .value()
+                        .selections()
+                        .entries()
+                        .iter()
+                        .map(|entry| entry.selection()),
                 );
 
                 let input = input
@@ -513,8 +525,11 @@ impl Compilation {
 
                 let (patterns, pattern_diagnostics) = result.into_parts();
 
-                let diagnostics =
-                    DiagnosticBag::merged_all([&iteration_diagnostics, &constant_diagnostics, &pattern_diagnostics]);
+                let diagnostics = DiagnosticBag::merged_all([
+                    &iteration_diagnostics,
+                    &constant_diagnostics,
+                    &pattern_diagnostics,
+                ]);
 
                 Ok((DiagnosticResult::new(patterns, diagnostics), Box::new([])))
             },
@@ -527,8 +542,15 @@ impl Compilation {
         bound: &BoundUnit,
         semantics: &CheckedExpressionSemantics,
         cancellation: &CancellationToken,
-    ) -> Result<(PatternCheckInput, Vec<bray_bound_tree::SelectedIterationSource>, DiagnosticBag, bool), FactQueryError>
-    {
+    ) -> Result<
+        (
+            PatternCheckInput,
+            Vec<bray_bound_tree::SelectedIterationSource>,
+            DiagnosticBag,
+            bool,
+        ),
+        FactQueryError,
+    > {
         let mut iterations = Vec::new();
         let mut cancellation_failure = None;
         let mut missing_expression = None;
@@ -616,7 +638,12 @@ impl Compilation {
             }
         }
 
-        Ok((PatternCheckInput::new().with_subject_types(inputs), sources, diagnostics, has_iterations))
+        Ok((
+            PatternCheckInput::new().with_subject_types(inputs),
+            sources,
+            diagnostics,
+            has_iterations,
+        ))
     }
 
     pub(in crate::compilation) fn declared_value_type_templates_with_cancellation(

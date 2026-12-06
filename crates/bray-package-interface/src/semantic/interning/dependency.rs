@@ -118,7 +118,10 @@ impl<R: InterfaceSymbolResolver> IdMap<InterfaceIds, SymbolIds> for InternMap<'_
     fn static_reference(&mut self, id: &InterfaceStaticReference) -> InternResult<StaticReferenceId> {
         let reference = id.map_ids(self)?;
 
-        self.state.store.intern_static_reference(reference).map_err(|error| Some(error.into()))
+        self.state
+            .store
+            .intern_static_reference(reference)
+            .map_err(|error| Some(error.into()))
     }
 }
 

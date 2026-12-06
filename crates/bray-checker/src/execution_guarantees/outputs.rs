@@ -45,7 +45,9 @@ pub(crate) struct ExecutionOutput {
 
 impl ExecutionOutput {
     fn admits_source(&self, index: usize) -> bool {
-        self.sources.as_deref().is_none_or(|sources| sources.binary_search(&index).is_ok())
+        self.sources
+            .as_deref()
+            .is_none_or(|sources| sources.binary_search(&index).is_ok())
     }
 
     pub(crate) fn reference_relations(
@@ -85,15 +87,21 @@ impl ExecutionOutputs {
 
     /// Possible writes retain dependencies even when they cannot establish one current value.
     pub(crate) fn possible_writes(&self) -> impl Iterator<Item = (&bray_bound_tree::StorageTarget, &Condition)> {
-        self.reachable_rows().flat_map(|row| &row.writes).filter_map(|(destination, value)| match destination {
-            Destination::Region { target, .. } => Some((target, value)),
-            Destination::Current { target, .. } if self.common_value(destination).is_none() => Some((target, value)),
-            _ => None,
-        })
+        self.reachable_rows()
+            .flat_map(|row| &row.writes)
+            .filter_map(|(destination, value)| match destination {
+                Destination::Region { target, .. } => Some((target, value)),
+                Destination::Current { target, .. } if self.common_value(destination).is_none() => {
+                    Some((target, value))
+                }
+                _ => None,
+            })
     }
 
     pub(crate) fn conditions(&self) -> impl Iterator<Item = &Condition> {
-        self.0.iter().flat_map(|row| row.guard.bound().into_iter().chain(row.writes.values()))
+        self.0
+            .iter()
+            .flat_map(|row| row.guard.bound().into_iter().chain(row.writes.values()))
     }
 
     pub(crate) fn try_map<E>(&self, mut map: impl FnMut(&Condition) -> Result<Condition, E>) -> Result<Self, E> {
@@ -142,10 +150,12 @@ impl ExecutionOutputs {
     }
 
     pub(crate) fn possible_region_values(&self) -> impl Iterator<Item = (&bray_bound_tree::StorageTarget, &Condition)> {
-        self.reachable_rows().flat_map(|row| &row.writes).filter_map(|(destination, value)| match destination {
-            Destination::Region { target, .. } => Some((target, value)),
-            _ => None,
-        })
+        self.reachable_rows()
+            .flat_map(|row| &row.writes)
+            .filter_map(|(destination, value)| match destination {
+                Destination::Region { target, .. } => Some((target, value)),
+                _ => None,
+            })
     }
 
     pub(crate) fn destinations(&self) -> impl Iterator<Item = &Destination> {
@@ -347,7 +357,10 @@ mod tests {
         let proof = cache.ordinary_proof(&assumptions);
         let mut outputs = ExecutionOutputs([row(0, false), row(1, true), row(2, false)].into());
 
-        outputs.intersect(&ExecutionOutputs([row(0, false), row(1, false), row(2, true)].into()), (&proof, &proof));
+        outputs.intersect(
+            &ExecutionOutputs([row(0, false), row(1, false), row(2, true)].into()),
+            (&proof, &proof),
+        );
 
         assert!(!outputs.is_admitted(0));
         assert!(outputs.is_admitted(1));

@@ -52,19 +52,26 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 
 fn require_executable_rows(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_source_contracts(
-        rows.iter().map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
+        rows.iter()
+            .map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
         workspace,
         "linker",
     )
 }
 
 fn require_typed_linker_input_boundary(workspace: &RustWorkspace) -> Result<(), String> {
-    for (path, contents) in workspace.files().iter().filter(|(path, _)| path.starts_with("crates/bray-linker/src/")) {
+    for (path, contents) in workspace
+        .files()
+        .iter()
+        .filter(|(path, _)| path.starts_with("crates/bray-linker/src/"))
+    {
         let production = contents.split("#[cfg(test)]").next().unwrap_or(contents);
 
         for forbidden in ["bray_syntax", "bray_bound_tree", "Future<", "Task<"] {
             if production.contains(forbidden) {
-                return Err(format!("{path} interprets source semantics at the linker boundary: {forbidden}"));
+                return Err(format!(
+                    "{path} interprets source semantics at the linker boundary: {forbidden}"
+                ));
             }
         }
     }

@@ -66,9 +66,9 @@ pub(super) fn collect_returned_witness_transfers<C: CheckerRequestContext + ?Siz
     {
         // Starting a task activates its body even when the task is later cancelled or disposed.
         let value = match operation {
-            AnalysisOperationKind::Bound(_) => {
-                domain.started_future(state, expression).unwrap_or_else(crate::ExecutionCondition::unknown)
-            }
+            AnalysisOperationKind::Bound(_) => domain
+                .started_future(state, expression)
+                .unwrap_or_else(crate::ExecutionCondition::unknown),
             _ => domain.value(state, expression),
         };
 
@@ -235,16 +235,23 @@ pub(super) fn independent_result_owner<C: CheckerRequestContext + ?Sized>(
 ) -> bool {
     let ordinary = crate::TrustedCallContract::default();
 
-    let declared =
-        domain.request.trusted_contracts().and_then(|contracts| contracts.calls.get(&invocation?)).unwrap_or(&ordinary);
+    let declared = domain
+        .request
+        .trusted_contracts()
+        .and_then(|contracts| contracts.calls.get(&invocation?))
+        .unwrap_or(&ordinary);
 
     // A possible new carrier cannot justify moving a component of a complete owner.
     let subjects = domain.possible_completion_carriers(entry, carriers, declared);
 
     let path = crate::storage::owned_storage_projections(transfer.output());
 
-    let output =
-        path.iter().copied().fold(crate::ExecutionCondition::result(), |value, projection| value.project(projection));
+    let output = path
+        .iter()
+        .copied()
+        .fold(crate::ExecutionCondition::result(), |value, projection| {
+            value.project(projection)
+        });
 
     if !subjects
         .iter()
@@ -268,8 +275,9 @@ pub(super) fn independent_result_owner<C: CheckerRequestContext + ?Sized>(
 
         // Ignore ordinary guards when checking which trusted authority could
         // escape. A later branch can establish a guard after this transfer.
-        for claim in
-            guarantee.observations().filter(|claim| matches!(claim.kind(), crate::ExecutionConditionKind::Trusted(_)))
+        for claim in guarantee
+            .observations()
+            .filter(|claim| matches!(claim.kind(), crate::ExecutionConditionKind::Trusted(_)))
         {
             claim.clone().assume(true, &mut potential);
         }
@@ -317,7 +325,10 @@ pub(super) fn check_witness_transfers<C: CheckerRequestContext + ?Sized>(
             continue;
         }
 
-        let ty = storage.access(plan.access()).expect("checked access plan references existing storage").reached_type();
+        let ty = storage
+            .access(plan.access())
+            .expect("checked access plan references existing storage")
+            .reached_type();
 
         if matches!(request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
             continue;

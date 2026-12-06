@@ -11,7 +11,9 @@ pub fn reject_trailing_argument(mut arguments: impl Iterator<Item = String>) -> 
 
 /// Runs a command to completion and returns its output, or a failure that includes its output.
 pub fn require_success(mut command: Command, operation: &str) -> Result<Output, String> {
-    let output = command.output().map_err(|error| format!("could not start {operation}: {error}"))?;
+    let output = command
+        .output()
+        .map_err(|error| format!("could not start {operation}: {error}"))?;
 
     if output.status.success() {
         return Ok(output);
@@ -24,12 +26,17 @@ pub fn require_success(mut command: Command, operation: &str) -> Result<Output, 
 pub fn output_with_streamed_stderr(command: &mut Command) -> std::io::Result<Output> {
     let mut child = command.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
 
-    let child_stderr = child.stderr.take().ok_or_else(|| std::io::Error::other("child stderr pipe is unavailable"))?;
+    let child_stderr = child
+        .stderr
+        .take()
+        .ok_or_else(|| std::io::Error::other("child stderr pipe is unavailable"))?;
 
     let stderr_reader = std::thread::spawn(move || stream_and_capture(child_stderr));
     let output = child.wait_with_output();
 
-    let stderr = stderr_reader.join().map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
+    let stderr = stderr_reader
+        .join()
+        .map_err(|_| std::io::Error::other("child stderr reader panicked"))??;
 
     output.map(|mut output| {
         output.stderr = stderr;
@@ -134,7 +141,14 @@ fn run_compiler_task(task: &str, arguments: impl Iterator<Item = String>) -> Exi
         .arg("run")
         .arg("--manifest-path")
         .arg(root.join("Cargo.toml"))
-        .args(["--profile", &crate::workspace::task_profile(), "--bin", "xtask-compiler", "--", task])
+        .args([
+            "--profile",
+            &crate::workspace::task_profile(),
+            "--bin",
+            "xtask-compiler",
+            "--",
+            task,
+        ])
         .args(arguments)
         .status();
 

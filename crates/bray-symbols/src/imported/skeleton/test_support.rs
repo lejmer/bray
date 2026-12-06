@@ -132,7 +132,10 @@ pub(crate) fn lookup_input_fixture_with_routes(interface: u32, spec: LookupInput
         module_paths.push(spec.exporting_module_path.to_vec());
     }
 
-    let module_keys = module_paths.iter().map(|path| module_key(&package_key, path)).collect::<Vec<_>>();
+    let module_keys = module_paths
+        .iter()
+        .map(|path| module_key(&package_key, path))
+        .collect::<Vec<_>>();
 
     let defining_module = module_paths
         .iter()

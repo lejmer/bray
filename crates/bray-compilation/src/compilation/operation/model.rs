@@ -207,6 +207,8 @@ impl SemanticResolution {
 
     pub(in crate::compilation) fn selection_entry(&self) -> Option<SemanticSelectionEntry> {
         // The operation selection retains its result while the type input owns the table entry.
-        self.selection.clone().map(|selection| SemanticSelectionEntry::new(self.expression, selection))
+        self.selection
+            .clone()
+            .map(|selection| SemanticSelectionEntry::new(self.expression, selection))
     }
 }

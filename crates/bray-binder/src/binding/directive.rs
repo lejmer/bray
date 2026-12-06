@@ -59,7 +59,10 @@ pub fn bind_directive_template(
         return Err(BindingQueryError::DependencyUnavailable);
     }
 
-    Ok(DiagnosticResult::new(DirectiveTemplate::new(kind, directive_syntax, attachment, arguments), diagnostics))
+    Ok(DiagnosticResult::new(
+        DirectiveTemplate::new(kind, directive_syntax, attachment, arguments),
+        diagnostics,
+    ))
 }
 
 /// Binds directives attached to one callable type syntax occurrence.

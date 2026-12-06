@@ -44,7 +44,9 @@ impl Lowerer<'_> {
 
         let ty = self.representation_type(RepresentationRole::ScalarU32)?;
 
-        let storage = self.builder.push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
+        let storage = self
+            .builder
+            .push_storage(Self::retained_source(source), MirStorageKind::Local, ty)?;
 
         let selector = MirPlace::new(storage, [], ty);
 
@@ -66,13 +68,22 @@ impl Lowerer<'_> {
         place: MirPlace,
         completed: bool,
     ) -> Result<MirBlockId, LoweringError> {
-        let ordinary = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let ordinary = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let abandoned = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let abandoned = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let continuation = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let continuation = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let receiver = self.receiver_cleanup.as_mut().expect("receiver boundary belongs to a destructor");
+        let receiver = self
+            .receiver_cleanup
+            .as_mut()
+            .expect("receiver boundary belongs to a destructor");
 
         receiver.entries.push((block, ordinary, abandoned));
 

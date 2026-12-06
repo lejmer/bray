@@ -99,8 +99,16 @@ fn static_initializers_preserve_only_established_owner_authority() {
         ("{ let prepared = create(); yield prepared; }", "", true),
         ("Owner { marker = Marker {} }", "", false),
         ("create()", "change();", true),
-        ("create()", "let address = core.memory.address_of<Owner>(&OWNER); change();", true),
-        ("create()", "let address = core.memory.address_of<Owner>(&OWNER); publish(address); change();", false),
+        (
+            "create()",
+            "let address = core.memory.address_of<Owner>(&OWNER); change();",
+            true,
+        ),
+        (
+            "create()",
+            "let address = core.memory.address_of<Owner>(&OWNER); publish(address); change();",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -207,7 +215,11 @@ fn production_process_context_preserves_static_once_authority() {
 
     let mut failures = Vec::new();
 
-    for name in ["argument_context_table", "environment_context_table", "directory_context"] {
+    for name in [
+        "argument_context_table",
+        "environment_context_table",
+        "directory_context",
+    ] {
         let body = crate::test_support::source_function_lowering(&compilation, name);
 
         if body.diagnostics().has_errors() {
@@ -251,7 +263,9 @@ fn production_host_statics_require_mutation_authority() {
             .collect::<Vec<_>>();
 
         assert!(
-            diagnostics.iter().all(|diagnostic| { diagnostic.kind() != DiagnosticKind::BindingUndeclaredDependency }),
+            diagnostics
+                .iter()
+                .all(|diagnostic| { diagnostic.kind() != DiagnosticKind::BindingUndeclaredDependency }),
             "{diagnostics:?}"
         );
 

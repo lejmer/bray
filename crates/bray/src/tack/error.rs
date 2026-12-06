@@ -11,8 +11,12 @@ use crate::tack::tool::{ToolExecutionError, ToolStream};
 
 pub(crate) fn selection_diagnostics(problem: DiagnosticProjectSelectionProblem) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(problem)),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(problem)),
     )
 }
 

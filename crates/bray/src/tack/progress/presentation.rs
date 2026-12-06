@@ -40,7 +40,11 @@ where
 {
     let color = state_color(state);
 
-    let fields = fields.iter().map(|field| field_template(*field, color)).collect::<Vec<_>>().join(" ");
+    let fields = fields
+        .iter()
+        .map(|field| field_template(*field, color))
+        .collect::<Vec<_>>()
+        .join(" ");
 
     let template = format!("   {} {fields}", state_marker(state));
 

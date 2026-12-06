@@ -166,7 +166,11 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
     }
 
     pub(crate) fn control_target_of_kinds(&self, kinds: &[ControlTargetKind]) -> Option<ControlTarget> {
-        self.control_targets.iter().rev().copied().find(|target| kinds.contains(&target.kind()))
+        self.control_targets
+            .iter()
+            .rev()
+            .copied()
+            .find(|target| kinds.contains(&target.kind()))
     }
 
     pub(crate) fn record_value_type(&mut self, target: BoundReferenceTarget, ty: TypeId) {
@@ -210,9 +214,12 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             }
 
             if let Some((_, _, binding, pattern)) =
-                self.contextual_pattern_bindings.iter().rev().find(|(candidate_scope, candidate_name, _, _)| {
-                    *candidate_scope == scope && candidate_name.as_str() == name
-                })
+                self.contextual_pattern_bindings
+                    .iter()
+                    .rev()
+                    .find(|(candidate_scope, candidate_name, _, _)| {
+                        *candidate_scope == scope && candidate_name.as_str() == name
+                    })
             {
                 return Ok(Some((*binding, *pattern)));
             }
@@ -278,7 +285,8 @@ impl<'binding_context, C: BindingQueryContext + ?Sized> Binder<'binding_context,
             }
         }
 
-        self.contextual_pattern_bindings.truncate(checkpoint.contextual_pattern_bindings);
+        self.contextual_pattern_bindings
+            .truncate(checkpoint.contextual_pattern_bindings);
 
         for dependency in self.dependency_log.drain(checkpoint.dependency_log..) {
             self.dependencies.remove(&dependency);
@@ -355,7 +363,10 @@ mod tests {
 
         binder.push_control_target(target);
 
-        assert_eq!(binder.binding_context().semantic_values().id(), query_fixture.semantic_values.id());
+        assert_eq!(
+            binder.binding_context().semantic_values().id(),
+            query_fixture.semantic_values.id()
+        );
 
         assert_eq!(binder.control_target(), Some(target));
         assert_eq!(target.kind(), ControlTargetKind::Callable);
@@ -429,8 +440,9 @@ mod tests {
         let foreign =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("foreign store must initialize: {error:?}"));
 
-        let foreign_type =
-            foreign.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
+        let foreign_type = foreign
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("foreign type must intern: {error:?}"));
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -491,6 +503,10 @@ mod tests {
     }
 
     fn diagnostic(id: u32) -> Diagnostic {
-        Diagnostic::new(DiagnosticId::new(id), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error)
+        Diagnostic::new(
+            DiagnosticId::new(id),
+            DiagnosticKind::DeclarationDuplicateName,
+            SeverityKind::Error,
+        )
     }
 }

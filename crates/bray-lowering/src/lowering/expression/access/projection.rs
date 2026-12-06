@@ -68,7 +68,10 @@ impl Lowerer<'_> {
             .and_then(|access| plan.access(access))
             .map(bray_bound_tree::StorageAccess::reached_type)
             .unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+                panic!(
+                    "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                    value = identity
+                )
             })
     }
 
@@ -116,9 +119,9 @@ impl Lowerer<'_> {
         current: MirBlockId,
     ) -> Result<Option<(MirBlockId, Option<MirOperand>)>, LoweringError> {
         match selector {
-            Some(selector) => {
-                Ok(self.lower_selector(selector, current)?.map(|(current, value)| (current, Some(value))))
-            }
+            Some(selector) => Ok(self
+                .lower_selector(selector, current)?
+                .map(|(current, value)| (current, Some(value)))),
             None => Ok(Some((current, None))),
         }
     }
@@ -136,7 +139,10 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = selector);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = selector
+            );
         };
 
         let value = match value {

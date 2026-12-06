@@ -19,7 +19,10 @@ pub(crate) fn require_absent_normal_dependencies(
 ) -> Result<(), DependencyAuditError> {
     let names = normal_dependency_names(root, package)?;
 
-    if let Some(dependency) = forbidden.iter().find(|dependency| names.iter().any(|name| name == **dependency)) {
+    if let Some(dependency) = forbidden
+        .iter()
+        .find(|dependency| names.iter().any(|name| name == **dependency))
+    {
         return Err(DependencyAuditError::ForbiddenDependency { package, dependency });
     }
 
@@ -49,7 +52,11 @@ fn normal_dependency_names(root: &Path, package: &'static str) -> Result<Vec<Str
 
     let output = String::from_utf8(output.stdout).map_err(|_| DependencyAuditError::NonUtf8Output(package))?;
 
-    Ok(output.lines().filter_map(|line| line.split_whitespace().next()).map(str::to_owned).collect())
+    Ok(output
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .map(str::to_owned)
+        .collect())
 }
 
 #[derive(Debug)]

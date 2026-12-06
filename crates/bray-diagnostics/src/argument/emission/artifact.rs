@@ -3,12 +3,18 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an exact emission-artifact operation category.
     pub const fn emission_artifact_operation(kind: DiagnosticEmissionArtifactOperation) -> Self {
-        Self::new(DiagnosticArgName::EmissionArtifactOperation, DiagnosticArgValue::EmissionArtifactOperation(kind))
+        Self::new(
+            DiagnosticArgName::EmissionArtifactOperation,
+            DiagnosticArgValue::EmissionArtifactOperation(kind),
+        )
     }
 
     /// Creates the backend artifact requirement that could not be satisfied.
     pub const fn artifact_requirement(kind: DiagnosticArtifactRequirement) -> Self {
-        Self::new(DiagnosticArgName::ArtifactRequirement, DiagnosticArgValue::ArtifactRequirement(kind))
+        Self::new(
+            DiagnosticArgName::ArtifactRequirement,
+            DiagnosticArgValue::ArtifactRequirement(kind),
+        )
     }
 }
 

@@ -97,7 +97,10 @@ impl Lowerer<'_> {
             current = continuation;
 
             let Some(operand) = lowered.value else {
-                panic!("lowering contract violation: MissingOperationResult {value:?}", value = receiver.expression());
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = receiver.expression()
+                );
             };
 
             operands.push(operand);
@@ -162,13 +165,28 @@ mod tests {
             (ImplementationHook::StringScalarSlice, MirTextOperationKind::ScalarSlice),
             (ImplementationHook::StringUtf8, MirTextOperationKind::Utf8),
             (ImplementationHook::StringFromUtf8, MirTextOperationKind::FromUtf8),
-            (ImplementationHook::CharacterScalarValue, MirTextOperationKind::CharacterScalarValue),
-            (ImplementationHook::CharacterFromScalarValue, MirTextOperationKind::CharacterFromScalarValue),
-            (ImplementationHook::CharacterUtf8Length, MirTextOperationKind::CharacterUtf8Length),
+            (
+                ImplementationHook::CharacterScalarValue,
+                MirTextOperationKind::CharacterScalarValue,
+            ),
+            (
+                ImplementationHook::CharacterFromScalarValue,
+                MirTextOperationKind::CharacterFromScalarValue,
+            ),
+            (
+                ImplementationHook::CharacterUtf8Length,
+                MirTextOperationKind::CharacterUtf8Length,
+            ),
             (ImplementationHook::CharacterUtf8Byte, MirTextOperationKind::CharacterUtf8Byte),
-            (ImplementationHook::CharacterIsAlphabetic, MirTextOperationKind::CharacterIsAlphabetic),
+            (
+                ImplementationHook::CharacterIsAlphabetic,
+                MirTextOperationKind::CharacterIsAlphabetic,
+            ),
             (ImplementationHook::CharacterIsNumeric, MirTextOperationKind::CharacterIsNumeric),
-            (ImplementationHook::CharacterIsWhitespace, MirTextOperationKind::CharacterIsWhitespace),
+            (
+                ImplementationHook::CharacterIsWhitespace,
+                MirTextOperationKind::CharacterIsWhitespace,
+            ),
         ];
 
         for (hook, expected) in cases {

@@ -36,7 +36,10 @@ impl Lowerer<'_> {
         };
 
         let Some(receiver) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = receiver.expression());
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = receiver.expression()
+            );
         };
 
         let current =
@@ -71,9 +74,15 @@ mod tests {
 
     #[test]
     fn nullable_hooks_map_to_nullable_queries() {
-        assert_eq!(nullable_query_kind(ImplementationHook::NullableIsPresent), Some(MirNullableQueryKind::IsPresent));
+        assert_eq!(
+            nullable_query_kind(ImplementationHook::NullableIsPresent),
+            Some(MirNullableQueryKind::IsPresent)
+        );
 
-        assert_eq!(nullable_query_kind(ImplementationHook::NullableIsAbsent), Some(MirNullableQueryKind::IsAbsent));
+        assert_eq!(
+            nullable_query_kind(ImplementationHook::NullableIsAbsent),
+            Some(MirNullableQueryKind::IsAbsent)
+        );
 
         assert_eq!(nullable_query_kind(ImplementationHook::AddressOf), None);
     }

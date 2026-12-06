@@ -228,7 +228,10 @@ impl CodegenInstance {
 
         let dependencies = sorted_unique_shared_slice(dependencies);
 
-        if dependencies.iter().any(|dependency| dependency.instance().target() != key.target()) {
+        if dependencies
+            .iter()
+            .any(|dependency| dependency.instance().target() != key.target())
+        {
             return Err(CodegenInstanceBuildError::DependencyTargetMismatch);
         }
 
@@ -396,7 +399,10 @@ mod tests {
 
         assert_ne!(original, alternate);
 
-        assert_eq!(CodegenInstance::try_new(alternate, mir, []), Err(CodegenInstanceBuildError::TargetMismatch));
+        assert_eq!(
+            CodegenInstance::try_new(alternate, mir, []),
+            Err(CodegenInstanceBuildError::TargetMismatch)
+        );
     }
 
     #[test]

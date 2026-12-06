@@ -22,7 +22,9 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
 
         let context = self.compilation.checker_context(self.cancellation)?;
 
-        let hook = context.implementation_hook(callable.definition().symbol()).map_err(FactQueryError::from)?;
+        let hook = context
+            .implementation_hook(callable.definition().symbol())
+            .map_err(FactQueryError::from)?;
 
         Ok(hook.filter(|hook| hook.is_available()).map(|hook| hook.hook()))
     }
@@ -51,12 +53,17 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
         self.compilation.predicate_checked_template(reference, self.cancellation)
     }
     fn predicate_type(&self, ty: TypeId) -> Result<TypeId, Self::Error> {
-        let instance = self.realization.expect("predicate lowering retains its selected specialization");
+        let instance = self
+            .realization
+            .expect("predicate lowering retains its selected specialization");
 
-        self.compilation.concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
+        self.compilation
+            .concrete_codegen_type(ty, instance.substitution(), Some(instance), self.cancellation)
     }
     fn predicate_constant(&self, term: ConstantTermId) -> Result<ConstantValueId, Self::Error> {
-        let term = self.compilation.substitute_codegen_constant_term(term, self.realization, self.cancellation)?;
+        let term = self
+            .compilation
+            .substitute_codegen_constant_term(term, self.realization, self.cancellation)?;
 
         let data = self.values.constant_term_data(term);
 
@@ -176,7 +183,10 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             inputs,
         )?;
 
-        let dispatch = dispatch.map(|dispatch| dispatch.trait_dispatch(self.values)).transpose()?.flatten();
+        let dispatch = dispatch
+            .map(|dispatch| dispatch.trait_dispatch(self.values))
+            .transpose()?
+            .flatten();
 
         if let Some(dispatch) = dispatch {
             call = call.with_trait_dispatch(dispatch);
@@ -308,8 +318,10 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             bray_ir::MirFieldReference::UnionPayload(field) => field.into(),
         };
 
-        let template =
-            self.compilation.symbol_type_template(symbol)?.expect("checked projection field retains its type template");
+        let template = self
+            .compilation
+            .symbol_type_template(symbol)?
+            .expect("checked projection field retains its type template");
 
         if template.diagnostics().has_errors() {
             return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
@@ -321,7 +333,9 @@ impl PredicateLoweringContext for CompilationSyntheticLoweringContext<'_> {
             panic!("checked field projection retains its named subject");
         };
 
-        let ty = self.compilation.resolve_codegen_type(template.value(), *substitution, self.cancellation)?;
+        let ty = self
+            .compilation
+            .resolve_codegen_type(template.value(), *substitution, self.cancellation)?;
 
         self.predicate_type(ty)
     }

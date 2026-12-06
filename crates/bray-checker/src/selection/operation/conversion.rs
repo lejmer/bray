@@ -68,7 +68,11 @@ where
         plans.push(plan);
     }
 
-    Some(SelectedConversion::new(source, target, ConversionTarget::Composite(plans.into())))
+    Some(SelectedConversion::new(
+        source,
+        target,
+        ConversionTarget::Composite(plans.into()),
+    ))
 }
 
 pub(super) fn validate_conversion<C>(request: CheckerUnitView<'_, C>, conversion: &SelectedConversion) -> bool
@@ -226,8 +230,10 @@ fn phase_guarantees_are_compatible(
 
             let mut known = std::collections::BTreeSet::new();
 
-            for candidate in
-                target.predicate_requirements().iter().filter(|candidate| candidate.domain() == condition.domain())
+            for candidate in target
+                .predicate_requirements()
+                .iter()
+                .filter(|candidate| candidate.domain() == condition.domain())
             {
                 decode(candidate).assume(true, &mut known);
             }
@@ -248,7 +254,10 @@ fn phase_guarantees_are_compatible(
 
         source.execution_promises().iter().any(|promise| {
             promise.properties().contains(&property)
-                && promise.entry().iter().all(|predicate| decode(predicate).prove(&known) == Some(true))
+                && promise
+                    .entry()
+                    .iter()
+                    .all(|predicate| decode(predicate).prove(&known) == Some(true))
         })
     };
 
@@ -270,8 +279,10 @@ fn phase_guarantees_are_compatible(
 
             let mut known = std::collections::BTreeSet::new();
 
-            for candidate in
-                source.predicate_guarantees().iter().filter(|candidate| candidate.domain() == condition.domain())
+            for candidate in source
+                .predicate_guarantees()
+                .iter()
+                .filter(|candidate| candidate.domain() == condition.domain())
             {
                 completion(candidate).assume(true, &mut known);
             }
@@ -470,12 +481,22 @@ mod tests {
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
         let result = values
-            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(bray_symbols::SymbolOrdinal::new(0)))
+            .intern_constant_term(bray_symbols::ConstantTermData::CallableArgument(
+                bray_symbols::SymbolOrdinal::new(0),
+            ))
             .expect("fixture completion result term must be valid");
 
         for condition in [None, Some(result)] {
-            for source in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
-                for target in [PredicateDomain::Value, PredicateDomain::Trusted, PredicateDomain::Execution] {
+            for source in [
+                PredicateDomain::Value,
+                PredicateDomain::Trusted,
+                PredicateDomain::Execution,
+            ] {
+                for target in [
+                    PredicateDomain::Value,
+                    PredicateDomain::Trusted,
+                    PredicateDomain::Execution,
+                ] {
                     for guarantee in [false, true] {
                         let phase = |domain| {
                             let condition = PredicateSemanticSummary::new(dependency).with_condition(condition, domain);
@@ -523,7 +544,11 @@ mod tests {
             assert_eq!(c_variadic_promotion_target(request, source), Some(target));
         }
 
-        for role in [RepresentationRole::ScalarI32, RepresentationRole::ScalarU32, RepresentationRole::ScalarR64] {
+        for role in [
+            RepresentationRole::ScalarI32,
+            RepresentationRole::ScalarU32,
+            RepresentationRole::ScalarR64,
+        ] {
             let ty = crate::representation::representation_type(request, role);
 
             assert_eq!(c_variadic_promotion_target(request, ty), None);

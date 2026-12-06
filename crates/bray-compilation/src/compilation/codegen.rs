@@ -113,7 +113,10 @@ impl Compilation {
                     return Err(CodegenPreparationError::Diagnostics(output.diagnostic_bag()));
                 }
 
-                let lowered = output.lowered.as_ref().expect("valid source output must have a lowering result");
+                let lowered = output
+                    .lowered
+                    .as_ref()
+                    .expect("valid source output must have a lowering result");
 
                 let Some(mir) = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir) else {
                     if lowered.diagnostics().has_errors() {
@@ -313,7 +316,11 @@ fn codegen_mappings(
         };
 
         // The mapping owns the concrete instance identity independently of the unit.
-        symbols.push(symbol_mapping(CodegenSymbolKey::Instance(instance.key().clone()), name, linkage));
+        symbols.push(symbol_mapping(
+            CodegenSymbolKey::Instance(instance.key().clone()),
+            name,
+            linkage,
+        ));
     }
 
     for instance in unit.external_instances() {
@@ -330,7 +337,11 @@ fn codegen_mappings(
             .unwrap_or_else(|| panic!("checked native MissingRuntimeRole contract failed: {:?}", reference.role(),));
 
         // The mapping owns the selected runtime spelling past the host-contract borrow.
-        symbols.push(symbol_mapping(CodegenSymbolKey::Runtime(reference), symbol_name, CodegenLinkage::Import));
+        symbols.push(symbol_mapping(
+            CodegenSymbolKey::Runtime(reference),
+            symbol_name,
+            CodegenLinkage::Import,
+        ));
     }
 
     for instance in unit.instances() {
@@ -359,7 +370,21 @@ fn codegen_mappings(
         }
     }
 
-    Ok(CodegenMappings::new(unit, target, [], [], symbols, [], [], [], [], [], [], [], []))
+    Ok(CodegenMappings::new(
+        unit,
+        target,
+        [],
+        [],
+        symbols,
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+        [],
+    ))
 }
 
 #[cfg(test)]
@@ -452,8 +477,9 @@ mod tests {
         let compilation = source_compilation("module app; func main() {}");
         let key = source_callable_body_key(&compilation);
 
-        let lowered =
-            compilation.lowered_unit(key).unwrap_or_else(|error| panic!("test source unit must lower: {error:?}"));
+        let lowered = compilation
+            .lowered_unit(key)
+            .unwrap_or_else(|error| panic!("test source unit must lower: {error:?}"));
 
         let mir = lowered
             .value()
@@ -534,7 +560,10 @@ mod tests {
             &cancellation,
         );
 
-        assert!(matches!(result, Err(super::CodegenPreparationError::Query(crate::FactQueryError::Cancelled))));
+        assert!(matches!(
+            result,
+            Err(super::CodegenPreparationError::Query(crate::FactQueryError::Cancelled))
+        ));
 
         assert_eq!(invocations.load(Ordering::SeqCst), 0);
 
@@ -565,7 +594,9 @@ mod tests {
         let (started, receiver) = std::sync::mpsc::channel();
 
         let second = std::thread::spawn(move || {
-            started.send(()).unwrap_or_else(|_| panic!("test request start must be observed"));
+            started
+                .send(())
+                .unwrap_or_else(|_| panic!("test request start must be observed"));
 
             generate(&second_compilation, second_fixture.request())
         });
@@ -574,9 +605,13 @@ mod tests {
 
         gate.release();
 
-        let first = first.join().unwrap_or_else(|_| panic!("first code generation request must finish"));
+        let first = first
+            .join()
+            .unwrap_or_else(|_| panic!("first code generation request must finish"));
 
-        let second = second.join().unwrap_or_else(|_| panic!("second code generation request must finish"));
+        let second = second
+            .join()
+            .unwrap_or_else(|_| panic!("second code generation request must finish"));
 
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(invocations.load(Ordering::SeqCst), 1);
@@ -675,18 +710,27 @@ mod tests {
 
     impl GenerationGate {
         fn enter_and_wait(&self) {
-            let mut state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             state.entered = true;
             self.changed.notify_all();
 
             while !state.released {
-                state = self.changed.wait(state).unwrap_or_else(|_| panic!("generation gate must remain available"));
+                state = self
+                    .changed
+                    .wait(state)
+                    .unwrap_or_else(|_| panic!("generation gate must remain available"));
             }
         }
 
         fn wait_until_entered(&self) {
-            let state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let state = self
+                .state
+                .lock()
+                .unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             let waited = self
                 .changed
@@ -697,7 +741,10 @@ mod tests {
         }
 
         fn release(&self) {
-            let mut state = self.state.lock().unwrap_or_else(|_| panic!("generation gate must remain available"));
+            let mut state = self
+                .state
+                .lock()
+                .unwrap_or_else(|_| panic!("generation gate must remain available"));
 
             state.released = true;
             self.changed.notify_all();

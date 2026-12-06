@@ -106,7 +106,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            support.entry(&subject.condition).or_default().entry(address.clone()).or_default().extend(owners);
+            support
+                .entry(&subject.condition)
+                .or_default()
+                .entry(address.clone())
+                .or_default()
+                .extend(owners);
 
             if !subject.owning {
                 access_subjects.push((&subject.condition, address));
@@ -313,7 +318,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 // Ending a borrow binding does not destroy the reached storage. The
                 // retained physical owner below still retires every dependent view.
                 !self.storage.identity_type(*identity).is_some_and(|ty| {
-                    matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. })
+                    matches!(
+                        self.request.semantic_values().type_data(ty),
+                        bray_symbols::TypeData::Borrow { .. }
+                    )
                 })
             })
             .filter(|(place, _)| state.current.availability(place) != super::super::current::ValueAvailability::Absent)
@@ -322,8 +330,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let expired_roots = expired.iter().map(|(place, _)| place.root.clone()).collect::<BTreeSet<_>>();
 
-        let external =
-            expired.iter().flat_map(|(place, _)| state.current.entry_borrows_under(place)).collect::<Vec<_>>();
+        let external = expired
+            .iter()
+            .flat_map(|(place, _)| state.current.entry_borrows_under(place))
+            .collect::<Vec<_>>();
 
         state.invalidate_trusted_roots(&expired_roots);
 
@@ -376,7 +386,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .chain(external)
             .collect::<crate::execution_guarantees::RetainedSnapshots>();
 
-        let retired = values.into_iter().filter(|value| !retained.retains_owned_snapshot(value)).collect::<Vec<_>>();
+        let retired = values
+            .into_iter()
+            .filter(|value| !retained.retains_owned_snapshot(value))
+            .collect::<Vec<_>>();
 
         // An input aggregate can retire after one of its complete children moved
         // into the result. The child's value survives, but dependencies on the
@@ -418,8 +431,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             &entry,
             |state, value, row| {
                 if let Some(admission) = admission {
-                    let completed =
-                        state.entries.get_mut(&admission).expect("ordinary completion retains its admitted entry");
+                    let completed = state
+                        .entries
+                        .get_mut(&admission)
+                        .expect("ordinary completion retains its admitted entry");
 
                     if completed.assumptions != entry.assumptions
                         || completed.trusted_assumptions != entry.trusted_assumptions
@@ -542,8 +557,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         entry: &crate::ExecutionCallEvidence,
         row: Option<&ExecutionOutput>,
     ) -> ExecutionCondition {
-        let selection =
-            invocation.expression().and_then(|expression| self.semantics.selections().expression(expression));
+        let selection = invocation
+            .expression()
+            .and_then(|expression| self.semantics.selections().expression(expression));
 
         let ordinal = |root| selection?.invocation_input_ordinal(invocation, root);
         let checked = self.dependencies.calls().get(&invocation);
@@ -580,7 +596,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let result = match self.dependencies.calls().get(&invocation).and_then(|contract| {
             contract
                 .storage()
-                .subject(&bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result))
+                .subject(&bray_symbols::DependencySubject::root(
+                    bray_symbols::DependencySubjectRoot::Result,
+                ))
                 .map(|(ty, _)| ty)
         }) {
             Some(ty) => result.coerce(self.request.semantic_values(), ty, ty),
@@ -657,8 +675,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let transfer_equalities = self.completion_transfer_equalities(invocation, entry);
 
         move |condition: &ExecutionCondition| {
-            let condition = condition
-                .substitute(&|name| name.value_in(arguments).unwrap_or_else(ExecutionCondition::unknown), result);
+            let condition = condition.substitute(
+                &|name| name.value_in(arguments).unwrap_or_else(ExecutionCondition::unknown),
+                result,
+            );
 
             match &transfer_equalities {
                 Some(equalities) => condition.with_equalities(equalities),
@@ -698,8 +718,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             &impl Fn(&ExecutionCondition) -> ExecutionCondition,
             &impl Fn(
                 &ExecutionCondition,
-            )
-                -> Option<(BTreeSet<crate::ExecutionPlace>, crate::execution_guarantees::AddressDependencies)>,
+            ) -> Option<(
+                BTreeSet<crate::ExecutionPlace>,
+                crate::execution_guarantees::AddressDependencies,
+            )>,
         ),
     ) -> BTreeSet<ExecutionCondition> {
         use crate::execution_guarantees::ExecutionObservationKind;
@@ -762,7 +784,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             impl Fn(bray_symbols::DependencySubjectRoot) -> Option<bray_symbols::SymbolOrdinal>,
         )>,
         output: Option<&crate::ExecutionPlace>,
-    ) -> Option<(BTreeSet<crate::ExecutionPlace>, crate::execution_guarantees::AddressDependencies)> {
+    ) -> Option<(
+        BTreeSet<crate::ExecutionPlace>,
+        crate::execution_guarantees::AddressDependencies,
+    )> {
         use bray_symbols::DependencySubjectRoot;
 
         let values = self.request.semantic_values();
@@ -873,15 +898,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             let input = ValueName::argument(input_ordinal(subject.subject_root())?);
             let argument = entry.arguments.get(&input)?;
 
-            let descriptor = path.iter().copied().fold(argument.clone(), ExecutionCondition::project).into_referent();
+            let descriptor = path
+                .iter()
+                .copied()
+                .fold(argument.clone(), ExecutionCondition::project)
+                .into_referent();
 
             entry.addresses.get(&input)?.get(descriptor.descriptor_identity()).cloned()
         };
 
         // The portable witness may observe an address through a formal receiver.
         // Admission already has the address and the storage that actually bounds it.
-        for (address, places) in
-            entry.addresses.values().flatten().filter(|(address, _)| condition.observes_trusted(address))
+        for (address, places) in entry
+            .addresses
+            .values()
+            .flatten()
+            .filter(|(address, _)| condition.observes_trusted(address))
         {
             addresses.entry(address.clone()).or_default().extend(places.iter().cloned());
         }
@@ -964,7 +996,11 @@ fn assume_normal_entry(
     let preconditions = preconditions
         .iter()
         .map(|(condition, domain)| (condition, *domain))
-        .chain(requirements.iter().map(|condition| (condition, bray_symbols::PredicateDomain::Trusted)))
+        .chain(
+            requirements
+                .iter()
+                .map(|condition| (condition, bray_symbols::PredicateDomain::Trusted)),
+        )
         .map(|(condition, domain)| (entry.bind_condition(condition, &ExecutionCondition::unknown()), domain))
         .collect::<Vec<_>>();
 

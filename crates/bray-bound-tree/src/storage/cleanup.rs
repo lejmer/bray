@@ -13,7 +13,11 @@ impl CheckedDependencyContracts {
         storage: &StoragePlan,
         mut accesses: Vec<StorageAccessId>,
     ) -> StorageCleanupSchedule {
-        let root = |access| storage.root_identity(access).expect("selected cleanup access retains its owner");
+        let root = |access| {
+            storage
+                .root_identity(access)
+                .expect("selected cleanup access retains its owner")
+        };
 
         accesses.sort_unstable_by_key(|access| std::cmp::Reverse(root(*access)));
 
@@ -133,8 +137,10 @@ impl CheckedDependencyContracts {
             }
         }
 
-        let sources =
-            bindings.into_iter().flat_map(|(site, owners)| owners.into_iter().map(move |owner| (site, owner))).chain(
+        let sources = bindings
+            .into_iter()
+            .flat_map(|(site, owners)| owners.into_iter().map(move |owner| (site, owner)))
+            .chain(
                 storage
                     .identity_entries()
                     .filter_map(|(owner, identity)| Some((identity.definition_occurrence()?, owner))),
@@ -165,9 +171,9 @@ impl CheckedDependencyContracts {
                     .filter_map(|subject| match subject {
                         BoundDependencySubject::Storage(identity) => Some(identity),
                         BoundDependencySubject::StorageAccess(access) => storage.root_identity(access),
-                        BoundDependencySubject::BorrowCapability(borrow) => {
-                            storage.borrow_capability(borrow).and_then(|borrow| storage.root_identity(borrow.access()))
-                        }
+                        BoundDependencySubject::BorrowCapability(borrow) => storage
+                            .borrow_capability(borrow)
+                            .and_then(|borrow| storage.root_identity(borrow.access())),
                         _ => None,
                     })
                     .collect::<BTreeSet<_>>();

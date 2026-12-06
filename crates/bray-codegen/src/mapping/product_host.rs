@@ -103,17 +103,25 @@ impl CodegenProductHostMapping {
 
         let orders = statics.iter().map(CodegenProductHostStatic::order).collect::<BTreeSet<_>>();
 
-        let symbols = statics.iter().map(CodegenProductHostStatic::host_symbol).collect::<BTreeSet<_>>();
+        let symbols = statics
+            .iter()
+            .map(CodegenProductHostStatic::host_symbol)
+            .collect::<BTreeSet<_>>();
 
         if identities.len() != statics.len() || orders.len() != statics.len() || symbols.len() != statics.len() {
             return None;
         }
 
-        let by_identity = statics.iter().map(|entry| (entry.identity(), entry.order())).collect::<BTreeMap<_, _>>();
+        let by_identity = statics
+            .iter()
+            .map(|entry| (entry.identity(), entry.order()))
+            .collect::<BTreeMap<_, _>>();
 
         for entry in &statics {
             if entry.dependencies().iter().any(|dependency| {
-                by_identity.get(dependency).is_none_or(|dependency_order| *dependency_order <= entry.order())
+                by_identity
+                    .get(dependency)
+                    .is_none_or(|dependency_order| *dependency_order <= entry.order())
             }) {
                 return None;
             }

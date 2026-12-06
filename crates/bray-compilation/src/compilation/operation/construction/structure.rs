@@ -36,9 +36,12 @@ impl Compilation {
             return Ok(None);
         }
 
-        let record = binding_context.structure(*structure).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let record = binding_context
+            .structure(*structure)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         let Some(bray_bound_tree::BoundExpression::StructConstruction(construction)) = site.0.expression(site.1) else {
             panic!("struct construction candidate requires aggregate syntax");
@@ -92,9 +95,12 @@ impl Compilation {
         let is_recovered = inputs.iter().any(|(_, is_recovered)| *is_recovered);
         let inputs = inputs.into_iter().map(|(input, _)| input);
 
-        let key = binding_context.symbol_key((*structure).into()).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let key = binding_context
+            .symbol_key((*structure).into())
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure((*structure).into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         // The candidate owns the shared key returned by the immutable symbol table.
         Ok(Some(OperationCandidate::symbol_construction(
@@ -117,9 +123,12 @@ impl Compilation {
         substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(ConstructionInputSurface, bool)>, FactQueryError> {
-        let record = binding_context.struct_field(field).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let record = binding_context
+            .struct_field(field)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         let Some(name) = binding_context.member_name(field.into()).map_err(binding_query_error)?.cloned() else {
             return Ok(None);

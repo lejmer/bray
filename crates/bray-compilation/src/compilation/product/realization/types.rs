@@ -80,7 +80,9 @@ impl Compilation {
                 continue;
             };
 
-            let subject = unit.operand_type(subject).expect("validated MIR pattern subject must have a type");
+            let subject = unit
+                .operand_type(subject)
+                .expect("validated MIR pattern subject must have a type");
 
             let mut ty = self.concrete_codegen_type(subject, instance.substitution(), Some(instance), cancellation)?;
 
@@ -132,8 +134,11 @@ impl Compilation {
         ty: TypeId,
         cancellation: &CancellationToken,
     ) -> Result<bray_diagnostics::DiagnosticResult<Option<bray_checker::ConstantMemoryLayout>>, FactQueryError> {
-        let target =
-            self.selected_target().target().codegen_target().map_err(|_| FactQueryError::UnsupportedCodegenProfile)?;
+        let target = self
+            .selected_target()
+            .target()
+            .codegen_target()
+            .map_err(|_| FactQueryError::UnsupportedCodegenProfile)?;
 
         let physical = (|| -> Result<bray_checker::ConstantMemoryLayout, CodegenPreparationError> {
             let ty = self.concrete_codegen_type(ty, None, None, cancellation)?;
@@ -250,8 +255,10 @@ impl Compilation {
                     // Published mappings own instance identities independently of realization.
                     instance_mappings.push(CodegenInstanceTypeMapping::new(instance.key().clone(), template, ty));
                 } else {
-                    let mapping =
-                        mapping.representation_for(template).with_backend_type(ty).with_behavior(mapping.behavior());
+                    let mapping = mapping
+                        .representation_for(template)
+                        .with_backend_type(ty)
+                        .with_behavior(mapping.behavior());
 
                     mappings.insert(template, mapping);
                 }
@@ -281,7 +288,10 @@ impl Compilation {
         let ty = substitute_contextual_self(binding_context.semantic_values(), ty, contextual_self)?;
 
         let checker = CompilationCheckerContext::new(binding_context).with_implementation_witnesses(
-            instance.into_iter().flat_map(ConcreteCodegenInstance::implementation_witnesses).copied(),
+            instance
+                .into_iter()
+                .flat_map(ConcreteCodegenInstance::implementation_witnesses)
+                .copied(),
         );
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&checker, substitution);
@@ -353,8 +363,9 @@ impl Compilation {
         )
         .expect("normalizing callable arguments preserves selected parameter kinds");
 
-        let substitution =
-            values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(bray_symbols::CallableInstanceData::new(callable.definition(), substitution))
     }
@@ -373,7 +384,9 @@ impl Compilation {
 
         let values = self.semantic_value_store()?;
 
-        let ty = values.substitute_type(ty, substitution).map_err(FactQueryError::SemanticValueStore)?;
+        let ty = values
+            .substitute_type(ty, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
 
         let data = values.type_data(ty);
 
@@ -382,12 +395,16 @@ impl Compilation {
                 let binding = self.binding_context(cancellation)?;
                 let declared = open_named_type(&binding, *definition)?;
 
-                values.substitute_type(declared, substitution).map_err(FactQueryError::SemanticValueStore)
+                values
+                    .substitute_type(declared, substitution)
+                    .map_err(FactQueryError::SemanticValueStore)
             }
             TypeData::Borrow { kind, target } => {
                 let target = self.substitute_codegen_type(*target, Some(substitution), cancellation)?;
 
-                values.intern_type(TypeData::Borrow { kind: *kind, target }).map_err(FactQueryError::SemanticValueStore)
+                values
+                    .intern_type(TypeData::Borrow { kind: *kind, target })
+                    .map_err(FactQueryError::SemanticValueStore)
             }
             _ => Ok(ty),
         }
@@ -420,7 +437,9 @@ impl Compilation {
         let values = self.semantic_value_store()?;
 
         let term = if let Some(substitution) = instance.and_then(ConcreteCodegenInstance::substitution) {
-            values.substitute_constant_term(term, substitution).map_err(FactQueryError::SemanticValueStore)?
+            values
+                .substitute_constant_term(term, substitution)
+                .map_err(FactQueryError::SemanticValueStore)?
         } else {
             term
         };
@@ -607,7 +626,10 @@ impl Compilation {
                 CodegenTypeMapping::new(
                     ty,
                     TargetValueLayout::new(
-                        element_layout.size().checked_mul(length).ok_or(CodegenPreparationError::LayoutOverflow(ty))?,
+                        element_layout
+                            .size()
+                            .checked_mul(length)
+                            .ok_or(CodegenPreparationError::LayoutOverflow(ty))?,
                         element_layout.alignment(),
                         TargetLayoutContract::Default,
                     ),

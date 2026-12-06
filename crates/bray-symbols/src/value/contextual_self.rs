@@ -143,11 +143,15 @@ mod tests {
 
         let context = SelfTypeContext::Trait(TraitSymbolId::from_symbol_id(SymbolId::new(1)));
 
-        let contextual = store.intern_type(TypeData::ContextualSelf(context)).expect("fixture type must be interned");
+        let contextual = store
+            .intern_type(TypeData::ContextualSelf(context))
+            .expect("fixture type must be interned");
 
         let replacement = store.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let nested = store.intern_type(TypeData::Nullable(contextual)).expect("fixture type must be interned");
+        let nested = store
+            .intern_type(TypeData::Nullable(contextual))
+            .expect("fixture type must be interned");
 
         let template = store
             .intern_dependency_contract_template(
@@ -175,9 +179,14 @@ mod tests {
 
         let data = store.dependency_contract_template_data(instantiated);
 
-        let expected = store.intern_type(TypeData::Nullable(replacement)).expect("fixture type must be interned");
+        let expected = store
+            .intern_type(TypeData::Nullable(replacement))
+            .expect("fixture type must be interned");
 
-        assert_eq!(data.synchronous_cleanup(), [crate::DependencyRequirement::SynchronousCleanup(expected)]);
+        assert_eq!(
+            data.synchronous_cleanup(),
+            [crate::DependencyRequirement::SynchronousCleanup(expected)]
+        );
 
         assert!(data.effects().contains(&DependencyStorageEffect::UnboundedMutation {
             kind: DependencyMutationKind::Dispose(replacement),

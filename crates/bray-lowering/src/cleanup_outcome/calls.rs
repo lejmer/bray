@@ -26,7 +26,11 @@ impl CleanupOutcome {
         // cancellation. Own that report just as for their failing outcomes.
         let (completed, _, continuation) = self.check_completion(builder, block, source, None, reports)?;
 
-        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Goto(MirEdge::new(continuation, [])));
+        builder.set_terminator(
+            completed,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
+        );
 
         Ok(continuation)
     }
@@ -45,12 +49,30 @@ impl CleanupOutcome {
 
         // Abandoned child retirement moves non-panic reports into the existing
         // run incident chain before delivering its empty cancellation outcome.
-        let (completed, _) =
-            check_call_outcome(builder, block, source, panicked, continuation, incoming_report.clone(), None, None)?;
+        let (completed, _) = check_call_outcome(
+            builder,
+            block,
+            source,
+            panicked,
+            continuation,
+            incoming_report.clone(),
+            None,
+            None,
+        )?;
 
-        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Goto(MirEdge::new(continuation, [])));
+        builder.set_terminator(
+            completed,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(continuation, [])),
+        );
 
-        self.retain_failure(builder, panicked, source, MirEdge::new(continuation, []), MirCleanupState::Panicked)?;
+        self.retain_failure(
+            builder,
+            panicked,
+            source,
+            MirEdge::new(continuation, []),
+            MirCleanupState::Panicked,
+        )?;
 
         Ok(continuation)
     }
@@ -105,7 +127,13 @@ impl CleanupOutcome {
             builder.set_terminator(cancelled, source.clone(), MirTerminatorKind::Unreachable);
         }
 
-        self.retain_failure(builder, panicked, source, MirEdge::new(continuation, []), MirCleanupState::Panicked)?;
+        self.retain_failure(
+            builder,
+            panicked,
+            source,
+            MirEdge::new(continuation, []),
+            MirCleanupState::Panicked,
+        )?;
 
         Ok((completed, value, continuation))
     }

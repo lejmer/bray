@@ -28,7 +28,10 @@ where
             };
 
             return *length == super::array::array_length(request, array.operands().len())
-                && array.operands().iter().all(|operand| numeric_literal_accepts_type(request, *operand, *element));
+                && array
+                    .operands()
+                    .iter()
+                    .all(|operand| numeric_literal_accepts_type(request, *operand, *element));
         }
         _ => return false,
     };
@@ -214,7 +217,11 @@ where
 {
     let [real, imaginary] = request.view().complex_literal_components(expression)?;
 
-    Some((*variables.get(&expression)?, *variables.get(&real)?, *variables.get(&imaginary)?))
+    Some((
+        *variables.get(&expression)?,
+        *variables.get(&real)?,
+        *variables.get(&imaginary)?,
+    ))
 }
 
 fn complex_component_type<C>(request: CheckerUnitView<'_, C>, ty: TypeId) -> Option<TypeId>
@@ -273,7 +280,11 @@ mod tests {
 
     #[test]
     fn fixed_literal_categories_have_their_language_defined_types() {
-        let kinds = [BoundLiteralKind::Boolean, BoundLiteralKind::Character, BoundLiteralKind::String];
+        let kinds = [
+            BoundLiteralKind::Boolean,
+            BoundLiteralKind::Character,
+            BoundLiteralKind::String,
+        ];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(70), kinds);
 
@@ -291,7 +302,11 @@ mod tests {
 
     #[test]
     fn unconstrained_numeric_literals_use_language_defaults() {
-        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
+        let kinds = [
+            BoundLiteralKind::Integer,
+            BoundLiteralKind::Real,
+            BoundLiteralKind::Imaginary,
+        ];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(71), kinds);
 
@@ -309,7 +324,11 @@ mod tests {
 
     #[test]
     fn expected_numeric_types_adapt_matching_literal_families() {
-        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
+        let kinds = [
+            BoundLiteralKind::Integer,
+            BoundLiteralKind::Real,
+            BoundLiteralKind::Imaginary,
+        ];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(72), kinds);
 
@@ -335,7 +354,11 @@ mod tests {
 
     #[test]
     fn expected_nullable_numeric_types_adapt_present_literals() {
-        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
+        let kinds = [
+            BoundLiteralKind::Integer,
+            BoundLiteralKind::Real,
+            BoundLiteralKind::Imaginary,
+        ];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(81), kinds);
 
@@ -361,8 +384,16 @@ mod tests {
     #[test]
     fn expected_complex_types_adapt_literal_components() {
         let cases = [
-            (BoundUnitId::new(76), RepresentationRole::ScalarC64, RepresentationRole::ScalarR32),
-            (BoundUnitId::new(77), RepresentationRole::ScalarC128, RepresentationRole::ScalarR64),
+            (
+                BoundUnitId::new(76),
+                RepresentationRole::ScalarC64,
+                RepresentationRole::ScalarR32,
+            ),
+            (
+                BoundUnitId::new(77),
+                RepresentationRole::ScalarC128,
+                RepresentationRole::ScalarR64,
+            ),
         ];
 
         for (unit, complex_role, component_role) in cases {
@@ -559,14 +590,24 @@ mod tests {
 
         let result = completed_expression_check(&unit, &input);
 
-        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).count(), 2);
+        assert_eq!(
+            result
+                .diagnostics()
+                .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+                .count(),
+            2
+        );
 
         assert_expression_types(result.value(), &expressions, &[default]);
     }
 
     #[test]
     fn incompatible_expected_categories_do_not_change_literal_defaults() {
-        let kinds = [BoundLiteralKind::Integer, BoundLiteralKind::Real, BoundLiteralKind::Imaginary];
+        let kinds = [
+            BoundLiteralKind::Integer,
+            BoundLiteralKind::Real,
+            BoundLiteralKind::Imaginary,
+        ];
 
         let (unit, expressions) = literal_unit(BoundUnitId::new(75), kinds);
 
@@ -592,24 +633,35 @@ mod tests {
 
         let result = completed_expression_check(&unit, &input);
 
-        let diagnostics =
-            result.diagnostics().by_kind(DiagnosticKind::CheckingIncompatibleExpressionType).collect::<Vec<_>>();
+        let diagnostics = result
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingIncompatibleExpressionType)
+            .collect::<Vec<_>>();
 
         assert_eq!(diagnostics.len(), 3);
 
         assert_eq!(
             diagnostics[0].args(),
-            &[DiagnosticArg::expected_type(DiagnosticType::Boolean), DiagnosticArg::actual_type(DiagnosticType::I32),]
+            &[
+                DiagnosticArg::expected_type(DiagnosticType::Boolean),
+                DiagnosticArg::actual_type(DiagnosticType::I32),
+            ]
         );
 
         assert_eq!(
             diagnostics[1].args(),
-            &[DiagnosticArg::expected_type(DiagnosticType::I64), DiagnosticArg::actual_type(DiagnosticType::R64),]
+            &[
+                DiagnosticArg::expected_type(DiagnosticType::I64),
+                DiagnosticArg::actual_type(DiagnosticType::R64),
+            ]
         );
 
         assert_eq!(
             diagnostics[2].args(),
-            &[DiagnosticArg::expected_type(DiagnosticType::R64), DiagnosticArg::actual_type(DiagnosticType::C128),]
+            &[
+                DiagnosticArg::expected_type(DiagnosticType::R64),
+                DiagnosticArg::actual_type(DiagnosticType::C128),
+            ]
         );
 
         assert_expression_types(result.value(), &expressions, &defaults);
@@ -622,7 +674,10 @@ mod tests {
         let kinds = kinds.into_iter().collect::<Vec<_>>();
 
         expression_unit(unit, |tree, origin| {
-            kinds.into_iter().map(|kind| push_expression(tree, literal_expression(origin, kind, None))).collect()
+            kinds
+                .into_iter()
+                .map(|kind| push_expression(tree, literal_expression(origin, kind, None)))
+                .collect()
         })
     }
 

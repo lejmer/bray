@@ -273,8 +273,9 @@ impl Compilation {
 
         let resolved = match name.generic_argument_list() {
             Some(anchor) => {
-                let arguments =
-                    anchor.find_descendant::<GenericArgumentListSyntax>(self.syntax_tree()).ok_or_else(|| {
+                let arguments = anchor
+                    .find_descendant::<GenericArgumentListSyntax>(self.syntax_tree())
+                    .ok_or_else(|| {
                         crate::compilation::SemanticQueryFailure::located_contract(
                             crate::compilation::SemanticQueryContext::Symbol(symbol),
                             crate::compilation::SemanticQueryViolation::Missing(
@@ -343,10 +344,12 @@ pub(super) fn static_constraint_diagnostic(source: Option<SourceSpan>) -> bray_d
     );
 
     if let Some(span) = source {
-        diagnostic = diagnostic.with_primary_span(span).with_label(bray_diagnostics::DiagnosticLabel::primary(
-            bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
-            span,
-        ));
+        diagnostic = diagnostic
+            .with_primary_span(span)
+            .with_label(bray_diagnostics::DiagnosticLabel::primary(
+                bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
+                span,
+            ));
     }
 
     diagnostic

@@ -75,7 +75,9 @@ fn normal_reports_follow_calls_and_consumed_futures() {
             let summary = crate::compilation::result_dependencies::source_function_dependencies(&compilation, name);
 
             assert!(
-                summary.completion_reports().is_some_and(|requirements| !requirements.is_empty()),
+                summary
+                    .completion_reports()
+                    .is_some_and(|requirements| !requirements.is_empty()),
                 "{execution}{name}: {summary:#?}"
             );
 
@@ -178,7 +180,10 @@ fn recursive_inactive_cleanup_report_dependencies_remain_finite() {
 
 #[test]
 fn inactive_generic_cleanup_reports_retain_capture_dependencies() {
-    for (local, wrapped) in [false, true].into_iter().flat_map(|local| [false, true].map(|wrapped| (local, wrapped))) {
+    for (local, wrapped) in [false, true]
+        .into_iter()
+        .flat_map(|local| [false, true].map(|wrapped| (local, wrapped)))
+    {
         let source = r#"
             module app;
 
@@ -337,11 +342,17 @@ fn callable_reports_preserve_borrows_absent_from_the_explicit_result_type() {
                 crate::compilation::result_dependencies::source_function_dependencies(&application, "retain");
 
             assert!(
-                producer.completion_reports().is_some_and(|requirements| !requirements.is_empty()),
+                producer
+                    .completion_reports()
+                    .is_some_and(|requirements| !requirements.is_empty()),
                 "a callback can retain a borrowed Incident despite its explicit Failure type: {producer:#?}, {diagnostics:#?}"
             );
 
-            assert_eq!(diagnostics.has_errors(), local, "known={known}, local={local}: {diagnostics:#?}");
+            assert_eq!(
+                diagnostics.has_errors(),
+                local,
+                "known={known}, local={local}: {diagnostics:#?}"
+            );
 
             if local {
                 assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingEscapingStorageDependency);
@@ -433,8 +444,12 @@ fn conversion_reports_retain_borrows_across_composite_inputs() {
                     .dependency_contracts(crate::test_support::source_function_body_key(&application, "caller"))
                     .expect("checked caller publishes dependency contracts");
 
-                let reports =
-                    contracts.value().calls().iter().map(|(site, call)| (site, call.reports())).collect::<Vec<_>>();
+                let reports = contracts
+                    .value()
+                    .calls()
+                    .iter()
+                    .map(|(site, call)| (site, call.reports()))
+                    .collect::<Vec<_>>();
 
                 panic!("{invocation}, local={local}: {diagnostics:#?}, summary={summary:#?}, reports={reports:#?}");
             }
@@ -500,7 +515,12 @@ fn custom_index_reports_retain_the_selector_borrow() {
             .dependency_contracts(crate::test_support::source_function_body_key(&application, "caller"))
             .expect("checked caller publishes dependency contracts");
 
-        let reports = contracts.value().calls().iter().map(|(site, call)| (site, call.reports())).collect::<Vec<_>>();
+        let reports = contracts
+            .value()
+            .calls()
+            .iter()
+            .map(|(site, call)| (site, call.reports()))
+            .collect::<Vec<_>>();
 
         panic!("selector report must retain its caller-owned storage, summary={summary:#?}, reports={reports:#?}");
     }
@@ -551,13 +571,15 @@ fn refinements_are_lazy_cached_and_retain_branch_conditions() {
 
     assert_eq!(first.snapshot_address(), second.snapshot_address());
 
-    let dependencies =
-        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
-        {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("published refinements must retain dependencies"),
-            Err(error) => panic!("refinement dependencies must be readable: {error:?}"),
-        };
+    let dependencies = match compilation
+        .state
+        .fact_runtime
+        .dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
+    {
+        Ok(Some(dependencies)) => dependencies,
+        Ok(None) => panic!("published refinements must retain dependencies"),
+        Err(error) => panic!("refinement dependencies must be readable: {error:?}"),
+    };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 

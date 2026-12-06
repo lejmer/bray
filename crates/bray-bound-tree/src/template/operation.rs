@@ -438,7 +438,11 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             return None;
         }
 
-        ordinals.iter().position(|actual| *actual == ordinal).and_then(|index| arguments.get(index)).copied()
+        ordinals
+            .iter()
+            .position(|actual| *actual == ordinal)
+            .and_then(|index| arguments.get(index))
+            .copied()
     }
 
     /// Returns the defining values for one committed state output.
@@ -518,7 +522,10 @@ impl<I: SemanticIds> CheckedTemplateOperation<I> {
             } => {
                 *start = map(*start);
 
-                for value in Arc::make_mut(bindings).iter_mut().chain(Arc::make_mut(next)).chain(Arc::make_mut(outputs))
+                for value in Arc::make_mut(bindings)
+                    .iter_mut()
+                    .chain(Arc::make_mut(next))
+                    .chain(Arc::make_mut(outputs))
                 {
                     *value = map(*value);
                 }

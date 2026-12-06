@@ -241,12 +241,19 @@ where
 
     /// Returns the checked state currently retained by this task.
     pub fn execution_state(&self) -> FrameExecutionState {
-        self.data.lock().expect("task execution metadata must remain available").execution.clone()
+        self.data
+            .lock()
+            .expect("task execution metadata must remain available")
+            .execution
+            .clone()
     }
 
     /// Returns the current task state.
     pub fn state(&self) -> Result<TaskState, TaskResumeError> {
-        self.data.lock().map(|data| data.state).map_err(|_| TaskResumeError::SynchronizationPoisoned)
+        self.data
+            .lock()
+            .map(|data| data.state)
+            .map_err(|_| TaskResumeError::SynchronizationPoisoned)
     }
 
     /// Captures immutable task, frame, cancellation, and observation state.
@@ -301,8 +308,10 @@ where
                 return Err(TaskResumeError::NotResumable(data.state));
             }
 
-            let frame =
-                data.frame.take().unwrap_or_else(|| panic!("a resumable task must retain its executable frame"));
+            let frame = data
+                .frame
+                .take()
+                .unwrap_or_else(|| panic!("a resumable task must retain its executable frame"));
 
             data.state = TaskState::Running;
 
@@ -325,12 +334,17 @@ where
         })) {
             Ok(result) => result,
             Err(payload) if is_propagated_cancellation(payload.as_ref()) => (FrameProgress::Cancelled, None),
-            Err(payload) => (FrameProgress::Panicked(RuntimePanic::from_payload(payload, &mut outgoing)), None),
+            Err(payload) => (
+                FrameProgress::Panicked(RuntimePanic::from_payload(payload, &mut outgoing)),
+                None,
+            ),
         };
 
         let failure = match &progress {
             FrameProgress::Suspended(suspension)
-                if execution.as_ref().is_none_or(|execution| execution.state() != suspension.state()) =>
+                if execution
+                    .as_ref()
+                    .is_none_or(|execution| execution.state() != suspension.state()) =>
             {
                 Some(TaskFailureKind::UnknownSuspensionState(suspension.state()))
             }
@@ -435,7 +449,10 @@ where
 
     /// Returns whether a terminal outcome still belongs to this task storage.
     pub fn has_unobserved_outcome(&self) -> Result<bool, TaskObservationError> {
-        self.data.lock().map(|data| data.outcome.is_some()).map_err(|_| TaskObservationError::SynchronizationPoisoned)
+        self.data
+            .lock()
+            .map(|data| data.outcome.is_some())
+            .map_err(|_| TaskObservationError::SynchronizationPoisoned)
     }
 
     pub(crate) fn resolve_runtime_failure(&self) -> Option<RuntimePanic> {
@@ -531,7 +548,10 @@ struct ResumeGuard<'task>(&'task AtomicBool);
 
 impl<'task> ResumeGuard<'task> {
     fn acquire(resuming: &'task AtomicBool) -> Option<Self> {
-        resuming.compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed).ok().map(|_| Self(resuming))
+        resuming
+            .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
+            .ok()
+            .map(|_| Self(resuming))
     }
 }
 
@@ -611,9 +631,13 @@ mod tests {
             TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::retaining_state(2))
         });
 
-        child.resume().unwrap_or_else(|error| panic!("child task must suspend: {error:?}"));
+        child
+            .resume()
+            .unwrap_or_else(|error| panic!("child task must suspend: {error:?}"));
 
-        let snapshot = child.snapshot().unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
+        let snapshot = child
+            .snapshot()
+            .unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
 
         let Some(start_site) = snapshot.start_site() else {
             panic!("child task must retain its creation site");
@@ -628,9 +652,15 @@ mod tests {
         assert_eq!(snapshot.join_waiters(), 0);
         assert_eq!(snapshot.unobserved_outcome(), None);
 
-        assert_eq!(snapshot.retained_storage(), &[bray_runtime_model::ProtectedFrameStorageId::new(4)]);
+        assert_eq!(
+            snapshot.retained_storage(),
+            &[bray_runtime_model::ProtectedFrameStorageId::new(4)]
+        );
 
-        assert_eq!(snapshot.cleanup_blockers(), &[bray_runtime_model::ProtectedFrameDependencyId::new(6)]);
+        assert_eq!(
+            snapshot.cleanup_blockers(),
+            &[bray_runtime_model::ProtectedFrameDependencyId::new(6)]
+        );
     }
 
     #[test]
@@ -655,8 +685,9 @@ mod tests {
 
         assert!(task.has_unobserved_outcome().unwrap_or(false));
 
-        let outcome =
-            task.take_outcome().unwrap_or_else(|error| panic!("terminal outcome must be observable: {error:?}"));
+        let outcome = task
+            .take_outcome()
+            .unwrap_or_else(|error| panic!("terminal outcome must be observable: {error:?}"));
 
         assert!(matches!(outcome, RunOutcome::Completed(29)));
 
@@ -824,7 +855,9 @@ mod tests {
 
         assert_eq!(task.resume(), Ok(TaskResumeStatus::Terminal(crate::RunOutcomeKind::Panicked)));
 
-        let outcome = task.take_outcome().unwrap_or_else(|error| panic!("panic outcome must be observable: {error:?}"));
+        let outcome = task
+            .take_outcome()
+            .unwrap_or_else(|error| panic!("panic outcome must be observable: {error:?}"));
 
         let RunOutcome::Panicked(panic) = outcome else {
             panic!("task must preserve a panic outcome");
@@ -841,7 +874,11 @@ mod tests {
 
         suppressed_record.exchange(&mut suppressed);
 
-        assert_eq!(message(&primary.expect("the body supplied the inline primary")), b"primary test panic");
+        assert_eq!(
+            message(&primary.expect("the body supplied the inline primary")),
+            b"primary test panic"
+        );
+
         assert_eq!(message(&suppressed), b"cleanup test panic");
     }
 
@@ -890,7 +927,10 @@ mod tests {
 
         let failure = TaskFailureKind::UnknownSuspensionState(ProtectedFrameStateId::new(9));
 
-        assert_eq!(task.resume(), Err(TaskResumeError::UnknownSuspensionState(ProtectedFrameStateId::new(9))));
+        assert_eq!(
+            task.resume(),
+            Err(TaskResumeError::UnknownSuspensionState(ProtectedFrameStateId::new(9)))
+        );
 
         assert_eq!(task.state(), Ok(TaskState::Failed(failure)));
         assert_eq!(wake_count.load(Ordering::Relaxed), 1);
@@ -909,9 +949,14 @@ mod tests {
 
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::failing_with_cleanup_panic());
 
-        assert_eq!(task.resume(), Err(TaskResumeError::RuntimeFailed(TaskFailureKind::FrameContract)));
+        assert_eq!(
+            task.resume(),
+            Err(TaskResumeError::RuntimeFailed(TaskFailureKind::FrameContract))
+        );
 
-        let panic = task.resolve_runtime_failure().expect("failed frame cleanup must remain observable");
+        let panic = task
+            .resolve_runtime_failure()
+            .expect("failed frame cleanup must remain observable");
 
         drop(panic);
 
@@ -952,8 +997,10 @@ mod tests {
             let observed_callbacks = Arc::clone(&callbacks);
 
             *callback.lock().expect("fixture mutex must not be poisoned") = Some(Box::new(move || {
-                let data =
-                    observed_task.data.try_lock().expect("frame callbacks and destruction must not hold task data");
+                let data = observed_task
+                    .data
+                    .try_lock()
+                    .expect("frame callbacks and destruction must not hold task data");
 
                 assert_eq!(data.state, TaskState::Running);
                 assert!(data.frame.is_none());
@@ -1002,7 +1049,8 @@ mod tests {
 
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(47));
 
-        task.resume().unwrap_or_else(|error| panic!("test task must complete: {error:?}"));
+        task.resume()
+            .unwrap_or_else(|error| panic!("test task must complete: {error:?}"));
 
         let resolved = std::cell::Cell::new(None);
 

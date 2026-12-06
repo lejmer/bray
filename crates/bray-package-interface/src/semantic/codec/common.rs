@@ -44,7 +44,9 @@ pub(crate) fn read_symbol_reference(
     let shape = read_u32(reader)?;
 
     match shape {
-        1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(read_u32(reader)?))),
+        1 => Ok(InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(read_u32(
+            reader,
+        )?))),
         2 => Ok(InterfaceSymbolReference::Dependency {
             dependency: DependencyInterfaceId::new(read_u32(reader)?),
             key: read_external_key(reader, context)?,
@@ -104,7 +106,9 @@ fn read_compiler_known_key(
     context.charge_external_reference(count)?;
 
     if count == 0 {
-        return Err(malformed(InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity }));
+        return Err(malformed(InterfaceMalformedCause::Missing {
+            field: InterfaceValidationField::Identity,
+        }));
     }
 
     let mut key = None;
@@ -203,11 +207,13 @@ impl SemanticDecodeContext {
         reader: &WireReader<'_>,
         count: usize,
     ) -> Result<Vec<T>, InterfaceValidationError> {
-        self.budget.allocate_items(reader, self.validation, InterfaceValidationField::Value, count)
+        self.budget
+            .allocate_items(reader, self.validation, InterfaceValidationField::Value, count)
     }
 
     pub(crate) fn allocate_derived_items<T>(&mut self, count: usize) -> Result<Vec<T>, InterfaceValidationError> {
-        self.budget.allocate_derived_items(self.validation, InterfaceValidationField::Value, count)
+        self.budget
+            .allocate_derived_items(self.validation, InterfaceValidationField::Value, count)
     }
 
     pub(crate) fn charge_items<T>(&mut self, count: usize) -> Result<(), InterfaceValidationError> {
@@ -246,17 +252,20 @@ pub(super) fn read_string(
 
     let offset = reader.position();
 
-    let bytes =
-        reader.read_bytes(length).map_err(wire_error(context.validation(), InterfaceValidationField::String))?;
+    let bytes = reader
+        .read_bytes(length)
+        .map_err(wire_error(context.validation(), InterfaceValidationField::String))?;
 
     let value = str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: context.validation(),
         field: InterfaceValidationField::String,
         offset: offset as u64,
         length: length as u64,
-        cause: cause.error_len().map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
-            InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
-        }),
+        cause: cause
+            .error_len()
+            .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
+                InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
+            }),
     })?;
 
     Ok(Arc::from(value))

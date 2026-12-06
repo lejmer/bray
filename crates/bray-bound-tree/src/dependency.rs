@@ -13,8 +13,14 @@ define_unit_scoped_id!(
     BoundDependencyContractId,
     "Identifies one normalized instantiated dependency contract in a checked semantic unit."
 );
-define_unit_scoped_id!(ScopedCapabilityId, "Identifies one scoped capability value in a checked semantic unit.");
-define_unit_scoped_id!(LifecycleObligationId, "Identifies one lifecycle obligation in a checked semantic unit.");
+define_unit_scoped_id!(
+    ScopedCapabilityId,
+    "Identifies one scoped capability value in a checked semantic unit."
+);
+define_unit_scoped_id!(
+    LifecycleObligationId,
+    "Identifies one lifecycle obligation in a checked semantic unit."
+);
 
 #[cfg(any(test, feature = "test-support"))]
 impl ScopedCapabilityId {
@@ -71,10 +77,12 @@ impl BoundDependencySubject {
     ) -> Option<Self> {
         let declaration = root.static_declaration(values)?;
 
-        Some(match root.static_duration().expect("a static declaration has a storage duration") {
-            bray_symbols::StaticStorageDuration::Product => Self::ProductStatic(declaration),
-            bray_symbols::StaticStorageDuration::ExactThread => Self::ExactThreadStatic(declaration),
-        })
+        Some(
+            match root.static_duration().expect("a static declaration has a storage duration") {
+                bray_symbols::StaticStorageDuration::Product => Self::ProductStatic(declaration),
+                bray_symbols::StaticStorageDuration::ExactThread => Self::ExactThreadStatic(declaration),
+            },
+        )
     }
 
     /// Whether this subject names ordinary storage or a borrow capability.
@@ -438,7 +446,10 @@ fn instantiate_requirements<C>(
 where
     C: DependencyContractInstantiationContext,
 {
-    requirements.iter().map(|requirement| instantiate_requirement(requirement, context)).collect()
+    requirements
+        .iter()
+        .map(|requirement| instantiate_requirement(requirement, context))
+        .collect()
 }
 
 fn instantiate_requirement<C>(
@@ -471,8 +482,9 @@ where
             Ok(requirement)
         }
         DependencyRequirement::Guarded(guarded) => {
-            let guard =
-                context.resolve_guard(guarded.guard()).map_err(DependencyContractInstantiationError::Resolution)?;
+            let guard = context
+                .resolve_guard(guarded.guard())
+                .map_err(DependencyContractInstantiationError::Resolution)?;
 
             if !guard.is_valid_for(context.unit()) {
                 return Err(DependencyContractInstantiationError::ForeignUnit);
@@ -523,7 +535,11 @@ mod tests {
 
         let requirement = BoundDependencyRequirement::direct(subject, BoundDependencyRequirementKind::StorageAlive);
 
-        let contract = BoundDependencyContract::new([requirement.clone(), requirement.clone(), requirement.clone()]);
+        let contract = BoundDependencyContract::new([
+            requirement.clone(),
+            requirement.clone(),
+            requirement.clone(),
+        ]);
 
         assert_eq!(contract.requirements(), &[requirement]);
         assert!(contract.is_valid_for(unit));

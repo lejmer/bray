@@ -36,7 +36,10 @@ impl Backing {
 
         let pointer = crate::report_provider::bray_runtime_cleanup_storage_activation(&lease, &descriptor);
 
-        assert!(!pointer.is_null(), "newly admitted cleanup storage must activate with its exact descriptor");
+        assert!(
+            !pointer.is_null(),
+            "newly admitted cleanup storage must activate with its exact descriptor"
+        );
 
         Ok(Self { lease, address: pointer.expose_provenance() })
     }
@@ -64,7 +67,11 @@ impl Drop for Backing {
 
         let status = crate::report_provider::bray_runtime_cleanup_storage_release(&mut self.lease);
 
-        assert_eq!(status, NativeRuntimeStatus::SUCCESS.code(), "owned cleanup storage must release exactly once");
+        assert_eq!(
+            status,
+            NativeRuntimeStatus::SUCCESS.code(),
+            "owned cleanup storage must release exactly once"
+        );
     }
 }
 
@@ -86,7 +93,10 @@ mod tests {
     #[test]
     fn invalid_layouts_are_rejected_before_acquiring_storage() {
         for (size, alignment) in [(1, 0), (1, 3), (usize::MAX, 1)] {
-            assert!(matches!(Backing::admit(size, alignment), Err(NativeRuntimeStatus::INVALID_ARGUMENT)));
+            assert!(matches!(
+                Backing::admit(size, alignment),
+                Err(NativeRuntimeStatus::INVALID_ARGUMENT)
+            ));
         }
     }
 }

@@ -71,7 +71,11 @@ fn abnormal_bray_calls_leave_language_results_unobserved_and_native_results_defi
             assert_eq!(epilogue.contains("store "), !abi.is_empty(), "{epilogue}");
         }
 
-        assert_eq!(indirect.contains("zeroinitializer, ptr %call.result"), !abi.is_empty(), "{indirect}");
+        assert_eq!(
+            indirect.contains("zeroinitializer, ptr %call.result"),
+            !abi.is_empty(),
+            "{indirect}"
+        );
     }
 }
 
@@ -92,7 +96,9 @@ fn full_optimization_outlines_panic_construction_from_successful_calls() {
     let bodies = ir.split("\ndefine ").skip(1).collect::<Vec<_>>();
 
     assert!(
-        bodies.iter().any(|body| body.lines().next().is_some_and(|header| header.contains(".cold."))),
+        bodies
+            .iter()
+            .any(|body| body.lines().next().is_some_and(|header| header.contains(".cold."))),
         "the uncommon panic path remains in an outlined helper: {ir}"
     );
 
@@ -256,7 +262,10 @@ fn empty_normal_reports_do_not_write_the_callers_outcome() {
         .split("\ndefine ")
         .skip(1)
         .filter(|function| {
-            function.lines().next().is_some_and(|signature| signature.contains("(i1 ") || signature.contains("(i8 "))
+            function
+                .lines()
+                .next()
+                .is_some_and(|signature| signature.contains("(i1 ") || signature.contains("(i8 "))
         })
         .collect::<Vec<_>>();
 
@@ -530,7 +539,10 @@ fn large_repeated_bytes_use_one_bulk_initialization_before_optimization() {
 
         let ir = library_ir(&source, bray_codegen::OptimizationLevel::None);
 
-        let fills = ir.lines().filter(|line| line.contains("call void @llvm.memset")).collect::<Vec<_>>();
+        let fills = ir
+            .lines()
+            .filter(|line| line.contains("call void @llvm.memset"))
+            .collect::<Vec<_>>();
 
         assert!(ir.contains("ret i64 4096"), "{ir}");
         assert_eq!(fills.len(), 1, "{ir}");
@@ -570,7 +582,11 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
 
     let cancellation = CancellationToken::new();
 
-    let target = compilation.selected_target().target().codegen_target().expect("test target must validate");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("test target must validate");
 
     let semantic = compilation.product_semantics().expect("test product must resolve");
 
@@ -620,7 +636,9 @@ fn scalar_and_nullable_branches_prune_native_demand_only_when_enabled() {
                     compilation
                         .codegen_partition_compatibility(
                             instance,
-                            reachability.instance(instance.key()).expect("retained instance must be concrete"),
+                            reachability
+                                .instance(instance.key())
+                                .expect("retained instance must be concrete"),
                             &test_product_identity(),
                             &roots,
                             &cancellation,
@@ -689,7 +707,13 @@ fn numeric_constant_branch_removes_its_native_dependency() {
 #[ignore = "tier:native"]
 fn repeated_scalar_expression_uses_one_dominating_result() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
-        &[concat!("module app;\n", "func main() -> i32\n", "{\n", "    return 6 * 7 + 6 * 7;\n", "}\n",)],
+        &[concat!(
+            "module app;\n",
+            "func main() -> i32\n",
+            "{\n",
+            "    return 6 * 7 + 6 * 7;\n",
+            "}\n",
+        )],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
@@ -707,7 +731,10 @@ fn repeated_scalar_expression_uses_one_dominating_result() {
             .iter()
             .flat_map(|instance| instance.mir().operations())
             .filter(|operation| {
-                matches!(operation.kind(), MirOperationKind::Binary { operator: MirBinaryOperator::Multiply, .. })
+                matches!(
+                    operation.kind(),
+                    MirOperationKind::Binary { operator: MirBinaryOperator::Multiply, .. }
+                )
             })
             .count()
     };
@@ -738,8 +765,11 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
 
     let cancellation = CancellationToken::new();
 
-    let target =
-        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("fixture target must support code generation");
 
     let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
@@ -768,7 +798,10 @@ fn repeated_scalar_expressions_in_one_large_block_share_one_result() {
         .iter()
         .flat_map(|instance| instance.mir().operations())
         .filter(|operation| {
-            matches!(operation.kind(), MirOperationKind::Binary { operator: MirBinaryOperator::Multiply, .. })
+            matches!(
+                operation.kind(),
+                MirOperationKind::Binary { operator: MirBinaryOperator::Multiply, .. }
+            )
         })
         .count();
 
@@ -797,8 +830,11 @@ fn runtime_division_by_zero_remains_in_optimized_mir() {
 
     let cancellation = CancellationToken::new();
 
-    let target =
-        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("fixture target must support code generation");
 
     let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
@@ -806,17 +842,25 @@ fn runtime_division_by_zero_remains_in_optimized_mir() {
         .product_root_instances(semantic.value(), None, &target, &cancellation)
         .expect("fixture product roots must resolve");
 
-    for options in [CodegenOptions::default(), crate::BuildConfiguration::Development.codegen_options()] {
+    for options in [
+        CodegenOptions::default(),
+        crate::BuildConfiguration::Development.codegen_options(),
+    ] {
         let reachability = compilation
             .codegen_reachability(roots.clone(), None, &target, options, false, &cancellation)
             .expect("fixture product must resolve code-generation reachability");
 
-        assert!(reachability.graph().instances().iter().flat_map(|instance| instance.mir().operations()).any(
-            |operation| matches!(
-                operation.kind(),
-                MirOperationKind::Binary { operator: MirBinaryOperator::Divide, .. }
-            )
-        ));
+        assert!(
+            reachability
+                .graph()
+                .instances()
+                .iter()
+                .flat_map(|instance| instance.mir().operations())
+                .any(|operation| matches!(
+                    operation.kind(),
+                    MirOperationKind::Binary { operator: MirBinaryOperator::Divide, .. }
+                ))
+        );
     }
 }
 
@@ -1001,7 +1045,10 @@ fn imported_numeric_generic_constant_prunes_only_its_false_branch() {
     assert_ne!(generic[0].mir(), generic[1].mir());
 
     assert_eq!(
-        generic.iter().map(|instance| instance.dependencies().len()).collect::<BTreeSet<_>>(),
+        generic
+            .iter()
+            .map(|instance| instance.dependencies().len())
+            .collect::<BTreeSet<_>>(),
         BTreeSet::from([0, 1]),
     );
 }
@@ -1021,13 +1068,16 @@ fn assert_boolean_specialization_dependencies(
     assert_eq!(generic[0].key().template(), generic[1].key().template());
     assert_ne!(generic[0].mir(), generic[1].mir());
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let mut seen = BTreeSet::new();
 
     for instance in generic {
-        let realization =
-            reachability.instance(instance.key()).expect("reachable specialization must have a concrete realization");
+        let realization = reachability
+            .instance(instance.key())
+            .expect("reachable specialization must have a concrete realization");
 
         let substitution = values
             .generic_substitution_data(realization.substitution().expect("generic callable must carry a substitution"));

@@ -67,8 +67,12 @@ pub(super) fn structural(
         ("copied_bytes", &observations.copied_bytes),
     ]
     .into_iter()
-    .chain(observations.platform_operations.iter().map(|(name, value)| (name.as_str(), value)))
-    {
+    .chain(
+        observations
+            .platform_operations
+            .iter()
+            .map(|(name, value)| (name.as_str(), value)),
+    ) {
         if let ObservationComparison::Measured { comparison, .. } = observation {
             metrics.insert(format!("observation.{name}"), (comparison.baseline, comparison.candidate));
         }
@@ -78,8 +82,11 @@ pub(super) fn structural(
 }
 
 fn operation_executions(profile: &bray_compilation::CompilationProfileReport) -> BTreeMap<String, u64> {
-    let executions =
-        profile.operations.iter().map(|operation| (operation.id, operation.executions)).collect::<BTreeMap<_, _>>();
+    let executions = profile
+        .operations
+        .iter()
+        .map(|operation| (operation.id, operation.executions))
+        .collect::<BTreeMap<_, _>>();
 
     profile
         .descriptors
@@ -147,10 +154,15 @@ pub(super) fn single_timings(report: &PerformanceReport) -> BTreeMap<(String, St
         ("application_compilation", &report.application_compilation),
         ("library_compilation", &report.library_compilation),
     ] {
-        let bray =
-            compilation.builds.get(&CompilationLanguage::Bray).expect("validated comparison contains Bray compilation");
+        let bray = compilation
+            .builds
+            .get(&CompilationLanguage::Bray)
+            .expect("validated comparison contains Bray compilation");
 
-        metrics.insert((name.to_owned(), "compilation_process.nanoseconds".to_owned()), bray.elapsed_nanoseconds);
+        metrics.insert(
+            (name.to_owned(), "compilation_process.nanoseconds".to_owned()),
+            bray.elapsed_nanoseconds,
+        );
     }
 
     metrics

@@ -92,7 +92,10 @@ impl Drop for OutgoingRecords {
         let records = std::mem::take(&mut self.0);
 
         if records.count != 0 {
-            drop(bray_runtime_abi::NativePanicReport::from_records(records, provider::bray_runtime_report_consumer));
+            drop(bray_runtime_abi::NativePanicReport::from_records(
+                records,
+                provider::bray_runtime_report_consumer,
+            ));
         }
     }
 }

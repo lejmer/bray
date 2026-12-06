@@ -45,6 +45,8 @@ pub fn checked_expression_types_from_entries(
     CheckedExpressionTypes::new(
         unit.unit(),
         unit.key().kind(),
-        entries.into_iter().map(|(expression, result)| ExpressionTypeEntry::new(expression, result)),
+        entries
+            .into_iter()
+            .map(|(expression, result)| ExpressionTypeEntry::new(expression, result)),
     )
 }

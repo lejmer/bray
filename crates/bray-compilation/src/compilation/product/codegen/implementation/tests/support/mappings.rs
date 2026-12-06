@@ -39,7 +39,9 @@ pub(in super::super) fn assert_native_callback_entry(
 
     assert_eq!(compatibility.visibility(), bray_codegen::CodegenDefinitionVisibility::Product);
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("callback plan must retain an executable host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("callback plan must retain an executable host"));
 
     assert!(host.requirements().requires_role(RuntimeAbiRole::ForeignCallbackExecution));
 
@@ -64,7 +66,9 @@ pub(in super::super) fn realize_codegen_mappings(
             compilation
                 .codegen_partition_compatibility(
                     instance,
-                    reachability.instance(instance.key()).expect("retained instance must be concrete"),
+                    reachability
+                        .instance(instance.key())
+                        .expect("retained instance must be concrete"),
                     &test_product_identity(),
                     &roots,
                     cancellation,

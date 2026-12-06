@@ -32,7 +32,10 @@ fn root_from(directory: &Path) -> Result<PathBuf, String> {
     let location: CargoProject = serde_json::from_slice(&output.stdout)
         .map_err(|error| format!("could not decode the Cargo workspace location: {error}"))?;
 
-    let root = location.root.parent().ok_or("Cargo workspace manifest has no parent directory")?;
+    let root = location
+        .root
+        .parent()
+        .ok_or("Cargo workspace manifest has no parent directory")?;
 
     if !root.join("xtask/Cargo.toml").is_file() || !root.join("toolchains/llvm.json").is_file() {
         return Err(format!("{} is not a Bray workspace", root.display()));
@@ -62,8 +65,11 @@ mod tests {
         fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = [\"xtask\"]\n")
             .expect("fixture contents must be written");
 
-        fs::write(root.join("xtask/Cargo.toml"), "[package]\nname = \"xtask\"\nversion = \"0.0.0\"\n")
-            .expect("fixture contents must be written");
+        fs::write(
+            root.join("xtask/Cargo.toml"),
+            "[package]\nname = \"xtask\"\nversion = \"0.0.0\"\n",
+        )
+        .expect("fixture contents must be written");
 
         fs::write(root.join("xtask/src/main.rs"), "fn main() {}\n").expect("fixture contents must be written");
 
@@ -85,7 +91,8 @@ mod tests {
                         .expect("fixture workspace root must be discovered")
                         .canonicalize()
                         .expect("fixture path must have a canonical filesystem location"),
-                    root.canonicalize().expect("fixture path must have a canonical filesystem location")
+                    root.canonicalize()
+                        .expect("fixture path must have a canonical filesystem location")
                 );
             }
         }

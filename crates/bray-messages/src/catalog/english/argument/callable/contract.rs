@@ -213,7 +213,10 @@ fn format_english_generic_constraint_mismatch(mismatch: &DiagnosticGenericConstr
             format!("the trait requires {required} generic constraints but the fulfillment declares {provided}")
         }
         DiagnosticGenericConstraintMismatch::Ordinal(index) => {
-            format!("generic constraint {} appears in a different declaration position", ordinal(*index),)
+            format!(
+                "generic constraint {} appears in a different declaration position",
+                ordinal(*index),
+            )
         }
         DiagnosticGenericConstraintMismatch::Category { index, required, provided } => format!(
             "generic constraint {} is {}, but the trait requires {}",
@@ -225,7 +228,10 @@ fn format_english_generic_constraint_mismatch(mismatch: &DiagnosticGenericConstr
             format!("generic predicate constraint {} depends on different values", ordinal(*index),)
         }
         DiagnosticGenericConstraintMismatch::TraitSatisfaction(index) => {
-            format!("generic trait constraint {} has a different subject or trait application", ordinal(*index),)
+            format!(
+                "generic trait constraint {} has a different subject or trait application",
+                ordinal(*index),
+            )
         }
         DiagnosticGenericConstraintMismatch::TypeEquality(index) => {
             format!("generic type-equality constraint {} compares different types", ordinal(*index),)

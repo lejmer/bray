@@ -108,13 +108,19 @@ where
     pub(in crate::analysis::storage_flow) fn take_cyclic_publications(
         &mut self,
     ) -> BTreeMap<AnalysisBlockId, (StorageFlowCollector<'analysis, C>, BlockPublication)> {
-        std::mem::take(self.cyclic_publications.get_mut().expect("cyclic publication lock is not poisoned"))
+        std::mem::take(
+            self.cyclic_publications
+                .get_mut()
+                .expect("cyclic publication lock is not poisoned"),
+        )
     }
 
     pub(in crate::analysis::storage_flow) fn into_edge_outcomes(self) -> EdgeOutcomes<C::UpstreamError> {
         (
             self.failure_effects.into_inner().expect("failure effect lock is not poisoned"),
-            self.reached_cleanup_edges.into_inner().expect("reached cleanup edge lock is not poisoned"),
+            self.reached_cleanup_edges
+                .into_inner()
+                .expect("reached cleanup edge lock is not poisoned"),
             self.lane_failure.into_inner().expect("lane failure lock is not poisoned"),
         )
     }
@@ -177,15 +183,21 @@ where
 
         if let Some(crate::analysis::model::AnalysisRefinement::PropagationOutcome { expression, outcome }) =
             edge.refinement()
-            && matches!(outcome, AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_))
+            && matches!(
+                outcome,
+                AnalysisPropagationOutcome::Failure | AnalysisPropagationOutcome::RunFailure(_)
+            )
         {
             let mut collector = self.collector(false);
 
             match outcome {
                 AnalysisPropagationOutcome::Failure => collector.propagate_reference_result(&mut incoming, expression),
                 AnalysisPropagationOutcome::RunFailure(bray_symbols::DependencyFailureKind::Panic) => {
-                    collector.report_boundary =
-                        self.graph.block(edge.source()).expect("propagation retains its source").report_boundary();
+                    collector.report_boundary = self
+                        .graph
+                        .block(edge.source())
+                        .expect("propagation retains its source")
+                        .report_boundary();
 
                     collector.propagate_run_report(&mut incoming, expression);
                 }
@@ -223,7 +235,8 @@ where
         }
 
         if let Some((expression, outcome)) = caught {
-            self.collector(false).publish_caught_value(&mut incoming, expression, outcome, report);
+            self.collector(false)
+                .publish_caught_value(&mut incoming, expression, outcome, report);
         }
 
         let ends = self.edge_lifetime_ends.get(&edge.id()).map(Vec::as_slice).unwrap_or_default();
@@ -236,8 +249,11 @@ where
                         return None;
                     };
 
-                    (self.storage.borrow_capability(id).is_some_and(|borrow| borrow.entry_binding().is_none()))
-                        .then_some(id)
+                    (self
+                        .storage
+                        .borrow_capability(id)
+                        .is_some_and(|borrow| borrow.entry_binding().is_none()))
+                    .then_some(id)
                 })
                 .collect::<BTreeSet<_>>();
 
@@ -309,10 +325,14 @@ where
             if let Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(occurrence, kind)) =
                 edge.refinement()
             {
-                let admitted = state.failure_at(occurrence).map_or(state.as_ref(), |entry| entry.state.as_ref());
+                let admitted = state
+                    .failure_at(occurrence)
+                    .map_or(state.as_ref(), |entry| entry.state.as_ref());
 
                 let rows = admitted.execution.as_ref().map_or_else(Vec::new, |execution| {
-                    self.execution.invocation_failure_rows(execution, occurrence, kind).collect::<Vec<_>>()
+                    self.execution
+                        .invocation_failure_rows(execution, occurrence, kind)
+                        .collect::<Vec<_>>()
                 });
 
                 let state = std::sync::Arc::new(state);
@@ -343,15 +363,23 @@ where
             let slots = propagations.into_iter().map(Mutex::new).collect::<Vec<_>>();
 
             let propagate = |index: usize| {
-                slots[index].lock().expect("propagation lock is not poisoned").propagate(self, edge);
+                slots[index]
+                    .lock()
+                    .expect("propagation lock is not poisoned")
+                    .propagate(self, edge);
             };
 
             if let Err(error) = self.request.context().for_each_index(slots.len(), &propagate) {
-                self.lane_failure.lock().expect("lane failure lock is not poisoned").get_or_insert(error);
+                self.lane_failure
+                    .lock()
+                    .expect("lane failure lock is not poisoned")
+                    .get_or_insert(error);
             }
 
-            propagations =
-                slots.into_iter().map(|slot| slot.into_inner().expect("propagation lock is not poisoned")).collect();
+            propagations = slots
+                .into_iter()
+                .map(|slot| slot.into_inner().expect("propagation lock is not poisoned"))
+                .collect();
 
             // A failed lane schedule leaves unstarted propagations for this thread.
             for propagation in &mut propagations {
@@ -392,7 +420,10 @@ where
                     }
             )
         ) {
-            let mut edges = self.reached_cleanup_edges.lock().expect("reached cleanup edge lock is not poisoned");
+            let mut edges = self
+                .reached_cleanup_edges
+                .lock()
+                .expect("reached cleanup edge lock is not poisoned");
 
             if reached_edge {
                 edges.insert(edge.id());
@@ -401,7 +432,10 @@ where
             }
         }
 
-        if matches!(edge.refinement(), Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..))) {
+        if matches!(
+            edge.refinement(),
+            Some(crate::analysis::model::AnalysisRefinement::InvocationFailure(..))
+        ) {
             // A changed loop contribution supersedes the effects of its earlier approximation.
             let mut records = self.failure_effects.lock().expect("failure effect lock is not poisoned");
 
@@ -476,7 +510,10 @@ where
 
     fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
         let mut changed = false;
-        let join = block.map_or(ExecutionJoin::Boundary, |block| ExecutionJoin::incoming_block(self.graph, block));
+
+        let join = block.map_or(ExecutionJoin::Boundary, |block| {
+            ExecutionJoin::incoming_block(self.graph, block)
+        });
 
         for (path, state) in boundary.iter() {
             changed |= target.merge(join, path.cloned(), Cow::Borrowed(state));
@@ -487,7 +524,10 @@ where
 
     fn transfer(&self, block: &AnalysisBlock, source: &Self::State) -> Self::State {
         if source.states().next().is_none() {
-            self.cyclic_publications.lock().expect("cyclic publication lock is not poisoned").remove(&block.id());
+            self.cyclic_publications
+                .lock()
+                .expect("cyclic publication lock is not poisoned")
+                .remove(&block.id());
 
             return Self::State::default();
         }
@@ -511,7 +551,9 @@ where
     fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
         self.reachability.is_edge_reachable(edge.id())
             && !self.terminal_outputs.contains(&source.id())
-            && self.graph.is_last_successor(source, edge, |successor| self.reachability.is_edge_reachable(successor))
+            && self
+                .graph
+                .is_last_successor(source, edge, |successor| self.reachability.is_edge_reachable(successor))
     }
 
     fn propagate_settled_output(
@@ -522,7 +564,11 @@ where
     ) -> bool {
         let source = source.take().expect("settled predecessor has an output");
 
-        self.propagate_states(source.into_states().map(|(path, state)| (path, Cow::Owned(state))), edge, target)
+        self.propagate_states(
+            source.into_states().map(|(path, state)| (path, Cow::Owned(state))),
+            edge,
+            target,
+        )
     }
 
     fn convergence_bound(&self, graph: &ControlFlowGraph) -> usize {
@@ -536,6 +582,10 @@ where
             .saturating_add(self.refinements.len())
             .saturating_add(2);
 
-        graph.blocks().len().saturating_mul(domain_size).saturating_add(self.execution.convergence_bound(graph))
+        graph
+            .blocks()
+            .len()
+            .saturating_mul(domain_size)
+            .saturating_add(self.execution.convergence_bound(graph))
     }
 }

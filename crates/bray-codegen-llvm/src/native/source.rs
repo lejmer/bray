@@ -16,7 +16,9 @@ fn source_anchor_value(context: &Context, source: bray_runtime_abi::NativeSource
     let namespace = source.namespace();
 
     let [word0, word1, word2, word3] = [0, 8, 16, 24].map(|offset| {
-        let bytes = namespace[offset..offset + 8].try_into().expect("source namespace has four words");
+        let bytes = namespace[offset..offset + 8]
+            .try_into()
+            .expect("source namespace has four words");
 
         context.i64_type().const_int(u64::from_le_bytes(bytes), false).into()
     });

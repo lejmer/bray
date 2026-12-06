@@ -39,9 +39,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .expect("catch retains its checked Result representation");
 
         let (variant, field, value) = match outcome {
-            AnalysisCaughtResult::Panicked => {
-                (representation.error_variant(), representation.error_field(), ExecutionCondition::unknown())
-            }
+            AnalysisCaughtResult::Panicked => (
+                representation.error_variant(),
+                representation.error_field(),
+                ExecutionCondition::unknown(),
+            ),
             AnalysisCaughtResult::Completed(operand) => (
                 representation.success_variant(),
                 representation.success_field(),
@@ -79,7 +81,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         value: ExecutionCondition,
         result: ExecutionCondition,
     ) -> impl Iterator<
-        Item = (bray_bound_tree::StorageDeferredProducer, Arc<crate::ExecutionDeferredValue>, ExecutionCondition),
+        Item = (
+            bray_bound_tree::StorageDeferredProducer,
+            Arc<crate::ExecutionDeferredValue>,
+            ExecutionCondition,
+        ),
     > + 's {
         let mut next = Some((value, result));
         let mut payload = None;
@@ -121,7 +127,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         &self,
         state: &ExecutionState,
         value: ExecutionCondition,
-    ) -> Option<(bray_bound_tree::StorageDeferredProducer, usize, Arc<crate::ExecutionDeferredValue>)> {
+    ) -> Option<(
+        bray_bound_tree::StorageDeferredProducer,
+        usize,
+        Arc<crate::ExecutionDeferredValue>,
+    )> {
         self.deferred_execution(state.ordinary_proof(), value, ExecutionCondition::unknown())
             .enumerate()
             .last()
@@ -209,7 +219,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &'s ExecutionState,
         expression: BoundExpressionId,
     ) -> impl Iterator<
-        Item = (bray_bound_tree::StorageDeferredProducer, Arc<crate::ExecutionDeferredValue>, ExecutionCondition),
+        Item = (
+            bray_bound_tree::StorageDeferredProducer,
+            Arc<crate::ExecutionDeferredValue>,
+            ExecutionCondition,
+        ),
     > + 's {
         self.deferred_execution(
             state.ordinary_proof(),
@@ -255,10 +269,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             if let Some(kind) = DependencyFailureKind::ALL.into_iter().find(|kind| {
                 proof.decide(&root.clone().matches_variant(self.task_result_variant(Some(*kind)))) == Some(true)
             }) {
-                let body = steps.peek().filter(|(_, (source, _, _))| !self.is_task_observation(source.clone()));
+                let body = steps
+                    .peek()
+                    .filter(|(_, (source, _, _))| !self.is_task_observation(source.clone()));
+
                 let evidence = body.map(|(_, (source, frame, _))| frame.producers[source].entry.as_ref());
 
-                let row = task_failure_rows(evidence, kind, &proof, 1).next().flatten().map(|row| row.index);
+                let row = task_failure_rows(evidence, kind, &proof, 1)
+                    .next()
+                    .flatten()
+                    .map(|row| row.index);
 
                 return Some(TaskSelection {
                     outcome: StorageTaskOutcome::Abnormal { depth, kind, row },
@@ -290,7 +310,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 break;
             };
 
-            let panic = result.clone().matches_variant(self.task_result_variant(Some(DependencyFailureKind::Panic)));
+            let panic = result
+                .clone()
+                .matches_variant(self.task_result_variant(Some(DependencyFailureKind::Panic)));
 
             if proof.can_assume(&panic, true)
                 && let Some(report) = self.captured_frame_reports(
@@ -393,14 +415,18 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     assumptions
                 })
                 .filter(|assumptions| {
-                    self.task_observation_body(&source, &frame.producers[&source]).is_none_or(|body| {
-                        let payload = root.clone().project(self.task_completed_payload());
+                    self.task_observation_body(&source, &frame.producers[&source])
+                        .is_none_or(|body| {
+                            let payload = root.clone().project(self.task_completed_payload());
 
-                        self.deferred_normal_completion(assumptions, body, &payload)
-                    })
+                            self.deferred_normal_completion(assumptions, body, &payload)
+                        })
                 });
 
-            let body = steps.peek().filter(|(_, (source, _, _))| !self.is_task_observation(source.clone()));
+            let body = steps
+                .peek()
+                .filter(|(_, (source, _, _))| !self.is_task_observation(source.clone()));
+
             let evidence = body.map(|(_, (source, frame, _))| frame.producers[source].entry.as_ref());
 
             let failures = DependencyFailureKind::ALL.map(|kind| {

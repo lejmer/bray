@@ -359,8 +359,10 @@ mod tests {
     fn labels_carry_span_style_kind_and_typed_args() {
         let span = SourceSpan::new(SourceId::new(2), TextRange::new(TextSize::new(8), TextSize::new(9)));
 
-        let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span)
-            .with_arg(DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('\u{7f}')));
+        let label = DiagnosticLabel::primary(DiagnosticLabelKind::InvalidCharacter, span).with_arg(DiagnosticArg::new(
+            DiagnosticArgName::Character,
+            DiagnosticArgValue::Character('\u{7f}'),
+        ));
 
         assert_eq!(label.kind(), DiagnosticLabelKind::InvalidCharacter);
         assert_eq!(label.kind().as_str(), "invalid_character");
@@ -370,7 +372,10 @@ mod tests {
 
         assert_eq!(
             label.args(),
-            &[DiagnosticArg::new(DiagnosticArgName::Character, DiagnosticArgValue::Character('\u{7f}'))]
+            &[DiagnosticArg::new(
+                DiagnosticArgName::Character,
+                DiagnosticArgValue::Character('\u{7f}')
+            )]
         );
     }
 }

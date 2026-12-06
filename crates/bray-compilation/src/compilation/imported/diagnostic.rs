@@ -20,9 +20,12 @@ pub(in crate::compilation) fn native_artifact_diagnostics(
     error: bray_package_interface::PackageNativeArtifactError,
     input: &DependencyInterfaceInput,
 ) -> DiagnosticBag {
-    let diagnostic =
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceValidationFailed, SeverityKind::Error)
-            .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure()));
+    let diagnostic = Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::InterfaceValidationFailed,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::interface_validation_failure(error.into_diagnostic_failure()));
 
     DiagnosticBag::single(with_dependency_context_path(
         diagnostic,
@@ -57,7 +60,9 @@ pub(super) fn dependency_artifact_diagnostics(
     path: &std::path::Path,
 ) -> DiagnosticBag {
     DiagnosticBag::single(with_dependency_context_path(
-        error.into_diagnostic(DiagnosticId::new(0)).with_arg(DiagnosticArg::file_path(path)),
+        error
+            .into_diagnostic(DiagnosticId::new(0))
+            .with_arg(DiagnosticArg::file_path(path)),
         input,
         path,
     ))
@@ -304,8 +309,12 @@ fn interface_dependency_context_note(
     artifact_path: &std::path::Path,
 ) -> DiagnosticNote {
     DiagnosticNote::new(DiagnosticNoteKind::InterfaceDependencyContext)
-        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(package)))
-        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(product)))
+        .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+            package,
+        )))
+        .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
+            product,
+        )))
         .with_arg(DiagnosticArg::artifact_path(artifact_path))
 }
 
@@ -415,9 +424,15 @@ mod tests {
 
         let diagnostic = bray_testing::single_diagnostic(&abi_bag);
 
-        assert_eq!(diagnostic.args()[1], DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1)));
+        assert_eq!(
+            diagnostic.args()[1],
+            DiagnosticArg::expected_runtime_abi(DiagnosticRuntimeAbiVersion::new(2, 1))
+        );
 
-        assert_eq!(diagnostic.args()[2], DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4)));
+        assert_eq!(
+            diagnostic.args()[2],
+            DiagnosticArg::actual_runtime_abi(DiagnosticRuntimeAbiVersion::new(1, 4))
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(&abi_bag, DiagnosticKind::StandardLibraryRuntimeAbiMismatch);
 
@@ -469,8 +484,10 @@ mod tests {
             DiagnosticKind::InterfaceUnsupportedLanguageRevision,
         );
 
-        let encoding =
-            validation_diagnostics(InterfaceValidationError::UnsupportedByteOrder { expected: 1, actual: 2 }, &input);
+        let encoding = validation_diagnostics(
+            InterfaceValidationError::UnsupportedByteOrder { expected: 1, actual: 2 },
+            &input,
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(&encoding, DiagnosticKind::InterfaceUnsupportedEncoding);
 

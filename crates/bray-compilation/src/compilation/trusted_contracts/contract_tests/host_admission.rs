@@ -9,7 +9,11 @@ fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_on
         ("let owner = produce(1); return observe(&owner);", true, false),
         ("let owner = produce(2); return observe(&owner);", false, false),
         ("let owner: Owner = { value = 1 }; return observe(&owner);", false, true),
-        ("let mut owner = produce(1); change(&mut owner); return observe(&owner);", false, true),
+        (
+            "let mut owner = produce(1); change(&mut owner); return observe(&owner);",
+            false,
+            true,
+        ),
     ] {
         let source = format!(
             r#"
@@ -51,7 +55,9 @@ fn execution_domains_use_live_witnesses_without_accepting_fabricated_or_stale_on
         let key = source_function_body_key(&compilation, "production_probe");
         let source_id = key.source().syntax().source_id();
 
-        let checked = compilation.execution_properties(key).expect("live execution domain evidence must be checked");
+        let checked = compilation
+            .execution_properties(key)
+            .expect("live execution domain evidence must be checked");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{body}: {checked:#?}");
 
@@ -159,9 +165,13 @@ fn closing_epoch_authority_cannot_be_copied_from_internal_fields() {
 #[test]
 #[ignore = "tier:proof"]
 fn driver_view_keeps_its_source_acquisition_with_the_complete_owner() {
-    for (body, valid) in
-        [("return owner;", true), ("return { acquisition = owner.acquisition, pointer = pointer, status = 0 };", false)]
-    {
+    for (body, valid) in [
+        ("return owner;", true),
+        (
+            "return { acquisition = owner.acquisition, pointer = pointer, status = 0 };",
+            false,
+        ),
+    ] {
         let caller = format!(
             r#"
             trusted internal module bray.runtime.bootstrap;
@@ -199,9 +209,17 @@ fn production_storage_lease_requires_admission_evidence() {
         (true, "let status = retire(pointer);", true),
         (false, "let status = retire(pointer);", false),
         (false, "let address = activate(pointer, description);", false),
-        (false, "trusted claim(description, pointer); let status = retire(pointer);", false),
+        (
+            false,
+            "trusted claim(description, pointer); let status = retire(pointer);",
+            false,
+        ),
         (true, "lease = empty_lease(); let status = retire(pointer);", false),
-        (true, "let address = activate(pointer, description); std.memory.write<u8>(address, 1);", false),
+        (
+            true,
+            "let address = activate(pointer, description); std.memory.write<u8>(address, 1);",
+            false,
+        ),
     ] {
         let caller = format!(
             r#"

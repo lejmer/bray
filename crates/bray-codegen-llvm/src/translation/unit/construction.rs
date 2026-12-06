@@ -156,7 +156,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .map(|ordinal| {
                 let ordinal = crate::conversion::resource_limit(ordinal, "construction_field_ordinal")?;
 
-                Ok(values.get(&ordinal).copied().expect("construction inputs must cover every ordinal"))
+                Ok(values
+                    .get(&ordinal)
+                    .copied()
+                    .expect("construction inputs must cover every ordinal"))
             })
             .collect()
     }

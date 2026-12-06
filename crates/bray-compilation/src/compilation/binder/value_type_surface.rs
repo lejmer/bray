@@ -68,7 +68,9 @@ impl DeclaredValueTypeBinding<'_> {
             )
         })?;
 
-        let result = self.context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
+        let result = self
+            .context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))?;
 
         let signature = result.value();
 
@@ -123,8 +125,11 @@ impl DeclaredValueTypeBinding<'_> {
             return Ok(owned_template(result));
         };
 
-        if let Some(implementation) =
-            self.context.symbols().containing_symbol(owner).and_then(bray_symbols::ImplementationSymbolId::try_from_any)
+        if let Some(implementation) = self
+            .context
+            .symbols()
+            .containing_symbol(owner)
+            .and_then(bray_symbols::ImplementationSymbolId::try_from_any)
         {
             let subject = self.implementation_subject_type(implementation)?;
 
@@ -144,8 +149,11 @@ impl DeclaredValueTypeBinding<'_> {
             }
         }
 
-        if let Some(definition) =
-            self.context.symbols().containing_symbol(owner).and_then(NamedTypeSymbolId::try_from_any)
+        if let Some(definition) = self
+            .context
+            .symbols()
+            .containing_symbol(owner)
+            .and_then(NamedTypeSymbolId::try_from_any)
         {
             let self_ty = contextual_self_type(self.context, bray_symbols::SelfTypeContext::NamedType(definition))
                 .map_err(super::symbol::binder_error)?;
@@ -257,8 +265,9 @@ impl DeclaredValueTypeBinding<'_> {
         &mut self,
         implementation: bray_symbols::ImplementationSymbolId,
     ) -> BindingQueryResult<TypeExpressionTemplate> {
-        let subject =
-            self.context.resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))?;
+        let subject = self
+            .context
+            .resolve_symbol_query(SymbolQueryRequest::<ImplementationSubjectQuery>::new(implementation))?;
 
         self.diagnostics = self.diagnostics.merged(subject.diagnostics());
 
@@ -369,8 +378,9 @@ impl DeclaredValueTypeBinding<'_> {
             )
         })?;
 
-        let result =
-            self.context.resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))?;
+        let result = self
+            .context
+            .resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(predicate))?;
 
         for parameter in result.value().parameters() {
             self.add_evidence(surface_value(parameter.parameter().into()), owned_template(parameter.ty()));
@@ -382,7 +392,12 @@ impl DeclaredValueTypeBinding<'_> {
     fn bind_contract_surface(&mut self) -> BindingQueryResult<()> {
         self.bind_callable_surface(self.owner, false)?;
 
-        let result = self.unit.local_symbols().scopes().iter().find_map(bray_symbols::LocalScope::postcondition_result);
+        let result = self
+            .unit
+            .local_symbols()
+            .scopes()
+            .iter()
+            .find_map(bray_symbols::LocalScope::postcondition_result);
 
         if let Some(result) = result {
             let signature = self.callable_signature(self.owner)?;
@@ -408,7 +423,10 @@ impl DeclaredValueTypeBinding<'_> {
             .target_property_type(TargetPropertyKind::ScalarBool)
             .map_err(super::symbol::binder_error)?;
 
-        self.add_evidence(DeclaredValueTypeTerm::Expression(expression), TypeExpressionTemplate::Resolved(boolean));
+        self.add_evidence(
+            DeclaredValueTypeTerm::Expression(expression),
+            TypeExpressionTemplate::Resolved(boolean),
+        );
 
         Ok(())
     }
@@ -427,7 +445,8 @@ impl DeclaredValueTypeBinding<'_> {
             )
         })?;
 
-        self.context.resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+        self.context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
     }
 
     fn declared_surface_value_type(&mut self, declaration: AnySymbolId) -> BindingQueryResult<TypeExpressionTemplate> {
@@ -480,7 +499,9 @@ impl DeclaredValueTypeBinding<'_> {
                 .map(|result| owned_template(result.value())),
             AnySymbolId::TraitConstantFulfillment(fulfillment) => self
                 .context
-                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(fulfillment))
+                .resolve_symbol_query(SymbolQueryRequest::<TraitConstantFulfillmentDeclaredTypeQuery>::new(
+                    fulfillment,
+                ))
                 .map(|result| owned_template(result.value())),
             _ => Err(binding_contract(
                 SemanticQueryContext::Symbol(owner),
@@ -521,7 +542,10 @@ impl DeclaredValueTypeBinding<'_> {
                 .imported_native_boundary_with_cancellation(declaration.into(), self.context.cancellation())
                 .map_err(super::symbol::binder_error)?
                 .is_some_and(|boundary| {
-                    matches!(boundary.kind(), bray_package_interface::InterfaceNativeBoundaryKind::Static { .. })
+                    matches!(
+                        boundary.kind(),
+                        bray_package_interface::InterfaceNativeBoundaryKind::Static { .. }
+                    )
                 }),
         };
 

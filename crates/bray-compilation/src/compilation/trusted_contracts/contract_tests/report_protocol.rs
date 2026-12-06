@@ -46,10 +46,17 @@ fn retained_incident_values_require_the_exact_ownership_witness() {
     let missing = Some(DiagnosticKind::CheckingTrustedObligationNotProven);
 
     assert_production_probes(
-        &[("probe_retained_incident", None), ("probe_forged_incident", missing), ("probe_repacked_incident", missing)],
+        &[
+            ("probe_retained_incident", None),
+            ("probe_forged_incident", missing),
+            ("probe_repacked_incident", missing),
+        ],
         &[
             ("probe_forged_incident", "bray.runtime.bootstrap.consume_values(forged_value,"),
-            ("probe_repacked_incident", "bray.runtime.bootstrap.consume_values(repacked_value,"),
+            (
+                "probe_repacked_incident",
+                "bray.runtime.bootstrap.consume_values(repacked_value,",
+            ),
         ],
         super::fixtures::check_probe_storage,
     );
@@ -61,9 +68,15 @@ fn incident_outcome_destinations_require_distinct_exclusive_borrows() {
     assert_production_probes(
         &[
             ("probe_distinct_incident_destinations", None),
-            ("probe_aliased_incident_destinations", Some(DiagnosticKind::CheckingConflictingBorrow)),
+            (
+                "probe_aliased_incident_destinations",
+                Some(DiagnosticKind::CheckingConflictingBorrow),
+            ),
         ],
-        &[("probe_aliased_incident_destinations", "bray.runtime.bootstrap.report.incident.destinations")],
+        &[(
+            "probe_aliased_incident_destinations",
+            "bray.runtime.bootstrap.report.incident.destinations",
+        )],
         super::fixtures::check_probe_storage,
     );
 }
@@ -147,13 +160,20 @@ fn production_observer_keeps_authority_through_conditional_protocol_changes() {
             .execution_properties(source_function_body_key(&compilation, "continue_observation"))
             .expect("observer callback certifies its transitive postconditions");
 
-        assert!(!certification.diagnostics().has_errors(), "{target:?}: {:?}", certification.diagnostics());
+        assert!(
+            !certification.diagnostics().has_errors(),
+            "{target:?}: {:?}",
+            certification.diagnostics()
+        );
     };
 
     // Each target's check is one long serial chain, so the targets run side by side.
     std::thread::scope(|scope| {
-        let targets = [bray_target::NativeTarget::X86_64LinuxGnu, bray_target::NativeTarget::X86_64WindowsMsvc]
-            .map(|target| scope.spawn(move || check(target)));
+        let targets = [
+            bray_target::NativeTarget::X86_64LinuxGnu,
+            bray_target::NativeTarget::X86_64WindowsMsvc,
+        ]
+        .map(|target| scope.spawn(move || check(target)));
 
         for target in targets {
             target.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic));

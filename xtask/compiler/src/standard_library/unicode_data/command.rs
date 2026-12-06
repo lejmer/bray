@@ -42,7 +42,10 @@ pub(in crate::standard_library) fn verify_source(source: &Path) -> Result<(), St
     let path = source.join("std/src/runtime/character/unicode_tables.bray");
 
     // Minimal source-only bundles may omit character classification entirely.
-    if !path.try_exists().map_err(|error| workspace::io_error("inspect", &path, error))? {
+    if !path
+        .try_exists()
+        .map_err(|error| workspace::io_error("inspect", &path, error))?
+    {
         return Ok(());
     }
 
@@ -61,7 +64,10 @@ fn generate(check: bool) -> Result<(), String> {
     let table = tables.render(VERSION, GENERATOR_REVISION);
     let metadata = render_metadata(&inputs, &tables, &table)?;
 
-    let outputs = [(root.join(TABLE_OUTPUT), table.into_bytes()), (root.join(METADATA_OUTPUT), metadata)];
+    let outputs = [
+        (root.join(TABLE_OUTPUT), table.into_bytes()),
+        (root.join(METADATA_OUTPUT), metadata),
+    ];
 
     if check {
         check_outputs(&outputs)
@@ -92,9 +98,18 @@ pub(super) struct Input {
 
 pub(super) fn load_inputs(root: &Path) -> Result<[Input; 3], String> {
     [
-        ("DerivedCoreProperties.txt", "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08"),
-        ("PropList.txt", "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd"),
-        ("DerivedNumericType.txt", "7c83684d3336b698381745b78a971c3e1242cb3fcac58604469086c19b6edcee"),
+        (
+            "DerivedCoreProperties.txt",
+            "24c7fed1195c482faaefd5c1e7eb821c5ee1fb6de07ecdbaa64b56a99da22c08",
+        ),
+        (
+            "PropList.txt",
+            "130dcddcaadaf071008bdfce1e7743e04fdfbc910886f017d9f9ac931d8c64dd",
+        ),
+        (
+            "DerivedNumericType.txt",
+            "7c83684d3336b698381745b78a971c3e1242cb3fcac58604469086c19b6edcee",
+        ),
     ]
     .map(|(name, digest)| load_input(root, name, digest))
     .into_iter()
@@ -200,7 +215,10 @@ fn render_metadata(inputs: &[Input], tables: &Tables, source: &str) -> Result<Ve
             .into_iter()
             .zip(tables.sizes())
             .collect(),
-        inputs: inputs.iter().map(|input| MetadataInput { name: input.name, sha256: &input.digest }).collect(),
+        inputs: inputs
+            .iter()
+            .map(|input| MetadataInput { name: input.name, sha256: &input.digest })
+            .collect(),
     };
 
     let mut output = serde_json::to_vec_pretty(&metadata).map_err(|error| error.to_string())?;
@@ -243,7 +261,10 @@ fn synchronize_outputs(outputs: &[(PathBuf, Vec<u8>)]) -> Result<(), String> {
 fn generator_digest() -> String {
     let mut digest = Sha256::new();
 
-    for source in [include_bytes!("command.rs").as_slice(), include_bytes!("tables.rs").as_slice()] {
+    for source in [
+        include_bytes!("command.rs").as_slice(),
+        include_bytes!("tables.rs").as_slice(),
+    ] {
         digest.update(normalize_line_endings(source));
     }
 

@@ -114,8 +114,11 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
 
     llvm(builder.build_store(destination, initial))?;
 
-    let arguments: [BasicMetadataValueEnum<'context>; 3] =
-        [callback.as_global_value().as_pointer_value().into(), state_handle.into(), destination.into()];
+    let arguments: [BasicMetadataValueEnum<'context>; 3] = [
+        callback.as_global_value().as_pointer_value().into(),
+        state_handle.into(),
+        destination.into(),
+    ];
 
     let terminal_status = crate::native::invoke_function(
         context,
@@ -143,16 +146,15 @@ pub(in crate::translation::unit) fn translate<'context, 'request>(
     )? {
         let status = super::super::support::extract_value(&builder, observation, 0)?.into_int_value();
 
-        let failure = llvm(
-            builder.build_int_compare(
-                inkwell::IntPredicate::EQ,
-                status,
-                status
-                    .get_type()
-                    .const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()), false),
-                "callback.product.failure",
+        let failure = llvm(builder.build_int_compare(
+            inkwell::IntPredicate::EQ,
+            status,
+            status.get_type().const_int(
+                u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()),
+                false,
             ),
-        )?;
+            "callback.product.failure",
+        ))?;
 
         let failure = llvm(builder.build_int_z_extend(failure, context.i32_type(), "callback.product.status"))?;
 

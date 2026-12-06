@@ -50,7 +50,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let equalities = state.proofs.equalities(&state.assumptions, None);
 
         let normalize = |condition: &ExecutionCondition| {
-            condition.with_equalities(&equalities).pointer_observations(&self.pointer_predicates)
+            condition
+                .with_equalities(&equalities)
+                .pointer_observations(&self.pointer_predicates)
         };
 
         let pointer = normalize(&pointer).descriptor_identity().clone();
@@ -202,7 +204,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             };
 
             if kind.is_immutable_inline() {
-                for value in state.owned_values(&snapshot).filter(|value| *value != ExecutionCondition::unknown()) {
+                for value in state
+                    .owned_values(&snapshot)
+                    .filter(|value| *value != ExecutionCondition::unknown())
+                {
                     // Existing loans can still observe the unchanged value.
                     observations.insert(value.clone());
 
@@ -234,7 +239,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         mutation: bray_bound_tree::StorageMutation,
         snapshots: &BTreeMap<
-            (bray_bound_tree::StorageSnapshotRoot, std::sync::Arc<[bray_bound_tree::StorageProjection]>),
+            (
+                bray_bound_tree::StorageSnapshotRoot,
+                std::sync::Arc<[bray_bound_tree::StorageProjection]>,
+            ),
             bray_bound_tree::StorageObservationKind,
         >,
         observations: &mut crate::execution_guarantees::ObservationSet,
@@ -254,12 +262,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 bray_bound_tree::StorageSnapshotRoot::Produced(destination) => {
                     entry.and_then(|entry| entry.outputs.common_value(destination)).cloned()
                 }
-                bray_bound_tree::StorageSnapshotRoot::PendingResult => {
-                    state.pending_results.get(&expression).or_else(|| state.expressions.get(&expression)).cloned()
-                }
-                bray_bound_tree::StorageSnapshotRoot::Argument(ordinal) => {
-                    entry.and_then(|entry| entry.arguments.get(&crate::ValueName::argument(*ordinal))).cloned()
-                }
+                bray_bound_tree::StorageSnapshotRoot::PendingResult => state
+                    .pending_results
+                    .get(&expression)
+                    .or_else(|| state.expressions.get(&expression))
+                    .cloned(),
+                bray_bound_tree::StorageSnapshotRoot::Argument(ordinal) => entry
+                    .and_then(|entry| entry.arguments.get(&crate::ValueName::argument(*ordinal)))
+                    .cloned(),
                 bray_bound_tree::StorageSnapshotRoot::Extracted { producer, term } => {
                     state.admitted_extraction(site, producer.as_ref(), *term).cloned()
                 }
@@ -408,10 +418,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // Authority follows the actual surviving value tree. A descriptor keeps
         // its own identity, but cannot retain overwritten children by prefix.
         // Evaluated snapshots are not a second source of live ownership.
-        let owners = state.current.live_values().collect::<crate::execution_guarantees::RetainedSnapshots>();
+        let owners = state
+            .current
+            .live_values()
+            .collect::<crate::execution_guarantees::RetainedSnapshots>();
 
         state.invalidate_cleanup(&snapshots, &owners, mutation.invocation(), |predicate| {
-            self.pointer_predicates.get(&predicate).copied().filter(|_| self.content_predicates.contains(&predicate))
+            self.pointer_predicates
+                .get(&predicate)
+                .copied()
+                .filter(|_| self.content_predicates.contains(&predicate))
         });
     }
 
@@ -456,10 +472,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             mutation,
             bray_bound_tree::StorageMutation::Operation(_) | bray_bound_tree::StorageMutation::TaskObservation { .. }
         ) && let Some(site) = mutation.invocation()
-            && state.admitted_call(site).is_some_and(|entry| entry.storage_unchanged != unchanged)
+            && state
+                .admitted_call(site)
+                .is_some_and(|entry| entry.storage_unchanged != unchanged)
         {
-            state.admitted_call_mut(site).expect("the reached transition retains its call entry").storage_unchanged =
-                unchanged;
+            state
+                .admitted_call_mut(site)
+                .expect("the reached transition retains its call entry")
+                .storage_unchanged = unchanged;
         }
 
         if unchanged {
@@ -669,9 +689,15 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         referents: &'path BTreeSet<StoragePath>,
         descriptor_paths: &BTreeMap<crate::ExecutionPlace, std::sync::Arc<[StorageProjection]>>,
         transfers: bool,
-    ) -> (BTreeMap<crate::ExecutionPlace, &'path [StorageProjection]>, Vec<ExecutionCondition>) {
+    ) -> (
+        BTreeMap<crate::ExecutionPlace, &'path [StorageProjection]>,
+        Vec<ExecutionCondition>,
+    ) {
         let static_referents = referents.iter().filter(|path| {
-            matches!(self.storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Static(_)))
+            matches!(
+                self.storage.identity(path.root),
+                Some(bray_bound_tree::StorageIdentity::Static(_))
+            )
         });
 
         let logical_paths = accesses.values().flatten().chain(static_referents).collect::<BTreeSet<_>>();
@@ -713,9 +739,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> crate::execution_guarantees::RetainedSnapshots {
         // A move retires its source even when none of the old observations survive.
         let frame = match mutation {
-            bray_bound_tree::StorageMutation::Operation(site) => {
-                self.direct_await_body(state, site).map(|(_, _, producer)| producer.entry.as_ref())
-            }
+            bray_bound_tree::StorageMutation::Operation(site) => self
+                .direct_await_body(state, site)
+                .map(|(_, _, producer)| producer.entry.as_ref()),
             _ => None,
         };
 
@@ -733,7 +759,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
     fn frame_changed_observations(
         state: &mut ExecutionState,
-        (mutation, moved): (bray_bound_tree::StorageMutation, &crate::execution_guarantees::RetainedSnapshots),
+        (mutation, moved): (
+            bray_bound_tree::StorageMutation,
+            &crate::execution_guarantees::RetainedSnapshots,
+        ),
         transfers: bool,
         changed_places: BTreeMap<crate::ExecutionPlace, &[StorageProjection]>,
         mut masks: BTreeMap<crate::ExecutionPlace, super::preservation::ValuePreservation>,
@@ -780,9 +809,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             *covered_path = Some(path);
         }
 
-        state.current.install_rewritten_values(updates.into_iter().filter_map(|(place, (source, value, ..))| {
-            (!std::ptr::eq(source.kind(), value.kind())).then_some((place, value))
-        }));
+        state
+            .current
+            .install_rewritten_values(updates.into_iter().filter_map(|(place, (source, value, ..))| {
+                (!std::ptr::eq(source.kind(), value.kind())).then_some((place, value))
+            }));
     }
 
     fn repeats_mutation(&self, mutation: bray_bound_tree::StorageMutation) -> bool {
@@ -841,8 +872,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             {
                 // Refresh the retained result in its current publication phase.
                 // A dead temporary is not recreated from its source identity.
-                let Some(previous) =
-                    state.expressions.get_mut(&expression).or_else(|| state.pending_results.get_mut(&expression))
+                let Some(previous) = state
+                    .expressions
+                    .get_mut(&expression)
+                    .or_else(|| state.pending_results.get_mut(&expression))
                 else {
                     continue;
                 };
@@ -1000,12 +1033,18 @@ mod tests {
         let mutation = StorageMutation::Operation(expressions[1].into());
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
 
-        for absent in [ValueAvailability::Absent, ValueAvailability::Guarded(guard.clone())] {
+        for absent in [
+            ValueAvailability::Absent,
+            ValueAvailability::Guarded(guard.clone()),
+        ] {
             let mut state = ExecutionState::default();
 
             guard.clone().assume(false, &mut state.assumptions);
             state.assign(place(0), current.clone());
-            state.current.write(place(1), CurrentValue { value: owner.clone(), availability: absent });
+
+            state
+                .current
+                .write(place(1), CurrentValue { value: owner.clone(), availability: absent });
 
             state.current.write(
                 place(2),
@@ -1050,7 +1089,12 @@ mod tests {
             let actual = layout.guaranteed_transfers().into_iter().collect::<Vec<_>>();
 
             assert_eq!(actual.len(), 1);
-            assert_eq!(actual[0].input(), right, "the terminal source cannot replace the live return's input");
+
+            assert_eq!(
+                actual[0].input(),
+                right,
+                "the terminal source cannot replace the live return's input"
+            );
 
             assert_eq!(
                 place(1).value_in(&state.current),

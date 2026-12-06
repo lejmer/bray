@@ -273,20 +273,25 @@ fn callable_abi_violation(
         return Some(TargetViolation::CallableAbi(requirement.abi()));
     }
 
-    requirement.parameters().iter().copied().chain(requirement.result()).find_map(|value| {
-        if let TargetAbiValue::Aggregate(aggregate) = value
-            && aggregate.alignment().get() > contract.max_alignment().get()
-        {
-            return Some(TargetViolation::Alignment {
-                kind: DiagnosticAlignmentKind::CallableAbi,
-                required: aggregate.alignment().get(),
-                maximum: contract.max_alignment().get(),
-            });
-        }
+    requirement
+        .parameters()
+        .iter()
+        .copied()
+        .chain(requirement.result())
+        .find_map(|value| {
+            if let TargetAbiValue::Aggregate(aggregate) = value
+                && aggregate.alignment().get() > contract.max_alignment().get()
+            {
+                return Some(TargetViolation::Alignment {
+                    kind: DiagnosticAlignmentKind::CallableAbi,
+                    required: aggregate.alignment().get(),
+                    maximum: contract.max_alignment().get(),
+                });
+            }
 
-        (!abi_accepts_value(contract, requirement.abi(), value))
-            .then_some(TargetViolation::AbiRepresentation { abi: requirement.abi(), value })
-    })
+            (!abi_accepts_value(contract, requirement.abi(), value))
+                .then_some(TargetViolation::AbiRepresentation { abi: requirement.abi(), value })
+        })
 }
 
 fn foreign_abi_contract(target: &TargetProfile, abi: CallableAbi) -> Option<TargetForeignAbiContract> {
@@ -318,12 +323,14 @@ fn layout_violation(target: &TargetProfile, requirement: TargetLayoutRequirement
     let alignment = requirement.layout().alignment().get();
 
     let (kind, maximum) = match requirement.usage() {
-        TargetLayoutUse::Storage => {
-            (DiagnosticAlignmentKind::Storage, target.properties().alignments().max_storage().get())
-        }
-        TargetLayoutUse::Allocation => {
-            (DiagnosticAlignmentKind::Allocation, target.properties().alignments().max_allocation().get())
-        }
+        TargetLayoutUse::Storage => (
+            DiagnosticAlignmentKind::Storage,
+            target.properties().alignments().max_storage().get(),
+        ),
+        TargetLayoutUse::Allocation => (
+            DiagnosticAlignmentKind::Allocation,
+            target.properties().alignments().max_allocation().get(),
+        ),
         TargetLayoutUse::CallableAbi(abi) => {
             let Some(contract) = foreign_abi_contract(target, abi) else {
                 return Some(TargetViolation::CallableAbi(abi));
@@ -384,11 +391,13 @@ impl TargetViolation {
                 Diagnostic::new(id, DiagnosticKind::CheckingTargetCallableAbiUnavailable, SeverityKind::Error)
                     .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
             }
-            Self::AbiRepresentation { abi, value } => {
-                Diagnostic::new(id, DiagnosticKind::CheckingTargetAbiRepresentationUnsupported, SeverityKind::Error)
-                    .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
-                    .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(value)))
-            }
+            Self::AbiRepresentation { abi, value } => Diagnostic::new(
+                id,
+                DiagnosticKind::CheckingTargetAbiRepresentationUnsupported,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::callable_abi(bray_symbols::diagnostic_callable_abi(abi)))
+            .with_arg(DiagnosticArg::target_representation(diagnostic_abi_value(value))),
             Self::Alignment { kind, required, maximum } => {
                 Diagnostic::new(id, DiagnosticKind::CheckingTargetAlignmentUnsupported, SeverityKind::Error)
                     .with_arg(DiagnosticArg::alignment_kind(kind))
@@ -399,7 +408,10 @@ impl TargetViolation {
 
         diagnostic
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::UnsupportedTargetRequirement, span))
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::UnsupportedTargetRequirement,
+                span,
+            ))
             .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
     }
 }

@@ -60,7 +60,9 @@ impl<'unit> Lowerer<'unit> {
 
         let source = Self::retained_source(&lowered.source);
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let value = lowered
             .value
@@ -332,7 +334,9 @@ impl<'unit> Lowerer<'unit> {
 
         let state = match terminal {
             TerminalState::Completed(result_type) => {
-                let result = self.builder.push_block_parameter(block, Self::retained_source(source), result_type)?;
+                let result = self
+                    .builder
+                    .push_block_parameter(block, Self::retained_source(source), result_type)?;
 
                 MirTaskTerminalState::Completed {
                     value: MirOperand::Value(result),
@@ -340,14 +344,18 @@ impl<'unit> Lowerer<'unit> {
                 }
             }
             TerminalState::Panicked(report_type) => {
-                let report = self.builder.push_block_parameter(block, Self::retained_source(source), report_type)?;
+                let report = self
+                    .builder
+                    .push_block_parameter(block, Self::retained_source(source), report_type)?;
 
                 MirTaskTerminalState::Panicked(MirOperand::Value(report))
             }
             TerminalState::Cancelled => {
                 let report_type = self.representation_type(bray_compiler_known::RepresentationRole::PanicReport)?;
 
-                let report = self.builder.push_block_parameter(block, Self::retained_source(source), report_type)?;
+                let report = self
+                    .builder
+                    .push_block_parameter(block, Self::retained_source(source), report_type)?;
 
                 MirTaskTerminalState::Cancelled(MirOperand::Value(report))
             }
@@ -502,7 +510,9 @@ impl<'unit> Lowerer<'unit> {
         {
             assert!(value.is_none(), "implicit receiver cleanup has no pending expression result");
 
-            return self.defer_receiver_cleanup(block, source, access, place, completed).map(|block| (block, None));
+            return self
+                .defer_receiver_cleanup(block, source, access, place, completed)
+                .map(|block| (block, None));
         }
 
         let cleanup_source = self.cleanup_source(access);
@@ -635,7 +645,9 @@ impl<'unit> Lowerer<'unit> {
     ) -> Result<Option<bray_ir::MirValueId>, LoweringError> {
         value
             .map(|(_, ty)| {
-                self.builder.push_block_parameter(block, Self::retained_source(source), *ty).map_err(Into::into)
+                self.builder
+                    .push_block_parameter(block, Self::retained_source(source), *ty)
+                    .map_err(Into::into)
             })
             .transpose()
     }
@@ -645,7 +657,9 @@ impl<'unit> Lowerer<'unit> {
         current: MirBlockId,
         source: &MirSourceAnchor,
     ) -> Result<MirBlockId, LoweringError> {
-        let broadcast = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let broadcast = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         self.set_terminator(
             current,
@@ -672,11 +686,13 @@ impl<'unit> Lowerer<'unit> {
                 self.set_destination(current, source, destination, value.map(|(value, _)| value))
             }
             entry @ (CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)) => {
-                let cancellation =
-                    self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+                let cancellation = self
+                    .builder
+                    .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-                let lifecycle =
-                    self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+                let lifecycle = self
+                    .builder
+                    .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
                 let cancellation_value = self.cleanup_parameter(cancellation, source, value.as_ref())?;
 

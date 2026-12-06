@@ -302,7 +302,10 @@ impl DependencyInterfaceInput {
         Option<bray_package_interface::PackageImplementationArtifact>,
         bray_package_interface::PackageArtifactLoadError,
     > {
-        self.implementation.as_ref().map(|input| input.load_implementation()).transpose()
+        self.implementation
+            .as_ref()
+            .map(|input| input.load_implementation())
+            .transpose()
     }
 
     pub(crate) fn for_standard_library(

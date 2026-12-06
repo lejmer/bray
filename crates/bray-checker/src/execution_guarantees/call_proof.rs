@@ -129,7 +129,11 @@ impl<'entry> ExecutionCallProof<'entry> {
             );
 
             if !proof.satisfies(&condition) {
-                return Err(UnprovenExecutionCondition::new(required.clone(), &condition, self.arguments.values()));
+                return Err(UnprovenExecutionCondition::new(
+                    required.clone(),
+                    &condition,
+                    self.arguments.values(),
+                ));
             }
         }
 
@@ -141,5 +145,8 @@ pub(super) fn map_arguments<E>(
     arguments: &BTreeMap<ValueName, ExecutionCondition>,
     map: &mut impl FnMut(&ExecutionCondition) -> Result<ExecutionCondition, E>,
 ) -> Result<BTreeMap<ValueName, ExecutionCondition>, E> {
-    arguments.iter().map(|(place, value)| Ok((place.clone(), map(value)?))).collect()
+    arguments
+        .iter()
+        .map(|(place, value)| Ok((place.clone(), map(value)?)))
+        .collect()
 }

@@ -344,11 +344,13 @@ fn public_callable_and_type_semantics_round_trip_without_source() {
     )
     .unwrap_or_else(|error| panic!("public interface must validate: {error:?}"));
 
-    let surface =
-        validated.decode_identity_surface().unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
+    let surface = validated
+        .decode_identity_surface()
+        .unwrap_or_else(|error| panic!("identity surface must decode: {error:?}"));
 
-    let semantics =
-        validated.decode_semantics(&surface).unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
+    let semantics = validated
+        .decode_semantics(&surface)
+        .unwrap_or_else(|error| panic!("semantics must decode: {error:?}"));
 
     assert_eq!(semantics.callable_signatures().len(), 2);
     assert_eq!(semantics.generic_declarations().len(), 4);
@@ -462,7 +464,11 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
     let consumer =
         Compilation::load(request).unwrap_or_else(|error| panic!("consumer compilation must load: {error:?}"));
 
-    assert!(consumer.imported_diagnostics().is_empty(), "{:?}", consumer.imported_diagnostics());
+    assert!(
+        consumer.imported_diagnostics().is_empty(),
+        "{:?}",
+        consumer.imported_diagnostics()
+    );
 
     let imported = consumer
         .imported_symbol_skeleton_result()
@@ -534,7 +540,10 @@ fn exported_callable_and_type_semantics_intern_without_provider_source() {
         panic!("imported parameter default must be valid");
     };
 
-    assert!(matches!(default.template_reference(), RuntimeDefaultTemplateReference::Interface { .. }));
+    assert!(matches!(
+        default.template_reference(),
+        RuntimeDefaultTemplateReference::Interface { .. }
+    ));
 }
 
 #[test]
@@ -787,7 +796,11 @@ fn imported_array_extents_normalize_closed_definitions_calls_and_substitutions()
         [implementation_dependency(export(&provider))],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 }
 
 #[test]
@@ -851,7 +864,11 @@ fn imported_const_array_extents_normalize_return_values_and_nested_helpers() {
         [dependency.clone()],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     let invalid = crate::test_support::compilation_with_dependencies(
         r#"
@@ -878,11 +895,9 @@ fn imported_const_array_extents_normalize_return_values_and_nested_helpers() {
         .next()
         .expect("invalid u8 argument has a conversion diagnostic");
 
-    assert!(
-        diagnostic
-            .args()
-            .contains(&bray_diagnostics::DiagnosticArg::actual_type(bray_diagnostics::DiagnosticType::U8,))
-    );
+    assert!(diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::actual_type(
+        bray_diagnostics::DiagnosticType::U8,
+    )));
 }
 
 #[test]
@@ -924,7 +939,11 @@ fn imported_const_array_extents_normalize_mutated_component_types() {
         [dependency],
     );
 
-    assert!(!consumer.check_diagnostics().has_errors(), "{:#?}", consumer.check_diagnostics());
+    assert!(
+        !consumer.check_diagnostics().has_errors(),
+        "{:#?}",
+        consumer.check_diagnostics()
+    );
 
     for (name, expected) in [("UPDATED", 11), ("SECOND", 5)] {
         let value = crate::test_support::source_constant_value(&consumer, name);

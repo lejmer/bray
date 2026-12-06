@@ -218,7 +218,14 @@ mod tests {
     fn source_discovery_excludes_repository_metadata_and_build_workspaces() {
         let root = Path::new("workspace");
 
-        for directory in [".cargo-targets", ".claude", ".git", ".worktrees", "scratch", "target"] {
+        for directory in [
+            ".cargo-targets",
+            ".claude",
+            ".git",
+            ".worktrees",
+            "scratch",
+            "target",
+        ] {
             assert!(is_excluded_directory(root, &root.join(directory)));
         }
 

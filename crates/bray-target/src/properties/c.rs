@@ -208,7 +208,11 @@ impl TargetCDataModel {
     pub(crate) fn is_supported_by_c_abi(self, contract: TargetForeignAbiContract) -> bool {
         self.is_empty()
             || contract.transparent_layout()
-                && self.mappings.into_iter().flatten().all(|scalar| contract.scalars().supports(scalar))
+                && self
+                    .mappings
+                    .into_iter()
+                    .flatten()
+                    .all(|scalar| contract.scalars().supports(scalar))
     }
 
     pub(crate) fn is_empty(self) -> bool {
@@ -293,6 +297,9 @@ mod tests {
             None
         );
 
-        assert_eq!(TargetCDataModel::try_new(&[(TargetCScalarKind::Int, TargetScalarKind::I64)]), None);
+        assert_eq!(
+            TargetCDataModel::try_new(&[(TargetCScalarKind::Int, TargetScalarKind::I64)]),
+            None
+        );
     }
 }

@@ -168,7 +168,10 @@ impl Renderer<'_> {
     }
 
     fn end_block_item(&mut self, item: usize) {
-        let active = self.active_block_items.pop().unwrap_or_else(|| panic!("block item layout must remain balanced"));
+        let active = self
+            .active_block_items
+            .pop()
+            .unwrap_or_else(|| panic!("block item layout must remain balanced"));
 
         assert_eq!(active.item, item, "block item layout must remain balanced");
 
@@ -244,14 +247,18 @@ impl Renderer<'_> {
     /// Activates the innermost continuation whose operator is followed directly
     /// by the line break being written.
     fn break_continuations(&mut self) {
-        let Some(innermost) =
-            self.continuations.iter().rposition(|continuation| *continuation == Continuation::Pending)
+        let Some(innermost) = self
+            .continuations
+            .iter()
+            .rposition(|continuation| *continuation == Continuation::Pending)
         else {
             return;
         };
 
-        let enclosing =
-            self.continuations[..innermost].iter().rev().find_map(|continuation| continuation.active_indent());
+        let enclosing = self.continuations[..innermost]
+            .iter()
+            .rev()
+            .find_map(|continuation| continuation.active_indent());
 
         self.continuations[innermost] = if enclosing == Some(self.indent) {
             Continuation::Absorbed { indent: self.indent }
@@ -482,7 +489,10 @@ mod tests {
 
         assert_eq!(render(&elements, "\n", 20, true), "call(first, second)\n");
 
-        assert_eq!(render(&elements, "\r\n", 10, true), "call(\r\n    first,\r\n    second\r\n)\r\n");
+        assert_eq!(
+            render(&elements, "\r\n", 10, true),
+            "call(\r\n    first,\r\n    second\r\n)\r\n"
+        );
     }
 
     #[test]

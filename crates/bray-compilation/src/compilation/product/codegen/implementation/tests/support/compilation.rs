@@ -13,7 +13,11 @@ pub(in super::super) fn codegen_compilation(
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     (backend, compilation)
 }
@@ -56,7 +60,11 @@ pub(in super::super) fn development_native_plan(
 
 /// Returns the code-generation target that a compilation selected.
 pub(in super::super) fn selected_codegen_target(compilation: &crate::Compilation) -> CodegenTarget {
-    compilation.selected_target().target().codegen_target().expect("test target must support codegen")
+    compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("test target must support codegen")
 }
 
 /// Resolves the concrete code-generation roots of a compilation's product.

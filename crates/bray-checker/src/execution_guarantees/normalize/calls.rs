@@ -162,7 +162,8 @@ pub(crate) fn selected_call_condition(
 
         let condition = ExecutionCondition::call(
             callable,
-            call.dispatch_implementation().map(|witness| *values.implementation_instance_data(witness)),
+            call.dispatch_implementation()
+                .map(|witness| *values.implementation_instance_data(witness)),
             call.resolution()
                 .implementation_witnesses()
                 .iter()
@@ -325,8 +326,9 @@ fn predicate_condition(
     predicate: bray_symbols::PredicateInstanceData,
     arguments: Vec<ExecutionCondition>,
 ) -> ExecutionCondition {
-    if let Some(term) =
-        predicates.and_then(|predicates| predicates.get(&predicate)).and_then(|predicate| predicate.condition())
+    if let Some(term) = predicates
+        .and_then(|predicates| predicates.get(&predicate))
+        .and_then(|predicate| predicate.condition())
     {
         return crate::execution_guarantees::portable::decode(values, term, &arguments)
             .expect("checked predicate terms belong to this semantic value store");

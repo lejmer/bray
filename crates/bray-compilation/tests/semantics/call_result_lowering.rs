@@ -41,7 +41,11 @@ fn returned_borrow_aliases_lower_inside_nested_scopes() {
             "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "inspect");
 
@@ -78,7 +82,11 @@ fn returned_slice_receiver_uses_the_call_result_representation() {
             "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "inspect");
 
@@ -86,7 +94,9 @@ fn returned_slice_receiver_uses_the_call_result_representation() {
 
     let mir = crate::test_support::lowered_mir(&lowered);
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     let length = mir
         .operations()

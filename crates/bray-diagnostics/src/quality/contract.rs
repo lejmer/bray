@@ -42,12 +42,16 @@ pub(super) enum DiagnosticComponentContract {
 impl DiagnosticQualityContract {
     #[cfg(test)]
     pub(super) fn requires_note(self) -> bool {
-        self.components.iter().any(|component| matches!(component, DiagnosticComponentContract::Note { .. }))
+        self.components
+            .iter()
+            .any(|component| matches!(component, DiagnosticComponentContract::Note { .. }))
     }
 
     #[cfg(test)]
     pub(super) fn requires_suggestion(self) -> bool {
-        self.components.iter().any(|component| matches!(component, DiagnosticComponentContract::Suggestion { .. }))
+        self.components
+            .iter()
+            .any(|component| matches!(component, DiagnosticComponentContract::Suggestion { .. }))
     }
 
     pub(super) const fn invocation(
@@ -138,19 +142,35 @@ impl DiagnosticQualityContract {
             issues.push(DiagnosticQualityIssue::MissingPrimarySpan);
         }
 
-        if !self.required_args.iter().all(|name| diagnostic.args().iter().any(|arg| arg.name() == *name)) {
+        if !self
+            .required_args
+            .iter()
+            .all(|name| diagnostic.args().iter().any(|arg| arg.name() == *name))
+        {
             issues.push(DiagnosticQualityIssue::MissingTypedContext);
         }
 
         if has_duplicate_arg_names(diagnostic.args())
             || diagnostic.notes().iter().any(|note| has_duplicate_arg_names(note.args()))
-            || diagnostic.related_locations().iter().any(|location| has_duplicate_arg_names(location.args()))
-            || diagnostic.suggestions().iter().any(|suggestion| has_duplicate_arg_names(suggestion.args()))
+            || diagnostic
+                .related_locations()
+                .iter()
+                .any(|location| has_duplicate_arg_names(location.args()))
+            || diagnostic
+                .suggestions()
+                .iter()
+                .any(|suggestion| has_duplicate_arg_names(suggestion.args()))
         {
             issues.push(DiagnosticQualityIssue::DuplicateArgument);
         }
 
-        if diagnostic.labels().iter().filter(|label| label.style() == DiagnosticLabelStyle::Primary).count() > 1 {
+        if diagnostic
+            .labels()
+            .iter()
+            .filter(|label| label.style() == DiagnosticLabelStyle::Primary)
+            .count()
+            > 1
+        {
             issues.push(DiagnosticQualityIssue::DuplicatePrimaryLabel);
         }
 
@@ -182,11 +202,16 @@ impl DiagnosticQualityContract {
 }
 
 fn has_duplicate_arg_names(args: &[DiagnosticArg]) -> bool {
-    args.iter().enumerate().any(|(index, arg)| args[index + 1..].iter().any(|other| other.name() == arg.name()))
+    args.iter()
+        .enumerate()
+        .any(|(index, arg)| args[index + 1..].iter().any(|other| other.name() == arg.name()))
 }
 
 fn has_duplicates<T: Eq>(values: &[T]) -> bool {
-    values.iter().enumerate().any(|(index, value)| values[index + 1..].contains(value))
+    values
+        .iter()
+        .enumerate()
+        .any(|(index, value)| values[index + 1..].contains(value))
 }
 
 fn validate_component(

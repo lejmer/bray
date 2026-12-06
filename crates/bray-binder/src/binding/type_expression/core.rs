@@ -127,7 +127,11 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         scope: TypeExpressionScope,
         cancellation: &'binding_context dyn Cancellation,
     ) -> Self {
-        let type_parameters = scope.type_parameters.into_iter().map(|binding| (binding.name, binding.symbol)).collect();
+        let type_parameters = scope
+            .type_parameters
+            .into_iter()
+            .map(|binding| (binding.name, binding.symbol))
+            .collect();
 
         Self {
             symbols,
@@ -254,9 +258,9 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
 
         if syntax.self_keyword().is_some() {
             return match self.self_type {
-                Some(context) => {
-                    self.intern_type(TypeData::ContextualSelf(context)).map(TypeExpressionTemplate::Resolved)
-                }
+                Some(context) => self
+                    .intern_type(TypeData::ContextualSelf(context))
+                    .map(TypeExpressionTemplate::Resolved),
                 None => Err(BindingQueryError::Binding(BindingError::ContextualSelfUnavailable(
                     SyntaxAnchor::from_node(syntax),
                 ))),
@@ -295,7 +299,9 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
             };
         }
 
-        Err(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(syntax))))
+        Err(BindingQueryError::Binding(BindingError::SyntaxContract(
+            SyntaxAnchor::from_node(syntax),
+        )))
     }
 
     fn bind_borrow_type(
@@ -334,11 +340,15 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         let mut nested = syntax.type_expressions();
 
         let Some(target) = nested.next() else {
-            return Err(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(syntax))));
+            return Err(BindingQueryError::Binding(BindingError::SyntaxContract(
+                SyntaxAnchor::from_node(syntax),
+            )));
         };
 
         if nested.next().is_some() {
-            return Err(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(syntax))));
+            return Err(BindingQueryError::Binding(BindingError::SyntaxContract(
+                SyntaxAnchor::from_node(syntax),
+            )));
         }
 
         self.bind_type(&target)
@@ -364,14 +374,17 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
             .map(|parameter| self.contextual_generic_argument(parameter))
             .collect::<BindingQueryResult<Vec<_>, Upstream>>()?;
 
-        let owner = GenericOwnerId::try_new(trait_definition.into())
-            .ok_or(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(trait_definition.into())))?;
+        let owner = GenericOwnerId::try_new(trait_definition.into()).ok_or(BindingQueryError::Binding(
+            BindingError::GenericOwnerUnavailable(trait_definition.into()),
+        ))?;
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
             .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
 
-        let substitution =
-            self.semantic_values.intern_generic_substitution(substitution).map_err(BindingQueryError::SemanticValue)?;
+        let substitution = self
+            .semantic_values
+            .intern_generic_substitution(substitution)
+            .map_err(BindingQueryError::SemanticValue)?;
 
         let application = self
             .semantic_values
@@ -418,7 +431,9 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         &self,
         template: &TypeExpressionTemplate,
     ) -> BindingQueryResult<TypeId, Upstream> {
-        template.resolved_type().ok_or(BindingQueryError::Binding(BindingError::UnresolvedTypeTemplate))
+        template
+            .resolved_type()
+            .ok_or(BindingQueryError::Binding(BindingError::UnresolvedTypeTemplate))
     }
 
     fn bind_borrow_template(
@@ -427,7 +442,9 @@ impl<'binding_context, Upstream> TypeExpressionBinder<'binding_context, Upstream
         target: TypeExpressionTemplate,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         match target.resolved_type() {
-            Some(target) => self.intern_type(TypeData::Borrow { kind, target }).map(TypeExpressionTemplate::Resolved),
+            Some(target) => self
+                .intern_type(TypeData::Borrow { kind, target })
+                .map(TypeExpressionTemplate::Resolved),
             None => Ok(TypeExpressionTemplate::Borrow { kind, target: Arc::new(target) }),
         }
     }

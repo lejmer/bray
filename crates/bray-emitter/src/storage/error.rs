@@ -134,9 +134,10 @@ impl StorageError {
             ContentValidationError::DigestMismatch { expected, actual } => {
                 Self::new(path, StorageErrorKind::ArtifactDigest { expected, actual })
             }
-            ContentValidationError::DigestConstruction => {
-                Self::new(path, StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract))
-            }
+            ContentValidationError::DigestConstruction => Self::new(
+                path,
+                StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract),
+            ),
         }
     }
 
@@ -255,8 +256,9 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(&revision, DiagnosticKind::BuildStorageRevisionMismatch);
 
-        let generation =
-            diagnostic(StorageErrorKind::Generation(DiagnosticRetainedGenerationProblem::ArtifactContract));
+        let generation = diagnostic(StorageErrorKind::Generation(
+            DiagnosticRetainedGenerationProblem::ArtifactContract,
+        ));
 
         assert_goal_state_diagnostic_kind(&generation, DiagnosticKind::RetainedGenerationInvalid);
 

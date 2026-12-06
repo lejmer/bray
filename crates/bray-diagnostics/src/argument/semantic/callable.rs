@@ -40,7 +40,10 @@ impl DiagnosticArg {
 
     /// Creates an exact trait-fulfillment mismatch argument.
     pub const fn trait_fulfillment_mismatch(mismatch: crate::DiagnosticTraitFulfillmentMismatch) -> Self {
-        Self::new(DiagnosticArgName::TraitFulfillmentMismatch, DiagnosticArgValue::TraitFulfillmentMismatch(mismatch))
+        Self::new(
+            DiagnosticArgName::TraitFulfillmentMismatch,
+            DiagnosticArgValue::TraitFulfillmentMismatch(mismatch),
+        )
     }
 
     /// Creates an exact invalid implementation-overload problem argument.
@@ -53,7 +56,10 @@ impl DiagnosticArg {
 
     /// Creates an exact callable-overload arm or family problem argument.
     pub const fn callable_overload_problem(problem: crate::DiagnosticCallableOverloadProblem) -> Self {
-        Self::new(DiagnosticArgName::CallableOverloadProblem, DiagnosticArgValue::CallableOverloadProblem(problem))
+        Self::new(
+            DiagnosticArgName::CallableOverloadProblem,
+            DiagnosticArgValue::CallableOverloadProblem(problem),
+        )
     }
 
     /// Creates a callable ABI argument.

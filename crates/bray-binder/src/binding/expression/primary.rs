@@ -80,7 +80,10 @@ impl ExpressionBinder {
             return true;
         };
 
-        let components = route_tokens.iter().filter_map(|token| token.text(syntax.source().text())).collect::<Vec<_>>();
+        let components = route_tokens
+            .iter()
+            .filter_map(|token| token.text(syntax.source().text()))
+            .collect::<Vec<_>>();
 
         let lookup = bray_symbols::MemberLookupResult::Found(crate::lookup::ResolvedName::Surface(namespace));
 
@@ -422,8 +425,10 @@ impl ExpressionBinder {
             )
             && binder.binding_context().imported_symbols()?.is_some()
         {
-            let components =
-                route_tokens.iter().filter_map(|token| token.text(syntax.source().text())).collect::<Vec<_>>();
+            let components = route_tokens
+                .iter()
+                .filter_map(|token| token.text(syntax.source().text()))
+                .collect::<Vec<_>>();
 
             if let Some(module) = context.module()
                 && crate::lookup::module_using_access(
@@ -596,6 +601,9 @@ impl ExpressionBinder {
     {
         let ty = binder.value_type(target);
 
-        self.push(binder, BoundExpression::Name(BoundNameExpression::new(origin, target, ty, is_recovered, access)))
+        self.push(
+            binder,
+            BoundExpression::Name(BoundNameExpression::new(origin, target, ty, is_recovered, access)),
+        )
     }
 }

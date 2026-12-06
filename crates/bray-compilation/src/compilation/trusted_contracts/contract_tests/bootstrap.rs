@@ -93,7 +93,9 @@ fn assert_bootstrap_contracts(target: NativeTarget) {
 
         eprintln!("{} checking {name}", target.as_str());
 
-        let properties = compilation.execution_properties(key.clone()).expect("native bootstrap contracts are checked");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("native bootstrap contracts are checked");
 
         eprintln!("{} lowering {name}", target.as_str());
 

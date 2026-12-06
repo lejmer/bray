@@ -46,22 +46,26 @@ fn source_authority_selects_native_provider_units_and_flags() {
 
     let prefix = format!("targets/{}/{}.{}", target.as_str(), runtime_abi.major(), runtime_abi.minor());
 
-    let artifacts = [(StandardLibraryArtifactKind::PackageInterface, "std.brayi", b"interface".as_slice())]
-        .into_iter()
-        .map(|(kind, name, bytes)| {
-            let artifact = StandardLibraryArtifact::try_for_bytes(kind, format!("{prefix}/{name}"), bytes)
-                .expect("fixture for bytes must succeed");
+    let artifacts = [(
+        StandardLibraryArtifactKind::PackageInterface,
+        "std.brayi",
+        b"interface".as_slice(),
+    )]
+    .into_iter()
+    .map(|(kind, name, bytes)| {
+        let artifact = StandardLibraryArtifact::try_for_bytes(kind, format!("{prefix}/{name}"), bytes)
+            .expect("fixture for bytes must succeed");
 
-            let path = artifact.beneath(directory.path());
+        let path = artifact.beneath(directory.path());
 
-            fs::create_dir_all(path.parent().expect("fixture `parent` call must succeed"))
-                .expect("fixture directories must be created");
+        fs::create_dir_all(path.parent().expect("fixture `parent` call must succeed"))
+            .expect("fixture directories must be created");
 
-            fs::write(path, bytes).expect("fixture contents must be written");
+        fs::write(path, bytes).expect("fixture contents must be written");
 
-            artifact
-        })
-        .collect::<Vec<_>>();
+        artifact
+    })
+    .collect::<Vec<_>>();
 
     let mut payloads = BTreeMap::new();
     let mut unit_digests = BTreeMap::new();
@@ -127,7 +131,12 @@ fn source_authority_selects_native_provider_units_and_flags() {
     let bitcode_index = NativeArtifactIndex::try_new(
         native_target,
         NativeContentDigest::new([8; 32]),
-        [NativeUnit::new(bitcode_digest, NativeUnitKind::Bitcode, NativeUnitSummary::opaque([]), [])],
+        [NativeUnit::new(
+            bitcode_digest,
+            NativeUnitKind::Bitcode,
+            NativeUnitSummary::opaque([]),
+            [],
+        )],
         [],
     )
     .expect("fixture native artifact index must be valid")
@@ -150,7 +159,10 @@ fn source_authority_selects_native_provider_units_and_flags() {
     let producer = crate::Compilation::load(
         CompilationRequest::with_options(
             package,
-            vec![crate::test_support::source_input("module fixture;\n\npublic func fixture()\n{\n}\n", 0)],
+            vec![crate::test_support::source_input(
+                "module fixture;\n\npublic func fixture()\n{\n}\n",
+                0,
+            )],
             CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, selected.clone()),
         )
         .with_package_interface_export(export),
@@ -171,7 +183,10 @@ fn source_authority_selects_native_provider_units_and_flags() {
         PackageImplementationArtifact::try_from_export_bundle(&interface, bundle, InterfaceValidationLimits::default())
             .expect("fixture from export bundle must succeed");
 
-    let units = payloads.into_iter().map(|(digest, bytes)| (digest.bytes(), Arc::from(bytes))).collect::<Vec<_>>();
+    let units = payloads
+        .into_iter()
+        .map(|(digest, bytes)| (digest.bytes(), Arc::from(bytes)))
+        .collect::<Vec<_>>();
 
     let implementation = implementation
         .try_with_native_variants(&[(NativeUnitKind::Object, &native_index)], &units)
@@ -200,20 +215,27 @@ fn source_authority_selects_native_provider_units_and_flags() {
     let native_artifact = StandardLibraryArtifact::try_for_bytes(
         StandardLibraryArtifactKind::NativeImplementation,
         format!("{prefix}/std-native.brayimpl"),
-        &native_implementation.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
+        &native_implementation
+            .shared_bytes()
+            .expect("fixture `shared_bytes` call must succeed"),
     )
     .expect("fixture for bytes must succeed");
 
     fs::write(
         native_artifact.beneath(directory.path()),
-        native_implementation.shared_bytes().expect("fixture `shared_bytes` call must succeed"),
+        native_implementation
+            .shared_bytes()
+            .expect("fixture `shared_bytes` call must succeed"),
     )
     .expect("fixture contents must be written");
 
     let manifest = StandardLibraryBundleManifest::try_new([target_artifacts_for_test(
         target.clone(),
         runtime_abi,
-        artifacts.into_iter().chain([implementation_artifact.clone(), native_artifact.clone()]).collect(),
+        artifacts
+            .into_iter()
+            .chain([implementation_artifact.clone(), native_artifact.clone()])
+            .collect(),
     )
     .expect("fixture `target_artifacts_for_test` call must succeed")])
     .expect("fixture standard library bundle manifest must be valid");
@@ -243,7 +265,10 @@ fn source_authority_selects_native_provider_units_and_flags() {
 
     let request = CompilationRequest::with_options(
         PackageIdentity::try_new("std.tests.api").expect("fixture package identity must be valid"),
-        vec![crate::test_support::source_input("module application;\n", 0)],
+        vec![crate::test_support::source_input(
+            "module application;\n",
+            0,
+        )],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, selected),
     )
     .with_native_implementations([
@@ -270,9 +295,17 @@ fn source_authority_selects_native_provider_units_and_flags() {
 
     assert_eq!(streams.len(), 2);
 
-    assert!(streams.iter().any(|unit| unit.digest == unit_digests["fallback"] && unit.bytes.as_ref() == b"fallback"));
+    assert!(
+        streams
+            .iter()
+            .any(|unit| unit.digest == unit_digests["fallback"] && unit.bytes.as_ref() == b"fallback")
+    );
 
-    assert!(streams.iter().any(|unit| unit.digest == unit_digests["streams"] && unit.bytes.as_ref() == b"streams"));
+    assert!(
+        streams
+            .iter()
+            .any(|unit| unit.digest == unit_digests["streams"] && unit.bytes.as_ref() == b"streams")
+    );
 
     assert!(streams_links.iter().any(|input| {
         input.source() == &LinkInputSource::try_native_library("c").expect("fixture native library name must be valid")

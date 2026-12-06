@@ -124,7 +124,10 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 children
             }
             TypeData::Nullable(element) => {
-                vec![(StorageCleanupProjectionKind::Component(StorageProjection::NullableValue), *element)]
+                vec![(
+                    StorageCleanupProjectionKind::Component(StorageProjection::NullableValue),
+                    *element,
+                )]
             }
             TypeData::Array { element, length } => {
                 vec![(StorageCleanupProjectionKind::ArrayElements(*length), *element)]
@@ -203,7 +206,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         self.cleanup_types.insert(
             ty,
             bray_bound_tree::StorageCleanupType::new(ty, cleanup).with_components(
-                children.iter().map(|(projection, result)| StorageCleanupProjection::new(*projection, ty, *result)),
+                children
+                    .iter()
+                    .map(|(projection, result)| StorageCleanupProjection::new(*projection, ty, *result)),
                 release,
                 requires_whole_value,
             ),
@@ -228,7 +233,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             let child_moves = moved
                 .iter()
                 .filter_map(|path| {
-                    path.split_first().filter(|(head, _)| projection.contains(**head)).map(|(_, tail)| tail)
+                    path.split_first()
+                        .filter(|(head, _)| projection.contains(**head))
+                        .map(|(_, tail)| tail)
                 })
                 .collect::<Vec<_>>();
 
@@ -284,7 +291,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         definition: bray_symbols::NamedTypeSymbolId,
         substitution: bray_symbols::GenericSubstitutionId,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
-        Ok(crate::representation::type_representation(self.request, ty).and_then(CleanupShape::opaque).is_some()
+        Ok(crate::representation::type_representation(self.request, ty)
+            .and_then(CleanupShape::opaque)
+            .is_some()
             || self.request.context().raw_buffer_element(definition, substitution)?.is_some())
     }
 
@@ -395,7 +404,12 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
         let mut receivers = parts
             .into_iter()
             .flatten()
-            .map(|part| (part.projections().last().map_or(ty, |projection| projection.result_type()), Some(part)))
+            .map(|part| {
+                (
+                    part.projections().last().map_or(ty, |projection| projection.result_type()),
+                    Some(part),
+                )
+            })
             .collect::<Vec<_>>();
 
         if self.recursive_cleanup {
@@ -427,7 +441,12 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
 
         let parts = parts
             .into_iter()
-            .map(|part| (part.projections().last().map_or(ty, |projection| projection.result_type()), Some(part)))
+            .map(|part| {
+                (
+                    part.projections().last().map_or(ty, |projection| projection.result_type()),
+                    Some(part),
+                )
+            })
             .collect::<Vec<_>>();
 
         let request = self.request;
@@ -447,9 +466,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
                 .map(|projection| {
                     let component = match projection.projection() {
                         StorageCleanupProjectionKind::Component(component) => component,
-                        StorageCleanupProjectionKind::ArrayElements(_) => {
-                            indices.next().map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart)
-                        }
+                        StorageCleanupProjectionKind::ArrayElements(_) => indices
+                            .next()
+                            .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
                         StorageCleanupProjectionKind::UnionPayloadElement { .. } => return None,
                         StorageCleanupProjectionKind::OwnedTarget(_) => unreachable!("input parts stop at boxes"),
                     };
@@ -476,7 +495,14 @@ pub(crate) fn visit_cleanup_parts<E>(
     parts: &[crate::asynchronous::ResolvedCleanupPart],
     mut visit: impl FnMut(TypeId, Option<&StorageCleanupPart>, &[SymbolOrdinal], Option<usize>) -> Result<(), E>,
 ) -> Result<(), E> {
-    visit_cleanup_group(values, parts, 0, crate::ExecutionCondition::WORK_LIMIT, &mut Vec::new(), &mut visit)
+    visit_cleanup_group(
+        values,
+        parts,
+        0,
+        crate::ExecutionCondition::WORK_LIMIT,
+        &mut Vec::new(),
+        &mut visit,
+    )
 }
 
 fn visit_cleanup_group<E>(
@@ -497,7 +523,10 @@ fn visit_cleanup_group<E>(
             continue;
         };
 
-        let count = parts.iter().take_while(|(_, part)| projection(part.as_ref()) == Some(first)).count();
+        let count = parts
+            .iter()
+            .take_while(|(_, part)| projection(part.as_ref()) == Some(first))
+            .count();
 
         let (group, remaining) = parts.split_at(count);
 
@@ -579,5 +608,8 @@ pub(crate) fn full_cleanup_parts<C: CheckerRequestContext + ?Sized>(
         receivers.extend(resolver.full_disposal(ty, source)?.iter().cloned());
     }
 
-    Ok(bray_diagnostics::DiagnosticResult::new(receivers, std::mem::take(&mut resolver.diagnostics)))
+    Ok(bray_diagnostics::DiagnosticResult::new(
+        receivers,
+        std::mem::take(&mut resolver.diagnostics),
+    ))
 }

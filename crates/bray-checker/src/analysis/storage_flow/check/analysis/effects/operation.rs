@@ -23,7 +23,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         if let Some(effects) = call_effects {
             self.record_resolved_effects(&state.memory, effects, Some(&mut state.effect_prefix));
         } else if self.call_attempt(kind).is_some()
-            || kind.explicit_attempt_expression().is_some_and(|expression| self.memory.operation(expression).is_some())
+            || kind
+                .explicit_attempt_expression()
+                .is_some_and(|expression| self.memory.operation(expression).is_some())
         {
             self.record_effect(DependencyStorageEffect::Unknown, Some(&mut state.effect_prefix));
         }
@@ -83,16 +85,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let local_observations = if local.iter().any(Effect::may_reach_all_inputs) {
             StorageInvalidation::unknown()
         } else {
-            let transition =
-                if local.iter().all(|effect| matches!(effect.mutation(), Some((_, DependencyMutationKind::Consume)))) {
-                    bray_bound_tree::StorageObservationTransition::Transfer
-                } else {
-                    bray_bound_tree::StorageObservationTransition::Unknown
-                };
+            let transition = if local
+                .iter()
+                .all(|effect| matches!(effect.mutation(), Some((_, DependencyMutationKind::Consume))))
+            {
+                bray_bound_tree::StorageObservationTransition::Transfer
+            } else {
+                bray_bound_tree::StorageObservationTransition::Unknown
+            };
 
             let targets = local.iter().filter_map(Effect::mutation).map(|(target, _)| target);
 
-            self.target_observations(&state.memory, targets).with_observation_transition(transition)
+            self.target_observations(&state.memory, targets)
+                .with_observation_transition(transition)
         };
 
         if let Some(observed) = &mut observed {
@@ -240,7 +245,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         });
 
         let cells = bray_symbols::common_cell_changes(
-            admitted.iter().map(|(index, _)| prefixes.get(&StorageEffectRow::NormalCells(*index))),
+            admitted
+                .iter()
+                .map(|(index, _)| prefixes.get(&StorageEffectRow::NormalCells(*index))),
         );
 
         if let Some(cells) = cells {

@@ -83,7 +83,11 @@ impl SyntaxInspectionSource {
         result: &SourceUnitSyntaxResult,
         sources: &SourceStore,
     ) -> Result<Self, SyntaxInspectionRenderError> {
-        assert_eq!(result.source_id(), snapshot.source_id(), "syntax inspection must retain its parsed source");
+        assert_eq!(
+            result.source_id(),
+            snapshot.source_id(),
+            "syntax inspection must retain its parsed source"
+        );
 
         let line_index = LineIndex::new(snapshot.text()).map_err(SyntaxInspectionRenderError::SourceIndexOverflow)?;
 
@@ -149,7 +153,9 @@ impl SyntaxInspectionElement {
     }
 
     fn token(snapshot: &SourceSnapshot, line_index: &LineIndex, token: &SyntaxToken) -> Self {
-        let text = token.text(snapshot.text()).expect("retained syntax.rs relationships must provide TokenText");
+        let text = token
+            .text(snapshot.text())
+            .expect("retained syntax.rs relationships must provide TokenText");
 
         let location = location_for_range(snapshot, line_index, token.range())
             .expect("retained syntax.rs relationships must provide SourceIndex");
@@ -270,12 +276,15 @@ fn syntax_tree_elements(
 }
 
 fn finish_node(stack: &mut Vec<SyntaxInspectionElement>, root: &mut Option<SyntaxInspectionElement>) {
-    let node = stack.pop().expect("retained syntax.rs relationships must provide TreeStructure");
+    let node = stack
+        .pop()
+        .expect("retained syntax.rs relationships must provide TreeStructure");
 
     match stack.last_mut() {
-        Some(parent) => {
-            parent.children_mut().expect("retained syntax.rs relationships must provide TreeStructure").push(node)
-        }
+        Some(parent) => parent
+            .children_mut()
+            .expect("retained syntax.rs relationships must provide TreeStructure")
+            .push(node),
         None if root.is_none() => *root = Some(node),
         None => panic!("syntax traversal must produce exactly one root"),
     }
@@ -422,11 +431,17 @@ mod tests {
 
         assert_eq!(skipped["recovered"], true);
 
-        assert_eq!(reconstructed_source(tree), "module main;\nfunc main()\n{\n@value;\nreturn;\n}\n");
+        assert_eq!(
+            reconstructed_source(tree),
+            "module main;\nfunc main()\n{\n@value;\nreturn;\n}\n"
+        );
     }
 
     fn descendant_tokens(root: &serde_json::Value) -> Vec<&serde_json::Value> {
-        descendant_elements(root).into_iter().filter(|element| element["element_kind"] == "token").collect()
+        descendant_elements(root)
+            .into_iter()
+            .filter(|element| element["element_kind"] == "token")
+            .collect()
     }
 
     fn descendant_elements(root: &serde_json::Value) -> Vec<&serde_json::Value> {
@@ -448,19 +463,32 @@ mod tests {
         let mut source = String::new();
 
         for token in descendant_tokens(root) {
-            for trivia in
-                token["leading_trivia"].as_array().unwrap_or_else(|| panic!("token leading trivia should be an array"))
+            for trivia in token["leading_trivia"]
+                .as_array()
+                .unwrap_or_else(|| panic!("token leading trivia should be an array"))
             {
-                source.push_str(trivia["text"].as_str().unwrap_or_else(|| panic!("trivia text should be a string")));
+                source.push_str(
+                    trivia["text"]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("trivia text should be a string")),
+                );
             }
 
-            source.push_str(token["text"].as_str().unwrap_or_else(|| panic!("token text should be a string")));
+            source.push_str(
+                token["text"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("token text should be a string")),
+            );
 
             for trivia in token["trailing_trivia"]
                 .as_array()
                 .unwrap_or_else(|| panic!("token trailing trivia should be an array"))
             {
-                source.push_str(trivia["text"].as_str().unwrap_or_else(|| panic!("trivia text should be a string")));
+                source.push_str(
+                    trivia["text"]
+                        .as_str()
+                        .unwrap_or_else(|| panic!("trivia text should be a string")),
+                );
             }
         }
 
@@ -470,7 +498,12 @@ mod tests {
     fn compilation(source: &str) -> Compilation {
         match Compilation::load_sources(
             package_identity(),
-            vec![SourceInput::virtual_text(SourceIdentity::new(0), "syntax", SourceVersion::new(0), source)],
+            vec![SourceInput::virtual_text(
+                SourceIdentity::new(0),
+                "syntax",
+                SourceVersion::new(0),
+                source,
+            )],
         ) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),

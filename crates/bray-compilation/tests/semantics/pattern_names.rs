@@ -268,7 +268,12 @@ fn patterns_introduce_bare_bindings_after_pattern_name_resolution_fails() {
         Err(error) => panic!("bare binding pattern analysis must be available: {error:?}"),
     };
 
-    let Some(binding) = analysis.value().binding_types().iter().copied().find(|binding| binding.binding() == captured)
+    let Some(binding) = analysis
+        .value()
+        .binding_types()
+        .iter()
+        .copied()
+        .find(|binding| binding.binding() == captured)
     else {
         panic!("bare binding pattern must publish the captured binding type");
     };
@@ -314,7 +319,10 @@ fn bare_variants_never_activate_provisional_bindings_for_guards_or_bodies() {
             return BoundWalkControl::Continue;
         };
 
-        if matches!(bound.value().view().expression(expression), Some(BoundExpression::UnqualifiedVariant(_))) {
+        if matches!(
+            bound.value().view().expression(expression),
+            Some(BoundExpression::UnqualifiedVariant(_))
+        ) {
             contextual_variants += 1;
         }
 
@@ -395,7 +403,10 @@ fn pattern_binding_reports_ambiguous_lexical_and_subject_candidates() {
         Err(error) => panic!("ambiguous pattern must recover: {error:?}"),
     };
 
-    assert_eq!(crate::test_support::diagnostic_kinds(bound.diagnostics()), [DiagnosticKind::BindingAmbiguousName]);
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(bound.diagnostics()),
+        [DiagnosticKind::BindingAmbiguousName]
+    );
 
     assert!(bound.value().local_symbols().bindings().is_empty());
 }

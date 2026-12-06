@@ -93,7 +93,9 @@ pub(crate) fn read_external_key(
     for component in 0..count {
         let context = InterfaceValidationContext::ExternalSymbolKey { component: component as u64 };
 
-        let raw_kind = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::SymbolKind))?;
+        let raw_kind = reader
+            .read_u32()
+            .map_err(wire_error(context, InterfaceValidationField::SymbolKind))?;
 
         let kind = SymbolKind::from_wire(raw_kind).ok_or(InterfaceValidationError::Malformed {
             context,
@@ -103,7 +105,9 @@ pub(crate) fn read_external_key(
             },
         })?;
 
-        let shape = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
+        let shape = reader
+            .read_u32()
+            .map_err(wire_error(context, InterfaceValidationField::Discriminant))?;
 
         key = Some(read_external_key_component(reader, budget, context, kind, shape, &mut key)?);
     }
@@ -154,12 +158,16 @@ fn read_external_package_key(
     budget: &DecodeBudget,
     context: InterfaceValidationContext,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let package =
-        PackageIdentity::try_new(read_string(reader, budget.limits(), context, InterfaceValidationField::PackageName)?)
-            .ok_or(InterfaceValidationError::Malformed {
-                context,
-                cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
-            })?;
+    let package = PackageIdentity::try_new(read_string(
+        reader,
+        budget.limits(),
+        context,
+        InterfaceValidationField::PackageName,
+    )?)
+    .ok_or(InterfaceValidationError::Malformed {
+        context,
+        cause: InterfaceMalformedCause::InvalidValue { field: InterfaceValidationField::PackageName },
+    })?;
 
     Ok(ExternalSymbolKey::package(package))
 }
@@ -170,8 +178,13 @@ fn read_external_module_key(
     context: InterfaceValidationContext,
     owner: ExternalSymbolKey,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let segment_count =
-        read_count(reader, budget, context, InterfaceValidationField::RecordCount, InterfaceLimit::RecordCount)?;
+    let segment_count = read_count(
+        reader,
+        budget,
+        context,
+        InterfaceValidationField::RecordCount,
+        InterfaceLimit::RecordCount,
+    )?;
 
     let mut segments = budget.allocate_items_with_minimum(
         reader,
@@ -203,7 +216,9 @@ fn read_external_declaration_key(
     owner: ExternalSymbolKey,
     kind: SymbolKind,
 ) -> Result<ExternalSymbolKey, InterfaceValidationError> {
-    let identity = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Identity))?;
+    let identity = reader
+        .read_u32()
+        .map_err(wire_error(context, InterfaceValidationField::Identity))?;
 
     let key = match identity {
         1 => {
@@ -223,7 +238,11 @@ fn read_external_declaration_key(
         2 => ExternalSymbolKey::ordinal(
             owner,
             kind,
-            SymbolOrdinal::new(reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?),
+            SymbolOrdinal::new(
+                reader
+                    .read_u32()
+                    .map_err(wire_error(context, InterfaceValidationField::Ordinal))?,
+            ),
         ),
         actual => {
             return Err(InterfaceValidationError::Malformed {
@@ -258,13 +277,17 @@ fn read_external_synthesized_key(
         },
     })?;
 
-    let ordinal_discriminant = reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?;
+    let ordinal_discriminant = reader
+        .read_u32()
+        .map_err(wire_error(context, InterfaceValidationField::Ordinal))?;
 
     let ordinal = match ordinal_discriminant {
         0 => None,
-        1 => {
-            Some(SymbolOrdinal::new(reader.read_u32().map_err(wire_error(context, InterfaceValidationField::Ordinal))?))
-        }
+        1 => Some(SymbolOrdinal::new(
+            reader
+                .read_u32()
+                .map_err(wire_error(context, InterfaceValidationField::Ordinal))?,
+        )),
         actual => {
             return Err(InterfaceValidationError::Malformed {
                 context,

@@ -223,7 +223,11 @@ fn push_constructor_diagnostic(
         return;
     }
 
-    let constructor_text = source_text(source, range).split(['(', '{']).next().unwrap_or("broad failure").trim();
+    let constructor_text = source_text(source, range)
+        .split(['(', '{'])
+        .next()
+        .unwrap_or("broad failure")
+        .trim();
 
     diagnostics.push(
         Diagnostic::new(Rule::ContextErasingFailureConversion, range.start())
@@ -312,7 +316,10 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
 
             let bindings = failure_context_bindings(pattern_bindings.clone());
 
-            let has_wildcard = pattern.syntax().descendants().any(|node| ast::WildcardPat::cast(node).is_some());
+            let has_wildcard = pattern
+                .syntax()
+                .descendants()
+                .any(|node| ast::WildcardPat::cast(node).is_some());
 
             if !bindings.is_empty() {
                 return Some(bindings);
@@ -321,8 +328,11 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
             if has_wildcard {
                 let mut bindings = pattern_bindings;
 
-                if let Some(scrutinee) =
-                    arm.syntax().ancestors().find_map(ast::MatchExpr::cast).and_then(|expression| expression.expr())
+                if let Some(scrutinee) = arm
+                    .syntax()
+                    .ancestors()
+                    .find_map(ast::MatchExpr::cast)
+                    .and_then(|expression| expression.expr())
                 {
                     bindings.extend(
                         scrutinee
@@ -356,9 +366,15 @@ fn conversion_bindings(policy: &Policy, constructor: &SyntaxNode) -> Option<Vec<
 
 fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<Vec<String>> {
     let is_from = function.name().is_some_and(|name| name.text() == "from")
-        && function.syntax().ancestors().find_map(ast::Impl::cast).is_some_and(|implementation| {
-            implementation.trait_().is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
-        });
+        && function
+            .syntax()
+            .ancestors()
+            .find_map(ast::Impl::cast)
+            .is_some_and(|implementation| {
+                implementation
+                    .trait_()
+                    .is_some_and(|trait_type| trait_type.syntax().text().to_string().contains("From"))
+            });
 
     let returns_broad_failure = function
         .ret_type()
@@ -396,7 +412,9 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
     let bindings = parameters
         .into_iter()
         .flat_map(|(bindings, is_failure_type)| {
-            bindings.into_iter().filter(move |binding| is_failure_type || is_failure_context(binding))
+            bindings
+                .into_iter()
+                .filter(move |binding| is_failure_type || is_failure_context(binding))
         })
         .collect();
 
@@ -404,8 +422,13 @@ fn function_conversion_bindings(policy: &Policy, function: &ast::Fn) -> Option<V
 }
 
 fn type_is_failure(ty: ast::Type) -> bool {
-    let compact =
-        ty.syntax().text().to_string().chars().filter(|character| !character.is_whitespace()).collect::<String>();
+    let compact = ty
+        .syntax()
+        .text()
+        .to_string()
+        .chars()
+        .filter(|character| !character.is_whitespace())
+        .collect::<String>();
 
     let direct = compact.trim_start_matches('&');
 
@@ -417,7 +440,9 @@ fn type_is_failure(ty: ast::Type) -> bool {
 
     let name = direct.rsplit("::").next().unwrap_or(direct).to_ascii_lowercase();
 
-    ["cause", "error", "failure"].iter().any(|role| name == *role || name.ends_with(role))
+    ["cause", "error", "failure"]
+        .iter()
+        .any(|role| name == *role || name.ends_with(role))
 }
 
 fn is_failure_binding(binding: &str) -> bool {
@@ -435,14 +460,18 @@ fn failure_context_bindings(bindings: Vec<String>) -> Vec<String> {
 fn is_failure_context(binding: &str) -> bool {
     name_has_role(
         binding,
-        &["actual", "cause", "context", "error", "expected", "failure", "identity", "path", "span", "target"],
+        &[
+            "actual", "cause", "context", "error", "expected", "failure", "identity", "path", "span", "target",
+        ],
     )
 }
 
 fn name_has_role(binding: &str, roles: &[&str]) -> bool {
     let binding = binding.to_ascii_lowercase();
 
-    roles.iter().any(|part| binding == *part || binding.ends_with(&format!("_{part}")))
+    roles
+        .iter()
+        .any(|part| binding == *part || binding.ends_with(&format!("_{part}")))
 }
 
 fn pattern_bindings(pattern: ast::Pat) -> impl Iterator<Item = String> {
@@ -455,7 +484,9 @@ fn pattern_bindings(pattern: ast::Pat) -> impl Iterator<Item = String> {
 }
 
 fn references_name(node: &SyntaxNode, name: &str) -> bool {
-    node.descendants().filter_map(ast::NameRef::cast).any(|reference| reference.text() == name)
+    node.descendants()
+        .filter_map(ast::NameRef::cast)
+        .any(|reference| reference.text() == name)
 }
 
 fn valid_categories(source: &str, file: &SourceFile) -> Vec<Category> {
@@ -525,7 +556,9 @@ fn category_markers(source: &str, file: &SourceFile) -> Vec<CategoryMarker> {
                 })
                 .min_by_key(|(_, start)| *start)
                 .filter(|(_, start)| {
-                    source_text(source, TextRange::new(comment_end, *start)).chars().all(char::is_whitespace)
+                    source_text(source, TextRange::new(comment_end, *start))
+                        .chars()
+                        .all(char::is_whitespace)
                 });
 
             let Some((variant, _)) = variant else {

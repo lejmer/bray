@@ -98,7 +98,9 @@ impl DriverCompilationConfiguration {
         mut native_link_inputs: Vec<NativeLinkRequirement>,
     ) -> Self {
         dependencies.sort_by(|left, right| {
-            left.package().cmp(right.package()).then_with(|| left.product().cmp(right.product()))
+            left.package()
+                .cmp(right.package())
+                .then_with(|| left.product().cmp(right.product()))
         });
 
         platform_services.sort_unstable();
@@ -292,11 +294,13 @@ impl CliCompilationOptions {
             || (!self.dependency_implementations.is_empty()
                 && self.dependency_products.len() != self.dependency_implementations.len())
         {
-            return Err(invalid_selection(DiagnosticProjectSelectionProblem::DependencyArgumentCountMismatch {
-                products: u32::try_from(self.dependency_products.len()).unwrap_or(u32::MAX),
-                interfaces: u32::try_from(self.dependency_interfaces.len()).unwrap_or(u32::MAX),
-                implementations: u32::try_from(self.dependency_implementations.len()).unwrap_or(u32::MAX),
-            }));
+            return Err(invalid_selection(
+                DiagnosticProjectSelectionProblem::DependencyArgumentCountMismatch {
+                    products: u32::try_from(self.dependency_products.len()).unwrap_or(u32::MAX),
+                    interfaces: u32::try_from(self.dependency_interfaces.len()).unwrap_or(u32::MAX),
+                    implementations: u32::try_from(self.dependency_implementations.len()).unwrap_or(u32::MAX),
+                },
+            ));
         }
 
         let dependencies =
@@ -342,7 +346,9 @@ impl CliCompilationOptions {
 }
 
 fn parse_native_link_input(value: &str) -> Result<NativeLinkRequirement, String> {
-    let (name, kind) = value.split_once('=').ok_or_else(|| "native link inputs require NAME=KIND".to_owned())?;
+    let (name, kind) = value
+        .split_once('=')
+        .ok_or_else(|| "native link inputs require NAME=KIND".to_owned())?;
 
     let name = NonEmptySharedStr::try_new(name).ok_or_else(|| "native link input names must be nonempty".to_owned())?;
 
@@ -362,8 +368,12 @@ fn parse_platform_service_binding(value: &str) -> Option<PlatformServiceBinding>
 
 fn invalid_selection(problem: DiagnosticProjectSelectionProblem) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(problem)),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(problem)),
     )
 }
 

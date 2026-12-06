@@ -58,7 +58,10 @@ pub(super) fn decode_external_key(
         .map_err(|_| numeric_overflow(context, InterfaceValidationField::RecordCount, u64::from(raw_count)))?;
 
     if count == 0 {
-        return Err(malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity }));
+        return Err(malformed(
+            context,
+            InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
+        ));
     }
 
     budget.charge_external_reference(count)?;
@@ -73,11 +76,22 @@ pub(super) fn decode_external_key(
 
         let shape = read_u32(reader, component_context, InterfaceValidationField::Discriminant)?;
 
-        key = Some(decode_external_key_component(reader, strings, key, kind, shape, budget, component_context)?);
+        key = Some(decode_external_key_component(
+            reader,
+            strings,
+            key,
+            kind,
+            shape,
+            budget,
+            component_context,
+        )?);
     }
 
     key.ok_or_else(|| {
-        malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity })
+        malformed(
+            context,
+            InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
+        )
     })
 }
 
@@ -146,13 +160,20 @@ pub(super) fn decode_compiler_known_key(
                 SymbolKey::synthesized(synthesized)
             }
             _ => {
-                return Err(invalid_discriminant(component_context, InterfaceValidationField::Discriminant, shape));
+                return Err(invalid_discriminant(
+                    component_context,
+                    InterfaceValidationField::Discriminant,
+                    shape,
+                ));
             }
         });
     }
 
     key.ok_or_else(|| {
-        malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity })
+        malformed(
+            context,
+            InterfaceMalformedCause::Missing { field: InterfaceValidationField::Identity },
+        )
     })
 }
 
@@ -169,7 +190,10 @@ fn decode_external_key_component(
         1 if owner.is_none() => decode_package_key(reader, strings, kind, None, context),
         2 => ExternalSymbolKey::module(
             owner.ok_or_else(|| {
-                malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner })
+                malformed(
+                    context,
+                    InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
+                )
             })?,
             decode_module_path(reader, strings, budget, context)?,
         )
@@ -178,7 +202,10 @@ fn decode_external_key_component(
             reader,
             strings,
             owner.ok_or_else(|| {
-                malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner })
+                malformed(
+                    context,
+                    InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
+                )
             })?,
             kind,
             context,
@@ -186,7 +213,10 @@ fn decode_external_key_component(
         4 => decode_synthesized_key(
             reader,
             owner.ok_or_else(|| {
-                malformed(context, InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner })
+                malformed(
+                    context,
+                    InterfaceMalformedCause::Missing { field: InterfaceValidationField::Owner },
+                )
             })?,
             kind,
             context,
@@ -206,7 +236,10 @@ fn decode_package_key(
         return Err(invalid_value(context, InterfaceValidationField::Identity));
     }
 
-    Ok(ExternalSymbolKey::package(package_identity(read_string(reader, strings, context)?, context)?))
+    Ok(ExternalSymbolKey::package(package_identity(
+        read_string(reader, strings, context)?,
+        context,
+    )?))
 }
 
 fn decode_declaration_key(
@@ -272,7 +305,10 @@ fn decode_declaration_identity(
     let shape = read_u32(reader, context, InterfaceValidationField::Discriminant)?;
 
     match shape {
-        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(read_string(reader, strings, context)?, context)?)),
+        1 => Ok(ExternalDeclarationIdentity::Name(symbol_name(
+            read_string(reader, strings, context)?,
+            context,
+        )?)),
         2 => Ok(ExternalDeclarationIdentity::Ordinal(SymbolOrdinal::new(read_u32(
             reader,
             context,

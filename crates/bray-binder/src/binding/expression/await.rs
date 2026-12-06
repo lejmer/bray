@@ -22,7 +22,11 @@ impl ExpressionBinder {
 
         self.push(
             binder,
-            BoundExpression::Await(BoundAwaitExpression::pending(binder.source_origin(syntax), operand, is_recovered)),
+            BoundExpression::Await(BoundAwaitExpression::pending(
+                binder.source_origin(syntax),
+                operand,
+                is_recovered,
+            )),
         )
     }
 }

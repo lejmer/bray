@@ -295,7 +295,9 @@ fn implementation_declaration_name(
         return None;
     }
 
-    Some(DeclarationName::Implementation(ImplementationDeclarationName::new(subject, trait_path)))
+    Some(DeclarationName::Implementation(ImplementationDeclarationName::new(
+        subject, trait_path,
+    )))
 }
 
 pub(super) fn path_from_syntax(path: &PathSyntax) -> ModulePath {

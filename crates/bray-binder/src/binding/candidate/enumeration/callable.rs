@@ -143,7 +143,10 @@ where
     let candidate_set = CallableCandidateTemplates::present(expression, candidates)
         .unwrap_or_else(|| CallableCandidateTemplates::absent(expression, absence));
 
-    Ok(DiagnosticResult::new(ExpressionCandidateSet::Callable(candidate_set), diagnostics))
+    Ok(DiagnosticResult::new(
+        ExpressionCandidateSet::Callable(candidate_set),
+        diagnostics,
+    ))
 }
 
 fn bind_reference_target<C>(
@@ -442,10 +445,9 @@ where
 
     let state = combine_recovery(state, is_recovered || generics.has_diagnostics || declaration_diagnostics);
 
-    candidates.push(CallableCandidateTemplate::Declaration(CallableDeclarationCandidateTemplate::from_declaration(
-        declaration,
-        state,
-    )));
+    candidates.push(CallableCandidateTemplate::Declaration(
+        CallableDeclarationCandidateTemplate::from_declaration(declaration, state),
+    ));
 
     Ok(DeclarationCandidateOutcome::Added)
 }
@@ -581,7 +583,9 @@ where
     F::Value: Clone,
     C::SymbolSemantics: SymbolQueryProvider<F>,
 {
-    let result = context.symbol_semantics().resolve_symbol_query(SymbolQueryRequest::<F>::new(owner))?;
+    let result = context
+        .symbol_semantics()
+        .resolve_symbol_query(SymbolQueryRequest::<F>::new(owner))?;
 
     let has_diagnostics = !result.diagnostics().is_empty();
 

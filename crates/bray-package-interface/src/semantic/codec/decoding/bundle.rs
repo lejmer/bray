@@ -61,7 +61,9 @@ pub(crate) fn decode_semantics_with_context(
     let encoded_directory = directory::decode_semantic_directory(directory, limits, &mut context)?;
 
     if encoded_directory.as_ref() != semantics.semantic_directory().as_ref() {
-        return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordPayload));
+        return Err(crate::semantic::codec::invalid_value(
+            crate::InterfaceValidationField::RecordPayload,
+        ));
     }
 
     semantics.validate(surface, limits)?;
@@ -112,8 +114,11 @@ pub(crate) fn decode_selected_semantic_graph(
         return Ok(None);
     };
 
-    let selected_sections =
-        sections.iter().copied().filter(|section| required_tags.contains(&section.tag())).collect::<Vec<_>>();
+    let selected_sections = sections
+        .iter()
+        .copied()
+        .filter(|section| required_tags.contains(&section.tag()))
+        .collect::<Vec<_>>();
 
     validate_decode_allocation(&selected_sections, limits)?;
 
@@ -153,8 +158,10 @@ pub(crate) fn selected_semantic_sections(
 
     const GENERIC_DECLARATION_SECTIONS: &[InterfaceSectionTag] = CALLABLE_SIGNATURE_SECTIONS;
 
-    const CALLABLE_PARAMETER_DEFAULT_SECTIONS: &[InterfaceSectionTag] =
-        &[InterfaceSectionTag::SemanticRecordDirectory, InterfaceSectionTag::DeclarationSemantics];
+    const CALLABLE_PARAMETER_DEFAULT_SECTIONS: &[InterfaceSectionTag] = &[
+        InterfaceSectionTag::SemanticRecordDirectory,
+        InterfaceSectionTag::DeclarationSemantics,
+    ];
 
     const PREDICATE_DEFINITION_SECTIONS: &[InterfaceSectionTag] = COMPLETE_SEMANTIC_SECTIONS;
 
@@ -236,8 +243,9 @@ pub(super) fn required_section<'bytes>(
     sections: &'bytes [ValidatedInterfaceSection<'bytes>],
     tag: InterfaceSectionTag,
 ) -> Result<ValidatedInterfaceSection<'bytes>, InterfaceValidationError> {
-    optional_section(sections, tag)
-        .ok_or(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::RecordPayload))
+    optional_section(sections, tag).ok_or(crate::semantic::codec::invalid_value(
+        crate::InterfaceValidationField::RecordPayload,
+    ))
 }
 
 fn optional_section<'bytes>(
@@ -302,7 +310,10 @@ mod tests {
         assert_eq!(decoded.coherence().len(), 1);
         assert_eq!(decoded.target_dependencies().len(), 1);
 
-        assert_eq!(decoded.target_dependencies()[0].owner(), &InterfaceSymbolReference::Local(owner));
+        assert_eq!(
+            decoded.target_dependencies()[0].owner(),
+            &InterfaceSymbolReference::Local(owner)
+        );
 
         assert!(decoded.declaration_templates().is_empty());
         assert!(decoded.callable_contracts().is_empty());
@@ -372,7 +383,9 @@ mod tests {
                 InterfaceSemanticRecordKind::Implementation,
                 InterfaceValidationLimits::default(),
             ),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference
+            ))
         );
     }
 
@@ -386,11 +399,21 @@ mod tests {
         let forward_implementation =
             decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::Implementation, limits);
 
-        let forward_constraint =
-            decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::GenericConstraint, limits);
+        let forward_constraint = decode_semantic_graph(
+            &sections,
+            &surface,
+            owner,
+            InterfaceSemanticRecordKind::GenericConstraint,
+            limits,
+        );
 
-        let reverse_constraint =
-            decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::GenericConstraint, limits);
+        let reverse_constraint = decode_semantic_graph(
+            &sections,
+            &surface,
+            owner,
+            InterfaceSemanticRecordKind::GenericConstraint,
+            limits,
+        );
 
         let reverse_implementation =
             decode_semantic_graph(&sections, &surface, owner, InterfaceSemanticRecordKind::Implementation, limits);
@@ -405,7 +428,10 @@ mod tests {
         let surface = bundle.surface().clone();
         let owner = local_by_kind(&surface, SymbolKind::Function);
 
-        let semantics = bundle.semantics().clone().with_runtime_requirements([runtime_requirement(owner.clone())]);
+        let semantics = bundle
+            .semantics()
+            .clone()
+            .with_runtime_requirements([runtime_requirement(owner.clone())]);
 
         let sections = semantic_sections(&semantics, &surface);
         let views = owned_section_views(&sections);
@@ -420,12 +446,20 @@ mod tests {
         let selected_tags = selected_semantic_sections(InterfaceSemanticRecordKind::Runtime)
             .unwrap_or_else(|| panic!("runtime semantics must support selective decoding"));
 
-        let selected_views =
-            views.iter().copied().filter(|section| selected_tags.contains(&section.tag())).collect::<Vec<_>>();
+        let selected_views = views
+            .iter()
+            .copied()
+            .filter(|section| selected_tags.contains(&section.tag()))
+            .collect::<Vec<_>>();
 
-        let decoded =
-            decode_semantic_graph(&selected_views, &surface, owner_id, InterfaceSemanticRecordKind::Runtime, limits)
-                .unwrap_or_else(|error| panic!("runtime requirement must decode: {error:?}"));
+        let decoded = decode_semantic_graph(
+            &selected_views,
+            &surface,
+            owner_id,
+            InterfaceSemanticRecordKind::Runtime,
+            limits,
+        )
+        .unwrap_or_else(|error| panic!("runtime requirement must decode: {error:?}"));
 
         assert_eq!(decoded.runtime_requirements(), semantics.runtime_requirements());
 
@@ -455,15 +489,21 @@ mod tests {
                 Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             ),
         ] {
-            let semantics = bundle.semantics().clone().with_runtime_requirements([InterfaceRuntimeRequirement::new(
-                owner.clone(),
-                [ProtectedAsyncFrameId::new([31; 32])],
-                requirements,
-            )]);
+            let semantics = bundle
+                .semantics()
+                .clone()
+                .with_runtime_requirements([InterfaceRuntimeRequirement::new(
+                    owner.clone(),
+                    [ProtectedAsyncFrameId::new([31; 32])],
+                    requirements,
+                )]);
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(InterfaceSemanticRecordKind::Runtime, InterfaceValidationField::Reference,))
+                Err(semantic_invalid_value(
+                    InterfaceSemanticRecordKind::Runtime,
+                    InterfaceValidationField::Reference,
+                ))
             );
         }
     }
@@ -493,7 +533,10 @@ mod tests {
 
             assert_eq!(
                 encode_semantics(&semantics, surface, InterfaceValidationLimits::default()),
-                Err(semantic_invalid_value(InterfaceSemanticRecordKind::Runtime, InterfaceValidationField::Reference,))
+                Err(semantic_invalid_value(
+                    InterfaceSemanticRecordKind::Runtime,
+                    InterfaceValidationField::Reference,
+                ))
             );
         }
     }
@@ -507,7 +550,11 @@ mod tests {
         let invalid_type = InterfaceTypeRepresentation::with_storage(
             structure.clone(),
             DeclaredStorageShape::Structure(
-                [DeclaredStructStorageMember::new(None, InterfaceTypeId::new(u32::MAX))].into(),
+                [DeclaredStructStorageMember::new(
+                    None,
+                    InterfaceTypeId::new(u32::MAX),
+                )]
+                .into(),
             ),
         );
 
@@ -761,7 +808,12 @@ mod tests {
             InterfaceValidationLimits::default(),
         );
 
-        assert_eq!(decoded, Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Declaration)));
+        assert_eq!(
+            decoded,
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Declaration
+            ))
+        );
     }
 
     #[test]
@@ -842,7 +894,9 @@ mod tests {
             ])
             .with_captured_values([crate::InterfaceNormalOutcome::new(None, []).with_storage([], stored)]);
 
-        let semantics = base.clone().with_values([contract], types, base.constant_values().iter().cloned(), terms);
+        let semantics = base
+            .clone()
+            .with_values([contract], types, base.constant_values().iter().cloned(), terms);
 
         let sections = semantic_sections(&semantics, surface);
 
@@ -876,8 +930,10 @@ mod tests {
             && !value.is_complete()
             && value.sources() == [path(source(0), 0)]));
 
-        let value =
-            stored.iter().find(|value| value.sources().len() == 2).expect("two possible sources survive selection");
+        let value = stored
+            .iter()
+            .find(|value| value.sources().len() == 2)
+            .expect("two possible sources survive selection");
 
         assert!(value.is_complete());
         assert_eq!(value.sources(), &[path(source(0), 0), path(source(0), 1)]);
@@ -982,8 +1038,10 @@ mod tests {
 
     #[test]
     fn declaration_section_format_versions_are_rejected_before_record_decoding() {
-        const VERSIONED_SECTIONS: &[InterfaceSectionTag] =
-            &[InterfaceSectionTag::DeclarationSemantics, InterfaceSectionTag::DeclarationTemplates];
+        const VERSIONED_SECTIONS: &[InterfaceSectionTag] = &[
+            InterfaceSectionTag::DeclarationSemantics,
+            InterfaceSectionTag::DeclarationTemplates,
+        ];
 
         for &tag in VERSIONED_SECTIONS {
             let bundle = package_interface_export_bundle();
@@ -1219,7 +1277,10 @@ mod tests {
     fn runtime_requirement(owner: InterfaceSymbolReference) -> InterfaceRuntimeRequirement {
         InterfaceRuntimeRequirement::new(
             owner,
-            [ProtectedAsyncFrameId::new([23; 32]), ProtectedAsyncFrameId::new([29; 32])],
+            [
+                ProtectedAsyncFrameId::new([23; 32]),
+                ProtectedAsyncFrameId::new([29; 32]),
+            ],
             runtime_requirements(None, [], Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)))),
         )
     }
@@ -1246,7 +1307,10 @@ mod tests {
             target,
             panic_abi,
             roles,
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             [ExecutionLaneRequirement::MainThread],
         )
     }

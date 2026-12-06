@@ -146,7 +146,10 @@ impl TargetDataLayout {
             return Err(TargetDataLayoutBuildError::DuplicateAddressSpaceKind);
         }
 
-        if !address_spaces.iter().any(|space| space.kind() == TargetAddressSpaceKind::Default) {
+        if !address_spaces
+            .iter()
+            .any(|space| space.kind() == TargetAddressSpaceKind::Default)
+        {
             return Err(TargetDataLayoutBuildError::MissingDefaultAddressSpace);
         }
 

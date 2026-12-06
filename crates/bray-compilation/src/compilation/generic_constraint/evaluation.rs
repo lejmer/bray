@@ -58,8 +58,9 @@ impl Compilation {
                 bray_symbols::CheckedConstraintKind::TraitSatisfaction { subject, application } => {
                     let values = self.semantic_value_store()?;
 
-                    let subject =
-                        values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?;
+                    let subject = values
+                        .substitute_type(subject, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
 
                     let application = values
                         .substitute_trait_application(application, substitution)
@@ -77,11 +78,13 @@ impl Compilation {
                 bray_symbols::CheckedConstraintKind::TypeEquality { left, right } => {
                     let values = self.semantic_value_store()?;
 
-                    let left =
-                        values.substitute_type(left, substitution).map_err(FactQueryError::SemanticValueStore)?;
+                    let left = values
+                        .substitute_type(left, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
 
-                    let right =
-                        values.substitute_type(right, substitution).map_err(FactQueryError::SemanticValueStore)?;
+                    let right = values
+                        .substitute_type(right, substitution)
+                        .map_err(FactQueryError::SemanticValueStore)?;
 
                     let left = self.normalize_constraint_type(left, cancellation)?;
                     let right = self.normalize_constraint_type(right, cancellation)?;
@@ -184,15 +187,19 @@ impl Compilation {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
         }
 
-        let root = bound.result().value().declaration_expression(expression.syntax()).ok_or_else(|| {
-            let syntax = expression.syntax();
+        let root = bound
+            .result()
+            .value()
+            .declaration_expression(expression.syntax())
+            .ok_or_else(|| {
+                let syntax = expression.syntax();
 
-            SemanticQueryFailure::located_contract(
-                SemanticQueryContext::Unit(key.clone()),
-                SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
-                SourceSpan::new(syntax.source_id(), syntax.range()),
-            )
-        })?;
+                SemanticQueryFailure::located_contract(
+                    SemanticQueryContext::Unit(key.clone()),
+                    SemanticQueryViolation::Missing(SemanticDataKind::BoundExpression),
+                    SourceSpan::new(syntax.source_id(), syntax.range()),
+                )
+            })?;
 
         let references = self.concrete_call_references(
             bound.result().value(),
@@ -232,7 +239,11 @@ impl Compilation {
             })
         };
 
-        let diagnostics = DiagnosticBag::merged_all([&diagnostics, &reference_diagnostics, evaluated.diagnostics()]);
+        let diagnostics = DiagnosticBag::merged_all([
+            &diagnostics,
+            &reference_diagnostics,
+            evaluated.diagnostics(),
+        ]);
 
         if diagnostics.has_errors() {
             return Ok(DiagnosticResult::new(ProofOutcome::Recovered, diagnostics));
@@ -286,7 +297,10 @@ impl Compilation {
 
         let Some(template) = template_result.value() else {
             if template_result.diagnostics().has_errors() {
-                return Ok(DiagnosticResult::new(ProofOutcome::Recovered, template_result.diagnostics().clone()));
+                return Ok(DiagnosticResult::new(
+                    ProofOutcome::Recovered,
+                    template_result.diagnostics().clone(),
+                ));
             }
 
             return Err(SemanticQueryFailure::contract(
@@ -384,7 +398,10 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<(TypeId, TraitApplicationId)>>, FactQueryError> {
         self.resolve_constraint_templates(
-            subject.constant_expressions().into_iter().chain(application.constant_expressions()),
+            subject
+                .constant_expressions()
+                .into_iter()
+                .chain(application.constant_expressions()),
             cancellation,
             |values, constants| {
                 Ok((
@@ -509,7 +526,10 @@ impl Compilation {
             )
         })?;
 
-        Ok(self.available_compiler_known_symbols().declaration_symbol::<TraitSymbolId>(&key) == Some(definition))
+        Ok(self
+            .available_compiler_known_symbols()
+            .declaration_symbol::<TraitSymbolId>(&key)
+            == Some(definition))
     }
 
     pub(in crate::compilation) fn constraint_unit_key(
@@ -582,7 +602,9 @@ fn resolve_constraint_type(
         )
     })?;
 
-    values.substitute_type(resolved, substitution).map_err(FactQueryError::SemanticValueStore)
+    values
+        .substitute_type(resolved, substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 fn resolve_constraint_trait_application(
@@ -598,7 +620,9 @@ fn resolve_constraint_trait_application(
         )
     })?;
 
-    values.substitute_trait_application(resolved, substitution).map_err(FactQueryError::SemanticValueStore)
+    values
+        .substitute_trait_application(resolved, substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 fn constant_predicate_outcome(

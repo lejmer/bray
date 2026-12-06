@@ -66,7 +66,11 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
             "{role:?} must be available in the extended scalar profile"
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let one = ((1_u128 << (exponent - 1)) - 1) << fraction;
         let sign = 1_u128 << (fraction + exponent);
@@ -92,10 +96,18 @@ fn real_power_constants_preserve_selected_precision_and_ieee_boundaries() {
 
         let mut count = 0;
 
-        for symbol in graph.constants().iter().filter(|symbol| symbol.origin() == SymbolOrigin::Source) {
+        for symbol in graph
+            .constants()
+            .iter()
+            .filter(|symbol| symbol.origin() == SymbolOrigin::Source)
+        {
             let name = graph.member_name(symbol.id().into()).expect("constant has a name");
 
-            let expected = expected.iter().find(|(key, _)| *key == name.as_str()).expect("constant expected").1;
+            let expected = expected
+                .iter()
+                .find(|(key, _)| *key == name.as_str())
+                .expect("constant expected")
+                .1;
 
             let definition = bray_symbols::AnyConstantDefinitionId::Constant(symbol.id());
 
@@ -157,7 +169,11 @@ fn ordinary_and_compound_real_powers_demand_the_selected_helper() {
             "{role:?} must be available in the extended scalar profile"
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "sample");
 

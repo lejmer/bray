@@ -55,7 +55,10 @@ fn failed_conjunction_names_the_missing_condition_and_keeps_the_full_requirement
         "{obligation:#?}"
     );
 
-    assert!(matches!(&obligation.required, DiagnosticCondition::Operation { .. }), "{obligation:#?}");
+    assert!(
+        matches!(&obligation.required, DiagnosticCondition::Operation { .. }),
+        "{obligation:#?}"
+    );
 }
 
 #[test]
@@ -150,7 +153,11 @@ fn conflicting_borrows_retain_callable_signatures() {
     assert_eq!(result.as_ref(), &bray_diagnostics::DiagnosticType::U32);
     assert_eq!(parameters.len(), 2);
     assert_eq!(parameters[0].name, bray_testing::diagnostic_name("value"));
-    assert_eq!(parameters[0].position, bray_diagnostics::DiagnosticCallablePosition::PositionalOrNamed);
+
+    assert_eq!(
+        parameters[0].position,
+        bray_diagnostics::DiagnosticCallablePosition::PositionalOrNamed
+    );
 
     assert!(matches!(&parameters[0].ty, bray_diagnostics::DiagnosticType::Borrow {
         kind: bray_diagnostics::DiagnosticBorrowKind::Mutable, target,
@@ -212,9 +219,11 @@ fn conflicting_borrows_retain_the_concrete_target_and_capability() {
 
 #[test]
 fn failed_conditions_name_the_complete_producer_call() {
-    for (producer, name, input_count) in
-        [("acquire()", "acquire", 0), ("factory.acquire()", "acquire", 1), ("Owner()", "Owner", 0)]
-    {
+    for (producer, name, input_count) in [
+        ("acquire()", "acquire", 0),
+        ("factory.acquire()", "acquire", 1),
+        ("Owner()", "Owner", 0),
+    ] {
         let source = r#"
             trusted module app;
 
@@ -278,7 +287,10 @@ fn failed_conditions_name_the_complete_producer_call() {
         assert_eq!(inputs.len(), input_count);
 
         if input_count != 0 {
-            assert_eq!(inputs[0], DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("factory")]));
+            assert_eq!(
+                inputs[0],
+                DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("factory")])
+            );
         }
     }
 }
@@ -434,7 +446,11 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
 
         assert_eq!(path.last().map(bray_diagnostics::DiagnosticName::as_str), Some("live"));
         assert_eq!(arguments.len(), 2);
-        assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")));
+
+        assert_eq!(
+            arguments[1],
+            DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42"))
+        );
 
         match role {
             DiagnosticContractObligationKind::CallRequirement => {
@@ -444,7 +460,10 @@ fn trusted_obligation_diagnostics_retain_the_condition_and_its_role() {
                 );
             }
             DiagnosticContractObligationKind::Postcondition => {
-                assert_eq!(arguments[0], DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("owner")]));
+                assert_eq!(
+                    arguments[0],
+                    DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("owner")])
+                );
             }
             DiagnosticContractObligationKind::CleanupRequirement => {
                 let DiagnosticCondition::Source(subject) = &arguments[0] else {
@@ -572,7 +591,10 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments[1], DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42")));
+    assert_eq!(
+        arguments[1],
+        DiagnosticCondition::Literal(bray_testing::diagnostic_snippet("42"))
+    );
 
     let application = compilation(
         r#"
@@ -618,5 +640,10 @@ fn failed_call_diagnostics_preserve_arguments_before_later_writes() {
         panic!("{obligation:#?}");
     };
 
-    assert_eq!(arguments, &[DiagnosticCondition::Named(vec![bray_testing::diagnostic_name("source")])]);
+    assert_eq!(
+        arguments,
+        &[DiagnosticCondition::Named(vec![
+            bray_testing::diagnostic_name("source")
+        ])]
+    );
 }

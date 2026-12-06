@@ -87,12 +87,17 @@ impl BoundCallReports {
 
     /// Enumerates completed report contracts with their normal outcome index.
     pub fn completed(&self) -> impl Iterator<Item = (usize, &BoundCallReport)> {
-        self.completed.iter().enumerate().filter_map(|(index, report)| Some((index, report.as_ref()?)))
+        self.completed
+            .iter()
+            .enumerate()
+            .filter_map(|(index, report)| Some((index, report.as_ref()?)))
     }
 
     /// Explicit produced report payloads in portable normal row order.
     pub fn payloads(&self) -> impl Iterator<Item = (usize, &bray_symbols::DependencySubject, &BoundCallReport)> {
-        self.payloads.iter().map(|((index, destination), report)| (*index, destination, report))
+        self.payloads
+            .iter()
+            .map(|((index, destination), report)| (*index, destination, report))
     }
 
     /// Reached failure prefixes with their associated report obligations.
@@ -196,8 +201,10 @@ pub struct BoundCallDependencyContracts {
     deferred_effects: Option<bray_symbols::DependencyEffectOutcomes<bray_symbols::DependencyStorageEffect>>,
     deferred_callee: Option<Arc<bray_symbols::CapturedCallable>>,
     deferred_completion: bool,
-    deferred_cleanup:
-        Option<(Arc<[bray_symbols::DependencyStorageEffect]>, Arc<[bray_symbols::DependencyStorageEffect]>)>,
+    deferred_cleanup: Option<(
+        Arc<[bray_symbols::DependencyStorageEffect]>,
+        Arc<[bray_symbols::DependencyStorageEffect]>,
+    )>,
 }
 
 impl BoundCallDependencyContracts {
@@ -215,12 +222,15 @@ impl BoundCallDependencyContracts {
 
     /// Exact typed changes made by the selected invocation or deferred body.
     pub fn cell_changes(&self) -> impl Iterator<Item = &bray_symbols::DependencyStorageEffect> {
-        self.captured_values.iter().flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()).chain(
-            std::iter::once(self.reports())
-                .chain(self.deferred_reports())
-                .flat_map(|reports| reports.failures().into_iter().flatten())
-                .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
-        )
+        self.captured_values
+            .iter()
+            .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten())
+            .chain(
+                std::iter::once(self.reports())
+                    .chain(self.deferred_reports())
+                    .flat_map(|reports| reports.failures().into_iter().flatten())
+                    .flat_map(|row| row.cell_changes.as_deref().into_iter().flatten()),
+            )
     }
 
     /// Creates the instantiated phase contracts for a selected call.
@@ -297,7 +307,9 @@ impl BoundCallDependencyContracts {
 
     /// Body effects applied when this lazy invocation is driven.
     pub fn deferred_effects(&self) -> Option<&[bray_symbols::DependencyStorageEffect]> {
-        self.deferred_effects.as_ref().map(bray_symbols::DependencyEffectOutcomes::possible)
+        self.deferred_effects
+            .as_ref()
+            .map(bray_symbols::DependencyEffectOutcomes::possible)
     }
 
     /// Effects of normal deferred completion, captured with the latent body.
@@ -383,7 +395,9 @@ impl BoundCallDependencyContracts {
 
     /// Enumerates the checked obligations of all possible reports.
     pub fn report_contracts(&self) -> impl Iterator<Item = &BoundDependencyContract> {
-        self.reports.contracts().chain(self.deferred_reports.iter().flat_map(BoundCallReports::contracts))
+        self.reports
+            .contracts()
+            .chain(self.deferred_reports.iter().flat_map(BoundCallReports::contracts))
     }
 
     /// Returns report outputs from evaluating this invocation.
@@ -447,7 +461,11 @@ impl BoundCallDependencyContracts {
         self.pure_normal_effect_bound = selected_purity
             && self.deferred_effects.is_none()
             && self.captured_values.is_empty()
-            && self.effects.normal().iter().any(bray_symbols::DependencyStorageEffect::is_opaque_call_fallback);
+            && self
+                .effects
+                .normal()
+                .iter()
+                .any(bray_symbols::DependencyStorageEffect::is_opaque_call_fallback);
     }
 
     /// Whether valid call inputs can use the selected purity promise for opaque normal effects.

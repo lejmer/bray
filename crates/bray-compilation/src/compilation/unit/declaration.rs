@@ -199,7 +199,11 @@ impl Compilation {
             if anchor.syntax_kind() != SyntaxKind::WithClause && syntax.surface_expression(*anchor).is_some() {
                 let context = SemanticQueryContext::SymbolKey(owner.clone());
 
-                push_key(keys, BoundUnitKey::contract_clause(owner.clone(), self.bound_source(*anchor)?), context)?;
+                push_key(
+                    keys,
+                    BoundUnitKey::contract_clause(owner.clone(), self.bound_source(*anchor)?),
+                    context,
+                )?;
             }
         }
 
@@ -228,7 +232,11 @@ impl Compilation {
 
         let context = SemanticQueryContext::SymbolKey(provider.clone());
 
-        push_key(keys, BoundUnitKey::runtime_default(provider, self.bound_source(expression)?), context)
+        push_key(
+            keys,
+            BoundUnitKey::runtime_default(provider, self.bound_source(expression)?),
+            context,
+        )
     }
 }
 
@@ -389,15 +397,31 @@ mod tests {
         "#,
         );
 
-        let index = compilation.declared_units().expect("fixture declarations must bind their units");
+        let index = compilation
+            .declared_units()
+            .expect("fixture declarations must bind their units");
 
-        let constraints = index.keys.iter().filter(|key| key.kind() == BoundUnitKind::Constraint).collect::<Vec<_>>();
+        let constraints = index
+            .keys
+            .iter()
+            .filter(|key| key.kind() == BoundUnitKind::Constraint)
+            .collect::<Vec<_>>();
 
         assert_eq!(constraints.len(), 1);
 
-        assert_eq!(constraints[0].source().syntax().syntax_kind(), bray_syntax::SyntaxKind::Expression);
+        assert_eq!(
+            constraints[0].source().syntax().syntax_kind(),
+            bray_syntax::SyntaxKind::Expression
+        );
 
-        assert_eq!(index.keys.iter().filter(|key| key.kind() == BoundUnitKind::ContractClause).count(), 1);
+        assert_eq!(
+            index
+                .keys
+                .iter()
+                .filter(|key| key.kind() == BoundUnitKind::ContractClause)
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -418,16 +442,21 @@ mod tests {
         "#,
         );
 
-        let index = compilation.declared_units().expect("fixture declarations must bind their units");
+        let index = compilation
+            .declared_units()
+            .expect("fixture declarations must bind their units");
 
-        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         assert_eq!(index.primary.len(), 5);
         assert_eq!(index.keys.len(), 7);
 
         for key in index.primary.values() {
-            let owner =
-                symbols.symbol_for_key(key.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
+            let owner = symbols
+                .symbol_for_key(key.declared_owner())
+                .expect("fixture `symbol_for_key` call must succeed");
 
             assert_eq!(
                 compilation
@@ -443,8 +472,9 @@ mod tests {
             .find(|key| key.kind() == BoundUnitKind::CallableBody)
             .expect("fixture lookup must find its expected value");
 
-        let callable_owner =
-            symbols.symbol_for_key(callable.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
+        let callable_owner = symbols
+            .symbol_for_key(callable.declared_owner())
+            .expect("fixture `symbol_for_key` call must succeed");
 
         assert_eq!(
             compilation
@@ -460,11 +490,18 @@ mod tests {
             None
         );
 
-        assert!(std::ptr::eq(index, compilation.declared_units().expect("fixture declarations must bind their units")));
+        assert!(std::ptr::eq(
+            index,
+            compilation
+                .declared_units()
+                .expect("fixture declarations must bind their units")
+        ));
 
         assert!(std::ptr::eq(
             index.keys.as_ref(),
-            compilation.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed"),
+            compilation
+                .declared_unit_keys()
+                .expect("fixture `declared_unit_keys` call must succeed"),
         ));
     }
 
@@ -488,7 +525,9 @@ mod tests {
                     scope.spawn(move || {
                         barrier.wait();
 
-                        compilation.declared_units().expect("fixture declarations must bind their units")
+                        compilation
+                            .declared_units()
+                            .expect("fixture declarations must bind their units")
                     })
                 })
                 .collect::<Vec<_>>();
@@ -499,11 +538,19 @@ mod tests {
                 .collect::<Vec<_>>();
 
             assert!(inventories.iter().all(|index| {
-                std::ptr::eq(*index, compilation.declared_units().expect("fixture declarations must bind their units"))
+                std::ptr::eq(
+                    *index,
+                    compilation
+                        .declared_units()
+                        .expect("fixture declarations must bind their units"),
+                )
             }));
 
             assert_eq!(
-                compilation.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(),
+                compilation
+                    .declared_unit_keys()
+                    .expect("fixture `declared_unit_keys` call must succeed")
+                    .len(),
                 2
             );
         });
@@ -523,7 +570,10 @@ mod tests {
             .updated_sources(vec![source_input(SOURCE, 0)])
             .expect("fixture `updated_sources` call must succeed");
 
-        assert!(std::ptr::eq(index, unchanged.declared_units().expect("fixture declarations must bind their units")));
+        assert!(std::ptr::eq(
+            index,
+            unchanged.declared_units().expect("fixture declarations must bind their units")
+        ));
 
         let changed = previous
             .updated_sources(vec![source_input(
@@ -537,11 +587,26 @@ mod tests {
 
         assert!(changed.state.declared_units.get().is_none());
 
-        assert_eq!(changed.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(), 2);
+        assert_eq!(
+            changed
+                .declared_unit_keys()
+                .expect("fixture `declared_unit_keys` call must succeed")
+                .len(),
+            2
+        );
 
-        assert_eq!(previous.declared_unit_keys().expect("fixture `declared_unit_keys` call must succeed").len(), 1);
+        assert_eq!(
+            previous
+                .declared_unit_keys()
+                .expect("fixture `declared_unit_keys` call must succeed")
+                .len(),
+            1
+        );
 
-        assert!(!std::ptr::eq(index, changed.declared_units().expect("fixture declarations must bind their units")));
+        assert!(!std::ptr::eq(
+            index,
+            changed.declared_units().expect("fixture declarations must bind their units")
+        ));
     }
 
     #[test]

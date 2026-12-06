@@ -248,8 +248,11 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         &self,
         coercion: &CodegenAggregateCoercion,
     ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
-        let pieces =
-            coercion.pieces().iter().map(|piece| self.abi_scalar_type(piece.scalar)).collect::<Result<Vec<_>, _>>()?;
+        let pieces = coercion
+            .pieces()
+            .iter()
+            .map(|piece| self.abi_scalar_type(piece.scalar))
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(if pieces.len() == 1 {
             pieces[0]
@@ -324,7 +327,11 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         &self,
         kind: bray_codegen::TargetAddressSpaceKind,
     ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
-        let number = self.target.data_layout().address_space(kind).ok_or(CodegenFailure::UnsupportedTarget)?;
+        let number = self
+            .target
+            .data_layout()
+            .address_space(kind)
+            .ok_or(CodegenFailure::UnsupportedTarget)?;
 
         let address_space = crate::conversion::target_value(number, "address_space")?;
 
@@ -336,7 +343,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
         mapping: &CodegenTypeMapping,
         fields: &[bray_codegen::CodegenFieldLayout],
     ) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
-        let layout = mapping.layout().expect("LLVM type realization requires an established mapping or value");
+        let layout = mapping
+            .layout()
+            .expect("LLVM type realization requires an established mapping or value");
 
         let name = self.next_type_name("bray.type")?;
         let structure = self.context.opaque_struct_type(&name);
@@ -363,8 +372,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
                 panic!("LLVM type realization violated an established compiler contract");
             };
 
-            let field_layout =
-                field_mapping.layout().expect("LLVM type realization requires an established mapping or value");
+            let field_layout = field_mapping
+                .layout()
+                .expect("LLVM type realization requires an established mapping or value");
 
             current_offset = field
                 .offset_bytes()
@@ -397,7 +407,9 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
     }
 
     fn map_union(&mut self, mapping: &CodegenTypeMapping) -> Result<BasicTypeEnum<'context>, CodegenFailure> {
-        let layout = mapping.layout().expect("LLVM type realization requires an established mapping or value");
+        let layout = mapping
+            .layout()
+            .expect("LLVM type realization requires an established mapping or value");
 
         let name = self.next_type_name("bray.union")?;
         let structure = self.context.opaque_struct_type(&name);
@@ -415,7 +427,10 @@ impl<'context, 'mappings> LlvmTypeMappings<'context, 'mappings> {
     fn next_type_name(&mut self, prefix: &str) -> Result<String, CodegenFailure> {
         let ordinal = self.named_type_ordinal;
 
-        self.named_type_ordinal = self.named_type_ordinal.checked_add(1).ok_or(CodegenFailure::UnsupportedTarget)?;
+        self.named_type_ordinal = self
+            .named_type_ordinal
+            .checked_add(1)
+            .ok_or(CodegenFailure::UnsupportedTarget)?;
 
         Ok(format!("{prefix}.{ordinal}"))
     }
@@ -442,8 +457,11 @@ fn push_alignment_carrier<'context>(
     elements: &mut Vec<BasicTypeEnum<'context>>,
     mapping: &CodegenTypeMapping,
 ) -> Result<(), CodegenFailure> {
-    let alignment =
-        mapping.layout().expect("LLVM type realization requires an established mapping or value").alignment().get();
+    let alignment = mapping
+        .layout()
+        .expect("LLVM type realization requires an established mapping or value")
+        .alignment()
+        .get();
 
     let lanes = crate::conversion::target_value(alignment, "alignment_carrier_lanes")?;
 
@@ -530,9 +548,13 @@ mod tests {
         let context = Context::create();
         let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
-        let aggregate = llvm.map(types.aggregate).unwrap_or_else(|error| panic!("aggregate type must map: {error:?}"));
+        let aggregate = llvm
+            .map(types.aggregate)
+            .unwrap_or_else(|error| panic!("aggregate type must map: {error:?}"));
 
-        let union = llvm.map(types.union).unwrap_or_else(|error| panic!("union type must map: {error:?}"));
+        let union = llvm
+            .map(types.union)
+            .unwrap_or_else(|error| panic!("union type must map: {error:?}"));
 
         assert!(aggregate.print_to_string().to_string().starts_with("%bray.type.0 = type"));
 
@@ -618,7 +640,9 @@ mod tests {
 
             let mut llvm = LlvmTypeMappings::new(&context, &mappings, request.target(), &target_data);
 
-            let mapped = llvm.map(types.aggregate).unwrap_or_else(|error| panic!("alignment {alignment}: {error:?}"));
+            let mapped = llvm
+                .map(types.aggregate)
+                .unwrap_or_else(|error| panic!("alignment {alignment}: {error:?}"));
 
             assert_eq!(target_data.get_store_size(&mapped), alignment.get());
 

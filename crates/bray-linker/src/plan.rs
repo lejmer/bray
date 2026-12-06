@@ -248,7 +248,9 @@ impl LinkPlan {
     }
 
     pub(crate) fn primary_output(&self) -> Option<&PlannedLinkedArtifact> {
-        self.outputs.iter().find(|output| output.kind() == self.product_kind.primary_artifact_kind())
+        self.outputs
+            .iter()
+            .find(|output| output.kind() == self.product_kind.primary_artifact_kind())
     }
 
     /// Returns the selected native entry point when the product has one.
@@ -359,7 +361,10 @@ fn validate_startup_inputs(
     inputs: &[LinkInput],
 ) -> Result<(), LinkPlanBuildError> {
     let explicit = inputs.iter().find(|input| {
-        matches!(input.kind(), crate::LinkInputKind::StartupObject | crate::LinkInputKind::TerminationObject)
+        matches!(
+            input.kind(),
+            crate::LinkInputKind::StartupObject | crate::LinkInputKind::TerminationObject
+        )
     });
 
     match (product_kind, startup_mode, explicit) {
@@ -499,7 +504,10 @@ mod tests {
             [LinkInputId::new(2), LinkInputId::new(1)]
         );
 
-        assert_eq!(plan.exported_symbols().iter().map(BinarySymbolName::as_str).collect::<Vec<_>>(), ["alpha", "zeta"]);
+        assert_eq!(
+            plan.exported_symbols().iter().map(BinarySymbolName::as_str).collect::<Vec<_>>(),
+            ["alpha", "zeta"]
+        );
     }
 
     #[test]
@@ -516,7 +524,10 @@ mod tests {
             "application.stage",
         ));
 
-        assert_eq!(duplicate_inputs.finish(), Err(LinkPlanBuildError::DuplicateInput(LinkInputId::new(0))));
+        assert_eq!(
+            duplicate_inputs.finish(),
+            Err(LinkPlanBuildError::DuplicateInput(LinkInputId::new(0)))
+        );
 
         let mut colliding_outputs = link_plan_builder();
 
@@ -609,7 +620,10 @@ mod tests {
 
         compiler_owned.push_input(link_input(0, "main.o"));
 
-        assert_eq!(compiler_owned.finish(), Err(LinkPlanBuildError::UnexpectedStartupInput(LinkInputId::new(1))));
+        assert_eq!(
+            compiler_owned.finish(),
+            Err(LinkPlanBuildError::UnexpectedStartupInput(LinkInputId::new(1)))
+        );
     }
 
     #[test]
@@ -637,7 +651,10 @@ mod tests {
         };
 
         assert_eq!(
-            plan.outputs().iter().map(|output| output.destination().id()).collect::<Vec<_>>(),
+            plan.outputs()
+                .iter()
+                .map(|output| output.destination().id())
+                .collect::<Vec<_>>(),
             [StagingDestinationId::new(1), StagingDestinationId::new(2)]
         );
     }
@@ -770,8 +787,9 @@ mod tests {
 
         builder.set_runtime_artifact(runtime);
 
-        let plan =
-            builder.finish().unwrap_or_else(|error| panic!("partitioned runtime components must validate: {error:?}"));
+        let plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("partitioned runtime components must validate: {error:?}"));
 
         assert_eq!(plan.inputs().len(), 3);
     }

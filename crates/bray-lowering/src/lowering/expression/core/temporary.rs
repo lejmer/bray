@@ -145,7 +145,11 @@ impl Lowerer<'_> {
                 let place =
                     self.materialize_synthetic_place(current, Self::retained_source(&lowered.source), value, ty)?;
 
-                return Ok(LoweredExpression::continuing(current, Some(MirOperand::Move(place)), lowered.source));
+                return Ok(LoweredExpression::continuing(
+                    current,
+                    Some(MirOperand::Move(place)),
+                    lowered.source,
+                ));
             }
 
             return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
@@ -157,10 +161,13 @@ impl Lowerer<'_> {
             return Ok(LoweredExpression::continuing(current, Some(value), lowered.source));
         }
 
-        let origin =
-            self.input.unit().view().expression(expression).map(BoundExpression::origin).unwrap_or_else(|| {
-                panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression)
-            });
+        let origin = self
+            .input
+            .unit()
+            .view()
+            .expression(expression)
+            .map(BoundExpression::origin)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingBoundNode {value:?}", value = expression));
 
         let place = self.place_for_identity(temporary, ty, origin)?;
 
@@ -183,7 +190,11 @@ impl Lowerer<'_> {
 
         self.initialized_temporaries.insert(temporary);
 
-        Ok(LoweredExpression::continuing(current, Some(MirOperand::Move(place)), lowered.source))
+        Ok(LoweredExpression::continuing(
+            current,
+            Some(MirOperand::Move(place)),
+            lowered.source,
+        ))
     }
 
     pub(in crate::lowering) fn materialize_synthetic_place(
@@ -193,7 +204,9 @@ impl Lowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirPlace, LoweringError> {
-        let storage = self.builder.push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
+        let storage = self
+            .builder
+            .push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
 
         let place = MirPlace::new(storage, [], ty);
 

@@ -50,8 +50,11 @@ fn translate_failure_cleanup<'context>(
         })
         .expect("protected-frame translation requires an established mapping or value");
 
-    if let Some((quiescence, destruction)) =
-        instance.mir().frame_descriptor().expect("source frame has its descriptor").capture_cleanup()
+    if let Some((quiescence, destruction)) = instance
+        .mir()
+        .frame_descriptor()
+        .expect("source frame has its descriptor")
+        .capture_cleanup()
     {
         let ordinary = types.context().append_basic_block(resolve, "frame.failure.ordinary");
 
@@ -74,20 +77,37 @@ fn translate_failure_cleanup<'context>(
                 .build_store(state, types.context().i32_type().const_int(u64::from(entry.raw()), false))
                 .map_err(CodegenFailure::backend_library)?;
 
-            invoke_cleanup_entry(module, request, instance, types, &builder, resolve, ProtectedFrameOperation::Resume)?;
+            invoke_cleanup_entry(
+                module,
+                request,
+                instance,
+                types,
+                &builder,
+                resolve,
+                ProtectedFrameOperation::Resume,
+            )?;
 
-            builder.build_unconditional_branch(done).map_err(CodegenFailure::backend_library)?;
+            builder
+                .build_unconditional_branch(done)
+                .map_err(CodegenFailure::backend_library)?;
         }
 
         builder.position_at_end(block);
 
-        builder.build_switch(exit, ordinary, &cases).map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_switch(exit, ordinary, &cases)
+            .map_err(CodegenFailure::backend_library)?;
 
         builder.position_at_end(ordinary);
     }
 
     let failed = builder
-        .build_int_compare(inkwell::IntPredicate::EQ, exit, exit.get_type().const_int(3, false), "frame.runtime.failed")
+        .build_int_compare(
+            inkwell::IntPredicate::EQ,
+            exit,
+            exit.get_type().const_int(3, false),
+            "frame.runtime.failed",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let inactive = builder
@@ -99,7 +119,9 @@ fn translate_failure_cleanup<'context>(
         )
         .map_err(CodegenFailure::backend_library)?;
 
-    let failed = builder.build_or(failed, inactive, "frame.abandoned").map_err(CodegenFailure::backend_library)?;
+    let failed = builder
+        .build_or(failed, inactive, "frame.abandoned")
+        .map_err(CodegenFailure::backend_library)?;
 
     let context = integer_pointer(&builder, resolve, 1, types)?;
 
@@ -121,10 +143,13 @@ fn translate_failure_cleanup<'context>(
         .build_int_compare(inkwell::IntPredicate::NE, state, terminal, "frame.cleanup.pending")
         .map_err(CodegenFailure::backend_library)?;
 
-    let failed =
-        builder.build_and(failed, pending, "frame.cleanup.required").map_err(CodegenFailure::backend_library)?;
+    let failed = builder
+        .build_and(failed, pending, "frame.cleanup.required")
+        .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_conditional_branch(failed, cleanup, done).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(failed, cleanup, done)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(cleanup);
 
@@ -140,7 +165,9 @@ fn translate_failure_cleanup<'context>(
         ProtectedFrameOperation::CancellationEntry,
     )?;
 
-    builder.build_unconditional_branch(done).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_unconditional_branch(done)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(done);
 
@@ -180,7 +207,9 @@ fn translate_completion_move<'context>(
         .build_load(types.map(descriptor.result_type())?, source, "frame.completion.value")
         .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_store(destination, completion).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(destination, completion)
+        .map_err(CodegenFailure::backend_library)?;
 
     let state = builder
         .build_struct_gep(context_type, context, 0, "frame.consumed.state")
@@ -208,7 +237,9 @@ fn invoke_cleanup_entry<'context>(
 
     let context = resolve.get_nth_param(1).expect("resolution retains its frame context");
 
-    let frame = instance.protected_frame_identity().expect("resolution retains its frame identity");
+    let frame = instance
+        .protected_frame_identity()
+        .expect("resolution retains its frame identity");
 
     let outcome = crate::native::invoke_function(
         types.context(),
@@ -221,10 +252,14 @@ fn invoke_cleanup_entry<'context>(
     )?
     .expect("frame cleanup publishes its progress");
 
-    let destination =
-        resolve.get_first_param().expect("resolution retains its progress destination").into_pointer_value();
+    let destination = resolve
+        .get_first_param()
+        .expect("resolution retains its progress destination")
+        .into_pointer_value();
 
-    builder.build_store(destination, outcome).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(destination, outcome)
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }

@@ -62,7 +62,9 @@ impl Compilation {
                             let requirements = reachability.execution_requirements(key);
                             let cancellation_free = reachability.cancellation_free(key);
 
-                            helper.with_execution_requirements(requirements).with_cancellation_free(cancellation_free)
+                            helper
+                                .with_execution_requirements(requirements)
+                                .with_cancellation_free(cancellation_free)
                         } else {
                             helper
                         };
@@ -84,7 +86,11 @@ impl Compilation {
 
                         let binding = self.binding_context(cancellation)?;
 
-                        Some(super::super::structural_type_identity(self.semantic_value_store()?, &binding, ty)?)
+                        Some(super::super::structural_type_identity(
+                            self.semantic_value_store()?,
+                            &binding,
+                            ty,
+                        )?)
                     } else {
                         None
                     };
@@ -163,7 +169,10 @@ impl Compilation {
             target,
             cancellation,
         )? {
-            if matches!(reference, MirHelperReference::AnonymousCallable(_) | MirHelperReference::DeclaredCallable(_)) {
+            if matches!(
+                reference,
+                MirHelperReference::AnonymousCallable(_) | MirHelperReference::DeclaredCallable(_)
+            ) {
                 let ty = operation_result_type.expect("callable value has its checked callable type");
 
                 let values = self.semantic_value_store()?;
@@ -378,7 +387,8 @@ impl Compilation {
         unit: MirUnitId,
         cancellation: &CancellationToken,
     ) -> Result<MirUnit, CodegenPreparationError> {
-        self.codegen_generated_lifecycle(instance, reference, unit, cancellation).map(|mir| mir.as_ref().clone())
+        self.codegen_generated_lifecycle(instance, reference, unit, cancellation)
+            .map(|mir| mir.as_ref().clone())
     }
 
     pub(super) fn codegen_generated_lifecycle(
@@ -415,17 +425,19 @@ impl Compilation {
             crate::fact::CompilationFactKey::GeneratedLifecycle(query.0, query.1),
             cancellation,
             |cancellation| {
-                Ok(super::synthetic::CompilationSyntheticLoweringContext::new(self, None, cancellation)
-                    .and_then(|context| {
-                        bray_lowering::lower_lifecycle(
-                            &context,
-                            instance.template().clone(),
-                            reference,
-                            unit,
-                            instance.target(),
-                        )
-                    })
-                    .map(std::sync::Arc::new))
+                Ok(
+                    super::synthetic::CompilationSyntheticLoweringContext::new(self, None, cancellation)
+                        .and_then(|context| {
+                            bray_lowering::lower_lifecycle(
+                                &context,
+                                instance.template().clone(),
+                                reference,
+                                unit,
+                                instance.target(),
+                            )
+                        })
+                        .map(std::sync::Arc::new),
+                )
             },
         )?;
 

@@ -46,10 +46,12 @@ pub(crate) fn push_inferred_implementation_parameters(
             .ok_or(SymbolGraphBuildError::MissingSourceSymbol { declaration: declaration.id() })?;
 
         let module =
-            module_owners.get(&declaration.owning_container()).ok_or(SymbolGraphBuildError::MissingModuleOwner {
-                declaration: declaration.id(),
-                container: declaration.owning_container(),
-            })?;
+            module_owners
+                .get(&declaration.owning_container())
+                .ok_or(SymbolGraphBuildError::MissingModuleOwner {
+                    declaration: declaration.id(),
+                    container: declaration.owning_container(),
+                })?;
 
         let lookup = HeaderLookup::new(graph, module.id);
         let parameters = infer_parameters(declaration, syntax, &lookup);
@@ -275,7 +277,9 @@ impl<'lookup> ParameterCollector<'lookup> {
     }
 
     fn collect_arguments(&mut self, arguments: GenericArgumentListSyntax, target: Option<AnySymbolId>) {
-        let kinds = target.map(|target| self.lookup.generic_parameter_kinds(target)).unwrap_or_default();
+        let kinds = target
+            .map(|target| self.lookup.generic_parameter_kinds(target))
+            .unwrap_or_default();
 
         for (ordinal, argument) in arguments.generic_arguments().enumerate() {
             self.collect_argument(argument, kinds.get(ordinal).copied());

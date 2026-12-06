@@ -99,11 +99,17 @@ impl Recorder {
 
 pub(super) fn write(directory: &Path, mut report: Report) -> Result<(), String> {
     report.tests.sort_by(|left, right| {
-        right.completion_gap_seconds.total_cmp(&left.completion_gap_seconds).then_with(|| left.name.cmp(&right.name))
+        right
+            .completion_gap_seconds
+            .total_cmp(&left.completion_gap_seconds)
+            .then_with(|| left.name.cmp(&right.name))
     });
 
     for test in report.tests.iter().take(20) {
-        eprintln!("+{:8.3}s completion {}::{}", test.completion_gap_seconds, test.binary, test.name);
+        eprintln!(
+            "+{:8.3}s completion {}::{}",
+            test.completion_gap_seconds, test.binary, test.name
+        );
     }
 
     let mut junit = format!(
@@ -140,7 +146,12 @@ pub(super) fn write(directory: &Path, mut report: Report) -> Result<(), String> 
 }
 
 fn xml(value: &str) -> String {
-    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;").replace('\'', "&apos;")
+    value
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
 }
 
 #[cfg(test)]

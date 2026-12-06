@@ -11,9 +11,13 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         invocation: bray_bound_tree::BoundExecutionSite,
     ) -> bool {
-        if !invocation.expression().and_then(|expression| self.memory.operation(expression)).is_some_and(|operation| {
-            matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::Copy { .. })
-        }) {
+        if !invocation
+            .expression()
+            .and_then(|expression| self.memory.operation(expression))
+            .is_some_and(|operation| {
+                matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::Copy { .. })
+            })
+        {
             return false;
         }
 
@@ -105,9 +109,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .pointer_observations(&self.pointer_predicates)
         };
 
-        let facts = self.proofs.rewritten(&entry.trusted_assumptions, &entry.assumptions, |condition| {
-            normalize(&condition.without_captured_storage())
-        });
+        let facts = self
+            .proofs
+            .rewritten(&entry.trusted_assumptions, &entry.assumptions, |condition| {
+                normalize(&condition.without_captured_storage())
+            });
 
         let [known, ordinary] = facts.as_ref();
 
@@ -122,7 +128,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .iter()
             .filter(|required| !storage_initialized.as_ref().is_some_and(|initialized| initialized(required)))
             .map(|requirement| {
-                (requirement, normalize(&entry.bind_condition(requirement, &ExecutionCondition::unknown())))
+                (
+                    requirement,
+                    normalize(&entry.bind_condition(requirement, &ExecutionCondition::unknown())),
+                )
             });
 
         let mut prove_condition = |condition: &ExecutionCondition| {
@@ -172,7 +181,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         for (required, actual) in instantiated {
             if let Err(failed) = prove_requirement(&actual, known, &mut prove_condition, &mut HashMap::new()) {
-                return Err(crate::UnprovenExecutionCondition::new(required.clone(), failed, entry.arguments.values()));
+                return Err(crate::UnprovenExecutionCondition::new(
+                    required.clone(),
+                    failed,
+                    entry.arguments.values(),
+                ));
             }
         }
 
@@ -197,12 +210,14 @@ fn prove_requirement<'a>(
     }
 
     let result = match condition.kind() {
-        crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) => {
-            operands.iter().try_for_each(|operand| prove_requirement(operand, known, prove_condition, answers))
-        }
+        crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalAnd, operands) => operands
+            .iter()
+            .try_for_each(|operand| prove_requirement(operand, known, prove_condition, answers)),
         crate::ExecutionConditionKind::Operation(bray_bound_tree::BoundOperator::LogicalOr, operands) => {
             if prove_condition(condition)
-                || operands.iter().any(|operand| prove_requirement(operand, known, prove_condition, answers).is_ok())
+                || operands
+                    .iter()
+                    .any(|operand| prove_requirement(operand, known, prove_condition, answers).is_ok())
             {
                 Ok(())
             } else {
@@ -257,7 +272,10 @@ mod tests {
 
         let condition = ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![first, second.clone()]);
 
-        assert_eq!(prove_requirement(&condition, &known, &mut |_| false, &mut HashMap::new()), Err(&second));
+        assert_eq!(
+            prove_requirement(&condition, &known, &mut |_| false, &mut HashMap::new()),
+            Err(&second)
+        );
     }
 
     #[test]

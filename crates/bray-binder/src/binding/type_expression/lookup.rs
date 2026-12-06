@@ -84,8 +84,11 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         &self,
         template: &TraitApplicationTemplate,
     ) -> BindingQueryResult<Option<TraitApplicationId>, Upstream> {
-        let arguments =
-            template.arguments().iter().map(GenericArgumentTemplate::resolved_argument).collect::<Option<Vec<_>>>();
+        let arguments = template
+            .arguments()
+            .iter()
+            .map(GenericArgumentTemplate::resolved_argument)
+            .collect::<Option<Vec<_>>>();
 
         let Some(arguments) = arguments else {
             return Ok(None);
@@ -100,8 +103,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let substitution = GenericSubstitutionData::try_new(owner, template.parameters().iter().copied(), arguments)
             .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
 
-        let substitution =
-            self.semantic_values.intern_generic_substitution(substitution).map_err(BindingQueryError::SemanticValue)?;
+        let substitution = self
+            .semantic_values
+            .intern_generic_substitution(substitution)
+            .map_err(BindingQueryError::SemanticValue)?;
 
         let application = self
             .semantic_values
@@ -175,8 +180,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     }
 
     fn bind_path(&self, path: &PathSyntax) -> BindingQueryResult<MemberLookupResult<ResolvedName>, Upstream> {
-        let references =
-            path.identifier_tokens().filter_map(|token| token_text(path.source(), &token)).collect::<Vec<_>>();
+        let references = path
+            .identifier_tokens()
+            .filter_map(|token| token_text(path.source(), &token))
+            .collect::<Vec<_>>();
 
         let Some(first) = references.first() else {
             return Ok(MemberLookupResult::Malformed(Box::new([])));
@@ -289,7 +296,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 }),
             },
         }
-        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into_any())))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+            definition.into_any(),
+        )))?;
 
         self.generic_parameters(type_parameters, const_parameters)
     }
@@ -306,7 +315,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
             }),
         }
-        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into())))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+            definition.into(),
+        )))?;
 
         self.generic_parameters(parameters.0, parameters.1)
     }
@@ -323,7 +334,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .map(|symbol| (symbol.generic_type_parameters(), symbol.generic_const_parameters()))
             }),
         }
-        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(definition.into())))?;
+        .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+            definition.into(),
+        )))?;
 
         self.generic_parameters(parameters.0, parameters.1)
     }
@@ -344,7 +357,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .and_then(|symbols| symbols.generic_type_parameter(*parameter))
                     .map(|record| record.ordinal()),
             }
-            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+                (*parameter).into(),
+            )))?;
 
             parameters.push((ordinal, GenericParameterSymbolId::from(*parameter)));
         }
@@ -358,7 +373,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                     .and_then(|symbols| symbols.generic_const_parameter(*parameter))
                     .map(|record| record.ordinal()),
             }
-            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+                (*parameter).into(),
+            )))?;
 
             parameters.push((ordinal, GenericParameterSymbolId::from(*parameter)));
         }

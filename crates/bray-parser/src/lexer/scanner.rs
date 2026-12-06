@@ -48,7 +48,9 @@ pub(super) fn scan_token_at(snapshot: &SourceSnapshot, start: TextSize, mode: Le
     }
 
     TokenScan::with_diagnostics(
-        token.with_leading_trivia(leading_trivia.into_trivia()).with_trailing_trivia(trailing_trivia.into_trivia()),
+        token
+            .with_leading_trivia(leading_trivia.into_trivia())
+            .with_trailing_trivia(trailing_trivia.into_trivia()),
         diagnostics,
     )
 }

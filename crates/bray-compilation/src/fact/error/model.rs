@@ -38,14 +38,21 @@ fn canonical_cycle(facts: Box<[CompilationFactKey]>) -> Box<[CompilationFactKey]
 
     let cycle_len = facts.len().saturating_sub(1);
 
-    let Some((canonical_start, _)) =
-        facts[..cycle_len].iter().enumerate().min_by(|(_, left), (_, right)| left.cmp(right))
+    let Some((canonical_start, _)) = facts[..cycle_len]
+        .iter()
+        .enumerate()
+        .min_by(|(_, left), (_, right)| left.cmp(right))
     else {
         return facts.into_boxed_slice();
     };
 
-    let mut canonical =
-        facts[..cycle_len].iter().cycle().skip(canonical_start).take(cycle_len).cloned().collect::<Vec<_>>();
+    let mut canonical = facts[..cycle_len]
+        .iter()
+        .cycle()
+        .skip(canonical_start)
+        .take(cycle_len)
+        .cloned()
+        .collect::<Vec<_>>();
 
     if let Some(first) = canonical.first().cloned() {
         canonical.push(first);

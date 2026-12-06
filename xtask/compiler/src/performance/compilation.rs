@@ -12,8 +12,11 @@ use super::model::{
     RetainedInput, ToolInvocationReport,
 };
 
-const LANGUAGES: [CompilationLanguage; 3] =
-    [CompilationLanguage::Bray, CompilationLanguage::Rust, CompilationLanguage::Cpp];
+const LANGUAGES: [CompilationLanguage; 3] = [
+    CompilationLanguage::Bray,
+    CompilationLanguage::Rust,
+    CompilationLanguage::Cpp,
+];
 const MAXIMUM_SOURCE_BYTE_RATIO: u64 = 8;
 
 pub(super) const MATCHED_LIBRARY_CONTRACT: &str =
@@ -93,7 +96,13 @@ pub(super) fn reuse_evidence(
     let entries = artifacts
         .iter()
         .flat_map(|artifact| {
-            artifact.dependencies.static_inputs.entries.iter().filter(|input| input.member.is_some()).cloned()
+            artifact
+                .dependencies
+                .static_inputs
+                .entries
+                .iter()
+                .filter(|input| input.member.is_some())
+                .cloned()
         })
         .collect::<Vec<_>>();
 
@@ -161,18 +170,28 @@ fn comparability(
 ) -> CompilationComparability {
     let mut reasons = BTreeMap::new();
 
-    let reference_authority =
-        LANGUAGES.into_iter().find_map(|language| builds.get(&language)).map(|build| &build.authority);
+    let reference_authority = LANGUAGES
+        .into_iter()
+        .find_map(|language| builds.get(&language))
+        .map(|build| &build.authority);
 
-    let source_unit_counts_match = reference_authority
-        .is_none_or(|reference| builds.values().all(|build| build.authority.source_units == reference.source_units));
-
-    let package_input_counts_match = reference_authority.is_none_or(|reference| {
-        builds.values().all(|build| build.authority.packages.len() == reference.packages.len())
+    let source_unit_counts_match = reference_authority.is_none_or(|reference| {
+        builds
+            .values()
+            .all(|build| build.authority.source_units == reference.source_units)
     });
 
-    let module_input_counts_match = reference_authority
-        .is_none_or(|reference| builds.values().all(|build| build.authority.modules.len() == reference.modules.len()));
+    let package_input_counts_match = reference_authority.is_none_or(|reference| {
+        builds
+            .values()
+            .all(|build| build.authority.packages.len() == reference.packages.len())
+    });
+
+    let module_input_counts_match = reference_authority.is_none_or(|reference| {
+        builds
+            .values()
+            .all(|build| build.authority.modules.len() == reference.modules.len())
+    });
 
     let source_byte_scale_matches = source_byte_scale_matches(builds);
 
@@ -286,7 +305,9 @@ fn validate_build(
     }
 
     if let Some(profile) = &build.profile {
-        profile.validate().map_err(|error| format!("compilation build profile is invalid: {error:?}"))?;
+        profile
+            .validate()
+            .map_err(|error| format!("compilation build profile is invalid: {error:?}"))?;
     }
 
     if let Some(evidence) = &build.evidence {
@@ -390,7 +411,9 @@ fn validate_compiler_policy(
             (program == "clang" || program == "clang++")
                 && arguments.iter().any(|argument| argument == "-O3")
                 && arguments.iter().any(|argument| argument == "-DNDEBUG")
-                && arguments.iter().any(|argument| argument == &format!("--target={}", target.as_str()))
+                && arguments
+                    .iter()
+                    .any(|argument| argument == &format!("--target={}", target.as_str()))
                 && has_argument_value(arguments, "-o")
                 && (arguments.iter().any(|argument| argument == "-c") == matches!(kind, CompilationKind::Library))
         }
@@ -456,7 +479,11 @@ fn normalized_evidence_arguments(arguments: &[String]) -> Vec<String> {
             continue;
         }
 
-        if argument == "-C" && arguments.get(index.saturating_add(1)).is_some_and(|value| linker_map_argument(value)) {
+        if argument == "-C"
+            && arguments
+                .get(index.saturating_add(1))
+                .is_some_and(|value| linker_map_argument(value))
+        {
             index = index.saturating_add(2);
 
             continue;
@@ -486,11 +513,15 @@ fn contains_timing_instrumentation(arguments: &[String]) -> bool {
 }
 
 fn contains_profile_instrumentation(arguments: &[String]) -> bool {
-    arguments.iter().any(|argument| argument == "--profile" || argument == "--profile-output")
+    arguments
+        .iter()
+        .any(|argument| argument == "--profile" || argument == "--profile-output")
 }
 
 fn contains_linker_map_instrumentation(arguments: &[String]) -> bool {
-    arguments.iter().any(|argument| argument == "--linker-map-output" || linker_map_argument(argument))
+    arguments
+        .iter()
+        .any(|argument| argument == "--linker-map-output" || linker_map_argument(argument))
 }
 
 fn has_pair(arguments: &[String], name: &str, value: &str) -> bool {
@@ -516,7 +547,10 @@ pub(super) fn validate_invocation(invocation: &ToolInvocationReport) -> Result<(
         || invocation.arguments.len() > MAX_TOOL_ARGUMENT_COUNT
         || invocation.environment.len() > MAX_TOOL_ENVIRONMENT_COUNT
         || invocation.response_files.len() > MAX_RESPONSE_FILE_COUNT
-        || invocation.environment.iter().any(|(name, value)| name.is_empty() || value.is_empty())
+        || invocation
+            .environment
+            .iter()
+            .any(|(name, value)| name.is_empty() || value.is_empty())
         || invocation.response_files.iter().any(|file| {
             file.path.is_empty() || file.contents_hex.is_empty() || !bray_base::is_lowercase_hex(&file.contents_hex)
         })

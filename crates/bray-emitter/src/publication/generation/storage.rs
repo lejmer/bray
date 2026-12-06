@@ -130,7 +130,14 @@ pub(crate) fn product_storage_rows(
             continue;
         }
 
-        rows.push(StorageEntryReport::measure(&path, product, context, category, accounting, cancellation)?);
+        rows.push(StorageEntryReport::measure(
+            &path,
+            product,
+            context,
+            category,
+            accounting,
+            cancellation,
+        )?);
     }
 
     Ok(rows)

@@ -26,9 +26,10 @@ impl Lowerer<'_> {
 
         let mut fields = Vec::new();
 
-        for kind in
-            [CheckedMemoryOperationKind::RawBufferInitializedCount, CheckedMemoryOperationKind::RawBufferCapacity]
-        {
+        for kind in [
+            CheckedMemoryOperationKind::RawBufferInitializedCount,
+            CheckedMemoryOperationKind::RawBufferCapacity,
+        ] {
             let field = self.generator_memory_value(
                 expression,
                 current,
@@ -44,8 +45,9 @@ impl Lowerer<'_> {
             fields.push(self.materialize_synthetic_place(current, Self::retained_source(source), field, integer)?);
         }
 
-        let [initialized, capacity]: [MirPlace; 2] =
-            fields.try_into().expect("generator growth observes its initialized prefix and capacity");
+        let [initialized, capacity]: [MirPlace; 2] = fields
+            .try_into()
+            .expect("generator growth observes its initialized prefix and capacity");
 
         let spare = self.push_typed_value_operation(
             expression,
@@ -79,7 +81,11 @@ impl Lowerer<'_> {
 
         let grown = self.grow_generator_buffer(expression, grown, source, &buffer, element, capacity)?;
 
-        self.set_terminator(grown, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(ready, [])))?;
+        self.set_terminator(
+            grown,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(ready, [])),
+        )?;
 
         let buffer_type = buffer.ty();
 
@@ -173,7 +179,9 @@ impl Lowerer<'_> {
 
         let join = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(join, Self::retained_source(source), integer)?;
+        let result = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(source), integer)?;
 
         self.set_terminator(
             available,
@@ -223,7 +231,10 @@ impl Lowerer<'_> {
             },
         )?;
 
-        for (block, additional) in [(doubled, MirOperand::Copy(Self::retained_place(capacity))), (exact, one)] {
+        for (block, additional) in [
+            (doubled, MirOperand::Copy(Self::retained_place(capacity))),
+            (exact, one),
+        ] {
             let grown = self.push_typed_value_operation(
                 expression,
                 block,
@@ -263,7 +274,10 @@ impl Lowerer<'_> {
 
         let mut layout = Vec::new();
 
-        for kind in [MemoryLayoutQueryKind::Stride, MemoryLayoutQueryKind::Alignment] {
+        for kind in [
+            MemoryLayoutQueryKind::Stride,
+            MemoryLayoutQueryKind::Alignment,
+        ] {
             layout.push(self.generator_memory_value(
                 expression,
                 block,
@@ -308,7 +322,11 @@ impl Lowerer<'_> {
             source,
             MirMemoryOperation::new(
                 CheckedMemoryOperationKind::RawBufferAllocate,
-                [MirOperand::Copy(capacity), MirOperand::Copy(bytes), MirOperand::Copy(alignment)],
+                [
+                    MirOperand::Copy(capacity),
+                    MirOperand::Copy(bytes),
+                    MirOperand::Copy(alignment),
+                ],
                 [integer, integer, integer],
                 Some(owner),
             ),
@@ -335,7 +353,10 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
                 CheckedMemoryOperationKind::RawBufferRelocate { element },
-                [MirOperand::Copy(Self::retained_place(buffer)), MirOperand::Copy(Self::retained_place(&borrowed))],
+                [
+                    MirOperand::Copy(Self::retained_place(buffer)),
+                    MirOperand::Copy(Self::retained_place(&borrowed)),
+                ],
                 [buffer.ty(), borrowed.ty()],
                 None,
             ))),
@@ -374,7 +395,10 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::Memory(Box::new(MirMemoryOperation::new(
                 CheckedMemoryOperationKind::RawBufferReplace { element },
-                [MirOperand::Copy(Self::retained_place(buffer)), MirOperand::Copy(borrowed)],
+                [
+                    MirOperand::Copy(Self::retained_place(buffer)),
+                    MirOperand::Copy(borrowed),
+                ],
                 [buffer.ty(), buffer.ty()],
                 None,
             ))),
@@ -492,7 +516,10 @@ impl Lowerer<'_> {
     ) -> Result<MirPlace, LoweringError> {
         let kind = BorrowKind::Mutable;
 
-        let ty = self.input.semantic_values().intern_type(TypeData::Borrow { kind, target: place.ty() })?;
+        let ty = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind, target: place.ty() })?;
 
         let borrowed = self.push_typed_value_operation(
             expression,

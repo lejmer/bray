@@ -81,9 +81,18 @@ fn run_product(workspace: &Path, toolchain: &Path, target: NativeTarget, workers
         .arg("--toolchain-root")
         .arg(toolchain)
         .args(["--cpu-count", workers, "--format", "json", "test"])
-        .args(["--target", target.as_str(), "--product", "tests", "--jobs", workers]);
+        .args([
+            "--target",
+            target.as_str(),
+            "--product",
+            "tests",
+            "--jobs",
+            workers,
+        ]);
 
-    let output = command.output().map_err(|error| format!("{operation}: could not launch: {error}"))?;
+    let output = command
+        .output()
+        .map_err(|error| format!("{operation}: could not launch: {error}"))?;
 
     if !output.status.success() {
         return Err(xtask::command::failure(operation, &output));
@@ -141,11 +150,17 @@ fn require_complete_baseline(run: &ProductRun) -> Result<(), String> {
     let passed = run.report["summary"]["passed"].as_u64();
 
     if passed != Some(8) || run.report["summary"]["failed"].as_u64() != Some(0) {
-        return Err(format!("determinism test product must pass its eight tests: {}", run.report["summary"]));
+        return Err(format!(
+            "determinism test product must pass its eight tests: {}",
+            run.report["summary"]
+        ));
     }
 
     let unused_imports = run.report["diagnostics"].as_array().map_or(0, |diagnostics| {
-        diagnostics.iter().filter(|diagnostic| diagnostic["kind"] == "binding_unused_using").count()
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic["kind"] == "binding_unused_using")
+            .count()
     });
 
     if unused_imports < 2 {
@@ -184,7 +199,10 @@ fn require_same_run(expected: &ProductRun, actual: &ProductRun) -> Result<(), St
 
     for (path, bytes) in &expected.artifacts {
         if actual.artifacts.get(path) != Some(bytes) {
-            return Err(format!("artifact {path} differs{}", first_text_difference(bytes, &actual.artifacts[path])));
+            return Err(format!(
+                "artifact {path} differs{}",
+                first_text_difference(bytes, &actual.artifacts[path])
+            ));
         }
     }
 
@@ -236,7 +254,10 @@ mod tests {
 
         later.report["products"][0]["tests"][0] = serde_json::json!({ "identity": "first" });
 
-        assert_eq!(require_same_run(&run(&["unused"], &["first", "second"], b"object"), &later), Ok(()));
+        assert_eq!(
+            require_same_run(&run(&["unused"], &["first", "second"], b"object"), &later),
+            Ok(())
+        );
     }
 
     #[test]
@@ -245,7 +266,10 @@ mod tests {
 
         for (actual, difference) in [
             (run(&["second", "first"], &["first", "second"], b"object"), "diagnostics differ"),
-            (run(&["first", "second"], &["second", "first"], b"object"), "test output differs"),
+            (
+                run(&["first", "second"], &["second", "first"], b"object"),
+                "test output differs",
+            ),
             (
                 run(&["first", "second"], &["first", "second"], b"tcejbo"),
                 "artifact native/tests differs: \"object\" became \"tcejbo\"",

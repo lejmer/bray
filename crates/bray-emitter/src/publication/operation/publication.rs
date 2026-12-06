@@ -242,8 +242,9 @@ impl<'host> ArtifactPublisher<'host> {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        let staging =
-            staging.finish().map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+        let staging = staging
+            .finish()
+            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
 
         let digest = validate_staged_content(staging.path(), content.byte_len(), content.digest(), self.cancellation)
             .map_err(|error| content_failure(planned, error))?;
@@ -266,7 +267,9 @@ impl<'host> ArtifactPublisher<'host> {
         sink: IndirectOutputSink<'_>,
         replacement: ReplacementPolicy,
     ) -> Result<ArtifactDigest, ArtifactPublicationFailure> {
-        let digest = content.validate(self.cancellation).map_err(|error| content_failure(planned, error))?;
+        let digest = content
+            .validate(self.cancellation)
+            .map_err(|error| content_failure(planned, error))?;
 
         if self.cancellation.is_cancelled() {
             return Err(ArtifactPublicationFailure::Cancelled);
@@ -286,13 +289,17 @@ impl<'host> ArtifactPublisher<'host> {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        transaction.flush().map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
+        transaction
+            .flush()
+            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Flush(error.kind())))?;
 
         if self.cancellation.is_cancelled() {
             return Err(ArtifactPublicationFailure::Cancelled);
         }
 
-        transaction.commit().map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))?;
+        transaction
+            .commit()
+            .map_err(|error| artifact_failure(planned, PublicationErrorKind::Commit(error.kind())))?;
 
         Ok(digest)
     }

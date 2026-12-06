@@ -141,7 +141,9 @@ impl TrustedChecks {
         if !lifecycle.contract.requirements.is_empty()
             && let Err(failure) = proof
         {
-            record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || failure.clone());
+            record_failure(&mut self.cleanup_failures, self.block, (node, lifecycle.call.callable), || {
+                failure.clone()
+            });
         }
     }
 
@@ -182,7 +184,9 @@ impl TrustedChecks {
                 proof.decide(&condition) != Some(false)
             });
 
-            let expression = invocation.expression().expect("pending ownership transfer has its source expression");
+            let expression = invocation
+                .expression()
+                .expect("pending ownership transfer has its source expression");
 
             if active && !transferred.contains(&expression) {
                 record_failure(&mut self.transfers, self.block, expression, || failure);
@@ -198,7 +202,12 @@ impl TrustedChecks {
             && let [value] = bound.runtime_operands()
             && state.owns_witness(&domain.value(state, *value))
         {
-            let ty = domain.semantics.types().expression(expression).expect("checked repetition retains its type").ty();
+            let ty = domain
+                .semantics
+                .types()
+                .expression(expression)
+                .expect("checked repetition retains its type")
+                .ty();
 
             let no_copies = crate::constant::known_array_length(domain.request.semantic_values(), ty)
                 .is_some_and(|count| count == 0);
@@ -259,7 +268,9 @@ impl TrustedChecks {
             guard: domain.request.semantic_values().intern_conjunction(guards),
             effects: None,
             cell_changes: None,
-            writes: super::captured::captured_bindings(domain, state, None, writes).into_iter().collect(),
+            writes: super::captured::captured_bindings(domain, state, None, writes)
+                .into_iter()
+                .collect(),
             references: Default::default(),
             stored_values: Default::default(),
             report: None,
@@ -369,7 +380,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         invocation: bray_bound_tree::BoundExecutionSite,
         entry: &crate::ExecutionCallEvidence,
     ) -> bool {
-        let contract = self.request.trusted_contracts().and_then(|contracts| contracts.calls.get(&invocation));
+        let contract = self
+            .request
+            .trusted_contracts()
+            .and_then(|contracts| contracts.calls.get(&invocation));
 
         contract.is_none_or(|contract| {
             entry
@@ -393,8 +407,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return None;
         }
 
-        let evidence =
-            state.entries.get(&invocation).expect("runtime preconditions retain the captured input evidence");
+        let evidence = state
+            .entries
+            .get(&invocation)
+            .expect("runtime preconditions retain the captured input evidence");
 
         let conditions = contract
             .preconditions
@@ -433,7 +449,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return false;
         }
 
-        let evidence = state.admitted_call_mut(invocation).expect("guarded admission retains its evidence");
+        let evidence = state
+            .admitted_call_mut(invocation)
+            .expect("guarded admission retains its evidence");
 
         condition.clone().assume(admitted, &mut evidence.assumptions);
         condition.assume(admitted, &mut state.assumptions);
@@ -550,7 +568,11 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
 
     let category = if let AnyBoundNodeId::Expression(expression) = node {
         crate::diagnostic::expression_category(
-            request.unit().tree().expression(expression).expect("trusted call expression belongs to the checked unit"),
+            request
+                .unit()
+                .tree()
+                .expression(expression)
+                .expect("trusted call expression belongs to the checked unit"),
         )
     } else {
         DiagnosticExpressionCategory::ControlFlow
@@ -564,19 +586,22 @@ pub(super) fn contract_diagnostic<C: CheckerRequestContext + ?Sized>(
         DiagnosticNoteKind::TrustedObligationEvidenceRequired
     };
 
-    let mut diagnostic =
-        Diagnostic::new(bray_diagnostics::DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
-            .with_primary_span(span)
-            .with_arg(DiagnosticArg::expression_category(category))
-            .with_label(DiagnosticLabel::primary(
-                if kind == DiagnosticKind::CheckingExecutionRequirementNotProven {
-                    DiagnosticLabelKind::ExecutionRequirementFailure
-                } else {
-                    DiagnosticLabelKind::TrustedObligationFailure
-                },
-                span,
-            ))
-            .with_note(DiagnosticNote::new(note));
+    let mut diagnostic = Diagnostic::new(
+        bray_diagnostics::DiagnosticId::new(span.start().bytes()),
+        kind,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_arg(DiagnosticArg::expression_category(category))
+    .with_label(DiagnosticLabel::primary(
+        if kind == DiagnosticKind::CheckingExecutionRequirementNotProven {
+            DiagnosticLabelKind::ExecutionRequirementFailure
+        } else {
+            DiagnosticLabelKind::TrustedObligationFailure
+        },
+        span,
+    ))
+    .with_note(DiagnosticNote::new(note));
 
     if kind != DiagnosticKind::CheckingExecutionRequirementNotProven
         && let AnyBoundNodeId::Expression(expression) = node

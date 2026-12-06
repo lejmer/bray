@@ -166,12 +166,18 @@ mod tests {
         let types = CheckedExpressionTypes::new(
             unit,
             BoundUnitKind::CallableBody,
-            [ExpressionTypeEntry::new(second, result), ExpressionTypeEntry::new(first, result)],
+            [
+                ExpressionTypeEntry::new(second, result),
+                ExpressionTypeEntry::new(first, result),
+            ],
         );
 
         assert_eq!(
             types.entries(),
-            [ExpressionTypeEntry::new(first, result), ExpressionTypeEntry::new(second, result),]
+            [
+                ExpressionTypeEntry::new(first, result),
+                ExpressionTypeEntry::new(second, result),
+            ]
         );
     }
 

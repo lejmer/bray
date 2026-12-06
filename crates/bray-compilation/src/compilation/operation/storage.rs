@@ -17,8 +17,12 @@ use super::query::symbol_contract_failure;
 use crate::compilation::{SemanticDataKind, SemanticQueryContext, SemanticQueryFailure, SemanticQueryViolation};
 use crate::fact::{CancellationToken, FactQueryError};
 
-type SelectedStorageCallable =
-    (ImplementationRequirementKey, ImplementationInstanceId, CallableInstanceData, CallableSignature);
+type SelectedStorageCallable = (
+    ImplementationRequirementKey,
+    ImplementationInstanceId,
+    CallableInstanceData,
+    CallableSignature,
+);
 
 pub(in crate::compilation) fn selected_storage_callable(
     compilation: &Compilation,
@@ -35,14 +39,21 @@ pub(in crate::compilation) fn selected_storage_callable(
         .operation_contract(role)
         .ok_or_else(|| compiler_known_operation_unavailable(storage, target, role))?;
 
-    let trait_symbol = binding_context.symbols().trait_symbol(contract.trait_definition()).ok_or_else(|| {
-        symbol_contract_failure(
-            contract.trait_definition().into(),
-            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-        )
-    })?;
+    let trait_symbol = binding_context
+        .symbols()
+        .trait_symbol(contract.trait_definition())
+        .ok_or_else(|| {
+            symbol_contract_failure(
+                contract.trait_definition().into(),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
 
-    let parameters = trait_symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type);
+    let parameters = trait_symbol
+        .generic_type_parameters()
+        .iter()
+        .copied()
+        .map(GenericParameterSymbolId::Type);
 
     let requirement = implementation_requirement(
         binding_context.semantic_values(),
@@ -69,7 +80,9 @@ pub(in crate::compilation) fn selected_storage_callable(
         .declaration_symbol::<TraitCallableMemberSymbolId>(member_key)
         .ok_or_else(|| compiler_known_declaration_unavailable(member_key))?;
 
-    let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
+    let application = binding_context
+        .semantic_values()
+        .trait_application_data(requirement.trait_application());
 
     let Some(callable) = implementation_callable_instance(
         binding_context,
@@ -99,7 +112,10 @@ pub(in crate::compilation) fn selected_storage_callable(
     diagnostics = diagnostics.merged(signature.diagnostics());
 
     let checked = compilation.checked_constant_terms_for_templates_with_cancellation(
-        [signature.value().callable_type(), signature.value().result()],
+        [
+            signature.value().callable_type(),
+            signature.value().result(),
+        ],
         cancellation,
     )?;
 
@@ -116,7 +132,10 @@ pub(in crate::compilation) fn selected_storage_callable(
         .map(|signature| super::signature::substitute_callable_self(binding_context, signature, self_context, storage))
         .transpose()?;
 
-    Ok(DiagnosticResult::new(signature.map(|signature| (requirement, *witness, callable, signature)), diagnostics))
+    Ok(DiagnosticResult::new(
+        signature.map(|signature| (requirement, *witness, callable, signature)),
+        diagnostics,
+    ))
 }
 
 /// Selects the `Storage<T>` trait member that an enclosing generic constraint of `owner` supplies
@@ -136,18 +155,25 @@ pub(in crate::compilation) fn constrained_storage_callable(
             compiler_known_operation_unavailable(storage, target, CompilerKnownOperationRole::BoxConstruction)
         })?;
 
-    let trait_symbol = binding_context.symbols().trait_symbol(contract.trait_definition()).ok_or_else(|| {
-        symbol_contract_failure(
-            contract.trait_definition().into(),
-            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-        )
-    })?;
+    let trait_symbol = binding_context
+        .symbols()
+        .trait_symbol(contract.trait_definition())
+        .ok_or_else(|| {
+            symbol_contract_failure(
+                contract.trait_definition().into(),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+        })?;
 
     let requirement = implementation_requirement(
         binding_context.semantic_values(),
         storage,
         contract.trait_definition(),
-        trait_symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+        trait_symbol
+            .generic_type_parameters()
+            .iter()
+            .copied()
+            .map(GenericParameterSymbolId::Type),
         [GenericArgument::Type(target)],
     )?;
 
@@ -167,7 +193,9 @@ pub(in crate::compilation) fn constrained_storage_callable(
         .declaration_symbol::<TraitCallableMemberSymbolId>(member_key)
         .ok_or_else(|| compiler_known_declaration_unavailable(member_key))?;
 
-    let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
+    let application = binding_context
+        .semantic_values()
+        .trait_application_data(requirement.trait_application());
 
     let Some(callable) = compilation.resolve_callable_signature(
         binding_context,
@@ -221,8 +249,9 @@ mod tests {
         let values =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must build: {error:?}"));
 
-        let storage =
-            values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("storage type must intern: {error:?}"));
+        let storage = values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("storage type must intern: {error:?}"));
 
         let target = values
             .intern_type(TypeData::tuple([storage]))

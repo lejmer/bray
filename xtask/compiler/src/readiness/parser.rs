@@ -25,7 +25,11 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     let grammar = workspace.read_text(GRAMMAR)?;
     let coverage = workspace.read_text(COVERAGE)?;
 
-    let tests = workspace.parser_tests().iter().map(|test| test.qualified_name()).collect::<Vec<_>>();
+    let tests = workspace
+        .parser_tests()
+        .iter()
+        .map(|test| test.qualified_name())
+        .collect::<Vec<_>>();
 
     validate(&grammar, &coverage, workspace.parser_functions(), &tests)
 }
@@ -136,7 +140,9 @@ fn require_anchors<'source>(
                 return Err(format!("parser coverage {row} has no {category} anchor: {anchor}"));
             }
             _ => {
-                return Err(format!("parser coverage {row} has ambiguous {category} anchor {anchor}: {matches:?}"));
+                return Err(format!(
+                    "parser coverage {row} has ambiguous {category} anchor {anchor}: {matches:?}"
+                ));
             }
         }
     }
@@ -237,9 +243,17 @@ mod tests {
 
     #[test]
     fn unqualified_ambiguous_tests_need_their_module_owner() {
-        let tests = ["parser::tests::source", "other::tests::source", "module_case"];
+        let tests = [
+            "parser::tests::source",
+            "other::tests::source",
+            "module_case",
+        ];
 
-        let functions = ["Parser::source".to_owned(), "Parser::module".to_owned(), "identifier".to_owned()];
+        let functions = [
+            "Parser::source".to_owned(),
+            "Parser::module".to_owned(),
+            "identifier".to_owned(),
+        ];
 
         let error = validate(GRAMMAR, COVERAGE, &functions, &tests).expect_err("ambiguous lexical source test");
 
@@ -247,8 +261,13 @@ mod tests {
 
         assert!(error.contains("ambiguous executable test anchor source"), "{error}");
 
-        validate(GRAMMAR, &COVERAGE.replace("| `source` |", "| `parser::tests::source` |"), &functions, &tests)
-            .expect("qualified module owner disambiguates the case");
+        validate(
+            GRAMMAR,
+            &COVERAGE.replace("| `source` |", "| `parser::tests::source` |"),
+            &functions,
+            &tests,
+        )
+        .expect("qualified module owner disambiguates the case");
     }
 
     #[test]
@@ -268,8 +287,13 @@ mod tests {
 
         assert!(error.contains("ambiguous production anchor Parser::source"), "{error}");
 
-        validate(GRAMMAR, &COVERAGE.replace("`Parser::source`", "`parser::Parser::source`"), &functions, &tests)
-            .expect("qualified production owner");
+        validate(
+            GRAMMAR,
+            &COVERAGE.replace("`Parser::source`", "`parser::Parser::source`"),
+            &functions,
+            &tests,
+        )
+        .expect("qualified production owner");
     }
 
     #[test]

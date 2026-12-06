@@ -29,7 +29,9 @@ fn memory_operations_publish_lazily_from_compiler_known_hooks() {
     };
 
     assert_eq!(
-        compilation.available_compiler_known_symbols().symbol_implementation(definition.symbol()),
+        compilation
+            .available_compiler_known_symbols()
+            .symbol_implementation(definition.symbol()),
         Some(ImplementationHook::RawPointerNull)
     );
 

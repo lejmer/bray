@@ -62,10 +62,16 @@ fn predicate_definition(
 
     let signature = context.resolve_symbol_query(SymbolQueryRequest::<PredicateSignatureTemplateQuery>::new(owner))?;
 
-    let key = context.compilation().predicate_definition_key(owner).map_err(super::super::binding::binder_error)?;
+    let key = context
+        .compilation()
+        .predicate_definition_key(owner)
+        .map_err(super::super::binding::binder_error)?;
 
     if signature.value().is_trusted() && key.is_some() {
-        return Ok(DiagnosticResult::new(PredicateDefinitionState::Error, signature.diagnostics().clone()));
+        return Ok(DiagnosticResult::new(
+            PredicateDefinitionState::Error,
+            signature.diagnostics().clone(),
+        ));
     }
 
     let Some(key) = key else {
@@ -129,11 +135,14 @@ fn predicate_origin(
         PredicateDefinitionSymbolId::TraitMember(owner) => {
             context.symbols().trait_predicate_member(owner).map(|record| record.origin())
         }
-        PredicateDefinitionSymbolId::TraitFulfillment(owner) => {
-            context.symbols().trait_predicate_fulfillment(owner).map(|record| record.origin())
-        }
+        PredicateDefinitionSymbolId::TraitFulfillment(owner) => context
+            .symbols()
+            .trait_predicate_fulfillment(owner)
+            .map(|record| record.origin()),
     }
-    .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(owner.into_any())))
+    .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+        owner.into_any(),
+    )))
 }
 
 #[cfg(test)]
@@ -161,7 +170,9 @@ mod tests {
             "}\n",
         ));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let predicates = symbols
             .predicates()
@@ -194,7 +205,10 @@ mod tests {
             &compilation,
             definition.dependency_contract(),
             0,
-            &[DependencyRequirementKind::StorageAlive, DependencyRequirementKind::StorageInitialized],
+            &[
+                DependencyRequirementKind::StorageAlive,
+                DependencyRequirementKind::StorageInitialized,
+            ],
         );
 
         let opaque = compilation
@@ -234,7 +248,9 @@ mod tests {
             "trusted predicate defined() = true;\n",
         ));
 
-        let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must build: {error:?}"));
 
         let predicates = symbols
             .predicates()
@@ -262,8 +278,15 @@ mod tests {
         assert!(defined.diagnostics().is_empty());
 
         assert_eq!(
-            compilation.declaration_diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
-            [DiagnosticKind::DeclarationBodyRequired, DiagnosticKind::DeclarationBodyNotAllowed,]
+            compilation
+                .declaration_diagnostics()
+                .iter()
+                .map(bray_diagnostics::Diagnostic::kind)
+                .collect::<Vec<_>>(),
+            [
+                DiagnosticKind::DeclarationBodyRequired,
+                DiagnosticKind::DeclarationBodyNotAllowed,
+            ]
         );
     }
 }

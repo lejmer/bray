@@ -26,7 +26,11 @@ impl Compilation {
     ) -> Result<DiagnosticBag, FactQueryError> {
         let declarations = self.product_source_graph()?.declarations();
 
-        if !declarations.declarations().iter().any(|declaration| declaration.kind() == DeclarationKind::Using) {
+        if !declarations
+            .declarations()
+            .iter()
+            .any(|declaration| declaration.kind() == DeclarationKind::Using)
+        {
             return Ok(DiagnosticBag::new());
         }
 
@@ -61,7 +65,10 @@ impl Compilation {
                     let module = self.source_module_for_declaration(symbols, declaration)?;
                     let components = reference_path(syntax, self.syntax_tree());
 
-                    references_by_module.entry(module.id()).or_insert_with(Vec::new).push((*target, components));
+                    references_by_module
+                        .entry(module.id())
+                        .or_insert_with(Vec::new)
+                        .push((*target, components));
                 }
             }
         }
@@ -81,7 +88,11 @@ impl Compilation {
             .flat_map(|implementation| implementation.evidence().using_declarations().iter().copied())
             .collect::<BTreeSet<_>>();
 
-        for module in symbols.modules().iter().filter(|module| module.origin() == SymbolOrigin::Source) {
+        for module in symbols
+            .modules()
+            .iter()
+            .filter(|module| module.origin() == SymbolOrigin::Source)
+        {
             cancellation.check()?;
 
             let surface = binder
@@ -89,8 +100,9 @@ impl Compilation {
                 .map_err(crate::compilation::binder::binding_query_error)?;
 
             for using in surface.value().usings() {
-                let declaration =
-                    declarations.declaration(using.declaration()).expect("validated using has a declaration");
+                let declaration = declarations
+                    .declaration(using.declaration())
+                    .expect("validated using has a declaration");
 
                 if activating_usings.contains(&declaration.syntax_anchor()) {
                     continue;
@@ -98,10 +110,14 @@ impl Compilation {
 
                 let internal_scope = using.permits_internal_access()
                     && !matches!(using.target(), AnySymbolId::Package(_))
-                    && symbols.symbol_origin(using.target()).is_none_or(|origin| origin == SymbolOrigin::Imported);
+                    && symbols
+                        .symbol_origin(using.target())
+                        .is_none_or(|origin| origin == SymbolOrigin::Imported);
 
                 let imported = if internal_scope {
-                    binder.imported_symbols().map_err(crate::compilation::binder::binding_query_error)?
+                    binder
+                        .imported_symbols()
+                        .map_err(crate::compilation::binder::binding_query_error)?
                 } else {
                     None
                 };
@@ -130,7 +146,10 @@ impl Compilation {
                 let anchor = declaration.syntax_anchor();
                 let span = SourceSpan::new(anchor.source_id(), anchor.range());
 
-                let name = declaration.name().and_then(|name| name.as_path()).expect("validated using has a path");
+                let name = declaration
+                    .name()
+                    .and_then(|name| name.as_path())
+                    .expect("validated using has a path");
 
                 diagnostics.add(
                     Diagnostic::new(
@@ -166,5 +185,7 @@ fn reference_path(anchor: SyntaxAnchor, tree: &bray_syntax::SyntaxTree) -> Vec<S
         return Vec::new();
     };
 
-    path.identifier_tokens().filter_map(|token| token.text(path.source().text()).map(str::to_owned)).collect()
+    path.identifier_tokens()
+        .filter_map(|token| token.text(path.source().text()).map(str::to_owned))
+        .collect()
 }

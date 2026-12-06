@@ -145,7 +145,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 let cancelled_route = self.route_edge(edges.cancelled().edge(), "run.cancelled", &moved_reports)?;
 
-                let cases = [(completed, completed_route), (panicked, panicked_route), (cancelled, cancelled_route)];
+                let cases = [
+                    (completed, completed_route),
+                    (panicked, panicked_route),
+                    (cancelled, cancelled_route),
+                ];
 
                 self.builder.position_at_end(source);
 
@@ -194,7 +198,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             let payload = if payload.get_type().get_bit_width() == 64 {
                 payload
             } else {
-                llvm(self.builder.build_int_z_extend(payload, self.types.context().i64_type(), "suspension.payload"))?
+                llvm(
+                    self.builder
+                        .build_int_z_extend(payload, self.types.context().i64_type(), "suspension.payload"),
+                )?
             };
 
             let progress = self.build_frame_progress(progress_kind.code(), state, payload.into())?;
@@ -223,8 +230,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<StructValue<'context>, CodegenFailure> {
         let mut progress = crate::native::frame_progress_type(self.types.context()).const_zero();
 
-        let fields: [BasicValueEnum<'context>; 2] =
-            [self.types.context().i32_type().const_int(u64::from(kind), false).into(), state.into()];
+        let fields: [BasicValueEnum<'context>; 2] = [
+            self.types.context().i32_type().const_int(u64::from(kind), false).into(),
+            state.into(),
+        ];
 
         for (index, field) in fields.into_iter().enumerate() {
             progress = llvm(self.builder.build_insert_value(
@@ -244,8 +253,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             2
         };
 
-        Ok(llvm(self.builder.build_insert_value(progress, payload, payload_index, "frame.progress.payload"))?
-            .into_struct_value())
+        Ok(llvm(
+            self.builder
+                .build_insert_value(progress, payload, payload_index, "frame.progress.payload"),
+        )?
+        .into_struct_value())
     }
 
     pub(super) fn runtime_function_pointer(
@@ -334,9 +346,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             (BasicValueEnum::IntValue(left), BasicValueEnum::IntValue(right)) => {
                 llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
             }
-            (BasicValueEnum::FloatValue(left), BasicValueEnum::FloatValue(right)) => {
-                llvm(self.builder.build_float_compare(FloatPredicate::OEQ, left, right, "pattern.equal"))
-            }
+            (BasicValueEnum::FloatValue(left), BasicValueEnum::FloatValue(right)) => llvm(
+                self.builder
+                    .build_float_compare(FloatPredicate::OEQ, left, right, "pattern.equal"),
+            ),
             (BasicValueEnum::PointerValue(left), BasicValueEnum::PointerValue(right)) => {
                 llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "pattern.equal"))
             }
@@ -380,7 +393,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let tag = self.union_tag(subject, subject_type)?;
         let expected = self.union_variant_tag(subject_type, variant, tag.get_type())?;
 
-        llvm(self.builder.build_int_compare(IntPredicate::EQ, tag, expected, "pattern.union.active"))
+        llvm(
+            self.builder
+                .build_int_compare(IntPredicate::EQ, tag, expected, "pattern.union.active"),
+        )
     }
 
     pub(super) fn union_tag(
@@ -480,7 +496,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         report: Option<&MirOperand>,
     ) -> Result<(), CodegenFailure> {
         if self.frame_context.is_some() {
-            assert!(report.is_none(), "protected frames publish owned reports with their terminal state");
+            assert!(
+                report.is_none(),
+                "protected frames publish owned reports with their terminal state"
+            );
 
             if value.is_some() {
                 panic!("checked MIR control translation violated an established compiler contract");
@@ -492,7 +511,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     self.types.context().i64_type().const_zero().into(),
                 )?;
             } else {
-                let progress = self.frame_progress.take().expect("source frame return retains its terminal progress");
+                let progress = self
+                    .frame_progress
+                    .take()
+                    .expect("source frame return retains its terminal progress");
 
                 self.return_frame_progress(progress)?;
             }

@@ -477,9 +477,15 @@ impl InlineAssemblyContract {
         let mut values = [None; MAX_INLINE_ASSEMBLY_CONTRACT_CONSTANTS];
         let mut count = 0;
 
-        for value in [self.template, self.constraints, self.clobbers, self.features, self.options]
-            .into_iter()
-            .chain(self.operands().filter_map(InlineAssemblyOperand::constant))
+        for value in [
+            self.template,
+            self.constraints,
+            self.clobbers,
+            self.features,
+            self.options,
+        ]
+        .into_iter()
+        .chain(self.operands().filter_map(InlineAssemblyOperand::constant))
         {
             if !values[..count].contains(&Some(value)) {
                 values[count] = Some(value);
@@ -520,8 +526,9 @@ impl InlineAssemblyContract {
                 .runtime_input()
                 .is_none_or(|ordinal| inputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
 
-            let output_valid =
-                operand.output().is_none_or(|ordinal| outputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
+            let output_valid = operand
+                .output()
+                .is_none_or(|ordinal| outputs.get(usize::from(ordinal)).copied() == Some(operand.ty()));
 
             input_valid && output_valid
         }) && self.operands().filter_map(InlineAssemblyOperand::runtime_input).count() == inputs.len()
@@ -1330,9 +1337,13 @@ mod atomic_order_tests {
     fn compare_exchange_failure_order_never_has_release_behavior() {
         use MemoryOrder as Order;
 
-        for success in
-            [Order::Relaxed, Order::Acquire, Order::Release, Order::AcquireRelease, Order::SequentiallyConsistent]
-        {
+        for success in [
+            Order::Relaxed,
+            Order::Acquire,
+            Order::Release,
+            Order::AcquireRelease,
+            Order::SequentiallyConsistent,
+        ] {
             assert!(!success.permits_failure(Order::Release));
             assert!(!success.permits_failure(Order::AcquireRelease));
         }
@@ -1608,9 +1619,15 @@ mod tests {
             Some(InlineAssemblyOperandKind::Memory),
         );
 
-        assert_eq!(InlineAssemblyConstraint::try_parse("{rax}").map(InlineAssemblyConstraint::class), Some("rax"),);
+        assert_eq!(
+            InlineAssemblyConstraint::try_parse("{rax}").map(InlineAssemblyConstraint::class),
+            Some("rax"),
+        );
 
-        assert_eq!(InlineAssemblyConstraint::try_parse("+{rax}").map(InlineAssemblyConstraint::explicit), Some(true),);
+        assert_eq!(
+            InlineAssemblyConstraint::try_parse("+{rax}").map(InlineAssemblyConstraint::explicit),
+            Some(true),
+        );
 
         assert!(InlineAssemblyConstraint::try_parse("=m").is_none());
         assert!(InlineAssemblyConstraint::try_parse("{rax").is_none());
@@ -1756,11 +1773,19 @@ mod tests {
         let cases = [
             (CheckedMemoryOperationKind::UninitNew { element }, 0, true),
             (CheckedMemoryOperationKind::UninitFrom { element }, 1, true),
-            (CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element }, 1, true),
+            (
+                CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element },
+                1,
+                true,
+            ),
             (CheckedMemoryOperationKind::UninitWrite { element }, 2, true),
             (CheckedMemoryOperationKind::UninitAssumeInitialized { element }, 1, true),
             (CheckedMemoryOperationKind::UninitMove { element }, 1, true),
-            (CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: element }, 2, true),
+            (
+                CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Mutable, pointee: element },
+                2,
+                true,
+            ),
         ];
 
         for (kind, operands, produces_value) in cases {

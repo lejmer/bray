@@ -25,9 +25,9 @@ impl DiagnosticSourceInputOrigin {
             SourceInputKind::File => input.file_path().map_or(Self::Missing, |path| Self::File(path.to_path_buf())),
             SourceInputKind::VirtualText => name(input.virtual_name()),
             SourceInputKind::GeneratedText => name(input.generated_name()),
-            SourceInputKind::LspOpenDocument => {
-                input.lsp_uri().map_or(Self::Missing, |uri| Self::Uri(crate::DiagnosticSnippet::new(uri)))
-            }
+            SourceInputKind::LspOpenDocument => input
+                .lsp_uri()
+                .map_or(Self::Missing, |uri| Self::Uri(crate::DiagnosticSnippet::new(uri))),
         }
     }
 }

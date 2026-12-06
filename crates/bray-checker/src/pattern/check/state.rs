@@ -134,7 +134,10 @@ where
         expression_types: &'view CheckedExpressionTypes,
         input: &'input PatternCheckInput,
     ) -> Result<Self, CheckerQueryError<C::UpstreamError>> {
-        assert_unit_inputs(request, [("expression types", (expression_types.unit(), expression_types.kind()))]);
+        assert_unit_inputs(
+            request,
+            [("expression types", (expression_types.unit(), expression_types.kind()))],
+        );
 
         let error_type = request.semantic_values().intern_type(TypeData::Error).unwrap_or_else(|error| {
             panic!("The canonical semantic value store rejected a construction or lookup operation. in new: {error:?}")
@@ -214,7 +217,10 @@ where
                 }
                 BoundWalkEvent::Enter(AnyBoundNodeId::Expression(expression)) => {
                     let Some(bound) = self.request.view().expression(expression) else {
-                        panic!("bound node {:?} must belong to the committed tree and checked inputs", expression);
+                        panic!(
+                            "bound node {:?} must belong to the committed tree and checked inputs",
+                            expression
+                        );
                     };
 
                     self.collect_expression_subjects(bound);
@@ -302,7 +308,11 @@ where
     }
 
     fn check_subjects(&mut self) -> Result<(), CheckerQueryError<C::UpstreamError>> {
-        let subjects = self.subjects.iter().map(|(pattern, subject)| (*pattern, *subject)).collect::<Vec<_>>();
+        let subjects = self
+            .subjects
+            .iter()
+            .map(|(pattern, subject)| (*pattern, *subject))
+            .collect::<Vec<_>>();
 
         for (pattern, subject) in subjects {
             if self.request.is_cancelled() {
@@ -379,8 +389,11 @@ where
         let mut child_recovered = false;
 
         for child in pattern.children().iter().copied() {
-            let (subject, projection) =
-                children.patterns.get(&child).copied().unwrap_or((self.recovered_subject(), None));
+            let (subject, projection) = children
+                .patterns
+                .get(&child)
+                .copied()
+                .unwrap_or((self.recovered_subject(), None));
 
             let checked = self.check_pattern(child, subject, projection, non_binding)?;
 
@@ -408,7 +421,10 @@ where
             || forbidden_binding
             || subject.is_recovered
             || pattern.is_recovered()
-            || pattern.entries().iter().any(|entry| entry.kind() == BoundPatternEntryKind::Recovered)
+            || pattern
+                .entries()
+                .iter()
+                .any(|entry| entry.kind() == BoundPatternEntryKind::Recovered)
             || child_recovered
             || children.is_recovered
             || is_ambiguous
@@ -470,8 +486,9 @@ where
         pattern: &BoundPattern,
         subject: &TypeData,
     ) -> Result<(Option<BoundPatternTarget>, bool), CheckerQueryError<C::UpstreamError>> {
-        let expected =
-            self.expected_subject_variant(pattern, subject)?.map(|variant| BoundPatternTarget::Surface(variant.into()));
+        let expected = self
+            .expected_subject_variant(pattern, subject)?
+            .map(|variant| BoundPatternTarget::Surface(variant.into()));
 
         if pattern.is_contextual_name() {
             return Ok(match (pattern.target(), expected) {

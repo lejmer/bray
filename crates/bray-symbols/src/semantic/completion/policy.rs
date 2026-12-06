@@ -208,7 +208,10 @@ impl SymbolQueryKind {
             Self::StaticInstanceTemplate => matches!(kind, SymbolKind::Static),
             Self::CallableParameterDefault => matches!(kind, SymbolKind::CallableParameter),
             Self::UnevaluatedDefaultTemplate => {
-                matches!(kind, SymbolKind::CallableParameter | SymbolKind::StructField | SymbolKind::UnionPayloadField)
+                matches!(
+                    kind,
+                    SymbolKind::CallableParameter | SymbolKind::StructField | SymbolKind::UnionPayloadField
+                )
             }
             Self::StructFieldType | Self::StructFieldDefault => {
                 matches!(kind, SymbolKind::StructField)
@@ -261,7 +264,10 @@ const fn supports_callable_queries(kind: SymbolKind) -> bool {
 }
 
 const fn supports_constant_queries(kind: SymbolKind) -> bool {
-    matches!(kind, SymbolKind::Constant | SymbolKind::TraitConstantMember | SymbolKind::TraitConstantFulfillment)
+    matches!(
+        kind,
+        SymbolKind::Constant | SymbolKind::TraitConstantMember | SymbolKind::TraitConstantFulfillment
+    )
 }
 
 const fn supports_declared_constant_type(kind: SymbolKind) -> bool {
@@ -269,7 +275,10 @@ const fn supports_declared_constant_type(kind: SymbolKind) -> bool {
 }
 
 const fn supports_predicate_queries(kind: SymbolKind) -> bool {
-    matches!(kind, SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment)
+    matches!(
+        kind,
+        SymbolKind::Predicate | SymbolKind::TraitPredicateMember | SymbolKind::TraitPredicateFulfillment
+    )
 }
 
 const fn supports_implementation_semantics(kind: SymbolKind) -> bool {

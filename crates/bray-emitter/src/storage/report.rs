@@ -345,9 +345,17 @@ impl StorageSelection {
     }
 
     pub(crate) fn matches_context(&self, context: &StorageContext) -> bool {
-        self.target.as_ref().is_none_or(|selected| context.target.as_deref() == Some(selected.as_str()))
-            && self.profile.as_ref().is_none_or(|selected| context.profile.as_ref() == Some(selected))
-            && self.toolchain.as_ref().is_none_or(|selected| context.toolchain.as_ref() == Some(selected))
+        self.target
+            .as_ref()
+            .is_none_or(|selected| context.target.as_deref() == Some(selected.as_str()))
+            && self
+                .profile
+                .as_ref()
+                .is_none_or(|selected| context.profile.as_ref() == Some(selected))
+            && self
+                .toolchain
+                .as_ref()
+                .is_none_or(|selected| context.toolchain.as_ref() == Some(selected))
     }
 
     fn matches_entry(&self, kind: EntryKind, owner: &StorageOwner) -> bool {

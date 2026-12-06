@@ -102,8 +102,9 @@ pub(crate) fn assemble_from_bundles(
 fn install_runtime(runtime: &Path, target: NativeTarget, library_root: &Path) -> Result<(), String> {
     let metadata = runtime_artifact_metadata(runtime)?;
 
-    let source_directory =
-        runtime.parent().ok_or_else(|| "runtime artifact metadata has no parent directory".to_owned())?;
+    let source_directory = runtime
+        .parent()
+        .ok_or_else(|| "runtime artifact metadata has no parent directory".to_owned())?;
 
     let runtime_directory = library_root.join("runtime").join(target.as_str());
 
@@ -113,7 +114,10 @@ fn install_runtime(runtime: &Path, target: NativeTarget, library_root: &Path) ->
     copy_file(runtime, &runtime_directory.join("bray-runtime.brayrt"))?;
 
     for index in metadata.native_indexes() {
-        copy_file(&source_directory.join(index.file_name()), &runtime_directory.join(index.file_name()))?;
+        copy_file(
+            &source_directory.join(index.file_name()),
+            &runtime_directory.join(index.file_name()),
+        )?;
     }
 
     copy_directory(&source_directory.join("native"), &runtime_directory.join("native"))

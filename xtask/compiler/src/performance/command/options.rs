@@ -91,7 +91,10 @@ impl Options {
         let target = target.unwrap_or(host);
 
         if target != host {
-            return Err(format!("performance workloads must target the current host ({})", host.as_str()));
+            return Err(format!(
+                "performance workloads must target the current host ({})",
+                host.as_str()
+            ));
         }
 
         Ok(Self {

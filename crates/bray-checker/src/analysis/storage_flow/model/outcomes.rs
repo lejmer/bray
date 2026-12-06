@@ -24,7 +24,12 @@ struct LaneRun<'analysis, C: CheckerRequestContext + ?Sized> {
 }
 
 enum LaneSlot<'analysis, C: CheckerRequestContext + ?Sized> {
-    Pending(StorageFlowCollector<'analysis, C>, Option<OutcomePath>, StorageFlowState, Option<LaneInput>),
+    Pending(
+        StorageFlowCollector<'analysis, C>,
+        Option<OutcomePath>,
+        StorageFlowState,
+        Option<LaneInput>,
+    ),
     Running,
     Finished(LaneRun<'analysis, C>, Option<LaneInput>),
 }
@@ -282,7 +287,11 @@ impl StorageFlowOutcomes {
         }
 
         let branch = Self::apply_widened(collector, operation, state, frames, None);
-        let continuations = collector.cleanup_continuations.drain(..).map(|continued| (path.clone(), continued));
+
+        let continuations = collector
+            .cleanup_continuations
+            .drain(..)
+            .map(|continued| (path.clone(), continued));
 
         collector.captured_cleanup.extend(continuations);
         outputs.push((path, branch));
@@ -320,30 +329,36 @@ impl StorageFlowOutcomes {
         let mut merged = StorageFlowState::default();
 
         // Keep the nested merge at this producer before returning to the enclosing frame.
-        collector.execution.visit_deferred_alternatives(state, kind, frames, operation_execution, |_, branch| {
-            let mut branch = Self::apply_refined(collector, operation, branch, task.clone());
+        collector
+            .execution
+            .visit_deferred_alternatives(state, kind, frames, operation_execution, |_, branch| {
+                let mut branch = Self::apply_refined(collector, operation, branch, task.clone());
 
-            if !merged.reachable {
-                merged = branch;
-            } else if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }) {
-                let expression =
-                    kind.occurrence().expression().expect("deferred completion retains its await expression");
+                if !merged.reachable {
+                    merged = branch;
+                } else if matches!(kind, AnalysisOperationKind::Call { phase: AnalysisCallPhase::Completion, .. }) {
+                    let expression = kind
+                        .occurrence()
+                        .expression()
+                        .expect("deferred completion retains its await expression");
 
-                collector.merge_completed(&mut merged, &mut branch, expression);
-            } else {
-                let join = if matches!(
-                    kind,
-                    AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. }
-                        | AnalysisOperationKind::Bound(_)
-                ) {
-                    ExecutionJoin::Production(kind.occurrence().expression().expect("frame attempt retains its result"))
+                    collector.merge_completed(&mut merged, &mut branch, expression);
                 } else {
-                    ExecutionJoin::Boundary
-                };
+                    let join = if matches!(
+                        kind,
+                        AnalysisOperationKind::Call { phase: AnalysisCallPhase::Attempt, .. }
+                            | AnalysisOperationKind::Bound(_)
+                    ) {
+                        ExecutionJoin::Production(
+                            kind.occurrence().expression().expect("frame attempt retains its result"),
+                        )
+                    } else {
+                        ExecutionJoin::Boundary
+                    };
 
-                merged.merge(&branch, join);
-            }
-        });
+                    merged.merge(&branch, join);
+                }
+            });
 
         merged
     }

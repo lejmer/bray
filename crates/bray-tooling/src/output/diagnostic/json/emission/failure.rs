@@ -32,7 +32,10 @@ impl DiagnosticEmissionFailureJson {
             Failure::Staging(failure) => staging_failure_context(failure),
             Failure::NativeIndexSizeLimitExceeded => Vec::new(),
             Failure::NativeRead { path, kind } => vec![
-                field("path", DiagnosticEmissionFieldValueJson::Path(DiagnosticPathJson::from_path(path))),
+                field(
+                    "path",
+                    DiagnosticEmissionFieldValueJson::Path(DiagnosticPathJson::from_path(path)),
+                ),
                 field("io_error_kind", DiagnosticEmissionFieldValueJson::IoErrorKind(kind.as_str())),
             ],
             Failure::LinkPlan(failure) => link_plan_failure_context(failure),
@@ -133,7 +136,10 @@ pub(super) fn digest_field(
     name: &'static str,
     digest: &bray_diagnostics::DiagnosticArtifactDigest,
 ) -> DiagnosticEmissionFieldJson {
-    field(name, DiagnosticEmissionFieldValueJson::ArtifactDigest(DiagnosticArtifactDigestJson::from_digest(digest)))
+    field(
+        name,
+        DiagnosticEmissionFieldValueJson::ArtifactDigest(DiagnosticArtifactDigestJson::from_digest(digest)),
+    )
 }
 
 pub(super) fn count_field(name: &'static str, value: u32) -> DiagnosticEmissionFieldJson {

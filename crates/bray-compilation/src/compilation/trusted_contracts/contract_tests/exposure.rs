@@ -222,7 +222,10 @@ fn opaque_callback_does_not_reuse_a_carriers_borrowed_payload_snapshot() {
 #[test]
 fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
     for (body, valid) in [
-        ("let owner = make(); let borrowed = borrow(&owner); opaque(); observe(borrowed);", true),
+        (
+            "let owner = make(); let borrowed = borrow(&owner); opaque(); observe(borrowed);",
+            true,
+        ),
         ("let owner = make(); observe(&owner); opaque(); observe(&owner);", true),
         ("let mut owner = make(); replace_owner(&mut owner); observe(&owner);", false),
         (
@@ -237,7 +240,10 @@ fn opaque_execution_preserves_only_unexposed_shared_carrier_references() {
             "let mut owner = make(); let address = core.memory.address_of_mut<Owner>(&mut owner); publish(address); opaque(); observe(&owner);",
             false,
         ),
-        ("let owner = make(); let mut borrowed = borrow(&owner); replace(&mut borrowed); observe(borrowed);", false),
+        (
+            "let owner = make(); let mut borrowed = borrow(&owner); replace(&mut borrowed); observe(borrowed);",
+            false,
+        ),
     ] {
         let application = compilation(&format!(
             r#"
@@ -384,7 +390,10 @@ fn opaque_calls_preserve_unexposed_scalar_values_only() {
         ("signal();", true),
         ("replace(&mut value);", false),
         ("let pointer = core.memory.address_of_mut<u32>(&mut value); opaque();", true),
-        ("let pointer = core.memory.address_of_mut<u32>(&mut value); publish(pointer); opaque();", false),
+        (
+            "let pointer = core.memory.address_of_mut<u32>(&mut value); publish(pointer); opaque();",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -474,7 +483,10 @@ fn opaque_returned_borrows_revoke_possible_inputs_but_not_unpassed_owners() {
 fn opaque_returned_owners_keep_their_carrier_inside_optional_result_payloads() {
     for (body, valid) in [
         ("release(owner);", true),
-        ("let fake: Owner = { storage = core.memory.uninit<[u64; 16]>(), finish = finish }; release(fake);", false),
+        (
+            "let fake: Owner = { storage = core.memory.uninit<[u64; 16]>(), finish = finish }; release(fake);",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -669,7 +681,11 @@ fn protected_nullable_results_carry_only_their_live_owner_witness() {
 
         if !valid {
             assert!(
-                checked.diagnostics().by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).next().is_some(),
+                checked
+                    .diagnostics()
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .next()
+                    .is_some(),
                 "{name}: {:#?}",
                 checked.diagnostics()
             );
@@ -726,7 +742,13 @@ fn opaque_calls_preserve_whole_unexposed_values_only_without_indirect_storage() 
         ("u64", "", "", "", true),
         ("(u64, bool)", "", "", "", true),
         ("u64", "", "pos owner: &mut Owner", "&mut owner", false),
-        ("u64", "let escaped = core.memory.address_of_mut<Owner>(&mut owner); publish(escaped);", "", "", false),
+        (
+            "u64",
+            "let escaped = core.memory.address_of_mut<Owner>(&mut owner); publish(escaped);",
+            "",
+            "",
+            false,
+        ),
         ("DataPointer<u8>", "", "", "", false),
         ("&u64", "", "", "", false),
         ("core.memory.Uninit<u64>", "", "", "", false),

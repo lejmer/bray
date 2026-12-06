@@ -160,7 +160,8 @@ impl Compilation {
         Ok(["HeapStorageBorrow", "HeapStorageBorrowMut"].into_iter().any(|name| {
             CompilerKnownDeclarationKey::try_new(name)
                 .and_then(|key| {
-                    self.available_compiler_known_symbols().declaration_symbol::<TraitCallableFulfillmentSymbolId>(&key)
+                    self.available_compiler_known_symbols()
+                        .declaration_symbol::<TraitCallableFulfillmentSymbolId>(&key)
                 })
                 .is_some_and(|symbol| callable.definition().symbol() == symbol.into())
         }))
@@ -247,7 +248,11 @@ using core.atomic;
         "#,
         );
 
-        assert!(!notification.check_diagnostics().has_errors(), "{:?}", notification.check_diagnostics());
+        assert!(
+            !notification.check_diagnostics().has_errors(),
+            "{:?}",
+            notification.check_diagnostics()
+        );
     }
 
     #[test]
@@ -274,7 +279,11 @@ using core.atomic;
             "#,
         );
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
     }
 
     #[test]

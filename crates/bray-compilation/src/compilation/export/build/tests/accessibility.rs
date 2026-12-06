@@ -104,7 +104,11 @@ fn imported_internal_declarations_require_lexical_acknowledgement() {
     ] {
         let provider = compilation(&format!("module api;\n\n{declaration}"));
 
-        assert!(provider.check_diagnostics().is_empty(), "{declaration}\n{:?}", provider.check_diagnostics());
+        assert!(
+            provider.check_diagnostics().is_empty(),
+            "{declaration}\n{:?}",
+            provider.check_diagnostics()
+        );
 
         for (acknowledgement, prefix, valid) in [
             ("".to_owned(), "", false),
@@ -132,7 +136,9 @@ fn imported_internal_declarations_require_lexical_acknowledgement() {
                 assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
                     "{source}\n{diagnostics:?}"
                 );
             }
@@ -223,7 +229,9 @@ fn imported_visibility_is_capped_by_type_and_module_ancestors() {
                 assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
                     "{source}\n{diagnostics:?}"
                 );
             }
@@ -274,7 +282,9 @@ fn package_prefixed_modules_preserve_declared_ancestor_caps() {
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
         } else {
             assert!(
-                diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
                 "{source}\n{diagnostics:?}"
             );
         }
@@ -368,7 +378,10 @@ fn acknowledgement_does_not_cover_sibling_declarations_or_consumers() {
         "#,
     );
 
-    for (expression, valid) in [("example.package.api.first()", true), ("example.package.api.second()", false)] {
+    for (expression, valid) in [
+        ("example.package.api.first()", true),
+        ("example.package.api.second()", false),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -482,13 +495,17 @@ fn acknowledgement_does_not_flow_through_call_or_field_results() {
                 assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName
-                        && diagnostic.primary_span().is_some_and(|span| crate::test_support::diagnostic_at_call(
-                            diagnostic,
-                            span.source_id(),
-                            &source,
-                            "secret",
-                        ))),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName
+                            && diagnostic
+                                .primary_span()
+                                .is_some_and(|span| crate::test_support::diagnostic_at_call(
+                                    diagnostic,
+                                    span.source_id(),
+                                    &source,
+                                    "secret",
+                                ))),
                     "{source}\n{diagnostics:?}"
                 );
             }
@@ -511,8 +528,18 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
             "value.read<bool>(true)",
             "Value.read",
         ),
-        ("internal static func read() -> i32 { return 1; }", "", "example.package.api.Value.read()", "Value.read"),
-        ("internal construct() -> Self { return { marker = 1 }; }", "", "example.package.api.Value()", "Value"),
+        (
+            "internal static func read() -> i32 { return 1; }",
+            "",
+            "example.package.api.Value.read()",
+            "Value.read",
+        ),
+        (
+            "internal construct() -> Self { return { marker = 1 }; }",
+            "",
+            "example.package.api.Value()",
+            "Value",
+        ),
         (
             "internal construct make() -> Self { return { marker = 1 }; }",
             "",
@@ -568,7 +595,9 @@ fn inherent_members_use_the_same_type_and_member_acknowledgement() {
                 assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
             } else {
                 assert!(
-                    diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
+                    diagnostics
+                        .iter()
+                        .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
                     "{source}\n{diagnostics:?}"
                 );
             }
@@ -590,9 +619,11 @@ internal func hidden() -> i32
 fn source_namespace_reexports_require_consumer_acknowledgement() {
     let provider = compilation(INTERNAL_HIDDEN_PROVIDER);
 
-    for (acknowledgement, prefix, valid) in
-        [("", "", false), ("using internal facade.hidden;", "", true), ("", "internal ", true)]
-    {
+    for (acknowledgement, prefix, valid) in [
+        ("", "", false),
+        ("using internal facade.hidden;", "", true),
+        ("", "internal ", true),
+    ] {
         let source = format!(
             r#"
             module facade
@@ -621,7 +652,9 @@ fn source_namespace_reexports_require_consumer_acknowledgement() {
             assert!(diagnostics.is_empty(), "{source}\n{diagnostics:?}");
         } else {
             assert!(
-                diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName),
                 "{source}\n{diagnostics:?}"
             );
         }
@@ -711,7 +744,9 @@ fn public_defaults_and_generic_bodies_keep_definition_site_internal_references()
         const DEFAULTED: i32 = example.package.api.read<bool>();
         const EXPLICIT: i32 = example.package.api.read<bool>(4);
         "#,
-        [super::fixtures::implementation_dependency(super::fixtures::export(&provider))],
+        [super::fixtures::implementation_dependency(
+            super::fixtures::export(&provider),
+        )],
     );
 
     assert!(consumer.check_diagnostics().is_empty(), "{:?}", consumer.check_diagnostics());
@@ -740,7 +775,10 @@ fn aggregate_field_writes_require_the_same_access_as_field_reads() {
         "#,
     );
 
-    for (acknowledgement, valid) in [("", false), ("using internal example.package.api.Value.data;", true)] {
+    for (acknowledgement, valid) in [
+        ("", false),
+        ("using internal example.package.api.Value.data;", true),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -897,7 +935,11 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
     let slot = dependency.to_index().expect("the dependency slot is representable");
 
     assert_eq!(key, origin.key());
-    assert_eq!(proxy_bundle.surface().dependencies()[slot].package(), provider_surface.symbols().package());
+
+    assert_eq!(
+        proxy_bundle.surface().dependencies()[slot].package(),
+        provider_surface.symbols().package()
+    );
 
     for (acknowledgement, valid) in [("", false), ("internal ", true)] {
         let source = format!(
@@ -915,7 +957,10 @@ fn dependency_reexports_keep_the_defining_visibility_and_identity() {
 
         let consumer = crate::test_support::compilation_with_dependencies(
             &source,
-            [super::fixtures::execution_dependency(&provider), super::fixtures::execution_dependency(&proxy)],
+            [
+                super::fixtures::execution_dependency(&provider),
+                super::fixtures::execution_dependency(&proxy),
+            ],
         );
 
         let diagnostics = consumer.check_diagnostics();
@@ -982,8 +1027,10 @@ fn inaccessible_trait_candidates_do_not_make_public_member_selection_ambiguous()
 
     assert!(provider.check_diagnostics().is_empty(), "{:?}", provider.check_diagnostics());
 
-    for (expression, result) in [("value.read()", "i32"), ("value(internal example.package.api.Hidden).read()", "bool")]
-    {
+    for (expression, result) in [
+        ("value.read()", "i32"),
+        ("value(internal example.package.api.Hidden).read()", "bool"),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -1019,7 +1066,10 @@ fn destructuring_requires_the_same_field_acknowledgement_as_selection() {
         "#,
     );
 
-    for (acknowledgement, valid) in [("", false), ("using internal example.package.api.Value.data;", true)] {
+    for (acknowledgement, valid) in [
+        ("", false),
+        ("using internal example.package.api.Value.data;", true),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -1042,16 +1092,22 @@ fn destructuring_requires_the_same_field_acknowledgement_as_selection() {
         bray_testing::assert_diagnostic_free(diagnostics, valid, &source);
 
         if !valid {
-            assert!(diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName));
+            assert!(
+                diagnostics
+                    .iter()
+                    .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingInaccessibleName)
+            );
         }
     }
 }
 
 #[test]
 fn trait_type_projections_reuse_the_admitted_trait_visibility() {
-    for (module_visibility, trait_visibility, public) in
-        [("", "", true), ("", "internal ", false), ("internal ", "", false)]
-    {
+    for (module_visibility, trait_visibility, public) in [
+        ("", "", true),
+        ("", "internal ", false),
+        ("internal ", "", false),
+    ] {
         let provider_source = format!(
             r#"
             {module_visibility}module example.package.api;

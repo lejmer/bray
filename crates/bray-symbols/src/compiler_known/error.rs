@@ -106,13 +106,22 @@ impl std::fmt::Display for CompilerKnownSymbolBuildError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NonCanonicalScopeId { expected, actual } => {
-                write!(formatter, "compiler-known scope ID {actual:?} does not match canonical ID {expected:?}")
+                write!(
+                    formatter,
+                    "compiler-known scope ID {actual:?} does not match canonical ID {expected:?}"
+                )
             }
             Self::NonCanonicalDeclarationId { expected, actual } => {
-                write!(formatter, "compiler-known declaration ID {actual:?} does not match canonical ID {expected:?}")
+                write!(
+                    formatter,
+                    "compiler-known declaration ID {actual:?} does not match canonical ID {expected:?}"
+                )
             }
             Self::SymbolCapacityExceeded { index } => {
-                write!(formatter, "compiler-known symbol index {index} exceeds compact identity capacity")
+                write!(
+                    formatter,
+                    "compiler-known symbol index {index} exceeds compact identity capacity"
+                )
             }
             Self::DuplicateAmbientScope { duplicate } => {
                 write!(formatter, "compiler-known ambient scope {duplicate:?} is duplicated")
@@ -125,25 +134,44 @@ impl std::fmt::Display for CompilerKnownSymbolBuildError {
                 formatter.write_str("compiler-known module paths do not form a valid hierarchy")
             }
             Self::MissingScopeOwner { declaration, scope } => {
-                write!(formatter, "compiler-known declaration {declaration:?} refers to missing scope {scope:?}")
+                write!(
+                    formatter,
+                    "compiler-known declaration {declaration:?} refers to missing scope {scope:?}"
+                )
             }
             Self::MissingDeclarationOwner { declaration, owner } => {
-                write!(formatter, "compiler-known declaration {declaration:?} refers to missing declaration {owner:?}")
+                write!(
+                    formatter,
+                    "compiler-known declaration {declaration:?} refers to missing declaration {owner:?}"
+                )
             }
             Self::MissingRoleDeclarationSymbol { declaration } => {
-                write!(formatter, "compiler-known role refers to declaration {declaration:?} without a symbol")
+                write!(
+                    formatter,
+                    "compiler-known role refers to declaration {declaration:?} without a symbol"
+                )
             }
             Self::InvalidOperationRoleSymbol { declaration } => {
-                write!(formatter, "compiler-known operation role refers to incompatible declaration {declaration:?}")
+                write!(
+                    formatter,
+                    "compiler-known operation role refers to incompatible declaration {declaration:?}"
+                )
             }
             Self::InvalidIterationRoleSymbol { declaration } => {
-                write!(formatter, "compiler-known iteration role refers to incompatible declaration {declaration:?}")
+                write!(
+                    formatter,
+                    "compiler-known iteration role refers to incompatible declaration {declaration:?}"
+                )
             }
             Self::MissingIterationRole { role } => {
                 write!(formatter, "compiler-known iteration role {role:?} is missing")
             }
             Self::MissingTargetProperty { property } => {
-                write!(formatter, "compiler-known target property {} is missing or invalid", property.as_str())
+                write!(
+                    formatter,
+                    "compiler-known target property {} is missing or invalid",
+                    property.as_str()
+                )
             }
             Self::DeclarationOwnerCycle { declaration } => {
                 write!(formatter, "compiler-known declaration ownership cycles through {declaration:?}")
@@ -153,7 +181,10 @@ impl std::fmt::Display for CompilerKnownSymbolBuildError {
                 "compiler-known declaration {declaration:?} with catalog kind {catalog_kind:?} cannot belong to {owner_kind:?}"
             ),
             Self::InvalidDeclarationSurface { declaration } => {
-                write!(formatter, "compiler-known declaration {declaration:?} has an invalid generated surface")
+                write!(
+                    formatter,
+                    "compiler-known declaration {declaration:?} has an invalid generated surface"
+                )
             }
         }
     }

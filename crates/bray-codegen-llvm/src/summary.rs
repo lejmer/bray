@@ -192,7 +192,10 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
                 return None;
             };
 
-            value.get_string_value().and_then(|bytes| std::str::from_utf8(bytes).ok()).and_then(alternate_name)
+            value
+                .get_string_value()
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .and_then(alternate_name)
         });
 
         match option {
@@ -209,7 +212,10 @@ fn module_summary(module: &Module<'_>, target: NativeTarget) -> Result<NativeUni
         summarize_native_unit(definitions, references, roots, aliases)
     } else {
         NativeUnitSummary::opaque_with_providers(
-            definitions.iter().map(|definition| definition.symbol().identity().clone()).chain(aliases_provided),
+            definitions
+                .iter()
+                .map(|definition| definition.symbol().identity().clone())
+                .chain(aliases_provided),
             references,
         )
     };
@@ -244,7 +250,9 @@ fn module_assembly_summary(
 
 fn object_symbol(target: NativeTarget, name: &str) -> Option<NonEmptySharedStr> {
     NonEmptySharedStr::try_new(
-        name.strip_prefix('\u{1}').map(std::borrow::Cow::Borrowed).unwrap_or_else(|| target.object_symbol_name(name)),
+        name.strip_prefix('\u{1}')
+            .map(std::borrow::Cow::Borrowed)
+            .unwrap_or_else(|| target.object_symbol_name(name)),
     )
 }
 
@@ -293,7 +301,9 @@ mod tests {
         let context = Context::create();
         let buffer = MemoryBuffer::create_from_memory_range_copy(ir.as_bytes(), "native fixture");
 
-        let module = context.create_module_from_ir(buffer).expect("fixture `create_module_from_ir` call must succeed");
+        let module = context
+            .create_module_from_ir(buffer)
+            .expect("fixture `create_module_from_ir` call must succeed");
 
         crate::serialization::bitcode_bytes(&module)
     }
@@ -317,7 +327,11 @@ mod tests {
             }
         "#;
 
-        for target in [NativeTarget::X86_64WindowsMsvc, NativeTarget::X86_64LinuxGnu, NativeTarget::X86_64MacOs] {
+        for target in [
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::X86_64MacOs,
+        ] {
             let mangling = if target.object_format() == bray_target::ObjectFormat::MachO {
                 "o"
             } else {
@@ -383,7 +397,10 @@ mod tests {
                 observed
                     .references()
                     .iter()
-                    .map(|s| s.identity().name().expect("fixture symbol inventory must contain the selected symbol"))
+                    .map(|s| s
+                        .identity()
+                        .name()
+                        .expect("fixture symbol inventory must contain the selected symbol"))
                     .collect::<BTreeSet<_>>(),
                 expected_references
             );
@@ -412,7 +429,11 @@ mod tests {
             define i32 @entry() { ret i32 2 }
         "#;
 
-        for target in [NativeTarget::X86_64WindowsMsvc, NativeTarget::X86_64LinuxGnu, NativeTarget::X86_64MacOs] {
+        for target in [
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::X86_64MacOs,
+        ] {
             let observed = summary(ir, target);
 
             let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
@@ -464,7 +485,10 @@ mod tests {
 
     #[test]
     fn ordinary_weak_definitions_preserve_exact_selection() {
-        for ir in ["define weak i32 @entry() { ret i32 0 }", "@storage = weak global i32 0"] {
+        for ir in [
+            "define weak i32 @entry() { ret i32 0 }",
+            "@storage = weak global i32 0",
+        ] {
             let observed = summary(ir, NativeTarget::X86_64LinuxGnu);
 
             let NativeUnitSummary::Exact { definitions, references, roots } = observed else {
@@ -497,7 +521,10 @@ mod tests {
             "$\"quoted group\" = comdat any\ndefine weak_odr void @entry() comdat($\"quoted group\") { ret void }",
             "!llvm.dependent-libraries = !{!0}\n!0 = !{!\"foreign\"}",
         ] {
-            assert!(matches!(summary(ir, NativeTarget::X86_64LinuxGnu), NativeUnitSummary::Opaque { .. }), "{ir}");
+            assert!(
+                matches!(summary(ir, NativeTarget::X86_64LinuxGnu), NativeUnitSummary::Opaque { .. }),
+                "{ir}"
+            );
         }
     }
 
@@ -530,25 +557,43 @@ mod tests {
         let archive =
             NativeUnitSummary::opaque_archive(exact.defined_symbols().cloned(), exact.references().iter().cloned());
 
-        assert!(archive.references().iter().any(|reference| reference.identity().name() == Some("provider")));
+        assert!(
+            archive
+                .references()
+                .iter()
+                .any(|reference| reference.identity().name() == Some("provider"))
+        );
 
         assert_eq!(references[0].identity().name(), Some("provider"));
 
         assert!(definitions.iter().any(|d| d.symbol().identity().name() == Some("provider")
             && d.selection() == &NativeDefinitionSelection::Fallback));
 
-        assert!(matches!(summary(ir, NativeTarget::X86_64LinuxGnu), NativeUnitSummary::Opaque { .. }));
+        assert!(matches!(
+            summary(ir, NativeTarget::X86_64LinuxGnu),
+            NativeUnitSummary::Opaque { .. }
+        ));
 
-        for option in ["/include:provider", "/alternatename:provider=foreign", "/alternatename:provider=redirect"] {
+        for option in [
+            "/include:provider",
+            "/alternatename:provider=foreign",
+            "/alternatename:provider=redirect",
+        ] {
             let ir = ir.replace("/alternatename:provider=implementation", option);
 
-            assert!(matches!(summary(&ir, NativeTarget::X86_64WindowsMsvc), NativeUnitSummary::Opaque { .. }));
+            assert!(matches!(
+                summary(&ir, NativeTarget::X86_64WindowsMsvc),
+                NativeUnitSummary::Opaque { .. }
+            ));
         }
 
         let conflict = ir.replace("!llvm.linker.options = !{!0}", "!llvm.linker.options = !{!0, !1}")
             + "\n!1 = !{!\"/alternatename:provider=live\"}";
 
-        assert!(matches!(summary(&conflict, NativeTarget::X86_64WindowsMsvc), NativeUnitSummary::Opaque { .. }));
+        assert!(matches!(
+            summary(&conflict, NativeTarget::X86_64WindowsMsvc),
+            NativeUnitSummary::Opaque { .. }
+        ));
     }
 
     #[test]
@@ -588,7 +633,9 @@ mod tests {
         assert_eq!(
             observed
                 .defined_symbols()
-                .map(|symbol| symbol.name().expect("fixture symbol inventory must contain the selected symbol"))
+                .map(|symbol| symbol
+                    .name()
+                    .expect("fixture symbol inventory must contain the selected symbol"))
                 .collect::<BTreeSet<_>>(),
             BTreeSet::from(["_base", "_redirect value", "_table"])
         );
@@ -607,7 +654,11 @@ mod tests {
             NativeArtifactIndex, NativeContentDigest, NativeUnit, NativeUnitKind, NativeUnitResolver,
         };
 
-        for target in [NativeTarget::X86_64WindowsMsvc, NativeTarget::X86_64LinuxGnu, NativeTarget::X86_64MacOs] {
+        for target in [
+            NativeTarget::X86_64WindowsMsvc,
+            NativeTarget::X86_64LinuxGnu,
+            NativeTarget::X86_64MacOs,
+        ] {
             let entry = target.object_symbol_name("asm_entry");
             let dependency = target.object_symbol_name("asm_dependency");
 
@@ -652,7 +703,12 @@ mod tests {
                 NativeArtifactIndex::try_new(
                     target,
                     digest,
-                    [NativeUnit::new(digest, NativeUnitKind::Bitcode, observed, [])],
+                    [NativeUnit::new(
+                        digest,
+                        NativeUnitKind::Bitcode,
+                        observed,
+                        [],
+                    )],
                     [],
                 )
                 .expect("fixture native artifact index must be valid")

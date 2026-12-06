@@ -110,8 +110,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.evaluation = evaluation;
 
         let before = if has_returns {
-            let boolean =
-                self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+            let boolean = self
+                .context
+                .compilation()
+                .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
             let result_type = self.nodes[usize::try_from(operation.raw()).expect("checked loop fits host")].ty();
 

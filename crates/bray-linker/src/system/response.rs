@@ -36,8 +36,14 @@ pub(super) fn invocation(
 
     let current_directory = current_directory.map(std::path::Path::to_path_buf);
 
-    ExternalToolInvocation::try_new(configuration.program(), arguments, environment, current_directory, response_files)
-        .map_err(SystemLinkerInvocationBuildError::Invocation)
+    ExternalToolInvocation::try_new(
+        configuration.program(),
+        arguments,
+        environment,
+        current_directory,
+        response_files,
+    )
+    .map_err(SystemLinkerInvocationBuildError::Invocation)
 }
 
 fn response_file(
@@ -113,7 +119,10 @@ mod tests {
 
         assert_eq!(invocation.arguments(), [OsString::from("@application.stage.bray-link.rsp")]);
 
-        assert_eq!(invocation.response_files()[0].path(), Path::new("toolchain/application.stage.bray-link.rsp"));
+        assert_eq!(
+            invocation.response_files()[0].path(),
+            Path::new("toolchain/application.stage.bray-link.rsp")
+        );
     }
 
     #[test]

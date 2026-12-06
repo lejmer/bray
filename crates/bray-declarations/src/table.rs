@@ -103,7 +103,9 @@ impl DeclarationTable {
 
     /// Returns module containers in stable container ID order.
     pub fn module_containers(&self) -> impl Iterator<Item = &ContainerRecord> {
-        self.containers.iter().filter(|container| container.kind() == ContainerKind::Module)
+        self.containers
+            .iter()
+            .filter(|container| container.kind() == ContainerKind::Module)
     }
 
     /// Returns the module container ID for a syntactic module path.
@@ -243,13 +245,17 @@ mod tests {
 
         assert_eq!(table.module_parts().len(), 1);
 
-        let imports =
-            table.using_declarations(ModulePartId::new(0)).expect("fixture `using_declarations` call must succeed");
+        let imports = table
+            .using_declarations(ModulePartId::new(0))
+            .expect("fixture `using_declarations` call must succeed");
 
         assert_eq!(imports.len(), 1);
 
         assert_eq!(
-            table.declaration(imports[0]).expect("fixture `declaration` call must succeed").kind(),
+            table
+                .declaration(imports[0])
+                .expect("fixture `declaration` call must succeed")
+                .kind(),
             DeclarationKind::Using
         );
 
@@ -272,7 +278,9 @@ mod tests {
 
         let part = &table.module_parts()[0];
 
-        let imports = table.using_declarations(part.id()).expect("fixture `using_declarations` call must succeed");
+        let imports = table
+            .using_declarations(part.id())
+            .expect("fixture `using_declarations` call must succeed");
 
         let unresolved = DeclarationId::new(u32::MAX);
         let candidates = vec![imports[0], unresolved, imports[1]];

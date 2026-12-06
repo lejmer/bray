@@ -107,8 +107,11 @@ pub(super) fn audit_diagnostics(workspace: &RustWorkspace) -> Result<(), String>
         let variant = format!("{kind:?}");
         let reference = format!("DiagnosticKind :: {variant}");
 
-        let kind_candidates =
-            workspace.tests().iter().filter(|test| test.body().contains(&reference)).collect::<Vec<_>>();
+        let kind_candidates = workspace
+            .tests()
+            .iter()
+            .filter(|test| test.body().contains(&reference))
+            .collect::<Vec<_>>();
 
         let producers = kind_candidates
             .iter()
@@ -146,7 +149,9 @@ pub(super) fn audit_diagnostics(workspace: &RustWorkspace) -> Result<(), String>
     if missing_surfaces.is_empty() {
         Ok(())
     } else {
-        Err(format!("diagnostic rendered surfaces lack executable coverage: {missing_surfaces:?}"))
+        Err(format!(
+            "diagnostic rendered surfaces lack executable coverage: {missing_surfaces:?}"
+        ))
     }
 }
 
@@ -174,7 +179,9 @@ fn require_complete_rule_families(families: &[RuleFamily]) -> Result<(), String>
     if incomplete.is_empty() {
         Ok(())
     } else {
-        Err(format!("semantic coverage rule families contain incomplete cells: {incomplete:?}"))
+        Err(format!(
+            "semantic coverage rule families contain incomplete cells: {incomplete:?}"
+        ))
     }
 }
 
@@ -216,8 +223,11 @@ fn require_executable_test_anchors(fixture: &CoverageFixture, workspace: &RustWo
     let mut missing = BTreeMap::<&str, Vec<&str>>::new();
 
     for family in &fixture.rule_families {
-        for test in
-            family.diagnostic_source_tests.iter().chain(&family.valid_source_tests).chain(&family.boundary_tests)
+        for test in family
+            .diagnostic_source_tests
+            .iter()
+            .chain(&family.valid_source_tests)
+            .chain(&family.boundary_tests)
         {
             if !tests.contains_key(test.as_str()) {
                 missing.entry(family.name.as_str()).or_default().push(test);
@@ -259,7 +269,9 @@ fn require_source_integration_tests(families: &[RuleFamily], workspace: &RustWor
     if misplaced.is_empty() {
         Ok(())
     } else {
-        Err(format!("semantic source coverage anchors use lower-level fabricated fixtures: {misplaced:?}"))
+        Err(format!(
+            "semantic source coverage anchors use lower-level fabricated fixtures: {misplaced:?}"
+        ))
     }
 }
 

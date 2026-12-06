@@ -70,7 +70,10 @@ pub(crate) fn render_mir_inspection(
 ) -> Result<InspectionOutput, LoweredInspectionRenderError> {
     let (units, diagnostics) = inspect_units(compilation, target)?;
 
-    let notations = units.iter().map(|unit| InspectionMirNotation::from_unit(unit, include_source)).collect::<Vec<_>>();
+    let notations = units
+        .iter()
+        .map(|unit| InspectionMirNotation::from_unit(unit, include_source))
+        .collect::<Vec<_>>();
 
     let stdout = match output_format {
         OutputFormat::Text => render_notation_text(&notations, &diagnostics, compilation),
@@ -105,7 +108,9 @@ fn inspect_units(
 
     let symbols = compilation.symbol_graph().map_err(LoweredInspectionRenderError::Evaluation)?;
 
-    let semantic_values = compilation.semantic_value_store().map_err(LoweredInspectionRenderError::Evaluation)?;
+    let semantic_values = compilation
+        .semantic_value_store()
+        .map_err(LoweredInspectionRenderError::Evaluation)?;
 
     let sources = InspectionSources::new(compilation.sources())?;
     let mut diagnostics = source_diagnostics;
@@ -115,7 +120,9 @@ fn inspect_units(
         // The lowering state owns its unit key independently of the selected bound state.
         let key = bound.value().key().clone();
 
-        let lowered = compilation.lowered_unit(key).map_err(LoweredInspectionRenderError::Evaluation)?;
+        let lowered = compilation
+            .lowered_unit(key)
+            .map_err(LoweredInspectionRenderError::Evaluation)?;
 
         diagnostics = DiagnosticBag::merged_all([&diagnostics, bound.diagnostics(), lowered.diagnostics()]);
 
@@ -295,7 +302,13 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
     for (index, value) in mir.values.iter().enumerate() {
         writer.push_line(
             index + 1 == mir.values.len(),
-            &format!("value:{} {} <- {}:{}", value.id, value.r#type.text(), value.origin.kind, value.origin.id),
+            &format!(
+                "value:{} {} <- {}:{}",
+                value.id,
+                value.r#type.text(),
+                value.origin.kind,
+                value.origin.id
+            ),
         );
     }
 
@@ -328,7 +341,10 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
         for (index, state) in frame.states.iter().enumerate() {
             writer.push_line(
                 index + 1 == frame.states.len(),
-                &format!("state:{} -> block:{} broadcast:block:{}", state.id, state.entry, state.broadcast),
+                &format!(
+                    "state:{} -> block:{} broadcast:block:{}",
+                    state.id, state.entry, state.broadcast
+                ),
             );
         }
 
@@ -341,7 +357,10 @@ fn push_text_mir(output: &mut String, mir: &InspectionMirUnit) {
 fn push_text_operation(writer: &mut TreeWriter, operation: &InspectionMirOperation, is_last: bool) {
     let result = operation.result.map(|value| format!(" -> value:{value}")).unwrap_or_default();
 
-    writer.push_line(is_last, &format!("{} operation:{}{result}", operation.operation_kind, operation.id));
+    writer.push_line(
+        is_last,
+        &format!("{} operation:{}{result}", operation.operation_kind, operation.id),
+    );
 
     writer.enter_children(is_last);
 
@@ -357,31 +376,46 @@ fn push_text_operation(writer: &mut TreeWriter, operation: &InspectionMirOperati
     for attribute in &operation.attributes {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", attribute.name, attribute.value.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", attribute.name, attribute.value.text()),
+        );
     }
 
     for operand in &operation.operands {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", operand.role, operand_text(&operand.operand)));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", operand.role, operand_text(&operand.operand)),
+        );
     }
 
     for place in &operation.places {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}=storage:{}", place.role, place.place.storage));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}=storage:{}", place.role, place.place.storage),
+        );
     }
 
     for symbol in &operation.symbols {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", symbol.role, symbol.symbol.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", symbol.role, symbol.symbol.text()),
+        );
     }
 
     for r#type in &operation.types {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", r#type.role, r#type.r#type.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", r#type.role, r#type.r#type.text()),
+        );
     }
 
     for semantic_value in &operation.semantic_values {
@@ -415,31 +449,46 @@ fn push_text_terminator(writer: &mut TreeWriter, terminator: &InspectionMirTermi
     for attribute in &terminator.attributes {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", attribute.name, attribute.value.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", attribute.name, attribute.value.text()),
+        );
     }
 
     for operand in &terminator.operands {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", operand.role, operand_text(&operand.operand)));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", operand.role, operand_text(&operand.operand)),
+        );
     }
 
     for place in &terminator.places {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}=storage:{}", place.role, place.place.storage));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}=storage:{}", place.role, place.place.storage),
+        );
     }
 
     for symbol in &terminator.symbols {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", symbol.role, symbol.symbol.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", symbol.role, symbol.symbol.text()),
+        );
     }
 
     for r#type in &terminator.types {
         detail_index += 1;
 
-        writer.push_line(detail_index == detail_count, &format!("{}={}", r#type.role, r#type.r#type.text()));
+        writer.push_line(
+            detail_index == detail_count,
+            &format!("{}={}", r#type.role, r#type.r#type.text()),
+        );
     }
 
     for semantic_value in &terminator.semantic_values {
@@ -484,9 +533,10 @@ fn render_notation_text(
 
         match &unit.notation {
             Some(notation) => output.push_str(notation),
-            None => {
-                output.push_str(&format!("// {} unit has {} representation\n", unit.unit_kind, unit.representation))
-            }
+            None => output.push_str(&format!(
+                "// {} unit has {} representation\n",
+                unit.unit_kind, unit.representation
+            )),
         }
     }
 
@@ -676,7 +726,9 @@ mod tests {
         assert_eq!(value["kind"], "mir_inspection");
 
         assert!(
-            value["units"][0]["notation"].as_str().is_some_and(|notation| notation.contains("mir synchronous unit"))
+            value["units"][0]["notation"]
+                .as_str()
+                .is_some_and(|notation| notation.contains("mir synchronous unit"))
         );
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
@@ -839,13 +891,17 @@ mod tests {
         let value: Value =
             serde_json::from_str(&json).unwrap_or_else(|error| panic!("lowered inspection JSON must parse: {error}"));
 
-        let units = value["units"].as_array().unwrap_or_else(|| panic!("lowered inspection must contain units"));
+        let units = value["units"]
+            .as_array()
+            .unwrap_or_else(|| panic!("lowered inspection must contain units"));
 
         assert!(units.iter().any(|unit| unit["representation"] == "compile_time"));
 
         for kind in ["callable_body", "anonymous_callable"] {
             assert!(
-                units.iter().any(|unit| unit["representation"] == "mir" && unit["mir"]["key"]["unit_kind"] == kind)
+                units
+                    .iter()
+                    .any(|unit| unit["representation"] == "mir" && unit["mir"]["key"]["unit_kind"] == kind)
             );
         }
 
@@ -881,7 +937,9 @@ mod tests {
 
         let model = InspectionMirUnit::from_mir(
             &mir,
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbols must be available: {error:?}")),
+            compilation
+                .symbol_graph()
+                .unwrap_or_else(|error| panic!("symbols must be available: {error:?}")),
             compilation
                 .semantic_value_store()
                 .unwrap_or_else(|error| panic!("semantic values must be available: {error:?}")),
@@ -951,7 +1009,9 @@ mod tests {
             "}\n",
         );
 
-        let offset = source.find("return 2").unwrap_or_else(|| panic!("test source must contain the selected unit"));
+        let offset = source
+            .find("return 2")
+            .unwrap_or_else(|| panic!("test source must contain the selected unit"));
 
         let position =
             bray_source::TextSize::try_from(offset).unwrap_or_else(|error| panic!("test offset must fit: {error:?}"));

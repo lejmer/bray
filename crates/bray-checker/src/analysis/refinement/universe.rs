@@ -74,8 +74,10 @@ impl RefinementUniverse {
                 &direct_dependencies,
             )?;
 
-            let indexes =
-                refinements.into_iter().map(|refinement| universe.intern(refinement)).collect::<Result<Vec<_>, _>>()?;
+            let indexes = refinements
+                .into_iter()
+                .map(|refinement| universe.intern(refinement))
+                .collect::<Result<Vec<_>, _>>()?;
 
             universe.edge_refinements.insert(refinement, indexes.into());
         }
@@ -88,8 +90,9 @@ impl RefinementUniverse {
             .checked_add(graph.operations().len())
             .expect("refinement state counts must fit the host address space");
 
-        let bitset_cells =
-            words.checked_mul(retained_states).expect("refinement state counts must fit the host address space");
+        let bitset_cells = words
+            .checked_mul(retained_states)
+            .expect("refinement state counts must fit the host address space");
 
         if bitset_cells > MAX_REFINEMENT_CELLS {
             return Err(capacity_error(
@@ -122,8 +125,9 @@ impl RefinementUniverse {
             | AnalysisRefinement::CleanupAdmissionFailure(_)
             | AnalysisRefinement::InvocationCompletion(_) => Vec::new(),
             AnalysisRefinement::InvocationPresence(invocation, value) => {
-                let access =
-                    storage.invocation_result(invocation).expect("presence edge retains its actual nullable result");
+                let access = storage
+                    .invocation_result(invocation)
+                    .expect("presence edge retains its actual nullable result");
 
                 vec![Refinement::new(
                     RefinementKind::Pattern {
@@ -137,8 +141,9 @@ impl RefinementUniverse {
             }
             AnalysisRefinement::InvocationBoolean(_, _) => Vec::new(),
             AnalysisRefinement::InvocationVariant(invocation, variant) => {
-                let access =
-                    storage.invocation_result(invocation).expect("variant edge selects the actual invocation result");
+                let access = storage
+                    .invocation_result(invocation)
+                    .expect("variant edge selects the actual invocation result");
 
                 vec![Refinement::new(
                     RefinementKind::Pattern {
@@ -173,7 +178,11 @@ impl RefinementUniverse {
                     )]);
                 };
 
-                let ty = expressions.types().expression(subject).expect("propagation operand retains its type").ty();
+                let ty = expressions
+                    .types()
+                    .expression(subject)
+                    .expect("propagation operand retains its type")
+                    .ty();
 
                 storage
                     .node_plans((subject).into())
@@ -240,7 +249,9 @@ impl RefinementUniverse {
             ));
         }
 
-        self.refinements.try_reserve(1).unwrap_or_else(|error| panic!("failed to reserve refinement storage: {error}"));
+        self.refinements
+            .try_reserve(1)
+            .unwrap_or_else(|error| panic!("failed to reserve refinement storage: {error}"));
 
         if let Some(key) = pattern_key {
             self.pattern_indexes.insert(key, index);
@@ -260,12 +271,19 @@ impl RefinementUniverse {
         &'refinements self,
         set: &'refinements RefinementSet,
     ) -> impl Iterator<Item = &'refinements Refinement> + Clone + 'refinements {
-        set.indexes()
-            .map(|index| self.refinements.get(index).expect("active refinement index belongs to the prepared universe"))
+        set.indexes().map(|index| {
+            self.refinements
+                .get(index)
+                .expect("active refinement index belongs to the prepared universe")
+        })
     }
 
     pub(crate) fn edge_facts(&self, refinement: AnalysisRefinement) -> impl Iterator<Item = &Refinement> {
-        self.edge_refinements.get(&refinement).into_iter().flatten().map(|index| &self.refinements[*index])
+        self.edge_refinements
+            .get(&refinement)
+            .into_iter()
+            .flatten()
+            .map(|index| &self.refinements[*index])
     }
 
     pub(crate) fn insert_refinement(&self, set: &mut RefinementSet, refinement: AnalysisRefinement) {
@@ -285,7 +303,9 @@ impl RefinementUniverse {
         };
 
         set.retain(|index| {
-            self.refinements.get(index).is_none_or(|refinement| !refinements_conflict(refinement.kind(), added.kind()))
+            self.refinements
+                .get(index)
+                .is_none_or(|refinement| !refinements_conflict(refinement.kind(), added.kind()))
         });
     }
 
@@ -324,7 +344,10 @@ impl RefinementUniverse {
                     return !mutations.invalidates_discriminant(path, observed);
                 }
 
-                refinement.dependencies().iter().all(|dependency| !mutations.invalidates(*dependency, storage))
+                refinement
+                    .dependencies()
+                    .iter()
+                    .all(|dependency| !mutations.invalidates(*dependency, storage))
             })
         });
     }

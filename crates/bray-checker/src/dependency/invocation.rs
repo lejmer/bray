@@ -67,7 +67,9 @@ impl<C: CheckerRequestContext + ?Sized> Resolver<'_, C> {
         let request = self.request;
 
         let Some((selected, context, _)) =
-            request.context().witness_callable(invocation.callable, invocation.requirement, &[])?
+            request
+                .context()
+                .witness_callable(invocation.callable, invocation.requirement, &[])?
         else {
             return Ok(match super::witness::built_in_operation(request, invocation.requirement) {
                 // A built-in operation only reads its operands.
@@ -151,7 +153,9 @@ fn bind(effect: &Effect, inputs: &InvocationInputs) -> Vec<Effect> {
             };
 
             // A callee selector can name a callee argument, which the caller cannot bind.
-            let exact = !projections.iter().any(|projection| matches!(projection, DependencyProjection::Element(_)));
+            let exact = !projections
+                .iter()
+                .any(|projection| matches!(projection, DependencyProjection::Element(_)));
 
             let projections = projections.iter().map(|projection| match projection {
                 DependencyProjection::Element(_) => DependencyProjection::AnyElement,
@@ -178,7 +182,11 @@ fn bind(effect: &Effect, inputs: &InvocationInputs) -> Vec<Effect> {
                     let bound = Effect::Indirect {
                         addressed: *addressed && *reached && exact,
                         reference: source.clone(),
-                        reads: prefix_reads.iter().copied().chain(reads.iter().map(|read| read + offset)).collect(),
+                        reads: prefix_reads
+                            .iter()
+                            .copied()
+                            .chain(reads.iter().map(|read| read + offset))
+                            .collect(),
                         projections: prefix.iter().copied().chain(projections.clone()).collect(),
                         kind: *kind,
                         access_type: *access_type,
@@ -264,14 +272,22 @@ mod tests {
         let receiver = DependencySubject::root(DependencySubjectRoot::Receiver);
         let parameter = DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
 
-        let route =
-            indirect(parameter.clone(), &[], &[DependencyProjection::AnyElement], DependencyMutationKind::Write)
-                .into_region();
+        let route = indirect(
+            parameter.clone(),
+            &[],
+            &[DependencyProjection::AnyElement],
+            DependencyMutationKind::Write,
+        )
+        .into_region();
 
         let inputs = [(receiver.clone(), [route].into())];
 
-        let escape =
-            indirect(receiver.clone(), &[0], &[DependencyProjection::OwnedTarget], DependencyMutationKind::Escape);
+        let escape = indirect(
+            receiver.clone(),
+            &[0],
+            &[DependencyProjection::OwnedTarget],
+            DependencyMutationKind::Escape,
+        );
 
         assert_eq!(
             bind(&escape, &inputs),
@@ -279,14 +295,27 @@ mod tests {
                 addressed: false,
                 reference: parameter,
                 reads: [1].into(),
-                projections: [DependencyProjection::AnyElement, DependencyProjection::OwnedTarget].into(),
+                projections: [
+                    DependencyProjection::AnyElement,
+                    DependencyProjection::OwnedTarget
+                ]
+                .into(),
                 kind: DependencyMutationKind::Escape,
                 access_type: None,
             }]
         );
 
-        let unbound = indirect(receiver, &[], &[DependencyProjection::OwnedTarget], DependencyMutationKind::Escape);
-        let other = [(DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1))), [].into())];
+        let unbound = indirect(
+            receiver,
+            &[],
+            &[DependencyProjection::OwnedTarget],
+            DependencyMutationKind::Escape,
+        );
+
+        let other = [(
+            DependencySubject::root(DependencySubjectRoot::Parameter(SymbolOrdinal::new(1))),
+            [].into(),
+        )];
 
         assert_eq!(bind(&unbound, &other), [Effect::Unknown, Effect::Escape]);
     }

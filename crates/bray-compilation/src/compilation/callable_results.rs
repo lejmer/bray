@@ -238,7 +238,11 @@ fn callable_results_accept_complete_bodies() {
     ] {
         let compilation = compilation(source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}\n{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}\n{:?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -254,9 +258,15 @@ fn callable_results_render_source_context() {
 
     let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
 
-    assert_eq!(rendered.message(), "'missing' can reach the end of its body without returning bool");
+    assert_eq!(
+        rendered.message(),
+        "'missing' can reach the end of its body without returning bool"
+    );
 
-    assert_eq!(rendered.labels()[0].message(), "a reachable path ends without returning a result");
+    assert_eq!(
+        rendered.labels()[0].message(),
+        "a reachable path ends without returning a result"
+    );
 }
 
 #[test]
@@ -272,7 +282,9 @@ fn callable_results_invalidate_execution_certificates() {
 
     let key = crate::test_support::source_function_body_key(&compilation, "missing");
 
-    let proof = compilation.execution_properties(key).expect("fixture callable must resolve its execution properties");
+    let proof = compilation
+        .execution_properties(key)
+        .expect("fixture callable must resolve its execution properties");
 
     assert!(proof.value().properties.is_empty());
 
@@ -425,7 +437,11 @@ fn callable_results_exclude_transferred_cleanup() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -547,7 +563,11 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["literal", "exhaustive", "nested"] {
         let key = crate::test_support::source_function_body_key(&compilation, name);
@@ -558,7 +578,10 @@ fn callable_results_refine_cleanup_after_resolved_branches() {
 
         assert!(
             mir.blocks().iter().all(|block| {
-                !matches!(block.terminator().kind(), bray_ir::MirTerminatorKind::Return { value: None, report: None })
+                !matches!(
+                    block.terminator().kind(),
+                    bray_ir::MirTerminatorKind::Return { value: None, report: None }
+                )
             }),
             "{name}"
         );
@@ -635,12 +658,24 @@ fn lowered_constant_paths_do_not_request_unreachable_cleanup() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = crate::test_support::source_function_body_key(&compilation, "caller");
 
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered.value().as_ref().expect("fixture optional value must be present").mir().is_some(), "{body}");
+        assert!(
+            lowered
+                .value()
+                .as_ref()
+                .expect("fixture optional value must be present")
+                .mir()
+                .is_some(),
+            "{body}"
+        );
     }
 }

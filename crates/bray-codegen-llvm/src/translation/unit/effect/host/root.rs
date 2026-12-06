@@ -80,7 +80,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 "root.started",
             ))?;
 
-            let root = llvm(self.builder.build_select(started, root, root.get_type().const_zero(), "root.handle"))?;
+            let root = llvm(
+                self.builder
+                    .build_select(started, root, root.get_type().const_zero(), "root.handle"),
+            )?;
 
             llvm(self.builder.build_store(root_storage, root))?;
 
@@ -276,7 +279,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        let synchronous = host.entry(entry).is_some_and(|entry| entry.root() == RootExecution::Synchronous);
+        let synchronous = host
+            .entry(entry)
+            .is_some_and(|entry| entry.root() == RootExecution::Synchronous);
 
         if synchronous || self.host_role_implementation(runtime) == RuntimeRoleImplementation::CompilerLowering {
             return Ok(None);
@@ -303,9 +308,14 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         self.builder.position_at_end(observe);
 
-        let observed = self.invoke_native_runtime(runtime, &[root])?.expect("root observation returns an outcome");
+        let observed = self
+            .invoke_native_runtime(runtime, &[root])?
+            .expect("root observation returns an outcome");
 
-        let observed_block = self.builder.get_insert_block().expect("root observation has a completion block");
+        let observed_block = self
+            .builder
+            .get_insert_block()
+            .expect("root observation has a completion block");
 
         llvm(self.builder.build_unconditional_branch(joined))?;
         self.builder.position_at_end(joined);
@@ -323,7 +333,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         root: &BoundUnitKey,
         execution: RootExecution,
     ) -> Result<
-        (inkwell::values::FunctionValue<'context>, &'request bray_codegen::CodegenCallableSignature),
+        (
+            inkwell::values::FunctionValue<'context>,
+            &'request bray_codegen::CodegenCallableSignature,
+        ),
         CodegenFailure,
     > {
         let instance = self.request.unit().executable_root_instance(root);

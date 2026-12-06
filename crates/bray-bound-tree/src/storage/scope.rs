@@ -100,7 +100,12 @@ pub fn scoped_exit_completes_result(
         panic!("selected scoped use retains its body");
     };
 
-    let syntax = view.block(*body).expect("scoped body belongs to its unit").origin().source_anchor().syntax();
+    let syntax = view
+        .block(*body)
+        .expect("scoped body belongs to its unit")
+        .origin()
+        .source_anchor()
+        .syntax();
 
     match exit {
         Some(crate::AnyBoundNodeId::Block(block)) => block == *body,
@@ -162,8 +167,10 @@ pub fn storage_expression_republishes_destructor_receiver(
     }
 
     storage.node_plans((expression).into()).find_map(|plan| {
-        if !matches!(plan.purpose(), crate::StorageAccessPurpose::Move | crate::StorageAccessPurpose::ValueTransfer)
-            || storage.resolved_projections(plan.access()) != Some(&[])
+        if !matches!(
+            plan.purpose(),
+            crate::StorageAccessPurpose::Move | crate::StorageAccessPurpose::ValueTransfer
+        ) || storage.resolved_projections(plan.access()) != Some(&[])
             || !storage_identity_is_destructor_receiver(unit, storage, storage.root_identity(plan.access())?)
         {
             return None;
@@ -218,8 +225,10 @@ impl StorageScopeOwners {
                     }
                 }
                 BoundWalkEvent::Exit(AnyBoundNodeId::Expression(id)) => {
-                    if let Some(scope) =
-                        unit.tree().expression(id).and_then(|expression| StorageScope::for_iteration(id, expression))
+                    if let Some(scope) = unit
+                        .tree()
+                        .expression(id)
+                        .and_then(|expression| StorageScope::for_iteration(id, expression))
                         && scopes.pop() != Some(scope)
                     {
                         return BoundWalkControl::Stop;
@@ -324,9 +333,10 @@ impl StorageScopeOwners {
     pub fn scope(&self, identity: Option<StorageIdentity>) -> Option<StorageScope> {
         match identity {
             Some(StorageIdentity::Static(_)) | None => None,
-            Some(StorageIdentity::ScopedCapability { expression, .. }) => {
-                self.invocation_owners.get(&crate::BoundExecutionSite::ScopedEnter(expression)).copied()
-            }
+            Some(StorageIdentity::ScopedCapability { expression, .. }) => self
+                .invocation_owners
+                .get(&crate::BoundExecutionSite::ScopedEnter(expression))
+                .copied(),
             Some(StorageIdentity::ScopedResultReplacement(expression)) => {
                 Some(StorageScope::ScopedResultReplacement(expression))
             }
@@ -408,7 +418,9 @@ fn assign_pattern_scope(
     let mut pending = vec![pattern];
 
     while let Some(pattern) = pending.pop() {
-        let pattern_node = view.pattern(pattern).ok_or(StorageScopeBuildError::MissingPattern { pattern })?;
+        let pattern_node = view
+            .pattern(pattern)
+            .ok_or(StorageScopeBuildError::MissingPattern { pattern })?;
 
         nodes.insert(pattern.into(), scope.into());
         pending.extend(pattern_node.children().iter().copied());

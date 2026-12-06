@@ -172,9 +172,9 @@ impl<'unit> BoundUnitView<'unit> {
             AnyBoundNodeId::Expression(id) => self.expression(id).map(BoundExpression::is_recovered),
             AnyBoundNodeId::Pattern(id) => self.pattern(id).map(BoundPattern::is_recovered),
             AnyBoundNodeId::Block(id) => self.block(id).map(BoundBlock::is_recovered),
-            AnyBoundNodeId::CallableBody(id) => {
-                self.callable_body(id).map(|body| matches!(body.kind(), BoundCallableBodyKind::Error(_)))
-            }
+            AnyBoundNodeId::CallableBody(id) => self
+                .callable_body(id)
+                .map(|body| matches!(body.kind(), BoundCallableBodyKind::Error(_))),
         }
     }
 }

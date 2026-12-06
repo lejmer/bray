@@ -44,9 +44,12 @@ impl Compilation {
                 key,
                 request,
                 binding_context,
-                binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
-                    unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-                })?,
+                binding_context
+                    .symbols()
+                    .symbol_for_key(unit.key().declared_owner())
+                    .ok_or_else(|| {
+                        unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+                    })?,
                 source_type,
                 target_type,
                 cancellation,

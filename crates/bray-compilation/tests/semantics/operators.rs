@@ -121,5 +121,9 @@ fn custom_operator_output_does_not_constrain_its_operand_to_a_scalar() {
 
     assert!(mir.is_valid());
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Call(_))));
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), bray_ir::MirOperationKind::Call(_)))
+    );
 }

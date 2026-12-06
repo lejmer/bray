@@ -31,7 +31,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             bray_bound_tree::BoundExecutionSite::Node(_) => true,
             bray_bound_tree::BoundExecutionSite::CallInput { ordinal, .. } => {
                 selection.input(ordinal).is_some_and(|input| {
-                    matches!(input.default_provider(), Some(bray_symbols::DefaultValueProvider::CallableParameter(_)))
+                    matches!(
+                        input.default_provider(),
+                        Some(bray_symbols::DefaultValueProvider::CallableParameter(_))
+                    )
                 })
             }
             _ => false,
@@ -114,7 +117,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         mutation: bray_bound_tree::StorageMutation,
         entry: &'entry ExecutionCallEvidence,
         retain_authority: bool,
-    ) -> (Cow<'entry, BTreeMap<ValueName, ExecutionCondition>>, BTreeMap<BoundExecutionSite, GuaranteeSource>) {
+    ) -> (
+        Cow<'entry, BTreeMap<ValueName, ExecutionCondition>>,
+        BTreeMap<BoundExecutionSite, GuaranteeSource>,
+    ) {
         let mut arguments = Cow::Borrowed(&entry.arguments);
 
         for (place, value) in &entry.arguments {
@@ -166,7 +172,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 .expect("selected argument has its evaluated input");
 
             let position = SymbolOrdinal::new(
-                ordinal.checked_add(u32::from(call.receiver().is_some())).expect("selected argument order fits"),
+                ordinal
+                    .checked_add(u32::from(call.receiver().is_some()))
+                    .expect("selected argument order fits"),
             );
 
             let ordinal = ValueName::argument(position);
@@ -186,7 +194,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             }
 
-            let input = arguments.get(&ordinal).expect("prepared call retains its refreshed argument").clone();
+            let input = arguments
+                .get(&ordinal)
+                .expect("prepared call retains its refreshed argument")
+                .clone();
 
             if retain_authority && let Some(support) = entry.borrow_owners.get(&position) {
                 owners.entry(operand).or_default().borrowed.extend(support.iter().cloned());
@@ -209,7 +220,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if let Some(receiver) = call.receiver()
-            && matches!(receiver.mode(), bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable)
+            && matches!(
+                receiver.mode(),
+                bray_symbols::ReceiverMode::Shared | bray_symbols::ReceiverMode::Mutable
+            )
             && let Some(input) = call.input_site(expression, bray_symbols::DependencySubjectRoot::Receiver)
         {
             let reference = bray_bound_tree::BoundReferenceTarget::Surface(receiver.parameter().into());

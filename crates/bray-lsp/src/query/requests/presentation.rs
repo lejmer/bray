@@ -23,12 +23,13 @@ fn source_for_anchor(
     compilation: &bray_compilation::Compilation,
     anchor: BoundSourceAnchor,
 ) -> Result<&SourceSnapshot, QueryError> {
-    compilation.source(anchor.syntax().source_id()).filter(|source| source.version() == anchor.source_version()).ok_or(
-        QueryError::MissingSource {
+    compilation
+        .source(anchor.syntax().source_id())
+        .filter(|source| source.version() == anchor.source_version())
+        .ok_or(QueryError::MissingSource {
             source: anchor.syntax().source_id(),
             expected_version: Some(anchor.source_version().raw()),
-        },
-    )
+        })
 }
 
 pub(in crate::query) fn source(document: &DocumentSnapshot) -> Result<&SourceSnapshot, QueryError> {

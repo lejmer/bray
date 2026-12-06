@@ -3,19 +3,39 @@ pub(super) fn format_english_inspection_failure(failure: &bray_diagnostics::Diag
 
     match failure {
         Failure::Source { format, cause } => {
-            format!("{} source inspection {}", inspection_format(*format), inspection_detail_cause(cause))
+            format!(
+                "{} source inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
         }
         Failure::Token { format, cause } => {
-            format!("{} token inspection {}", inspection_format(*format), inspection_detail_cause(cause))
+            format!(
+                "{} token inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
         }
         Failure::Syntax { format, cause } => {
-            format!("{} syntax inspection {}", inspection_format(*format), inspection_detail_cause(cause))
+            format!(
+                "{} syntax inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
         }
         Failure::Declaration { format, cause } => {
-            format!("{} declaration inspection {}", inspection_format(*format), inspection_detail_cause(cause))
+            format!(
+                "{} declaration inspection {}",
+                inspection_format(*format),
+                inspection_detail_cause(cause)
+            )
         }
         Failure::Symbol { format, cause } => {
-            format!("{} symbol inspection {}", inspection_format(*format), symbol_inspection_cause(cause))
+            format!(
+                "{} symbol inspection {}",
+                inspection_format(*format),
+                symbol_inspection_cause(cause)
+            )
         }
         Failure::Bound { target, format, cause } => format!(
             "{} bound-tree inspection for {} {}",

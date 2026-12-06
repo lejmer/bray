@@ -42,7 +42,9 @@ pub(crate) fn run(arguments: impl Iterator<Item = String>) -> std::process::Exit
         return super::super::gate::run(arguments);
     }
 
-    let result = Options::parse(arguments).map_err(|detail| format!("{detail}. {USAGE}")).and_then(execute);
+    let result = Options::parse(arguments)
+        .map_err(|detail| format!("{detail}. {USAGE}"))
+        .and_then(execute);
 
     match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
@@ -224,7 +226,10 @@ fn run_workload(
     let diagnostics = compilation.check_diagnostics();
 
     if !diagnostics.is_empty() {
-        return Err(format!("workload {} did not pass compilation checks: {diagnostics:?}", workload.id,));
+        return Err(format!(
+            "workload {} did not pass compilation checks: {diagnostics:?}",
+            workload.id,
+        ));
     }
 
     let map = output.join("application.map");
@@ -247,8 +252,9 @@ fn run_workload(
 
     let mut conformance_failures = audit_retention_contract(workload, &linker_map);
 
-    let compiler_profile =
-        compilation.profile_report().ok_or_else(|| format!("workload {} produced no compiler profile", workload.id))?;
+    let compiler_profile = compilation
+        .profile_report()
+        .ok_or_else(|| format!("workload {} produced no compiler profile", workload.id))?;
 
     let destination = crate::native_product::managed_destination(&output)?;
 
@@ -305,8 +311,9 @@ fn run_workload(
         controlled.inner_iterations,
     )?;
 
-    let bray =
-        execution.remove(&ImplementationKey::Bray).ok_or_else(|| "interleaved execution omitted Bray".to_owned())?;
+    let bray = execution
+        .remove(&ImplementationKey::Bray)
+        .ok_or_else(|| "interleaved execution omitted Bray".to_owned())?;
 
     let mut observations = if workload.storage_expectation(options.target).is_some() {
         progress::workload_phase("Measuring storage work");
@@ -341,7 +348,11 @@ fn run_workload(
 
     progress::workload_phase("Inspecting artifacts");
 
-    let mut artifacts = vec![retention::inspect(ArtifactKind::Executable, executable.path(), Some(linker_map))?];
+    let mut artifacts = vec![retention::inspect(
+        ArtifactKind::Executable,
+        executable.path(),
+        Some(linker_map),
+    )?];
 
     if let Some(object) = object {
         artifacts.push(retention::inspect(ArtifactKind::RelocatableObject, object.path(), None)?);
@@ -486,8 +497,11 @@ fn peer_reports(
             .remove(&ImplementationKey::Peer(built.language))
             .ok_or_else(|| "interleaved execution omitted a measured peer".to_owned())?;
 
-        let artifacts =
-            vec![retention::inspect_physical(ArtifactKind::Executable, &built.executable, &built.linker_map)?];
+        let artifacts = vec![retention::inspect_physical(
+            ArtifactKind::Executable,
+            &built.executable,
+            &built.linker_map,
+        )?];
 
         peers.insert(
             built.language,
@@ -547,7 +561,11 @@ fn unavailable_platform_observations(workload: &Workload) -> BTreeMap<String, Ob
 
     let unavailable = || Observation::Unavailable { reason: reason.to_owned() };
 
-    workload.platform_operations.iter().map(|name| ((*name).to_owned(), unavailable())).collect()
+    workload
+        .platform_operations
+        .iter()
+        .map(|name| ((*name).to_owned(), unavailable()))
+        .collect()
 }
 
 fn unavailable_storage_observations() -> super::super::model::WorkloadObservations {
@@ -694,12 +712,12 @@ mod tests {
         assert_eq!(comparison.workloads[0].peers.len(), 2);
         assert!(!report.optimization_artifacts.is_empty());
 
-        assert!(
-            report
-                .optimization_artifacts
+        assert!(report.optimization_artifacts.iter().any(|artifact| {
+            artifact
+                .selected_by_workloads
                 .iter()
-                .any(|artifact| { artifact.selected_by_workloads.iter().any(|workload| workload == "stream_output") })
-        );
+                .any(|workload| workload == "stream_output")
+        }));
 
         assert!(baseline_output.join("candidate.html").is_file());
         assert!(comparison_path.is_file());

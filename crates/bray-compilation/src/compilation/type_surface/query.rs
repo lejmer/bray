@@ -71,7 +71,9 @@ impl Compilation {
 
         let (direct_members, direct_lifecycle) = collect_named_type_members(&binding_context, record)?;
 
-        let implementation_ids = self.type_associated_implementation_index(cancellation)?.implementations(subject);
+        let implementation_ids = self
+            .type_associated_implementation_index(cancellation)?
+            .implementations(subject);
 
         let source_graph = self.product_source_graph()?;
 
@@ -131,7 +133,10 @@ impl Compilation {
             implementations,
         )
         .unwrap_or_else(|cause| {
-            panic!("semantic TypeAssociatedSurface construction failed: subject={:?}, cause={:?}", subject, cause)
+            panic!(
+                "semantic TypeAssociatedSurface construction failed: subject={:?}, cause={:?}",
+                subject, cause
+            )
         });
 
         diagnostics.add_range(lifecycle_slot_diagnostics(&binding_context, &surface)?.iter().cloned());
@@ -198,8 +203,9 @@ fn implementation_metadata(
     implementation: InherentImplementationSymbolId,
     source_module_parts: &BTreeMap<bray_declarations::DeclarationId, bray_declarations::ModulePartId>,
 ) -> Result<(Vec<TargetDependency>, DiagnosticBag), FactQueryError> {
-    if let Some(address) =
-        binding_context.imported_semantic_address(implementation.into()).map_err(binder::binding_query_error)?
+    if let Some(address) = binding_context
+        .imported_semantic_address(implementation.into())
+        .map_err(binder::binding_query_error)?
     {
         let imported =
             binder::imported_implementation(binding_context, address).map_err(binder::binding_query_error)?;
@@ -209,9 +215,9 @@ fn implementation_metadata(
     }
 
     let coherence = binding_context
-        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(ImplementationSymbolId::from(
-            implementation,
-        )))
+        .resolve_symbol_query(SymbolQueryRequest::<ImplementationCoherenceQuery>::new(
+            ImplementationSymbolId::from(implementation),
+        ))
         .map_err(binder::binding_query_error)?;
 
     let source_graph = binding_context.compilation().product_source_graph()?;
@@ -223,7 +229,12 @@ fn implementation_metadata(
         implementation.into(),
     )
     .into_iter()
-    .flat_map(|gate| gate.dependencies().iter().copied().map(bray_symbols::TargetDependency::Property))
+    .flat_map(|gate| {
+        gate.dependencies()
+            .iter()
+            .copied()
+            .map(bray_symbols::TargetDependency::Property)
+    })
     .collect();
 
     Ok((dependencies, coherence.diagnostics().clone()))
@@ -280,7 +291,11 @@ impl Holder
             .type_associated_surface_result(subject)
             .unwrap_or_else(|error| panic!("type-associated surface must build: {error:?}"));
 
-        assert!(surface.diagnostics().is_empty(), "unexpected diagnostics: {:?}", surface.diagnostics());
+        assert!(
+            surface.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            surface.diagnostics()
+        );
 
         assert_eq!(surface.value().generic().owner().symbol(), subject.into_any());
 
@@ -300,11 +315,26 @@ impl Holder
 
         assert!(matches!(origins.first(), Some(TypeAssociatedMemberOrigin::Direct)));
 
-        assert!(origins.iter().any(|origin| matches!(origin, TypeAssociatedMemberOrigin::InherentImplementation(_))));
+        assert!(
+            origins
+                .iter()
+                .any(|origin| matches!(origin, TypeAssociatedMemberOrigin::InherentImplementation(_)))
+        );
 
-        let slots = surface.value().lifecycle_members().iter().map(|member| member.slot()).collect::<Vec<_>>();
+        let slots = surface
+            .value()
+            .lifecycle_members()
+            .iter()
+            .map(|member| member.slot())
+            .collect::<Vec<_>>();
 
-        assert_eq!(slots, [TypeAssociatedLifecycleSlot::PrimaryConstructor, TypeAssociatedLifecycleSlot::Finalizer,]);
+        assert_eq!(
+            slots,
+            [
+                TypeAssociatedLifecycleSlot::PrimaryConstructor,
+                TypeAssociatedLifecycleSlot::Finalizer,
+            ]
+        );
     }
 
     #[test]
@@ -343,7 +373,10 @@ module app
         };
 
         assert_eq!(
-            compilation.available_compiler_known_symbols().provider().symbol_target_property(dependency.property()),
+            compilation
+                .available_compiler_known_symbols()
+                .provider()
+                .symbol_target_property(dependency.property()),
             Some(bray_target::TargetPropertyKind::ScalarU64)
         );
     }
@@ -405,8 +438,10 @@ struct Holder
             panic!("recovered callable member must remain in the typed surface");
         };
 
-        let member =
-            surface.value().member((*member).into()).unwrap_or_else(|| panic!("typed member identity must resolve"));
+        let member = surface
+            .value()
+            .member((*member).into())
+            .unwrap_or_else(|| panic!("typed member identity must resolve"));
 
         assert!(member.is_recovered());
         assert_eq!(member.entry(), None);
@@ -439,7 +474,13 @@ struct Holder
             panic!("mixed member kinds with the same name must remain conflicting candidates");
         };
 
-        assert!(matches!(shared.as_ref(), [AnySymbolId::TypeCallableMember(_), AnySymbolId::StructField(_)]));
+        assert!(matches!(
+            shared.as_ref(),
+            [
+                AnySymbolId::TypeCallableMember(_),
+                AnySymbolId::StructField(_)
+            ]
+        ));
     }
 
     #[test]
@@ -471,8 +512,9 @@ impl Missing
     fn compiler_known_surfaces_retain_direct_union_variants() {
         let compilation = compilation("module app;");
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let key = CompilerKnownDeclarationKey::try_new("Ordering")
             .unwrap_or_else(|| panic!("Ordering must be a valid declaration key"));
@@ -509,8 +551,10 @@ impl Missing
             .imported_symbol_skeleton_result()
             .unwrap_or_else(|error| panic!("imported skeleton query must complete: {error:?}"));
 
-        let skeleton =
-            skeleton.value().as_ref().unwrap_or_else(|| panic!("test dependency must publish imported symbols"));
+        let skeleton = skeleton
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("test dependency must publish imported symbols"));
 
         let subject = skeleton
             .structures()
@@ -523,7 +567,11 @@ impl Missing
             .type_associated_surface_result(subject)
             .unwrap_or_else(|error| panic!("type-associated surface must build: {error:?}"));
 
-        assert!(surface.diagnostics().is_empty(), "unexpected diagnostics: {:?}", surface.diagnostics());
+        assert!(
+            surface.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            surface.diagnostics()
+        );
 
         assert_eq!(surface.value().subject(), subject);
 
@@ -559,7 +607,10 @@ impl Missing
             .member(inherent)
             .unwrap_or_else(|| panic!("imported inherent member must remain in the typed surface"));
 
-        assert!(matches!(inherent.origin(), TypeAssociatedMemberOrigin::InherentImplementation(_)));
+        assert!(matches!(
+            inherent.origin(),
+            TypeAssociatedMemberOrigin::InherentImplementation(_)
+        ));
     }
 
     #[test]
@@ -583,10 +634,15 @@ impl Missing
     }
 
     fn source_subject(compilation: &crate::Compilation) -> bray_symbols::NamedTypeSymbolId {
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
-        let Some(subject) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(subject) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("fixture must contain one source structure");
         };
 

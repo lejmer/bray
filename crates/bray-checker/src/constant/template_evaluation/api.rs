@@ -71,7 +71,10 @@ where
         }
 
         if let Some(value) = intrinsic.value() {
-            evaluator.budget.try_charge_usage(value.usage()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+            evaluator
+                .budget
+                .try_charge_usage(value.usage())
+                .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
             return Ok(Some(value.value()));
         }
@@ -448,8 +451,9 @@ mod tests {
     fn constant_body_templates_evaluate_closed_results_and_report_usage() {
         let values = semantic_values();
 
-        let ty =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("tuple type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("tuple type must intern: {error:?}"));
 
         let value = values
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Tuple(Arc::from([]))))
@@ -525,11 +529,30 @@ mod tests {
 
         assert_eq!(outcome.value().as_ref().expect("checked body evaluates").usage().steps(), 2);
 
-        assert_eq!(outcome.value().as_ref().expect("checked body evaluates").usage().aggregate_elements(), 2);
+        assert_eq!(
+            outcome
+                .value()
+                .as_ref()
+                .expect("checked body evaluates")
+                .usage()
+                .aggregate_elements(),
+            2
+        );
 
-        assert_eq!(outcome.value().as_ref().expect("checked body evaluates").usage().literal_bytes(), 3);
+        assert_eq!(
+            outcome
+                .value()
+                .as_ref()
+                .expect("checked body evaluates")
+                .usage()
+                .literal_bytes(),
+            3
+        );
 
-        assert_eq!(outcome.value().as_ref().expect("checked body evaluates").usage().expansions(), 4);
+        assert_eq!(
+            outcome.value().as_ref().expect("checked body evaluates").usage().expansions(),
+            4
+        );
 
         let sequenced = bray_bound_tree::CheckedTemplate::from_checked_parts(
             template.kind(),
@@ -583,9 +606,20 @@ mod tests {
 
         assert_eq!(ordered.value().as_ref().expect("checked body evaluates").value(), value);
 
-        assert_eq!(ordered.value().as_ref().expect("checked body evaluates").usage().literal_bytes(), 5);
+        assert_eq!(
+            ordered
+                .value()
+                .as_ref()
+                .expect("checked body evaluates")
+                .usage()
+                .literal_bytes(),
+            5
+        );
 
-        assert_eq!(ordered.value().as_ref().expect("checked body evaluates").usage().expansions(), 5);
+        assert_eq!(
+            ordered.value().as_ref().expect("checked body evaluates").usage().expansions(),
+            5
+        );
 
         let first_failure = evaluate_sequence(ConstantEvaluationLimits::new(16, 1, 1));
 
@@ -650,8 +684,9 @@ mod tests {
     fn constant_body_templates_resolve_callable_arguments() {
         let values = semantic_values();
 
-        let ty =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("tuple type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("tuple type must intern: {error:?}"));
 
         let value = values
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Tuple(Arc::from([]))))
@@ -729,8 +764,9 @@ mod tests {
     fn typed_nested_terms_preserve_their_call_result_type() {
         let values = semantic_values();
 
-        let inner_type =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("inner type must intern: {error:?}"));
+        let inner_type = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("inner type must intern: {error:?}"));
 
         let outer_type = values
             .intern_type(TypeData::tuple([inner_type]))
@@ -833,8 +869,9 @@ mod tests {
     fn generic_constraint_templates_evaluate_concrete_predicates() {
         let values = semantic_values();
 
-        let ty =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let value = values
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Boolean(true)))
@@ -900,8 +937,9 @@ mod tests {
     fn static_initializer_templates_materialize_field_identified_products() {
         let values = semantic_values();
 
-        let ty =
-            values.intern_type(TypeData::tuple([])).unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
+        let ty = values
+            .intern_type(TypeData::tuple([]))
+            .unwrap_or_else(|error| panic!("test type must intern: {error:?}"));
 
         let value = values
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Unit))
@@ -933,13 +971,20 @@ mod tests {
 
         let product = CheckedTemplateOperation::construct(
             None,
-            [(second.into(), CheckedTemplateNodeId::new(1)), (first.into(), CheckedTemplateNodeId::new(0))],
+            [
+                (second.into(), CheckedTemplateNodeId::new(1)),
+                (first.into(), CheckedTemplateNodeId::new(0)),
+            ],
         );
 
         let template = template(
             CheckedTemplateKind::ProductStaticInitializer,
             behavior,
-            [constant.clone(), constant, CheckedTemplateNode::new(product, ty)],
+            [
+                constant.clone(),
+                constant,
+                CheckedTemplateNode::new(product, ty),
+            ],
         );
 
         let generic_owner = GenericOwnerId::try_new(FunctionSymbolId::from_symbol_id(SymbolId::new(999)).into())
@@ -965,7 +1010,10 @@ mod tests {
         .into_result()
         .unwrap_or_else(|| panic!("product template must evaluate"));
 
-        let result = outcome.value().as_ref().unwrap_or_else(|| panic!("product evaluation must produce a value"));
+        let result = outcome
+            .value()
+            .as_ref()
+            .unwrap_or_else(|| panic!("product evaluation must produce a value"));
 
         let data = values.constant_value_data(result.value());
 
@@ -990,7 +1038,9 @@ mod tests {
             })
             .expect("fixture type must be interned");
 
-        let tuple = values.intern_type(TypeData::tuple([borrowed, unit])).expect("fixture type must be interned");
+        let tuple = values
+            .intern_type(TypeData::tuple([borrowed, unit]))
+            .expect("fixture type must be interned");
 
         let static_symbol = StaticSymbolId::from_symbol_id(SymbolId::new(998));
 
@@ -1058,7 +1108,10 @@ mod tests {
         let template = template(
             CheckedTemplateKind::ConstantDefinition,
             behavior,
-            [CheckedTemplateNode::new(CheckedTemplateOperation::Constant { term, usage: Default::default() }, unit)],
+            [CheckedTemplateNode::new(
+                CheckedTemplateOperation::Constant { term, usage: Default::default() },
+                unit,
+            )],
         );
 
         let span = SourceSpan::new(SourceId::new(0), TextRange::new(TextSize::new(0), TextSize::new(1)));
@@ -1128,19 +1181,20 @@ mod tests {
             _selected_implementation: Option<bray_symbols::ImplementationInstanceId>,
             _implementation_witnesses: &[bray_symbols::ImplementationInstanceId],
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>> {
-            Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(crate::ConstantCallContract::new(
-                [],
-                self.expected_result_type,
-                [],
-            ))))
+            Ok(bray_diagnostics::DiagnosticResult::without_diagnostics(Some(
+                crate::ConstantCallContract::new([], self.expected_result_type, []),
+            )))
         }
 
         fn resolve(&self, request: &ConstantCallRequest) -> CheckerQueryResult<ConstantCallResolution> {
             assert_eq!(request.result_type(), self.expected_result_type);
 
-            Ok(ConstantCallResolution::Evaluated(bray_diagnostics::DiagnosticResult::without_diagnostics(
-                EvaluatedConstantCall::new(self.result, ConstantEvaluationUsage::default()),
-            )))
+            Ok(ConstantCallResolution::Evaluated(
+                bray_diagnostics::DiagnosticResult::without_diagnostics(EvaluatedConstantCall::new(
+                    self.result,
+                    ConstantEvaluationUsage::default(),
+                )),
+            ))
         }
     }
 

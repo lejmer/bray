@@ -98,8 +98,16 @@ fn returned_terminal_storage_keeps_initialization_with_its_owner() {
 #[test]
 fn conditional_initialization_guarantees_from_field_observers() {
     for (status, branch, valid) in [
-        ("1", "if state == 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", true),
-        ("COMPLETE", "if state == COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", true),
+        (
+            "1",
+            "if state == 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
+            true,
+        ),
+        (
+            "COMPLETE",
+            "if state == COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
+            true,
+        ),
         (
             "1",
             "match state { case 1 { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",
@@ -110,7 +118,11 @@ fn conditional_initialization_guarantees_from_field_observers() {
             "match state { case COMPLETE { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",
             true,
         ),
-        ("COMPLETE", "if state == OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }", false),
+        (
+            "COMPLETE",
+            "if state == OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); }",
+            false,
+        ),
         (
             "COMPLETE",
             "match state { case OTHER { _ = trusted core.memory.move_initialized<T>(&mut storage.value); } case _ {} }",

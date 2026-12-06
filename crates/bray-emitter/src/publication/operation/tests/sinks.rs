@@ -40,7 +40,9 @@ fn package_interface_publication_uses_the_completed_plan_artifact() {
     let plan = memory_artifact_plan(collector.clone(), [package_interface_spec()]);
     let resolver = CapturingResolver::new([collector]);
 
-    let interface = plan.package_interface().unwrap_or_else(|| panic!("test plan must retain its package interface"));
+    let interface = plan
+        .package_interface()
+        .unwrap_or_else(|| panic!("test plan must retain its package interface"));
 
     let outcome = ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver).publish(&plan, []);
 
@@ -84,7 +86,10 @@ fn failed_indirect_writes_flushes_and_commits_discard_buffered_bytes() {
         let outcome =
             ArtifactPublisher::with_sink_resolver(&never_cancelled, &resolver).publish(&plan, [contribution.clone()]);
 
-        assert!(matches!(outcome.status(), EmissionStatus::Failed(EmissionFailure::Publication(_))));
+        assert!(matches!(
+            outcome.status(),
+            EmissionStatus::Failed(EmissionFailure::Publication(_))
+        ));
 
         assert_eq!(bray_testing::diagnostic_at(outcome.diagnostics(), 0).kind(), diagnostic);
 
@@ -121,7 +126,10 @@ fn filesystem_publication_obeys_replacement_policy() {
     let rejected = ArtifactPublisher::new(&never_cancelled)
         .publish(&require_absent, [contribution(&require_absent, b"second", None)]);
 
-    assert!(matches!(rejected.status(), EmissionStatus::Failed(EmissionFailure::Publication(_))));
+    assert!(matches!(
+        rejected.status(),
+        EmissionStatus::Failed(EmissionFailure::Publication(_))
+    ));
 
     assert_eq!(
         bray_testing::diagnostic_at(rejected.diagnostics(), 0).kind(),
@@ -142,17 +150,23 @@ fn filesystem_publication_obeys_replacement_policy() {
     assert_complete_artifact(&replaced, b"second");
     assert_ne!(file_bytes(&reference), first_reference);
 
-    let generation = replaced.generation().unwrap_or_else(|| panic!("managed publication must expose a generation"));
+    let generation = replaced
+        .generation()
+        .unwrap_or_else(|| panic!("managed publication must expose a generation"));
 
     let artifact = &replaced.artifacts().artifacts()[0];
 
-    let path = generation.artifact_path(artifact.id()).unwrap_or_else(|| panic!("managed artifact path must resolve"));
+    let path = generation
+        .artifact_path(artifact.id())
+        .unwrap_or_else(|| panic!("managed artifact path must resolve"));
 
     let published = generation
         .published_artifact_path(artifact.id())
         .unwrap_or_else(|| panic!("stable artifact path must resolve"));
 
-    let private = path.parent().unwrap_or_else(|| panic!("managed artifact must have a private directory"));
+    let private = path
+        .parent()
+        .unwrap_or_else(|| panic!("managed artifact must have a private directory"));
 
     let locator = private
         .file_name()

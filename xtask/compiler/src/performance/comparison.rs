@@ -18,8 +18,11 @@ pub(super) fn compare(baseline: &PerformanceReport, candidate: &PerformanceRepor
         "application compilation",
     )?;
 
-    let library_compilation =
-        compare_compilation(&baseline.library_compilation, &candidate.library_compilation, "library compilation")?;
+    let library_compilation = compare_compilation(
+        &baseline.library_compilation,
+        &candidate.library_compilation,
+        "library compilation",
+    )?;
 
     if baseline.workloads.len() != candidate.workloads.len() {
         return Err("baseline and candidate workload counts differ".to_owned());
@@ -49,7 +52,10 @@ pub(super) fn compare(baseline: &PerformanceReport, candidate: &PerformanceRepor
                 .keys()
                 .ne(candidate_workload.compilation.compiler_components_nanoseconds.keys())
         {
-            return Err(format!("workload {} does not have equivalent inputs and output", candidate_workload.id));
+            return Err(format!(
+                "workload {} does not have equivalent inputs and output",
+                candidate_workload.id
+            ));
         }
 
         let process_execution = noisy_metric(
@@ -115,8 +121,10 @@ fn compare_compilation(
         .builds
         .iter()
         .map(|(language, baseline)| {
-            let candidate =
-                candidate.builds.get(language).ok_or_else(|| format!("candidate {owner} omitted {language:?}"))?;
+            let candidate = candidate
+                .builds
+                .get(language)
+                .ok_or_else(|| format!("candidate {owner} omitted {language:?}"))?;
 
             if baseline.toolchain != candidate.toolchain
                 || baseline.source_sha256 != candidate.source_sha256
@@ -125,7 +133,10 @@ fn compare_compilation(
                 return Err(format!("baseline and candidate {owner} authority differs for {language:?}"));
             }
 
-            Ok((*language, observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds)))
+            Ok((
+                *language,
+                observed_metric(baseline.elapsed_nanoseconds, candidate.elapsed_nanoseconds),
+            ))
         })
         .collect()
 }
@@ -276,7 +287,9 @@ fn compiler_metrics(workload: &super::model::WorkloadReport) -> BTreeMap<String,
         .metrics
         .iter()
         .filter_map(|metric| {
-            profile.metric_descriptor(metric.id).map(|descriptor| (descriptor.name.clone(), metric.value))
+            profile
+                .metric_descriptor(metric.id)
+                .map(|descriptor| (descriptor.name.clone(), metric.value))
         })
         .collect()
 }
@@ -303,7 +316,13 @@ fn compare_metric_maps_with(
         .keys()
         .chain(candidate.keys())
         .map(|name| {
-            (name.clone(), compare(baseline.get(name).copied().unwrap_or(0), candidate.get(name).copied().unwrap_or(0)))
+            (
+                name.clone(),
+                compare(
+                    baseline.get(name).copied().unwrap_or(0),
+                    candidate.get(name).copied().unwrap_or(0),
+                ),
+            )
         })
         .collect()
 }
@@ -326,7 +345,10 @@ fn compare_artifact_sets(
 ) -> Result<Vec<ArtifactComparison>, String> {
     let kinds: BTreeSet<_> = baseline.iter().chain(candidate).map(|artifact| artifact.kind).collect();
 
-    kinds.into_iter().map(|kind| compare_artifact(kind, baseline, candidate, owner)).collect()
+    kinds
+        .into_iter()
+        .map(|kind| compare_artifact(kind, baseline, candidate, owner))
+        .collect()
 }
 
 fn compare_artifact(
@@ -379,11 +401,18 @@ fn compare_artifact(
 }
 
 fn logical_provenance(artifact: &super::model::ArtifactReport) -> BTreeSet<String> {
-    artifact.linker_map.iter().flat_map(|map| map.logical_provenance.entries.iter().cloned()).collect()
+    artifact
+        .linker_map
+        .iter()
+        .flat_map(|map| map.logical_provenance.entries.iter().cloned())
+        .collect()
 }
 
 fn omitted_logical_provenance(artifact: &super::model::ArtifactReport) -> u64 {
-    artifact.linker_map.as_ref().map_or(0, |map| map.logical_provenance.omitted_count)
+    artifact
+        .linker_map
+        .as_ref()
+        .map_or(0, |map| map.logical_provenance.omitted_count)
 }
 
 fn compare_linker_map_bytes(
@@ -393,7 +422,10 @@ fn compare_linker_map_bytes(
     match (&baseline.linker_map, &candidate.linker_map) {
         (Some(baseline), Some(candidate)) => Ok(Some(exact_metric(baseline.bytes, candidate.bytes))),
         (None, None) => Ok(None),
-        _ => Err(format!("{:?} artifact linker-map availability differs between reports", baseline.kind)),
+        _ => Err(format!(
+            "{:?} artifact linker-map availability differs between reports",
+            baseline.kind
+        )),
     }
 }
 
@@ -418,7 +450,12 @@ fn difference<T: Clone + Ord>(left: &BTreeSet<T>, right: &BTreeSet<T>) -> Vec<T>
 }
 
 fn section_map(artifact: &super::model::ArtifactReport) -> BTreeMap<String, u64> {
-    artifact.sections.entries.iter().map(|section| (section.name.clone(), section.bytes)).collect()
+    artifact
+        .sections
+        .entries
+        .iter()
+        .map(|section| (section.name.clone(), section.bytes))
+        .collect()
 }
 
 fn compare_observations(
@@ -438,11 +475,17 @@ fn compare_observations(
     let platform_operations = names
         .into_iter()
         .map(|name| {
-            let baseline =
-                baseline_observations.platform_operations.get(&name).cloned().unwrap_or_else(missing_observation);
+            let baseline = baseline_observations
+                .platform_operations
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(missing_observation);
 
-            let candidate =
-                candidate_observations.platform_operations.get(&name).cloned().unwrap_or_else(missing_observation);
+            let candidate = candidate_observations
+                .platform_operations
+                .get(&name)
+                .cloned()
+                .unwrap_or_else(missing_observation);
 
             (name, compare_observation(&baseline, &candidate))
         })

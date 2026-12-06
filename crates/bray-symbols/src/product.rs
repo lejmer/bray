@@ -233,7 +233,9 @@ mod tests {
 
         assert_ne!(
             product.source_namespace(),
-            ProductIdentity::try_new(package, "other").expect("test product identity must be valid").source_namespace()
+            ProductIdentity::try_new(package, "other")
+                .expect("test product identity must be valid")
+                .source_namespace()
         );
     }
 }

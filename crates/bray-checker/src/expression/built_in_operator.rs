@@ -43,9 +43,10 @@ impl PreparedBuiltInOperator {
 
                 (binary.operator(), kind)
             }
-            BoundExpression::Assignment(expression) if expression.operands().len() == 2 => {
-                (expression.operator().binary_operator()?, PreparedBuiltInOperatorKind::CompoundAssignment)
-            }
+            BoundExpression::Assignment(expression) if expression.operands().len() == 2 => (
+                expression.operator().binary_operator()?,
+                PreparedBuiltInOperatorKind::CompoundAssignment,
+            ),
             _ => return None,
         };
 
@@ -215,7 +216,10 @@ where
             SelectedOperation::Operator { target, result_type }
         };
 
-        entries.push(SemanticSelectionEntry::new(operation.expression, SemanticSelection::Operation(selection)));
+        entries.push(SemanticSelectionEntry::new(
+            operation.expression,
+            SemanticSelection::Operation(selection),
+        ));
     }
 
     entries
@@ -234,7 +238,9 @@ where
 
     let ty = observed_type(request, result.ty());
 
-    type_representation(request, ty).filter(|role| representation_supports_operator(*role, operator)).map(|_| ty)
+    type_representation(request, ty)
+        .filter(|role| representation_supports_operator(*role, operator))
+        .map(|_| ty)
 }
 
 fn selected_result_type<C>(
@@ -258,7 +264,11 @@ where
 
         return operands
             .iter()
-            .all(|operand| types.expression(*operand).is_some_and(|ty| !ty.is_recovered() && ty.ty() == component))
+            .all(|operand| {
+                types
+                    .expression(*operand)
+                    .is_some_and(|ty| !ty.is_recovered() && ty.ty() == component)
+            })
             .then_some(result.ty());
     }
 
@@ -407,7 +417,10 @@ const fn is_boolean_result_operator(operator: BoundOperator) -> bool {
 }
 
 const fn is_logical_operator(operator: BoundOperator) -> bool {
-    matches!(operator, BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr)
+    matches!(
+        operator,
+        BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr
+    )
 }
 
 const fn is_comparison_operator(operator: BoundOperator) -> bool {

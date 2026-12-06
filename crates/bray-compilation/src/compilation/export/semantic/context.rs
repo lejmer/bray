@@ -146,8 +146,10 @@ impl<'a> SemanticExporter<'a> {
         owner: AnySymbolId,
         template: &TypeExpressionTemplate,
     ) -> Result<TypeId, PackageInterfaceExportError> {
-        let constants =
-            self.compilation.checked_constant_terms(template).map_err(super::super::fact_query_export_error)?;
+        let constants = self
+            .compilation
+            .checked_constant_terms(template)
+            .map_err(super::super::fact_query_export_error)?;
 
         if constants.diagnostics().has_errors() {
             return Err(incomplete(owner));
@@ -193,7 +195,10 @@ impl<'a> SemanticExporter<'a> {
             .with_execution_promises(promises)
             .with_execution_contract(execution.cloned().unwrap_or_default());
 
-        Ok(InterfaceCallableContract::new(self.symbol_reference(owner)?, self.value(&contract)?))
+        Ok(InterfaceCallableContract::new(
+            self.symbol_reference(owner)?,
+            self.value(&contract)?,
+        ))
     }
 
     pub(super) fn checked_constant_template(

@@ -16,8 +16,10 @@ pub(crate) fn declarations_and_syntax(source_texts: &[&str]) -> (DeclarationTabl
         .map(|index| bray_parser::parse_source_unit(test_source_at(&sources, index)))
         .collect::<Vec<_>>();
 
-    let chunks =
-        parsed.iter().map(|result| discover_source_unit_declarations(result.source_unit())).collect::<Vec<_>>();
+    let chunks = parsed
+        .iter()
+        .map(|result| discover_source_unit_declarations(result.source_unit()))
+        .collect::<Vec<_>>();
 
     let result = merge_declaration_chunks(chunks.iter());
 

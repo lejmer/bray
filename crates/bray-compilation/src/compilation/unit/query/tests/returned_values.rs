@@ -76,8 +76,14 @@ fn exact_returned_borrow_origins_follow_replacements_and_require_path_agreement(
         ("if condition { return first; } return second;", None),
         ("return forward(first);", Some(0)),
         ("let result: Holder = { value = first }; return result;", Some(0)),
-        ("let mut result: Holder = { value = first }; result.value = second; return result;", Some(1)),
-        ("let mut result: Holder = { value = first }; replace(&mut result, second); return result;", Some(1)),
+        (
+            "let mut result: Holder = { value = first }; result.value = second; return result;",
+            Some(1),
+        ),
+        (
+            "let mut result: Holder = { value = first }; replace(&mut result, second); return result;",
+            Some(1),
+        ),
         (
             "let mut result: Holder = { value = first }; let alias = &mut result; replace(alias, second); return result;",
             Some(1),
@@ -86,7 +92,10 @@ fn exact_returned_borrow_origins_follow_replacements_and_require_path_agreement(
             "let mut result: Holder = { value = first }; if condition { replace(&mut result, second); } return result;",
             None,
         ),
-        ("let mut result: Holder = { value = first }; result.value = result.value; return result;", Some(0)),
+        (
+            "let mut result: Holder = { value = first }; result.value = result.value; return result;",
+            Some(0),
+        ),
     ] {
         let result_type = if body.contains("Holder") {
             "Holder"
@@ -146,10 +155,18 @@ fn exact_returned_borrow_origins_follow_replacements_and_require_path_agreement(
 fn stored_borrow_preservation_excludes_replacement_and_carrier_escape() {
     for (lifecycle, body, preserved) in [
         ("", "observe(value.reference);", true),
-        ("destruct() { self.reference = self.other; }", "observe(value.reference);", false),
+        (
+            "destruct() { self.reference = self.other; }",
+            "observe(value.reference);",
+            false,
+        ),
         ("", "value.reference = other; observe(value.reference);", false),
         ("", "replace(&mut value, other); observe(value.reference);", false),
-        ("", "let alias = &mut value; replace(alias, other); observe(value.reference);", false),
+        (
+            "",
+            "let alias = &mut value; replace(alias, other); observe(value.reference);",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -169,19 +186,27 @@ fn stored_borrow_preservation_excludes_replacement_and_carrier_escape() {
         let template = crate::compilation::result_dependencies::source_function_dependencies(&application, "test");
 
         assert_eq!(
-            template.borrows().iter().any(|relation| relation.entry() == Some(relation.exit())
-                && relation.entry().expect("input origin").projections().first().is_some_and(|projection| {
-                    let bray_symbols::DependencyProjection::ProductField(field) = projection else {
-                        return false;
-                    };
-                    application
-                        .symbol_graph()
-                        .expect("fixture compilation must build its symbol graph")
-                        .member_name((*field).into())
-                        .expect("fixture `member_name` call must succeed")
-                        .as_str()
-                        == "reference"
-                })),
+            template
+                .borrows()
+                .iter()
+                .any(|relation| relation.entry() == Some(relation.exit())
+                    && relation
+                        .entry()
+                        .expect("input origin")
+                        .projections()
+                        .first()
+                        .is_some_and(|projection| {
+                            let bray_symbols::DependencyProjection::ProductField(field) = projection else {
+                                return false;
+                            };
+                            application
+                                .symbol_graph()
+                                .expect("fixture compilation must build its symbol graph")
+                                .member_name((*field).into())
+                                .expect("fixture `member_name` call must succeed")
+                                .as_str()
+                                == "reference"
+                        })),
             preserved,
             "{source}\n{template:#?}"
         );
@@ -196,8 +221,18 @@ fn nullable_borrow_origins_preserve_payload_paths() {
         ("(&bool)?", "let value: (&bool)? = first; return value;", true, 1),
         ("(&bool)?", "return optional(first, condition);", true, 1),
         ("Holder", "return { value = first };", true, 1),
-        ("Holder?", "if condition { return none; } let value: Holder = { value = first }; return value;", true, 2),
-        ("&bool", "if condition { return first; } return test(first, second, condition);", true, 0),
+        (
+            "Holder?",
+            "if condition { return none; } let value: Holder = { value = first }; return value;",
+            true,
+            2,
+        ),
+        (
+            "&bool",
+            "if condition { return first; } return test(first, second, condition);",
+            true,
+            0,
+        ),
     ] {
         let source = format!(
             r#"
@@ -282,12 +317,21 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
             .expect("fixture compilation must provide its semantic value store")
             .dependency_contract_template_data(*dependencies.value());
 
-        assert_eq!(template.borrows().iter().any(|relation| relation.is_exact()), exact, "{source}\n{template:#?}");
+        assert_eq!(
+            template.borrows().iter().any(|relation| relation.is_exact()),
+            exact,
+            "{source}\n{template:#?}"
+        );
 
         let producer = crate::test_support::source_function_storage_flow(&application, "select_value");
 
         assert_eq!(
-            producer.value().dependencies().borrows().iter().any(|relation| relation.is_exact()),
+            producer
+                .value()
+                .dependencies()
+                .borrows()
+                .iter()
+                .any(|relation| relation.is_exact()),
             exact,
             "{source}\nnormal-exit references: {:?}",
             producer.value().dependencies().borrows()
@@ -295,8 +339,9 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
 
         let key = source_function_body_key(&application, "caller");
 
-        let selections =
-            application.semantic_selections(key.clone()).expect("fixture callable must have semantic selections");
+        let selections = application
+            .semantic_selections(key.clone())
+            .expect("fixture callable must have semantic selections");
 
         let call = selections
             .value()
@@ -306,9 +351,13 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
             .expect("fixture lookup must find its expected value")
             .expression();
 
-        let flow = application.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
+        let flow = application
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage-flow analysis");
 
-        let storage = application.storage_plan(key).expect("fixture callable must have a storage plan");
+        let storage = application
+            .storage_plan(key)
+            .expect("fixture callable must have a storage plan");
 
         assert!(!flow.diagnostics().has_errors(), "{source}\n{:?}", flow.diagnostics());
 
@@ -332,15 +381,19 @@ fn returned_borrow_storage_uses_exact_relations_instead_of_lifetime_anchors() {
                 };
 
                 Some(accesses.values().flatten().filter(|path| {
-                    matches!(storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::Parameter(_)))
-                        && path.projections.len() == 2
+                    matches!(
+                        storage.identity(path.root),
+                        Some(bray_bound_tree::StorageIdentity::Parameter(_))
+                    ) && path.projections.len() == 2
                 }))
             })
             .flatten()
             .collect::<Vec<_>>();
 
-        let observed_fields =
-            observed.iter().map(|path| path.projections[0].clone()).collect::<std::collections::BTreeSet<_>>();
+        let observed_fields = observed
+            .iter()
+            .map(|path| path.projections[0].clone())
+            .collect::<std::collections::BTreeSet<_>>();
 
         assert_eq!(
             observed_fields.len(),
@@ -414,7 +467,11 @@ fn returned_field_addresses_differ_from_stored_reference_values() {
             "{name}: {references:?}"
         );
 
-        assert_eq!(references[0].target_projections().len(), usize::from(projected), "{name}: {references:?}");
+        assert_eq!(
+            references[0].target_projections().len(),
+            usize::from(projected),
+            "{name}: {references:?}"
+        );
     }
 }
 
@@ -468,9 +525,13 @@ fn protected_payload_addresses_preserve_their_storage_origin() {
     "#,
     );
 
-    for (name, entry_length, target_length) in
-        [("direct", 0, 1), ("forwarded", 0, 1), ("field", 1, 2), ("method", 0, 2), ("holder_method", 1, 2)]
-    {
+    for (name, entry_length, target_length) in [
+        ("direct", 0, 1),
+        ("forwarded", 0, 1),
+        ("field", 1, 2),
+        ("method", 0, 2),
+        ("holder_method", 1, 2),
+    ] {
         let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&application, name);
 
         let borrows = dependencies.borrows();
@@ -486,11 +547,18 @@ fn protected_payload_addresses_preserve_their_storage_origin() {
 
         assert_eq!(relation.kind(), bray_symbols::DependencyReferenceKind::Address);
 
-        assert_eq!(relation.entry().expect("input origin").projections().len(), entry_length, "{name}: {relation:#?}");
+        assert_eq!(
+            relation.entry().expect("input origin").projections().len(),
+            entry_length,
+            "{name}: {relation:#?}"
+        );
 
         assert_eq!(relation.target_projections().len(), target_length, "{name}: {relation:#?}");
 
-        assert_eq!(relation.target_projections().last(), Some(&bray_symbols::DependencyProjection::UninitPayload));
+        assert_eq!(
+            relation.target_projections().last(),
+            Some(&bray_symbols::DependencyProjection::UninitPayload)
+        );
     }
 }
 
@@ -536,7 +604,10 @@ fn protected_payload_values_preserve_reference_origins_and_reject_local_escape()
 
 #[test]
 fn call_summary_reference_fields_follow_replacement_and_require_path_agreement() {
-    for (body, exact) in [("self.value = next;", true), ("if change { self.value = next; }", false)] {
+    for (body, exact) in [
+        ("self.value = next;", true),
+        ("if change { self.value = next; }", false),
+    ] {
         let application = compilation(&format!(
             r#"
             module app;
@@ -625,7 +696,10 @@ fn different_reference_layers_do_not_supply_a_common_exact_origin() {
 
     let dependencies = crate::compilation::result_dependencies::source_function_dependencies(&application, "choose");
 
-    assert!(dependencies.borrows().iter().all(|relation| !relation.is_exact()), "{dependencies:#?}");
+    assert!(
+        dependencies.borrows().iter().all(|relation| !relation.is_exact()),
+        "{dependencies:#?}"
+    );
 
     assert!(!dependencies.requirements().is_empty(), "{dependencies:#?}");
 }
@@ -653,11 +727,9 @@ fn scoped_returned_references_retain_the_exact_receiver_field() {
     let result = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
     assert!(
-        result
-            .borrows()
-            .iter()
-            .any(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                && !relation.target_projections().is_empty()),
+        result.borrows().iter().any(|relation| relation.exit().subject_root()
+            == bray_symbols::DependencySubjectRoot::Result
+            && !relation.target_projections().is_empty()),
         "{result:#?}"
     );
 }
@@ -687,12 +759,10 @@ fn scoped_nullable_yields_keep_the_present_reference_origin() {
     let result = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
     assert!(
-        result
-            .borrows()
-            .iter()
-            .any(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                && relation.exit().projections() == [bray_symbols::DependencyProjection::NullableValue]
-                && !relation.target_projections().is_empty()),
+        result.borrows().iter().any(|relation| relation.exit().subject_root()
+            == bray_symbols::DependencySubjectRoot::Result
+            && relation.exit().projections() == [bray_symbols::DependencyProjection::NullableValue]
+            && !relation.target_projections().is_empty()),
         "{result:#?}"
     );
 }
@@ -701,7 +771,10 @@ fn scoped_nullable_yields_keep_the_present_reference_origin() {
 fn scoped_entry_demands_nested_references_not_otherwise_read_by_the_caller() {
     for (parameter, body) in [
         ("resource: &Resource", "return with lease = resource { yield lease; };"),
-        ("incoming: Resource", "let moved = incoming; return with lease = moved { yield lease; };"),
+        (
+            "incoming: Resource",
+            "let moved = incoming; return with lease = moved { yield lease; };",
+        ),
     ] {
         let source = r#"
         module app;
@@ -724,11 +797,9 @@ fn scoped_entry_demands_nested_references_not_otherwise_read_by_the_caller() {
         let result = crate::compilation::result_dependencies::source_function_dependencies(&application, "caller");
 
         assert!(
-            result
-                .borrows()
-                .iter()
-                .any(|relation| relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                    && !relation.entry().expect("input origin").projections().is_empty()),
+            result.borrows().iter().any(|relation| relation.exit().subject_root()
+                == bray_symbols::DependencySubjectRoot::Result
+                && !relation.entry().expect("input origin").projections().is_empty()),
             "{result:#?}"
         );
     }
@@ -765,11 +836,20 @@ fn anonymous_and_declared_recursive_results_share_the_checked_component() {
 
     assert!(!summary.requirements().is_empty(), "{summary:#?}");
 
-    let before = application.state.result_dependency_discoveries.load(std::sync::atomic::Ordering::Relaxed);
+    let before = application
+        .state
+        .result_dependency_discoveries
+        .load(std::sync::atomic::Ordering::Relaxed);
 
     crate::test_support::source_function_storage_flow(&application, "select");
 
-    assert_eq!(application.state.result_dependency_discoveries.load(std::sync::atomic::Ordering::Relaxed), before);
+    assert_eq!(
+        application
+            .state
+            .result_dependency_discoveries
+            .load(std::sync::atomic::Ordering::Relaxed),
+        before
+    );
 }
 
 #[test]
@@ -797,8 +877,19 @@ fn conditional_null_pointer_returns_export_only_a_bounded_origin() {
 
     assert_eq!(borrows.len(), 2, "{summary:#?}");
     assert!(borrows.iter().any(|relation| relation.is_empty_reference()));
-    assert!(borrows.iter().any(|relation| relation.entry().is_some() && !relation.is_exact()));
-    assert!(summary.captured_values().iter().any(|row| row.references.iter().any(|relation| relation.is_exact())));
+
+    assert!(
+        borrows
+            .iter()
+            .any(|relation| relation.entry().is_some() && !relation.is_exact())
+    );
+
+    assert!(
+        summary
+            .captured_values()
+            .iter()
+            .any(|row| row.references.iter().any(|relation| relation.is_exact()))
+    );
 }
 
 #[test]
@@ -825,11 +916,17 @@ fn independent_return_alternative_preserves_the_complete_input_bound() {
 
     assert_eq!(summary.borrows().len(), 2, "{summary:#?}");
 
-    assert!(summary.borrows().iter().any(|relation| relation.entry().is_none()), "{summary:#?}");
+    assert!(
+        summary.borrows().iter().any(|relation| relation.entry().is_none()),
+        "{summary:#?}"
+    );
 
     assert!(
-        summary.borrows().iter().any(|relation| relation.entry().is_some_and(|entry| entry.subject_root()
-            == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)))),
+        summary
+            .borrows()
+            .iter()
+            .any(|relation| relation.entry().is_some_and(|entry| entry.subject_root()
+                == bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)))),
         "{summary:#?}"
     );
 
@@ -1004,7 +1101,10 @@ fn optional_reference_origins_compose_with_fallible_wrappers_and_moves() {
     assert_eq!(input.borrows().len(), 1, "{input:#?}");
 
     assert_eq!(
-        input.borrows()[0].entry().expect("present alternative retains the input").subject_root(),
+        input.borrows()[0]
+            .entry()
+            .expect("present alternative retains the input")
+            .subject_root(),
         bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0)),
         "{input:#?}"
     );
@@ -1068,16 +1168,19 @@ fn concrete_callers_resolve_built_in_operations_of_generic_callees() {
     let pending = |name| {
         let contract = returned_contract(&compilation, name);
 
-        [bray_symbols::DependencyCallOutput::Value, bray_symbols::DependencyCallOutput::AbnormalReport]
-            .into_iter()
-            .flat_map(|output| contract.output_requirements(output).to_vec())
-            .any(|requirement| {
-                matches!(
-                    requirement,
-                    bray_symbols::DependencyRequirement::ResultCall { requirement: Some(_), .. }
-                        | bray_symbols::DependencyRequirement::FixedPoint { .. }
-                )
-            })
+        [
+            bray_symbols::DependencyCallOutput::Value,
+            bray_symbols::DependencyCallOutput::AbnormalReport,
+        ]
+        .into_iter()
+        .flat_map(|output| contract.output_requirements(output).to_vec())
+        .any(|requirement| {
+            matches!(
+                requirement,
+                bray_symbols::DependencyRequirement::ResultCall { requirement: Some(_), .. }
+                    | bray_symbols::DependencyRequirement::FixedPoint { .. }
+            )
+        })
     };
 
     assert!(pending("raise"));

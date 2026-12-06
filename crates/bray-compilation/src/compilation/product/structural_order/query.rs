@@ -40,7 +40,10 @@ impl Compilation {
             .iter()
             .zip(instance.selected_witnesses())
             .map(|(requirement, implementation)| {
-                Ok(sequence([encoder.symbol_key(requirement)?, encoder.implementation(*implementation)?]))
+                Ok(sequence([
+                    encoder.symbol_key(requirement)?,
+                    encoder.implementation(*implementation)?,
+                ]))
             })
             .collect::<Result<Vec<_>, CodegenPreparationError>>()?;
 

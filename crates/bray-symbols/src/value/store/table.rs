@@ -121,7 +121,9 @@ where
 
         let slot = index.next_slot;
 
-        index.next_slot = slot.checked_add(1).ok_or(SemanticValueStoreError::CapacityExhausted { kind: I::KIND })?;
+        index.next_slot = slot
+            .checked_add(1)
+            .ok_or(SemanticValueStoreError::CapacityExhausted { kind: I::KIND })?;
 
         let id = SemanticValueId::new(digest, store, slot);
 

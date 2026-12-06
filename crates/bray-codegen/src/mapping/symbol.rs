@@ -149,8 +149,13 @@ impl CodegenSymbolMapping {
     /// Consumes the mapping into its completed symbol contributions.
     pub fn into_parts(
         self,
-    ) -> (CodegenSymbolKey, BinarySymbolName, CodegenLinkage, CodegenCallableSignature, Option<CodegenNativeEntryMapping>)
-    {
+    ) -> (
+        CodegenSymbolKey,
+        BinarySymbolName,
+        CodegenLinkage,
+        CodegenCallableSignature,
+        Option<CodegenNativeEntryMapping>,
+    ) {
         (self.key, self.name, self.linkage, self.signature, self.native_entry)
     }
 }

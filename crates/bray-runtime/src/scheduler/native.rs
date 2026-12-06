@@ -318,7 +318,9 @@ pub(crate) fn to_native(lane: ExecutionLane) -> NativeSchedulerLane {
 
 pub(crate) fn from_native(lane: NativeSchedulerLane) -> ExecutionLane {
     let thread = || {
-        RuntimeThread::from_native_identity(lane.thread).expect("Bray selected a retained nonzero lane attachment").id()
+        RuntimeThread::from_native_identity(lane.thread)
+            .expect("Bray selected a retained nonzero lane attachment")
+            .id()
     };
 
     let placement = match lane.placement {

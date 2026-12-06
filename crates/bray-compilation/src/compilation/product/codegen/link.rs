@@ -141,8 +141,9 @@ impl Compilation {
             policy
         };
 
-        let configured_inputs =
-            native_links.iter().map(|(requirement, provenance)| native_link_input(requirement, provenance.clone()));
+        let configured_inputs = native_links
+            .iter()
+            .map(|(requirement, provenance)| native_link_input(requirement, provenance.clone()));
 
         let mut imported_symbols: BTreeSet<&str> = mappings
             .iter()
@@ -152,12 +153,12 @@ impl Compilation {
                     .iter()
                     .filter(|symbol| symbol.linkage() == bray_codegen::CodegenLinkage::Import)
                     .filter(|symbol| match symbol.key() {
-                        bray_codegen::CodegenSymbolKey::Runtime(reference) => {
-                            !host.and_then(|host| host.role_binding(reference.role())).is_some_and(|binding| {
+                        bray_codegen::CodegenSymbolKey::Runtime(reference) => !host
+                            .and_then(|host| host.role_binding(reference.role()))
+                            .is_some_and(|binding| {
                                 binding.implementation()
                                     == bray_runtime_interface::RuntimeRoleImplementation::CompilerLowering
-                            })
-                        }
+                            }),
                         _ => true,
                     })
                     .map(|symbol| symbol.name().as_str())
@@ -177,8 +178,10 @@ impl Compilation {
         let mut provided_symbols = product_native_definitions(mappings);
 
         if let Some(product_host) = product_host {
-            provided_symbols
-                .insert(Cow::Borrowed(product_host.descriptor_symbol().as_str()), NativeSymbolBinding::Strong);
+            provided_symbols.insert(
+                Cow::Borrowed(product_host.descriptor_symbol().as_str()),
+                NativeSymbolBinding::Strong,
+            );
         }
 
         let platform_override_symbols = runtime_platform_symbols(runtime.as_ref());
@@ -232,8 +235,9 @@ impl Compilation {
             inputs = inputs.with_entry_point(host.native_entry().clone());
         }
 
-        let mut preservation_roots =
-            super::plan::product_preservation_roots(mappings, product_host).cloned().collect::<BTreeSet<_>>();
+        let mut preservation_roots = super::plan::product_preservation_roots(mappings, product_host)
+            .cloned()
+            .collect::<BTreeSet<_>>();
 
         preservation_roots.extend(platform_override_symbols);
 
@@ -249,8 +253,14 @@ impl Compilation {
             for (metric, value) in [
                 (Metric::OptimizationModules, libraries.optimization_modules),
                 (Metric::OptimizationInputBytes, libraries.optimization_bytes),
-                (Metric::OptimizationWorkers, u64::try_from(self.worker_budget().get()).unwrap_or(u64::MAX)),
-                (Metric::OptimizationPreservationRoots, u64::try_from(preservation_roots.len()).unwrap_or(u64::MAX)),
+                (
+                    Metric::OptimizationWorkers,
+                    u64::try_from(self.worker_budget().get()).unwrap_or(u64::MAX),
+                ),
+                (
+                    Metric::OptimizationPreservationRoots,
+                    u64::try_from(preservation_roots.len()).unwrap_or(u64::MAX),
+                ),
             ] {
                 profile.record_metric(metric, value);
             }
@@ -347,8 +357,10 @@ impl Compilation {
             .transpose()
             .map_err(|error| super::native::runtime_payload_error(&error))?;
 
-        let payloads =
-            package_units.iter().map(|&location| libraries.payload(location)).collect::<Result<Vec<_>, _>>()?;
+        let payloads = package_units
+            .iter()
+            .map(|&location| libraries.payload(location))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let mut modules = 0;
         let mut bytes = 0;
@@ -425,7 +437,14 @@ impl Compilation {
             None,
         )
         .map(|selection| {
-            (selection.payloads.iter().flat_map(|unit| unit.native_links.iter().cloned()).collect(), selection.payloads)
+            (
+                selection
+                    .payloads
+                    .iter()
+                    .flat_map(|unit| unit.native_links.iter().cloned())
+                    .collect(),
+                selection.payloads,
+            )
         })
     }
 }

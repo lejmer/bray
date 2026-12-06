@@ -175,7 +175,8 @@ impl Parser {
         &mut self,
         recovery_set: crate::cursor::RecoverySet<'_>,
     ) -> Vec<SyntaxToken> {
-        self.cursor.skip_current_and_until_balanced_close_brace_or_recovery(recovery_set)
+        self.cursor
+            .skip_current_and_until_balanced_close_brace_or_recovery(recovery_set)
     }
 }
 

@@ -30,7 +30,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .value_in(&entry.arguments)
             .expect("protected extraction retains its evaluated storage");
 
-        Some(wrapper.argument_value(false).project(bray_bound_tree::StorageProjection::UninitPayload))
+        Some(
+            wrapper
+                .argument_value(false)
+                .project(bray_bound_tree::StorageProjection::UninitPayload),
+        )
     }
 
     pub(super) fn complete_implicit_invocation(
@@ -59,19 +63,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     /// Scoped calls share their owner expression with the `with` result, so that
     /// expression cannot name a scoped call's result.
     pub(super) fn implicit_invocation_result(&self, invocation: BoundExecutionSite) -> ExecutionCondition {
-        let storage = self.storage.invocation_result(invocation).and_then(|access| self.storage.root_identity(access));
+        let storage = self
+            .storage
+            .invocation_result(invocation)
+            .and_then(|access| self.storage.root_identity(access));
 
         // An infallible enter produces the capability directly. Other results keep their own type and slot.
         match storage.and_then(|identity| self.storage.identity(identity)) {
             Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. }) => {
                 ExecutionCondition::new(crate::ExecutionConditionKind::ScopedCapability(expression))
             }
-            _ => self.invocation_result_place(invocation).map_or_else(ExecutionCondition::unknown, |place| {
-                ExecutionCondition::post_state(
-                    bray_bound_tree::StorageMutation::Operation(invocation),
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
-                )
-            }),
+            _ => self
+                .invocation_result_place(invocation)
+                .map_or_else(ExecutionCondition::unknown, |place| {
+                    ExecutionCondition::post_state(
+                        bray_bound_tree::StorageMutation::Operation(invocation),
+                        ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
+                    )
+                }),
         }
     }
 
@@ -81,7 +90,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         expression: BoundExpressionId,
         target: Option<&bray_bound_tree::StorageTarget>,
     ) -> bool {
-        let Some(pointee) = self.memory.operation(expression).and_then(|operation| operation.kind().moving_read_type())
+        let Some(pointee) = self
+            .memory
+            .operation(expression)
+            .and_then(|operation| operation.kind().moving_read_type())
         else {
             return false;
         };
@@ -96,12 +108,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return false;
         };
 
-        let value =
-            if matches!(self.request.semantic_values().type_data(pointee), bray_symbols::TypeData::Borrow { .. }) {
-                value
-            } else {
-                value.argument_value(false)
-            };
+        let value = if matches!(
+            self.request.semantic_values().type_data(pointee),
+            bray_symbols::TypeData::Borrow { .. }
+        ) {
+            value
+        } else {
+            value.argument_value(false)
+        };
 
         if let Some(path) = path {
             self.observe_move(state, &path, pointee, &value);
@@ -119,7 +133,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         expression: BoundExpressionId,
     ) -> Option<ExecutionCondition> {
-        if self.memory.operation(expression).is_some_and(|operation| operation.kind().moving_read_type().is_some()) {
+        if self
+            .memory
+            .operation(expression)
+            .is_some_and(|operation| operation.kind().moving_read_type().is_some())
+        {
             if let Some(value) = state.pending_results.get(&expression) {
                 return Some(value.clone());
             }
@@ -133,27 +151,32 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 bray_bound_tree::ConstructionTarget::Struct(_) | bray_bound_tree::ConstructionTarget::UnionVariant(_)
             )
         {
-            return Some(crate::execution_guarantees::construction_condition(expression, construction, |input| {
-                let (bray_bound_tree::SelectedConstructionInput::Explicit { ordinal, .. }
-                | bray_bound_tree::SelectedConstructionInput::Default { ordinal, .. }) = input;
+            return Some(crate::execution_guarantees::construction_condition(
+                expression,
+                construction,
+                |input| {
+                    let (bray_bound_tree::SelectedConstructionInput::Explicit { ordinal, .. }
+                    | bray_bound_tree::SelectedConstructionInput::Default { ordinal, .. }) = input;
 
-                if selection.stages_inputs() {
-                    return self.invocation_value(
-                        state,
-                        BoundExecutionSite::CallInput { expression, ordinal: SymbolOrdinal::new(*ordinal) },
-                    );
-                }
+                    if selection.stages_inputs() {
+                        return self.invocation_value(
+                            state,
+                            BoundExecutionSite::CallInput { expression, ordinal: SymbolOrdinal::new(*ordinal) },
+                        );
+                    }
 
-                let bray_bound_tree::SelectedConstructionInput::Explicit { expression, conversion, .. } = input else {
-                    unreachable!("unstaged construction retains explicit inputs");
-                };
+                    let bray_bound_tree::SelectedConstructionInput::Explicit { expression, conversion, .. } = input
+                    else {
+                        unreachable!("unstaged construction retains explicit inputs");
+                    };
 
-                super::super::completion::converted_argument(
-                    self.request.semantic_values(),
-                    self.operand_value(state, *expression),
-                    conversion,
-                )
-            }));
+                    super::super::completion::converted_argument(
+                        self.request.semantic_values(),
+                        self.operand_value(state, *expression),
+                        conversion,
+                    )
+                },
+            ));
         }
 
         let SemanticSelection::Call(call) = selection else {
@@ -192,8 +215,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let result = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
 
-            let observed =
-                result.clone().project(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+            let observed = result
+                .clone()
+                .project(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
 
             // Integer strong success is exactly equality with the observed value, independent
             // of later atomic writes. Weak failure does not establish this relationship.
@@ -202,7 +226,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             return Some(ExecutionCondition::constructed(
                 result,
-                [(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)), succeeded)].into(),
+                [(
+                    bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)),
+                    succeeded,
+                )]
+                .into(),
             ));
         }
 
@@ -249,7 +277,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             && !crate::representation::type_representation(self.request, ty)
                 .is_some_and(crate::representation::is_scalar_value)
         {
-            if matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }) {
+            if matches!(
+                self.request.semantic_values().type_data(ty),
+                bray_symbols::TypeData::Borrow { .. }
+            ) {
                 return Some(ExecutionCondition::reference_value(
                     ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression)).borrowed(),
                     result,
@@ -267,8 +298,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn input_place(&self, input: BoundExecutionSite) -> Option<ExecutionPlace> {
         match input {
             BoundExecutionSite::CallInput { expression, ordinal } => {
-                let access =
-                    self.storage.invocation_input(expression, ordinal).expect("staged input has its exact storage");
+                let access = self
+                    .storage
+                    .invocation_input(expression, ordinal)
+                    .expect("staged input has its exact storage");
 
                 self.storage.logical_path(access).and_then(|path| self.storage_place(path))
             }
@@ -281,8 +314,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 )
             }
             BoundExecutionSite::Iterate(_) | BoundExecutionSite::Next(_) | BoundExecutionSite::ScopedEnter(_) => {
-                let access =
-                    self.storage.invocation_result(input).expect("implicit input has its actual invocation result");
+                let access = self
+                    .storage
+                    .invocation_result(input)
+                    .expect("implicit input has its actual invocation result");
 
                 self.storage.logical_path(access).and_then(|path| self.storage_place(path))
             }
@@ -353,10 +388,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     let ty = input.ty(self.request.semantic_values());
 
-                    !matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. })
-                        && !self.storage.copyable_types().contains(&ty)
+                    !matches!(
+                        self.request.semantic_values().type_data(ty),
+                        bray_symbols::TypeData::Borrow { .. }
+                    ) && !self.storage.copyable_types().contains(&ty)
                 })
-                .map(|input| selection.input_ordinal(input.root()).expect("checked owned input retains its ordinal")),
+                .map(|input| {
+                    selection
+                        .input_ordinal(input.root())
+                        .expect("checked owned input retains its ordinal")
+                }),
         )
     }
 
@@ -367,7 +408,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         selection
             .inputs()
             .filter_map(|input| {
-                let ordinal = selection.input_ordinal(input.root()).expect("checked input retains its ordinal");
+                let ordinal = selection
+                    .input_ordinal(input.root())
+                    .expect("checked input retains its ordinal");
 
                 let values = self.request.semantic_values();
                 let data = values.type_data(input.ty(values));
@@ -390,7 +433,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             .filter_map(|input| {
                 let name = ValueName::from(input.reference()?);
 
-                let ordinal = selection.input_ordinal(input.root()).expect("checked input retains its ordinal");
+                let ordinal = selection
+                    .input_ordinal(input.root())
+                    .expect("checked input retains its ordinal");
 
                 Some((name, ordinal))
             })
@@ -406,31 +451,38 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             panic!("input entry requires an input occurrence");
         };
 
-        let selection =
-            self.semantics.selections().expression(expression).expect("input entry retains its selected invocation");
+        let selection = self
+            .semantics
+            .selections()
+            .expression(expression)
+            .expect("input entry retains its selected invocation");
 
         let input = selection.input(ordinal).expect("input entry retains its exact input");
 
-        let arguments =
-            if matches!(input.default_provider(), Some(bray_symbols::DefaultValueProvider::CallableParameter(_))) {
-                self.staged_arguments(state, expression, selection, Some(ordinal))
-            } else if let Some(source) = input.expression() {
-                let place = self.input_place(invocation).expect("input materialization retains its slot");
+        let arguments = if matches!(
+            input.default_provider(),
+            Some(bray_symbols::DefaultValueProvider::CallableParameter(_))
+        ) {
+            self.staged_arguments(state, expression, selection, Some(ordinal))
+        } else if let Some(source) = input.expression() {
+            let place = self.input_place(invocation).expect("input materialization retains its slot");
 
-                let identity = ExecutionCondition::post_state(
-                    bray_bound_tree::StorageMutation::Operation(invocation),
-                    ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
-                );
+            let identity = ExecutionCondition::post_state(
+                bray_bound_tree::StorageMutation::Operation(invocation),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place))),
+            );
 
-                let value =
-                    self.storage.occurrence_plans(invocation).fold(self.operand_value(state, source), |value, plan| {
-                        self.copied_access_value(identity.clone(), value, plan)
-                    });
+            let value = self
+                .storage
+                .occurrence_plans(invocation)
+                .fold(self.operand_value(state, source), |value, plan| {
+                    self.copied_access_value(identity.clone(), value, plan)
+                });
 
-                BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), value)])
-            } else {
-                BTreeMap::new()
-            };
+            BTreeMap::from([(ValueName::argument(SymbolOrdinal::new(0)), value)])
+        } else {
+            BTreeMap::new()
+        };
 
         let trusted_assumptions = self.call_trusted_assumptions(state, invocation, &arguments, &BTreeSet::new());
 
@@ -465,7 +517,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let input = selection.input(ordinal).expect("input completion retains its exact input");
 
-        let entry = state.entries.get(&invocation).expect("input completion follows its captured entry");
+        let entry = state
+            .entries
+            .get(&invocation)
+            .expect("input completion follows its captured entry");
 
         let value = if input.default_provider().is_some() {
             // The guarded call completion supplies the default's produced value.

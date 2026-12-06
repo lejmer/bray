@@ -274,8 +274,10 @@ pub fn encode_pre_specialized_mir<C: ExecutableTemplateEncodeContext>(
 ) -> Result<crate::InterfacePreSpecializedMir, ExecutableTemplateEncodeError<C::Error>> {
     let payload = encode_executable_template(unit, source_namespace, context)?;
 
-    Ok(crate::InterfacePreSpecializedMir::new(key, crate::CURRENT_MIR_SCHEMA_REVISION, payload)
-        .unwrap_or_else(|| unreachable!("the executable MIR codec always emits a header")))
+    Ok(
+        crate::InterfacePreSpecializedMir::new(key, crate::CURRENT_MIR_SCHEMA_REVISION, payload)
+            .unwrap_or_else(|| unreachable!("the executable MIR codec always emits a header")),
+    )
 }
 
 struct Encoder<'context, C> {
@@ -707,11 +709,12 @@ impl<C: ExecutableTemplateEncodeContext> Encoder<'_, C> {
             }
             MirOperationKind::AdmitOutgoing { owner, runtime }
             | MirOperationKind::DischargeOutgoing { owner, runtime } => {
-                self.wire.write_u32(if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
-                    22
-                } else {
-                    23
-                });
+                self.wire
+                    .write_u32(if matches!(operation, MirOperationKind::AdmitOutgoing { .. }) {
+                        22
+                    } else {
+                        23
+                    });
 
                 self.outgoing_owner(owner)?;
                 self.runtime_reference(*runtime);

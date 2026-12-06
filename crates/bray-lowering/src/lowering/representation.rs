@@ -65,10 +65,11 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn representation_type(&self, role: RepresentationRole) -> Result<TypeId, LoweringError> {
-        let symbol =
-            self.input.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).unwrap_or_else(
-                || panic!("lowering contract violation: MissingRepresentation {value:?}", value = role),
-            );
+        let symbol = self
+            .input
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .unwrap_or_else(|| panic!("lowering contract violation: MissingRepresentation {value:?}", value = role));
 
         self.input
             .semantic_values()
@@ -77,8 +78,11 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn result_representation(&self) -> ResultRepresentation {
-        let representation =
-            self.input.available_compiler_known_symbols().result_representation().unwrap_or_else(|| {
+        let representation = self
+            .input
+            .available_compiler_known_symbols()
+            .result_representation()
+            .unwrap_or_else(|| {
                 panic!("lowering contract violation: compiler-known Result representation is unavailable")
             });
 
@@ -91,8 +95,11 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn ordering_representation(&self) -> Result<OrderingRepresentation, LoweringError> {
-        let representation =
-            self.input.available_compiler_known_symbols().ordering_representation().unwrap_or_else(|| {
+        let representation = self
+            .input
+            .available_compiler_known_symbols()
+            .ordering_representation()
+            .unwrap_or_else(|| {
                 panic!("lowering contract violation: compiler-known Ordering representation is unavailable")
             });
 
@@ -109,8 +116,11 @@ impl Lowerer<'_> {
     }
 
     pub(super) fn run_result_representation(&self) -> RunResultRepresentation {
-        let representation =
-            self.input.available_compiler_known_symbols().run_result_representation().unwrap_or_else(|| {
+        let representation = self
+            .input
+            .available_compiler_known_symbols()
+            .run_result_representation()
+            .unwrap_or_else(|| {
                 panic!("lowering contract violation: compiler-known RunResult representation is unavailable")
             });
 

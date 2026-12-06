@@ -7,11 +7,17 @@ use crate::parser::member::MEMBER_KEYWORD_RECOVERY_KINDS;
 use crate::parser::module::MODULE_ITEM_START_KINDS;
 use crate::parser::state::Parser;
 
-const IMPLEMENTATION_TYPE_MEMBER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const IMPLEMENTATION_TYPE_MEMBER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const TRAIT_TYPE_MEMBER_DECLARATION_END_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_implementation_type_member_binding(&mut self) -> ImplementationTypeMemberBindingSyntax {
@@ -110,7 +116,10 @@ mod tests {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        let type_members = declaration.implementation_body().implementation_type_member_bindings().collect::<Vec<_>>();
+        let type_members = declaration
+            .implementation_body()
+            .implementation_type_member_bindings()
+            .collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one implementation type member binding: {type_members:?}");
@@ -141,7 +150,10 @@ mod tests {
             panic!("expected one inherent implementation declaration: {declarations:?}");
         };
 
-        let type_members = declaration.implementation_body().implementation_type_member_bindings().collect::<Vec<_>>();
+        let type_members = declaration
+            .implementation_body()
+            .implementation_type_member_bindings()
+            .collect::<Vec<_>>();
 
         let [type_member] = type_members.as_slice() else {
             panic!("expected one implementation type member binding: {type_members:?}");

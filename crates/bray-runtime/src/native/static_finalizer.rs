@@ -13,7 +13,10 @@ pub(crate) fn run_static_finalizer(
     if !super::export::bray_runtime_task_start(task, address, &mut rejected).is_success() {
         let status = super::export::bray_runtime_task_destruction(task);
 
-        assert!(status.is_success(), "rejected finalizer admission releases its unstarted Source claim");
+        assert!(
+            status.is_success(),
+            "rejected finalizer admission releases its unstarted Source claim"
+        );
 
         let incident = OwnedCleanupIncident::outcome(rejected).unwrap_or_else(OwnedCleanupIncident::runtime_failure);
 
@@ -30,7 +33,11 @@ pub(crate) fn run_static_finalizer(
         NativeRunState::COMPLETED => crate::product::collect_finalizer_incidents(|incident, destination| {
             resolve(outcome.payload(), (&raw mut *incident).addr(), destination)
         }),
-        NativeRunState::PANICKED => [Some(OwnedCleanupIncident::report_owner(outcome.take_report())), None, None],
+        NativeRunState::PANICKED => [
+            Some(OwnedCleanupIncident::report_owner(outcome.take_report())),
+            None,
+            None,
+        ],
         NativeRunState::CANCELLED | NativeRunState::PENDING | NativeRunState::RUNTIME_FAILURE => {
             [Some(OwnedCleanupIncident::runtime_failure()), None, None]
         }
@@ -80,7 +87,10 @@ fn dispose_inactive(frame: bray_runtime_abi::NativeInactiveFrame) -> [Option<Own
         &mut resolution,
     );
 
-    [OwnedCleanupIncident::outcome(broadcast), OwnedCleanupIncident::outcome(resolution)]
+    [
+        OwnedCleanupIncident::outcome(broadcast),
+        OwnedCleanupIncident::outcome(resolution),
+    ]
 }
 
 pub(crate) fn with_static_cleanup_context<T>(
@@ -88,7 +98,9 @@ pub(crate) fn with_static_cleanup_context<T>(
     callback: impl FnOnce() -> T,
 ) -> Result<(T, Option<OwnedCleanupIncident>), bray_runtime_abi::NativeRuntimeStatus> {
     let Some(runtime) = runtime else {
-        let bridge = (!crate::bootstrap::in_thread_cleanup()).then(super::bridge::Scope::enter).transpose()?;
+        let bridge = (!crate::bootstrap::in_thread_cleanup())
+            .then(super::bridge::Scope::enter)
+            .transpose()?;
 
         // A closing attachment already owns its cleanup driver and rejects a
         // context exchange. Borrow it through completion instead of reentering.
@@ -147,7 +159,11 @@ mod tests {
 
         assert!(cancellation.request());
 
-        assert!(super::super::state::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+        assert!(
+            super::super::state::retain_current_runtime()
+                .expect("fixture runtime must remain retained")
+                .is_none()
+        );
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
 
@@ -171,7 +187,11 @@ mod tests {
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
 
-        assert!(super::super::state::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+        assert!(
+            super::super::state::retain_current_runtime()
+                .expect("fixture runtime must remain retained")
+                .is_none()
+        );
     }
 
     #[test]
@@ -185,8 +205,9 @@ mod tests {
             outcome: &mut bray_runtime_abi::NativeRunOutcome,
             _: &mut bray_runtime_abi::NativeReportRecords,
         ) {
-            let isolated =
-                super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_none();
+            let isolated = super::super::state::retain_current_runtime()
+                .expect("Source owner query succeeds")
+                .is_none();
 
             *outcome = bray_runtime_abi::NativeRunOutcome::new(
                 bray_runtime_abi::NativeRunState::COMPLETED,
@@ -207,13 +228,21 @@ mod tests {
             assert_eq!(outcome.state(), bray_runtime_abi::NativeRunState::COMPLETED);
             assert_eq!(outcome.payload(), 1);
 
-            assert!(super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_some());
+            assert!(
+                super::super::state::retain_current_runtime()
+                    .expect("Source owner query succeeds")
+                    .is_some()
+            );
         })
         .expect("fixture static cleanup context must be installed");
 
         assert!(incident.is_none());
 
-        assert!(super::super::state::retain_current_runtime().expect("Source owner query succeeds").is_none());
+        assert!(
+            super::super::state::retain_current_runtime()
+                .expect("Source owner query succeeds")
+                .is_none()
+        );
 
         assert!(crate::bootstrap::current_runtime_thread().is_none());
     }

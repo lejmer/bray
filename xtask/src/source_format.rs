@@ -36,11 +36,15 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
 }
 
 pub(crate) fn write_workspace(root: &Path) -> Result<(), String> {
-    crate::progress::run("Formatting maintained Bray sources", || format_workspace(root, FormatMode::Write))
+    crate::progress::run("Formatting maintained Bray sources", || {
+        format_workspace(root, FormatMode::Write)
+    })
 }
 
 pub(crate) fn check_workspace(root: &Path) -> Result<(), String> {
-    crate::progress::run("Checking maintained Bray source formatting", || format_workspace(root, FormatMode::Check))
+    crate::progress::run("Checking maintained Bray source formatting", || {
+        format_workspace(root, FormatMode::Check)
+    })
 }
 
 fn format_workspace(root: &Path, mode: FormatMode) -> Result<(), String> {
@@ -120,8 +124,9 @@ fn collect_sources(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), Str
     for entry in entries {
         let entry = entry.map_err(|error| format!("could not read {}: {error}", directory.display()))?;
 
-        let file_type =
-            entry.file_type().map_err(|error| format!("could not inspect {}: {error}", entry.path().display()))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|error| format!("could not inspect {}: {error}", entry.path().display()))?;
 
         let path = entry.path();
 
@@ -138,7 +143,8 @@ fn collect_sources(directory: &Path, paths: &mut Vec<PathBuf>) -> Result<(), Str
 }
 
 fn is_generated_directory(path: &Path) -> bool {
-    path.file_name().is_some_and(|name| matches!(name.to_str(), Some("build" | "target")))
+    path.file_name()
+        .is_some_and(|name| matches!(name.to_str(), Some("build" | "target")))
 }
 
 fn collect_width_failures(path: &Path, maximum_width: usize, failures: &mut Vec<String>) -> Result<(), String> {

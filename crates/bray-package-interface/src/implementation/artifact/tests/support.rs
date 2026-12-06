@@ -36,7 +36,11 @@ pub(super) fn generic_callable_owner(bundle: &crate::PackageInterfaceExportBundl
         .iter()
         .find_map(|declaration| match declaration.owner() {
             crate::InterfaceSymbolReference::Local(owner)
-                if bundle.surface().symbols().symbol(*owner).is_some_and(|symbol| symbol.kind().is_callable()) =>
+                if bundle
+                    .surface()
+                    .symbols()
+                    .symbol(*owner)
+                    .is_some_and(|symbol| symbol.kind().is_callable()) =>
             {
                 Some(*owner)
             }

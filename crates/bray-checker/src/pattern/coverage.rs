@@ -133,7 +133,8 @@ where
             );
         }
 
-        self.matches.push(MatchCoverageEntry::new(expression_id, unreachable, exhaustive, recovered));
+        self.matches
+            .push(MatchCoverageEntry::new(expression_id, unreachable, exhaustive, recovered));
 
         Ok(())
     }
@@ -235,7 +236,9 @@ where
 
     fn children_are_irrefutable(&self, pattern: &BoundPattern) -> bool {
         pattern.children().iter().all(|child| {
-            self.patterns.get(child).is_some_and(|entry| entry.refutability() == PatternRefutability::Irrefutable)
+            self.patterns
+                .get(child)
+                .is_some_and(|entry| entry.refutability() == PatternRefutability::Irrefutable)
         })
     }
 

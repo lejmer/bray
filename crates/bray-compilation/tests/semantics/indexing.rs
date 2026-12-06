@@ -101,8 +101,9 @@ func select(pos values: Values) -> i32
         3
     );
 
-    let storage =
-        compilation.storage_plan(key).unwrap_or_else(|error| panic!("custom slice storage must publish: {error:?}"));
+    let storage = compilation
+        .storage_plan(key)
+        .unwrap_or_else(|error| panic!("custom slice storage must publish: {error:?}"));
 
     let custom_roots = storage
         .value()
@@ -132,7 +133,13 @@ fn live_shared_custom_index_borrow_conflicts_with_mutable_indexing() {
 "#,
     );
 
-    assert!(compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingConflictingBorrow).next().is_some());
+    assert!(
+        compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::CheckingConflictingBorrow)
+            .next()
+            .is_some()
+    );
 }
 
 #[test]
@@ -184,7 +191,11 @@ fn custom_index_result_contract_retains_the_receiver_borrow_lifetime() {
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_callable_body_key(&compilation);
 
@@ -202,8 +213,9 @@ fn custom_index_result_contract_retains_the_receiver_borrow_lifetime() {
         })
         .unwrap_or_else(|| panic!("custom index borrow capability must be retained"));
 
-    let unit =
-        compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("custom index unit must publish: {error:?}"));
+    let unit = compilation
+        .bound_unit(key.clone())
+        .unwrap_or_else(|error| panic!("custom index unit must publish: {error:?}"));
 
     let expression = unit
         .value()
@@ -294,20 +306,26 @@ func mutate(pos input: Value)
 
     let kinds = diagnostics.iter().map(Diagnostic::kind).collect::<Vec<_>>();
 
-    assert_eq!(kinds, [DiagnosticKind::CheckingMutableIndexContractRequired], "{diagnostics:#?}");
+    assert_eq!(
+        kinds,
+        [DiagnosticKind::CheckingMutableIndexContractRequired],
+        "{diagnostics:#?}"
+    );
 
     let diagnostic = bray_testing::single_diagnostic(diagnostics);
 
     assert_eq!(
         diagnostic.args(),
-        &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name(
-            CompilerKnownOperationRole::MutableElementIndex.as_str()
-        ))]
+        &[DiagnosticArg::referenced_name(
+            bray_testing::diagnostic_name(CompilerKnownOperationRole::MutableElementIndex.as_str())
+        )]
     );
 
     let key = source_function_body_key(&compilation, "mutate");
 
-    let unit = compilation.bound_unit(key).unwrap_or_else(|error| panic!("mutate unit must publish: {error:?}"));
+    let unit = compilation
+        .bound_unit(key)
+        .unwrap_or_else(|error| panic!("mutate unit must publish: {error:?}"));
 
     let anchor = unit
         .value()
@@ -323,7 +341,10 @@ func mutate(pos input: Value)
         })
         .unwrap_or_else(|| panic!("mutable index expression must be bound"));
 
-    assert_eq!(diagnostic.primary_span(), Some(SourceSpan::new(anchor.source_id(), anchor.range())));
+    assert_eq!(
+        diagnostic.primary_span(),
+        Some(SourceSpan::new(anchor.source_id(), anchor.range()))
+    );
 
     assert_eq!(
         DiagnosticRenderer::english().render(diagnostic).message(),

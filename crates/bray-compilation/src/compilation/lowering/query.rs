@@ -103,7 +103,10 @@ impl Compilation {
             // The lowering result owns the same immutable unit identity independently of binding.
             key.clone(),
         ) {
-            return Ok((DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), unit_diagnostics), Box::new([])));
+            return Ok((
+                DiagnosticResult::new(Some(LoweredUnit::CompileTime(unit)), unit_diagnostics),
+                Box::new([]),
+            ));
         }
 
         let control_flow = self.control_flow_with_cancellation(key.clone(), cancellation)?;
@@ -256,7 +259,10 @@ impl Compilation {
 
         cancellation.check()?;
 
-        Ok((DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics), Box::new([])))
+        Ok((
+            DiagnosticResult::new(Some(LoweredUnit::Mir(Box::new(mir))), diagnostics),
+            Box::new([]),
+        ))
     }
 
     fn runtime_lowering_calls(
@@ -389,7 +395,10 @@ impl Compilation {
             })?;
 
         for (expression, resolution) in references {
-            let ty = types.expression(expression).expect("checked constant reference retains its result type").ty();
+            let ty = types
+                .expression(expression)
+                .expect("checked constant reference retains its result type")
+                .ty();
 
             let operand = match resolution {
                 ConstantReferenceResolution::Value(value) => MirOperand::Constant { value, ty },

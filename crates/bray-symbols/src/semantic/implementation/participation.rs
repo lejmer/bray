@@ -159,7 +159,10 @@ impl ImplementationParticipationSet {
 
         let mut identities = BTreeSet::new();
 
-        if implementations.iter().any(|participant| !identities.insert(participant.implementation)) {
+        if implementations
+            .iter()
+            .any(|participant| !identities.insert(participant.implementation))
+        {
             return Err(ImplementationParticipationSetError::DuplicateImplementation);
         }
 
@@ -206,7 +209,10 @@ mod tests {
         assert_eq!(set.domain(), &domain);
 
         assert_eq!(
-            set.implementations().iter().map(ParticipatingImplementation::implementation).collect::<Vec<_>>(),
+            set.implementations()
+                .iter()
+                .map(ParticipatingImplementation::implementation)
+                .collect::<Vec<_>>(),
             [
                 ImplementationSymbolId::UnnamedTrait(UnnamedTraitImplementationSymbolId::from_symbol_id(
                     SymbolId::new(1)
@@ -215,9 +221,15 @@ mod tests {
             ]
         );
 
-        assert_eq!(set.implementations()[0].evidence().kind(), ImplementationParticipationKind::Declared);
+        assert_eq!(
+            set.implementations()[0].evidence().kind(),
+            ImplementationParticipationKind::Declared
+        );
 
-        assert_eq!(set.implementations()[1].evidence().kind(), ImplementationParticipationKind::CompilerKnown);
+        assert_eq!(
+            set.implementations()[1].evidence().kind(),
+            ImplementationParticipationKind::CompilerKnown
+        );
     }
 
     #[test]
@@ -251,8 +263,11 @@ mod tests {
 
     #[test]
     fn explicit_using_evidence_retains_ordered_source_anchors() {
-        let sources =
-            test_source_store([concat!("module app;\n", "using dependency.First;\n", "using dependency.Second;\n",)]);
+        let sources = test_source_store([concat!(
+            "module app;\n",
+            "using dependency.First;\n",
+            "using dependency.Second;\n",
+        )]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
 

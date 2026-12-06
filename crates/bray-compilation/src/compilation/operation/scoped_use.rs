@@ -31,7 +31,9 @@ impl Compilation {
             panic!("with occurrence {:?} must retain its sole initializer", key.expression());
         };
 
-        let source = types.expression(*initializer).expect("scoped initializer has provisional type evidence");
+        let source = types
+            .expression(*initializer)
+            .expect("scoped initializer has provisional type evidence");
 
         if source.is_recovered() {
             return Ok(None);
@@ -69,7 +71,10 @@ impl Compilation {
         };
 
         let [parameter] = exit.1.parameters() else {
-            panic!("selected scoped exit at {:?} must retain its sole capability parameter", key.expression());
+            panic!(
+                "selected scoped exit at {:?} must retain its sole capability parameter",
+                key.expression()
+            );
         };
 
         if parameter.ty() != capability {

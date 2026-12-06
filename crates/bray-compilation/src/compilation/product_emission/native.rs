@@ -108,8 +108,11 @@ pub(super) fn package_native_implementation(
     let mut bitcode_members = Vec::new();
     let mut bitcode_is_opaque = false;
 
-    let contributions: BTreeMap<_, _> =
-        contributions.contributions().iter().map(|contribution| (contribution.id(), contribution)).collect();
+    let contributions: BTreeMap<_, _> = contributions
+        .contributions()
+        .iter()
+        .map(|contribution| (contribution.id(), contribution))
+        .collect();
 
     let mut mappings_by_unit = BTreeMap::new();
 
@@ -152,7 +155,10 @@ pub(super) fn package_native_implementation(
             }
         }
 
-        if plan.artifact(staged.artifact()).expect("staged native artifact must be planned").role()
+        if plan
+            .artifact(staged.artifact())
+            .expect("staged native artifact must be planned")
+            .role()
             != ArtifactRole::LinkInput
         {
             continue;
@@ -175,7 +181,15 @@ pub(super) fn package_native_implementation(
     // of the complete representation so the native linker can finish that unknown closure.
     let primary_archive = primary_is_opaque
         .then(|| {
-            package_opaque_archive(compilation, plan, staging, &primary_members, linking, cancellation, &contributions)
+            package_opaque_archive(
+                compilation,
+                plan,
+                staging,
+                &primary_members,
+                linking,
+                cancellation,
+                &contributions,
+            )
         })
         .transpose()?
         .map(|(unit, bytes)| (unit.with_statics(native.native_statics().iter().cloned()), bytes));
@@ -222,7 +236,9 @@ pub(super) fn package_native_implementation(
     )
     .map_err(ProductEmissionErrorKind::from)?;
 
-    artifact.native_artifact().expect("compiler-produced native package must authenticate before publication");
+    artifact
+        .native_artifact()
+        .expect("compiler-produced native package must authenticate before publication");
 
     let mut artifacts = Vec::new();
 
@@ -290,9 +306,9 @@ fn package_opaque_archive(
         bray_linker::LinkStatus::Complete(_) => {}
         bray_linker::LinkStatus::Cancelled => return Err(ProductEmissionErrorKind::Cancelled),
         bray_linker::LinkStatus::Failed(failure) => {
-            return Err(ProductEmissionErrorKind::LinkPlan(bray_emitter::LinkPlanConstructionError::Linker(
-                failure.clone(),
-            )));
+            return Err(ProductEmissionErrorKind::LinkPlan(
+                bray_emitter::LinkPlanConstructionError::Linker(failure.clone()),
+            ));
         }
     }
 
@@ -462,24 +478,32 @@ fn native_contribution_unit(
     contribution: &bray_emitter::ArtifactContribution,
     native_links: &[bray_symbols::NativeLinkRequirement],
 ) -> Result<Option<NativeContributionUnit>, ProductEmissionErrorKind> {
-    let planned =
-        plan.artifact(staged.artifact()).expect("staged native input must belong to the immutable emission plan");
+    let planned = plan
+        .artifact(staged.artifact())
+        .expect("staged native input must belong to the immutable emission plan");
 
     let Some(artifact) = planned.producer().backend_artifact() else {
         return Ok(None);
     };
 
-    if !matches!(artifact.kind(), BackendArtifactKind::RelocatableObject | BackendArtifactKind::BackendBitcode) {
+    if !matches!(
+        artifact.kind(),
+        BackendArtifactKind::RelocatableObject | BackendArtifactKind::BackendBitcode
+    ) {
         return Ok(None);
     }
 
-    let unit =
-        contribution.native_unit().expect("compiler-produced native contribution must carry final-byte obligations");
+    let unit = contribution
+        .native_unit()
+        .expect("compiler-produced native contribution must carry final-byte obligations");
 
-    let bytes = contribution.content().read_shared().map_err(|error| ProductEmissionErrorKind::NativeRead {
-        path: staged.path().to_path_buf(),
-        kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
-    })?;
+    let bytes = contribution
+        .content()
+        .read_shared()
+        .map_err(|error| ProductEmissionErrorKind::NativeRead {
+            path: staged.path().to_path_buf(),
+            kind: error.source().map_or(io::ErrorKind::Other, io::Error::kind),
+        })?;
 
     // The index retains shared summary arrays after the contribution set is released.
     let unit = NativeUnit::new(
@@ -588,7 +612,9 @@ mod tests {
             let mut bytes = [0; 32];
 
             bytes[..8].copy_from_slice(
-                &u64::try_from(ordinal).expect("fixture value must fit the requested representation").to_le_bytes(),
+                &u64::try_from(ordinal)
+                    .expect("fixture value must fit the requested representation")
+                    .to_le_bytes(),
             );
 
             let digest = NativeContentDigest::new(bytes);

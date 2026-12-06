@@ -51,7 +51,10 @@ pub(crate) fn format_english_unsupported_emission_reason(
             format_english_path(value)
         ),
         Reason::MissingHostEnvironment(variable) => {
-            format!("the host environment does not define {}", format_english_quoted_text(variable.as_str()))
+            format!(
+                "the host environment does not define {}",
+                format_english_quoted_text(variable.as_str())
+            )
         }
     }
 }

@@ -42,13 +42,16 @@ pub(in super::super) fn normalize_generators(
         let product = ProductIdentity::try_new(tool_package, tool_name)
             .expect("validated tool name must form a product identity");
 
-        let target = targets.iter().find(|target| target.name() == manifest.tool.target.as_str()).ok_or_else(|| {
-            ProjectLoadError::unknown_target(
-                manifest_path.to_path_buf(),
-                Field::GeneratorTool,
-                DiagnosticSnippet::of(&manifest.tool.target),
-            )
-        })?;
+        let target = targets
+            .iter()
+            .find(|target| target.name() == manifest.tool.target.as_str())
+            .ok_or_else(|| {
+                ProjectLoadError::unknown_target(
+                    manifest_path.to_path_buf(),
+                    Field::GeneratorTool,
+                    DiagnosticSnippet::of(&manifest.tool.target),
+                )
+            })?;
 
         let inputs = manifest
             .inputs
@@ -96,15 +99,21 @@ pub(in super::super) fn normalize_generators(
             .outputs
             .into_iter()
             .map(|path| {
-                let output = ProjectPath::try_relative(path.as_str())
-                    .filter(|_| Path::new(path.as_str()).extension().is_some_and(|extension| extension == "bray"));
+                let output = ProjectPath::try_relative(path.as_str()).filter(|_| {
+                    Path::new(path.as_str())
+                        .extension()
+                        .is_some_and(|extension| extension == "bray")
+                });
 
                 output.ok_or_else(|| failure(Failure::InvalidOutput { path: DiagnosticSnippet::of(&path) }))
             })
             .collect::<Result<Vec<_>, _>>()?;
 
         if outputs.is_empty() {
-            return Err(ProjectLoadError::missing_selection(manifest_path.to_path_buf(), Field::GeneratorOutputs));
+            return Err(ProjectLoadError::missing_selection(
+                manifest_path.to_path_buf(),
+                Field::GeneratorOutputs,
+            ));
         }
 
         outputs.sort_unstable();
@@ -148,7 +157,10 @@ pub(in super::super) fn normalize_generators(
 
     for generator in &generators {
         for (input, output) in generator.generated_inputs.iter() {
-            if !generators.iter().any(|candidate| candidate.identity == *input && candidate.outputs.contains(output)) {
+            if !generators
+                .iter()
+                .any(|candidate| candidate.identity == *input && candidate.outputs.contains(output))
+            {
                 return Err(ProjectLoadError::Generator {
                     path: manifest_path.to_path_buf(),
                     generator: generator.identity.clone(),

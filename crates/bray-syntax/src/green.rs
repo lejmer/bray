@@ -308,7 +308,8 @@ impl Iterator for GreenSyntaxTokenIter<'_> {
 
                     current.offset = checked_add(start, node.full_width(), "next node start");
 
-                    self.stack.push(GreenChildCursor { children: node.children().iter(), offset: start });
+                    self.stack
+                        .push(GreenChildCursor { children: node.children().iter(), offset: start });
                 }
                 None => {
                     self.stack.pop();
@@ -351,7 +352,8 @@ impl Iterator for GreenSkippedSyntaxIter<'_> {
                         return Some((share_node(node), start));
                     }
 
-                    self.stack.push(GreenChildCursor { children: node.children().iter(), offset: start });
+                    self.stack
+                        .push(GreenChildCursor { children: node.children().iter(), offset: start });
                 }
                 None => {
                     self.stack.pop();
@@ -513,7 +515,10 @@ mod tests {
 
         let parent = GreenNode::new(
             SyntaxKind::SourceUnit,
-            [GreenElement::from(child.clone()), GreenElement::from(main.clone())],
+            [
+                GreenElement::from(child.clone()),
+                GreenElement::from(main.clone()),
+            ],
         );
 
         let tokens = parent.syntax_tokens(TextSize::ZERO).collect::<Vec<_>>();
@@ -535,8 +540,14 @@ mod tests {
     #[test]
     fn green_nodes_synthesize_shifted_syntax_tokens_from_widths() {
         let token = SyntaxToken::new(SyntaxKind::FuncKeyword, TextRange::new(TextSize::new(12), TextSize::new(16)))
-            .with_leading_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(10), TextSize::new(12)))])
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(16), TextSize::new(17)))]);
+            .with_leading_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(10),
+                TextSize::new(12),
+            ))])
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(16),
+                TextSize::new(17),
+            ))]);
 
         let node = GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(token)]);
         let shifted = node.syntax_tokens(TextSize::new(20)).collect::<Vec<_>>();
@@ -561,7 +572,10 @@ mod tests {
     fn green_nodes_find_skipped_syntax_nodes() {
         let skipped = GreenNode::new(
             SyntaxKind::SkippedSyntax,
-            [GreenElement::from(SyntaxToken::invalid(TextRange::new(TextSize::new(1), TextSize::new(2))))],
+            [GreenElement::from(SyntaxToken::invalid(TextRange::new(
+                TextSize::new(1),
+                TextSize::new(2),
+            )))],
         );
 
         let parent = GreenNode::new(
@@ -592,7 +606,10 @@ mod tests {
 
         let skipped = GreenNode::new(
             SyntaxKind::SkippedSyntax,
-            [GreenElement::from(SyntaxToken::invalid(TextRange::new(TextSize::new(1), TextSize::new(2))))],
+            [GreenElement::from(SyntaxToken::invalid(TextRange::new(
+                TextSize::new(1),
+                TextSize::new(2),
+            )))],
         );
 
         let second = GreenNode::new(
@@ -605,10 +622,16 @@ mod tests {
 
         let parent = GreenNode::new(
             SyntaxKind::IdentifierList,
-            [GreenElement::from(first.clone()), GreenElement::from(skipped), GreenElement::from(second.clone())],
+            [
+                GreenElement::from(first.clone()),
+                GreenElement::from(skipped),
+                GreenElement::from(second.clone()),
+            ],
         );
 
-        let children = parent.child_nodes(TextSize::ZERO, SyntaxKind::IdentifierListItem).collect::<Vec<_>>();
+        let children = parent
+            .child_nodes(TextSize::ZERO, SyntaxKind::IdentifierListItem)
+            .collect::<Vec<_>>();
 
         assert_eq!(children, [(first, TextSize::ZERO), (second, TextSize::new(2))]);
     }
@@ -625,10 +648,18 @@ mod tests {
 
         let direct = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(3), TextSize::new(7)));
 
-        let parent =
-            GreenNode::new(SyntaxKind::SourceUnit, [GreenElement::from(child), GreenElement::from(direct.clone())]);
+        let parent = GreenNode::new(
+            SyntaxKind::SourceUnit,
+            [
+                GreenElement::from(child),
+                GreenElement::from(direct.clone()),
+            ],
+        );
 
-        assert_eq!(parent.first_child_token(TextSize::ZERO, SyntaxKind::IdentifierToken), Some(direct));
+        assert_eq!(
+            parent.first_child_token(TextSize::ZERO, SyntaxKind::IdentifierToken),
+            Some(direct)
+        );
     }
 
     #[test]

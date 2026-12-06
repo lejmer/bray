@@ -157,10 +157,9 @@ mod tests {
 
         parameters.push_open_paren_token(token(SyntaxKind::OpenParenToken, 13, 14));
 
-        parameters
-            .push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
-            ]));
+        parameters.push_close_paren_token(token(SyntaxKind::CloseParenToken, 14, 15).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
+        ]));
 
         let mut builder = LambdaExpressionSyntax::builder(snapshot.clone(), TextSize::ZERO);
 

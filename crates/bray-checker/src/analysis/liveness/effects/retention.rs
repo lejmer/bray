@@ -156,7 +156,11 @@ impl OperationEffects {
                     continue;
                 }
 
-                let mut reports = call.reports().completed().map(|(_, report)| report.storage()).collect::<Vec<_>>();
+                let mut reports = call
+                    .reports()
+                    .completed()
+                    .map(|(_, report)| report.storage())
+                    .collect::<Vec<_>>();
 
                 if let (BoundExecutionSite::ScopedExit(expression), Some(exit)) = (invocation, operation.scoped_exit())
                     && let Some(SemanticSelection::ScopedUse(scoped)) = selections.expression(expression)
@@ -189,7 +193,10 @@ impl OperationEffects {
 
                 // Normal incidents can pass through successful nested catches before a later panic.
                 for owner in std::iter::successors(Some(boundary), |owner| graph.report_parent(*owner)) {
-                    self.owner_dependencies.entry(owner.into()).or_default().extend(subjects.iter().copied());
+                    self.owner_dependencies
+                        .entry(owner.into())
+                        .or_default()
+                        .extend(subjects.iter().copied());
                 }
             }
         }
@@ -253,8 +260,12 @@ impl OperationEffects {
 
         let value_sources_by_root = index_value_sources_by_root(storage, &initializations, &self.value_inputs);
 
-        let owners =
-            self.owner_dependencies.keys().chain(self.value_requirements.keys()).copied().collect::<BTreeSet<_>>();
+        let owners = self
+            .owner_dependencies
+            .keys()
+            .chain(self.value_requirements.keys())
+            .copied()
+            .collect::<BTreeSet<_>>();
 
         // Keep seed contracts immutable while local ownership propagation reaches its fixed point.
         let mut retained_by_expression = self.owner_dependencies.clone();
@@ -266,7 +277,10 @@ impl OperationEffects {
                 let mut nested = retained_storage_borrows(
                     storage,
                     &value_sources_by_root,
-                    retained_by_expression.get(owner).into_iter().flat_map(|subjects| subjects.iter().copied()),
+                    retained_by_expression
+                        .get(owner)
+                        .into_iter()
+                        .flat_map(|subjects| subjects.iter().copied()),
                     &self.value_inputs,
                     &retained_by_expression,
                 );
@@ -278,8 +292,9 @@ impl OperationEffects {
 
                     let subject = match requirement {
                         BoundDependencyRequirement::Value { source, path, ty } => {
-                            if let Some(value) =
-                                self.value_inputs.copied_value_source(request, storage, selections, *source, path, *ty)
+                            if let Some(value) = self
+                                .value_inputs
+                                .copied_value_source(request, storage, selections, *source, path, *ty)
                             {
                                 let borrow_free = self.value_inputs.value_carries_no_borrows(*ty);
 
@@ -334,7 +349,10 @@ impl OperationEffects {
 
                 for root in bindings.iter().copied() {
                     for consumer in consumers_by_root.get(&root).into_iter().flatten() {
-                        self.boundary_uses.entry(*consumer).or_default().extend(retained.iter().copied());
+                        self.boundary_uses
+                            .entry(*consumer)
+                            .or_default()
+                            .extend(retained.iter().copied());
                     }
 
                     for occurrence in accesses_by_root.get(&root).into_iter().flatten() {
@@ -510,20 +528,30 @@ pub(super) fn retained_subtree_subjects(
         let copied = copied || expression.is_some_and(|id| inputs.copies_without_borrows(id));
 
         if let Some(subjects) = retained_by_expression.get(&occurrence) {
-            retained.extend(subjects.iter().copied().filter(|subject| !copied || !subject.is_storage_dependency()));
+            retained.extend(
+                subjects
+                    .iter()
+                    .copied()
+                    .filter(|subject| !copied || !subject.is_storage_dependency()),
+            );
         }
 
         let Some(expression) = expression else {
             continue;
         };
 
-        pending.extend(inputs.operands(expression).map(|id| (bray_bound_tree::BoundExecutionSite::from(id), copied)));
-
         pending.extend(
-            inputs.projected_operands(expression).map(|(value, path)| {
-                (bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0), copied)
-            }),
+            inputs
+                .operands(expression)
+                .map(|id| (bray_bound_tree::BoundExecutionSite::from(id), copied)),
         );
+
+        pending.extend(inputs.projected_operands(expression).map(|(value, path)| {
+            (
+                bray_bound_tree::BoundExecutionSite::from(inputs.project(value, &path).0),
+                copied,
+            )
+        }));
     }
 
     retained

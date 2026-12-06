@@ -19,12 +19,16 @@ impl Compilation {
 
         let container_id = declaration.owning_container();
 
-        let container = self.product_source_graph()?.declarations().container(container_id).ok_or_else(|| {
-            ProductQueryFailure::missing(
-                ProductQueryContext::Container(container_id),
-                ProductDataKind::DeclarationContainer,
-            )
-        })?;
+        let container = self
+            .product_source_graph()?
+            .declarations()
+            .container(container_id)
+            .ok_or_else(|| {
+                ProductQueryFailure::missing(
+                    ProductQueryContext::Container(container_id),
+                    ProductDataKind::DeclarationContainer,
+                )
+            })?;
 
         let path = container.module_path().ok_or_else(|| {
             ProductQueryFailure::missing(ProductQueryContext::Container(container_id), ProductDataKind::ModulePath)

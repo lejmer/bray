@@ -37,13 +37,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let value = self.atomic_encode_value(value, value_type)?;
                 let instruction = llvm(self.builder.build_store(storage, value))?;
 
-                instruction.set_atomic_ordering(llvm_memory_order(order)).map_err(CodegenFailure::backend_library)?;
+                instruction
+                    .set_atomic_ordering(llvm_memory_order(order))
+                    .map_err(CodegenFailure::backend_library)?;
 
                 Ok(None)
             }
-            CheckedMemoryOperationKind::AtomicExchange { value, order } => {
-                self.atomic_read_modify_write(operation, value, AtomicRMWBinOp::Xchg, order).map(Some)
-            }
+            CheckedMemoryOperationKind::AtomicExchange { value, order } => self
+                .atomic_read_modify_write(operation, value, AtomicRMWBinOp::Xchg, order)
+                .map(Some),
             CheckedMemoryOperationKind::AtomicCompareExchange { weak: _, success, failure, value } => {
                 let [storage, expected, desired] = operation.operands() else {
                     panic!("checked MIR memory translation violated an established compiler contract");
@@ -65,9 +67,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
                 self.atomic_decode_compare_exchange(operation, value, result.into()).map(Some)
             }
-            CheckedMemoryOperationKind::AtomicFetch { value, kind, order } => {
-                self.atomic_read_modify_write(operation, value, llvm_fetch_kind(kind), order).map(Some)
-            }
+            CheckedMemoryOperationKind::AtomicFetch { value, kind, order } => self
+                .atomic_read_modify_write(operation, value, llvm_fetch_kind(kind), order)
+                .map(Some),
             CheckedMemoryOperationKind::AtomicWait { value, order } => {
                 self.atomic_wait(operation, value, order)?;
 
@@ -122,7 +124,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .as_instruction_value()
             .expect("checked MIR memory translation requires an established mapping or value");
 
-        instruction.set_atomic_ordering(llvm_memory_order(order)).map_err(CodegenFailure::backend_library)?;
+        instruction
+            .set_atomic_ordering(llvm_memory_order(order))
+            .map_err(CodegenFailure::backend_library)?;
 
         Ok(loaded)
     }
@@ -174,8 +178,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let pointer =
             pointer_value(value).expect("checked MIR memory translation requires an established mapping or value");
 
-        let integer =
-            llvm(self.builder.build_ptr_to_int(pointer, self.pointer_integer_type(), "atomic.pointer.value"))?;
+        let integer = llvm(self.builder.build_ptr_to_int(
+            pointer,
+            self.pointer_integer_type(),
+            "atomic.pointer.value",
+        ))?;
 
         Ok((integer, Some(pointer.get_type())))
     }
@@ -229,8 +236,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operation: &MirMemoryOperation,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<(), CodegenFailure> {
-        let role =
-            operation.atomic_word_runtime_role().expect("atomic word invocation requires a wait or notification");
+        let role = operation
+            .atomic_word_runtime_role()
+            .expect("atomic word invocation requires a wait or notification");
 
         let reference = bray_ir::MirRuntimeReference::new(role, self.unit.target().runtime_abi());
 
@@ -350,8 +358,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let previous = self.atomic_decode_value(previous, value_type)?;
         let succeeded = extract_value(&self.builder, result, 1)?;
 
-        let result_type =
-            operation.result_type().expect("checked MIR memory translation requires an established mapping or value");
+        let result_type = operation
+            .result_type()
+            .expect("checked MIR memory translation requires an established mapping or value");
 
         self.construct_positional_product(result_type, &[previous, succeeded])
     }
@@ -368,7 +377,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         right: BasicValueEnum<'context>,
     ) -> Result<IntValue<'context>, CodegenFailure> {
         if let (Some(left), Some(right)) = (int_value(left), int_value(right)) {
-            return llvm(self.builder.build_int_compare(IntPredicate::EQ, left, right, "atomic.wait.equal"));
+            return llvm(
+                self.builder
+                    .build_int_compare(IntPredicate::EQ, left, right, "atomic.wait.equal"),
+            );
         }
 
         let left =

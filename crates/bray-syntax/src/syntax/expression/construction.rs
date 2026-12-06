@@ -118,7 +118,12 @@ mod tests {
         initializer.push_identifier_token(keyword(SyntaxKind::IdentifierToken, 2, 3, true));
         initializer.push_equals_token(keyword(SyntaxKind::EqualsToken, 4, 5, true));
 
-        initializer.push_expression(token_expression(expression_source, SyntaxKind::DecimalIntegerLiteralToken, 6, 7));
+        initializer.push_expression(token_expression(
+            expression_source,
+            SyntaxKind::DecimalIntegerLiteralToken,
+            6,
+            7,
+        ));
 
         body.push_open_brace_token(keyword(SyntaxKind::OpenBraceToken, 0, 1, true));
         body.push_field_initializer(initializer.build());

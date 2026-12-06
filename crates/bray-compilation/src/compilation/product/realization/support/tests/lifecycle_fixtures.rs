@@ -9,9 +9,13 @@ pub(super) fn generated_lifecycle(
     reference: MirHelperReference,
     unit: u32,
 ) -> MirUnit {
-    let instance = compilation.concrete_codegen_lifecycle(reference, target).expect("lifecycle instance must realize");
+    let instance = compilation
+        .concrete_codegen_lifecycle(reference, target)
+        .expect("lifecycle instance must realize");
 
-    let reference = instance.generated_lifecycle_reference().expect("generated lifecycle payload must be retained");
+    let reference = instance
+        .generated_lifecycle_reference()
+        .expect("generated lifecycle payload must be retained");
 
     compilation
         .codegen_generated_lifecycle_mir(instance.key(), reference, MirUnitId::new(unit), &CancellationToken::new())

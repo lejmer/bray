@@ -153,7 +153,10 @@ using example.package.api;
 "#,
     );
 
-    assert_eq!(unused_imports(&consumer), ["using declaration for 'example.package.api' is unused"]);
+    assert_eq!(
+        unused_imports(&consumer),
+        ["using declaration for 'example.package.api' is unused"]
+    );
 }
 
 #[test]
@@ -273,9 +276,14 @@ func run() -> i32
         .find(|source| source.text() == unused)
         .expect("the independent app contribution remains available");
 
-    assert!(consumer.check_diagnostics().by_kind(DiagnosticKind::BindingUnusedUsing).any(|diagnostic| {
-        crate::test_support::diagnostic_at_call(diagnostic, source.source_id(), unused, "using api")
-    }));
+    assert!(
+        consumer
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::BindingUnusedUsing)
+            .any(|diagnostic| {
+                crate::test_support::diagnostic_at_call(diagnostic, source.source_id(), unused, "using api")
+            })
+    );
 }
 
 #[test]
@@ -304,7 +312,10 @@ fn using_targets_do_not_count_as_dependency_usage() {
 
     assert_eq!(
         unused_imports(&consumer),
-        ["using declaration for 'api' is unused", "using declaration for 'api.read' is unused",]
+        [
+            "using declaration for 'api' is unused",
+            "using declaration for 'api.read' is unused",
+        ]
     );
 }
 
@@ -350,7 +361,10 @@ using internal example.package.facade;
 "#,
     );
 
-    assert_eq!(unused_imports(&unused), ["using declaration for 'example.package.facade' is unused"]);
+    assert_eq!(
+        unused_imports(&unused),
+        ["using declaration for 'example.package.facade' is unused"]
+    );
 }
 
 #[test]
@@ -466,8 +480,12 @@ using missing;
     let consumer = compilation(source);
     let diagnostics = consumer.check_diagnostics();
 
-    let source_id =
-        consumer.sources().iter().next().expect("the unresolved using source remains available").source_id();
+    let source_id = consumer
+        .sources()
+        .iter()
+        .next()
+        .expect("the unresolved using source remains available")
+        .source_id();
 
     assert!(
         diagnostics
@@ -476,7 +494,11 @@ using missing;
         "{diagnostics:?}"
     );
 
-    assert!(!diagnostics.iter().any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnusedUsing));
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnusedUsing)
+    );
 }
 
 #[test]
@@ -550,7 +572,9 @@ func run(pos value: &api.Value) {}
                     };
 
                     assert!(
-                        references.iter().any(|reference| reference.syntax().source_id() == use_source.source_id())
+                        references
+                            .iter()
+                            .any(|reference| reference.syntax().source_id() == use_source.source_id())
                     );
                 }
 

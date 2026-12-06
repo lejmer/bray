@@ -16,7 +16,13 @@ pub(in crate::compilation) fn type_binder<'binding>(
 ) -> BindingQueryResult<TypeExpressionBinder<'binding, crate::fact::FactQueryError>> {
     let scope = type_scope(context, symbol)?;
 
-    Ok(TypeExpressionBinder::new(context.symbols, context, context.semantic_values, scope, context.cancellation))
+    Ok(TypeExpressionBinder::new(
+        context.symbols,
+        context,
+        context.semantic_values,
+        scope,
+        context.cancellation,
+    ))
 }
 
 pub(in crate::compilation) fn type_scope(
@@ -158,8 +164,11 @@ fn parameter_name(
                 .and_then(SymbolName::try_new))
         }
         SymbolOrigin::CompilerKnown | SymbolOrigin::CompilerProvided => {
-            let semantics =
-                context.symbols.compiler_known_provider().declaration_semantics_for_symbol(owner).ok_or_else(|| {
+            let semantics = context
+                .symbols
+                .compiler_known_provider()
+                .declaration_semantics_for_symbol(owner)
+                .ok_or_else(|| {
                     binding_contract(
                         SemanticQueryContext::Symbol(owner),
                         SemanticQueryViolation::Missing(SemanticDataKind::DeclarationRecord),
@@ -322,8 +331,10 @@ pub(in crate::compilation) fn generic_parameter_ids(
 
     parameters.sort_by_key(|parameter| symbols.generic_parameter_ordinal(*parameter));
 
-    if let Some(parameter) =
-        parameters.iter().copied().find(|parameter| symbols.generic_parameter_ordinal(*parameter).is_none())
+    if let Some(parameter) = parameters
+        .iter()
+        .copied()
+        .find(|parameter| symbols.generic_parameter_ordinal(*parameter).is_none())
     {
         let parameter = match parameter {
             GenericParameterSymbolId::Type(parameter) => AnySymbolId::from(parameter),

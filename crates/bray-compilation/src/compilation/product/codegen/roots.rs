@@ -39,7 +39,10 @@ impl Compilation {
                     ProductKind::Library => unreachable!("entry products cannot be libraries"),
                 };
 
-                product_entry_symbols(semantic, test_discovery)?.into_iter().map(|symbol| (symbol, reason)).collect()
+                product_entry_symbols(semantic, test_discovery)?
+                    .into_iter()
+                    .map(|symbol| (symbol, reason))
+                    .collect()
             }
             ProductKind::Library => semantic
                 .public_symbols()
@@ -50,8 +53,11 @@ impl Compilation {
         };
 
         if semantic.kind() == ProductKind::Library {
-            for implementation in
-                semantic.public_symbols().iter().copied().filter_map(ImplementationSymbolId::try_from_any)
+            for implementation in semantic
+                .public_symbols()
+                .iter()
+                .copied()
+                .filter_map(ImplementationSymbolId::try_from_any)
             {
                 symbols.extend(
                     implementation_fulfillments(&binding_context, implementation)?
@@ -262,8 +268,10 @@ impl Compilation {
         binding_context: &super::super::super::binder::CompilationBindingContext<'_>,
         cancellation: &CancellationToken,
     ) -> Result<(CallableInstanceData, Vec<bray_symbols::ImplementationInstanceId>), NativeProductPlanningError> {
-        let Some(implementation) =
-            binding_context.symbols().containing_symbol(symbol).and_then(ImplementationSymbolId::try_from_any)
+        let Some(implementation) = binding_context
+            .symbols()
+            .containing_symbol(symbol)
+            .and_then(ImplementationSymbolId::try_from_any)
         else {
             let substitution = empty_substitution(self.semantic_value_store()?, symbol)?;
 

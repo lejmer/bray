@@ -90,7 +90,11 @@ impl PackageImplementationArtifact {
             }
 
             if self
-                .entry(InterfaceSymbolId::new(0), ImplementationPayloadKind::NativeUnit, unit.digest().bytes())
+                .entry(
+                    InterfaceSymbolId::new(0),
+                    ImplementationPayloadKind::NativeUnit,
+                    unit.digest().bytes(),
+                )
                 .is_none()
             {
                 return Err(PackageNativeArtifactError::MissingUnit(unit.digest()));
@@ -104,7 +108,11 @@ impl PackageImplementationArtifact {
         let mut seen = BTreeSet::new();
         let mut producer = None;
 
-        for kind in [None, Some(NativeUnitKind::Object), Some(NativeUnitKind::Bitcode)] {
+        for kind in [
+            None,
+            Some(NativeUnitKind::Object),
+            Some(NativeUnitKind::Bitcode),
+        ] {
             if let Some(index) = self.native_index(kind)? {
                 if let Some(expected) = producer
                     && index.producer() != expected
@@ -117,7 +125,11 @@ impl PackageImplementationArtifact {
             }
         }
 
-        for entry in self.directory.iter().filter(|entry| entry.kind == Some(ImplementationPayloadKind::NativeUnit)) {
+        for entry in self
+            .directory
+            .iter()
+            .filter(|entry| entry.kind == Some(ImplementationPayloadKind::NativeUnit))
+        {
             if producer.is_none() {
                 return Err(PackageNativeArtifactError::MissingIndex);
             }
@@ -180,9 +192,9 @@ impl PackageImplementationArtifact {
 
 fn symbol_in_unit(unit: &NativeUnit, symbol: &str) -> bool {
     match unit.summary() {
-        NativeUnitSummary::Exact { definitions, .. } => {
-            definitions.iter().any(|definition| definition.symbol().identity().name() == Some(symbol))
-        }
+        NativeUnitSummary::Exact { definitions, .. } => definitions
+            .iter()
+            .any(|definition| definition.symbol().identity().name() == Some(symbol)),
         NativeUnitSummary::Opaque { .. } => unit.kind() == NativeUnitKind::OpaqueArchive,
         NativeUnitSummary::LazyArchive { provided, .. } => {
             provided.iter().any(|identity| identity.name() == Some(symbol))

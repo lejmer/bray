@@ -172,7 +172,11 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
         Err(error) => panic!("semantic values must be available: {error:?}"),
     };
 
-    let instance = call.resolution().declaration_source().expect("generic selection retains its declaration instance");
+    let instance = call
+        .resolution()
+        .declaration_source()
+        .expect("generic selection retains its declaration instance");
+
     let substitution = values.generic_substitution_data(instance.substitution());
 
     let arguments = call
@@ -187,14 +191,30 @@ fn explicit_generic_calls_publish_specialized_types_and_selections() {
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(substitution.bindings().iter().map(|binding| binding.argument()).collect::<Vec<_>>(), arguments);
+    assert_eq!(
+        substitution
+            .bindings()
+            .iter()
+            .map(|binding| binding.argument())
+            .collect::<Vec<_>>(),
+        arguments
+    );
+
     assert_eq!(arguments[0], bray_symbols::GenericArgument::Type(result.ty()));
     assert_ne!(arguments[0], arguments[1]);
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let result = values.type_data(result.ty());
 
-    assert!(matches!(result, TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }));
+    assert!(matches!(
+        result,
+        TypeData::Named { definition: NamedTypeSymbolId::Struct(_), .. }
+    ));
 }
 
 #[test]
@@ -276,7 +296,11 @@ fn tuple_projections_preserve_receiver_capability_for_method_calls() {
     );
 
     assert!(
-        selections.value().entries().iter().any(|entry| { matches!(entry.selection(), SemanticSelection::Call(_)) })
+        selections
+            .value()
+            .entries()
+            .iter()
+            .any(|entry| { matches!(entry.selection(), SemanticSelection::Call(_)) })
     );
 }
 

@@ -128,8 +128,9 @@ fn export_executable_template_family(
 
     let selected_target = compilation.selected_target().target();
 
-    let codegen_target =
-        selected_target.codegen_target().map_err(|cause| super::super::fact_query_export_error(cause.into()))?;
+    let codegen_target = selected_target
+        .codegen_target()
+        .map_err(|cause| super::super::fact_query_export_error(cause.into()))?;
 
     let mut templates = Vec::with_capacity(family.len());
     let mut family_requirements = Vec::new();
@@ -142,8 +143,10 @@ fn export_executable_template_family(
             .source_namespace();
 
     for key in family {
-        let identity =
-            identities.get(&key).copied().ok_or_else(|| invalid_executable_template("missing_family_identity"))?;
+        let identity = identities
+            .get(&key)
+            .copied()
+            .ok_or_else(|| invalid_executable_template("missing_family_identity"))?;
 
         let platform_service = if identity == bray_ir::MirExecutableTemplateId::ROOT {
             graph

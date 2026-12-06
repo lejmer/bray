@@ -82,8 +82,11 @@ impl TerminalTestProgress {
         let heading = terminal_heading(&progress, messages.heading(plan.invocations().len()));
         let operation_width = operation_width(messages);
 
-        let identities =
-            plan.invocations().iter().map(|invocation| invocation.identity().to_string()).collect::<Vec<_>>();
+        let identities = plan
+            .invocations()
+            .iter()
+            .map(|invocation| invocation.identity().to_string())
+            .collect::<Vec<_>>();
 
         let subject_width = max_column_width(identities.iter().map(String::as_str));
 
@@ -101,7 +104,10 @@ impl TerminalTestProgress {
                     String::new(),
                 ));
 
-                bar.set_prefix(padded(messages.activity_operation(TestReportActivity::Waiting), operation_width));
+                bar.set_prefix(padded(
+                    messages.activity_operation(TestReportActivity::Waiting),
+                    operation_width,
+                ));
 
                 bar.set_message(padded(&identity, subject_width));
 
@@ -138,8 +144,10 @@ impl TerminalTestProgress {
             String::new(),
         ));
 
-        test.bar
-            .set_prefix(padded(self.messages.activity_operation(TestReportActivity::Running), self.operation_width));
+        test.bar.set_prefix(padded(
+            self.messages.activity_operation(TestReportActivity::Running),
+            self.operation_width,
+        ));
 
         test.bar.enable_steady_tick(Duration::from_millis(80));
     }
@@ -164,9 +172,11 @@ impl TerminalTestProgress {
 
         test.bar.set_position(1);
 
-        test.bar.set_style(line_style(self.messages, TestReportLineKind::Result, state, String::new()));
+        test.bar
+            .set_style(line_style(self.messages, TestReportLineKind::Result, state, String::new()));
 
-        test.bar.set_prefix(padded(self.messages.result_operation(outcome), self.operation_width));
+        test.bar
+            .set_prefix(padded(self.messages.result_operation(outcome), self.operation_width));
 
         test.bar.finish();
         test.finished = true;
@@ -181,7 +191,9 @@ impl TerminalTestProgress {
         let state = summary_state(status);
         let counts = report.counts();
 
-        let detail = self.messages.summary_counts(counts.passed(), counts.failed(), report.selection().filtered_out());
+        let detail = self
+            .messages
+            .summary_counts(counts.passed(), counts.failed(), report.selection().filtered_out());
 
         let details = render_details(report, show_output);
 

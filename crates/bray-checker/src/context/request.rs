@@ -81,7 +81,9 @@ impl<'source> CheckerSource<'source> {
 
     /// Returns the source text covered by the anchor.
     pub fn text(self) -> &'source str {
-        self.snapshot.text_slice(self.range).expect("checker source ranges are validated at construction")
+        self.snapshot
+            .text_slice(self.range)
+            .expect("checker source ranges are validated at construction")
     }
 
     /// Returns the diagnostic snippet of the source text covered by the anchor.
@@ -162,7 +164,10 @@ pub trait CheckerRequestContext: Sync {
         bray_diagnostics::DiagnosticResult<std::sync::Arc<[bray_symbols::CallableContractClause]>>,
         Self::UpstreamError,
     > {
-        Ok(bray_diagnostics::DiagnosticResult::new(std::sync::Arc::new([]), bray_diagnostics::DiagnosticBag::new()))
+        Ok(bray_diagnostics::DiagnosticResult::new(
+            std::sync::Arc::new([]),
+            bray_diagnostics::DiagnosticBag::new(),
+        ))
     }
 
     /// Classifies the witness and address support in checked completion guarantees.
@@ -547,7 +552,10 @@ mod tests {
 
         let source = CheckerSource::new(&snapshot, TextRange::new(TextSize::new(4), TextSize::new(9)));
 
-        assert_eq!(source.text_for_range(TextRange::new(TextSize::new(5), TextSize::new(8))), Some("éb"));
+        assert_eq!(
+            source.text_for_range(TextRange::new(TextSize::new(5), TextSize::new(8))),
+            Some("éb")
+        );
 
         assert_eq!(source.text_for_range(TextRange::new(TextSize::new(3), TextSize::new(5))), None);
 

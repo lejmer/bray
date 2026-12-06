@@ -15,7 +15,9 @@ impl Lowerer<'_> {
         let source = self.source(origin);
         let result_type = self.expression_type(expression);
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let result = self.builder.push_block_parameter(join, source, result_type)?;
 

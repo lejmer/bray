@@ -17,8 +17,13 @@ pub enum ProtectedFrameAbiOperation {
 
 impl ProtectedFrameAbiOperation {
     /// Every protected-frame operation in deterministic ABI order.
-    pub const ALL: [Self; 5] =
-        [Self::Resume, Self::TaskBroadcast, Self::LifecycleResolution, Self::CompletionMove, Self::Destruction];
+    pub const ALL: [Self; 5] = [
+        Self::Resume,
+        Self::TaskBroadcast,
+        Self::LifecycleResolution,
+        Self::CompletionMove,
+        Self::Destruction,
+    ];
 
     /// Returns the stable machine key for this operation.
     pub const fn as_str(self) -> &'static str {
@@ -87,13 +92,21 @@ impl ProtectedFrameAbiVersions {
     pub fn merge(self, other: Self) -> Result<Self, ProtectedFrameAbiOperation> {
         Ok(Self::new(
             merge_version(self.resume, other.resume, ProtectedFrameAbiOperation::Resume)?,
-            merge_version(self.task_broadcast, other.task_broadcast, ProtectedFrameAbiOperation::TaskBroadcast)?,
+            merge_version(
+                self.task_broadcast,
+                other.task_broadcast,
+                ProtectedFrameAbiOperation::TaskBroadcast,
+            )?,
             merge_version(
                 self.lifecycle_resolution,
                 other.lifecycle_resolution,
                 ProtectedFrameAbiOperation::LifecycleResolution,
             )?,
-            merge_version(self.completion_move, other.completion_move, ProtectedFrameAbiOperation::CompletionMove)?,
+            merge_version(
+                self.completion_move,
+                other.completion_move,
+                ProtectedFrameAbiOperation::CompletionMove,
+            )?,
             merge_version(self.destruction, other.destruction, ProtectedFrameAbiOperation::Destruction)?,
         ))
     }

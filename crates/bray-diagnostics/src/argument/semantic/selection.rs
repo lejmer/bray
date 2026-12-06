@@ -8,12 +8,18 @@ impl DiagnosticArg {
 
     /// Creates an exact applicable selection-candidate set argument.
     pub fn selection_candidates(candidates: crate::DiagnosticSelectionCandidates) -> Self {
-        Self::new(DiagnosticArgName::SelectionCandidates, DiagnosticArgValue::SelectionCandidates(candidates))
+        Self::new(
+            DiagnosticArgName::SelectionCandidates,
+            DiagnosticArgValue::SelectionCandidates(candidates),
+        )
     }
 
     /// Creates an exact rejected selection-candidate set argument.
     pub fn selection_rejections(rejections: crate::DiagnosticSelectionRejections) -> Self {
-        Self::new(DiagnosticArgName::SelectionRejections, DiagnosticArgValue::SelectionRejections(rejections))
+        Self::new(
+            DiagnosticArgName::SelectionRejections,
+            DiagnosticArgValue::SelectionRejections(rejections),
+        )
     }
 }
 

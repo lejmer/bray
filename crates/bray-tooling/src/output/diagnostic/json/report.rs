@@ -45,7 +45,10 @@ pub(crate) fn diagnostic_jsons(diagnostics: &DiagnosticBag, sources: Option<&Sou
 }
 
 fn diagnostic_jsons_from_map(diagnostics: &DiagnosticBag, source_map: &DiagnosticSourceMap<'_>) -> Vec<DiagnosticJson> {
-    diagnostics.iter().map(|diagnostic| DiagnosticJson::from_diagnostic(diagnostic, source_map)).collect()
+    diagnostics
+        .iter()
+        .map(|diagnostic| DiagnosticJson::from_diagnostic(diagnostic, source_map))
+        .collect()
 }
 
 #[derive(Serialize)]
@@ -75,13 +78,19 @@ impl DiagnosticJson {
             code: diagnostic.kind().code().raw(),
             kind: diagnostic.kind().as_str(),
             severity: diagnostic.severity().as_str(),
-            primary_span: diagnostic.primary_span().map(|span| SourceSpanJson::from_span(span, source_map)),
+            primary_span: diagnostic
+                .primary_span()
+                .map(|span| SourceSpanJson::from_span(span, source_map)),
             labels: diagnostic
                 .labels()
                 .iter()
                 .map(|label| DiagnosticLabelJson::from_label(label, source_map))
                 .collect(),
-            notes: diagnostic.notes().iter().map(|note| DiagnosticNoteJson::from_note(note, source_map)).collect(),
+            notes: diagnostic
+                .notes()
+                .iter()
+                .map(|note| DiagnosticNoteJson::from_note(note, source_map))
+                .collect(),
             related_locations: diagnostic
                 .related_locations()
                 .iter()
@@ -92,7 +101,11 @@ impl DiagnosticJson {
                 .iter()
                 .map(|suggestion| DiagnosticSuggestionJson::from_suggestion(suggestion, source_map))
                 .collect(),
-            args: diagnostic.args().iter().map(|arg| DiagnosticArgJson::from_arg(arg, source_map)).collect(),
+            args: diagnostic
+                .args()
+                .iter()
+                .map(|arg| DiagnosticArgJson::from_arg(arg, source_map))
+                .collect(),
         }
     }
 
@@ -129,7 +142,11 @@ impl DiagnosticRelatedLocationJson {
         Self {
             kind: location.kind().as_str(),
             span: SourceSpanJson::from_span(location.span(), source_map),
-            args: location.args().iter().map(|arg| DiagnosticArgJson::from_arg(arg, source_map)).collect(),
+            args: location
+                .args()
+                .iter()
+                .map(|arg| DiagnosticArgJson::from_arg(arg, source_map))
+                .collect(),
         }
     }
 }
@@ -152,7 +169,11 @@ impl DiagnosticSuggestionJson {
                 .iter()
                 .map(|edit| DiagnosticSourceEditJson::from_edit(edit, source_map))
                 .collect(),
-            args: suggestion.args().iter().map(|arg| DiagnosticArgJson::from_arg(arg, source_map)).collect(),
+            args: suggestion
+                .args()
+                .iter()
+                .map(|arg| DiagnosticArgJson::from_arg(arg, source_map))
+                .collect(),
         }
     }
 }
@@ -186,7 +207,11 @@ impl DiagnosticLabelJson {
             kind: label.kind().as_str(),
             style: label.style().as_str(),
             span: SourceSpanJson::from_span(label.span(), source_map),
-            args: label.args().iter().map(|arg| DiagnosticArgJson::from_arg(arg, source_map)).collect(),
+            args: label
+                .args()
+                .iter()
+                .map(|arg| DiagnosticArgJson::from_arg(arg, source_map))
+                .collect(),
         }
     }
 }
@@ -201,7 +226,11 @@ impl DiagnosticNoteJson {
     fn from_note(note: &DiagnosticNote, source_map: &DiagnosticSourceMap<'_>) -> Self {
         Self {
             kind: note.kind().as_str(),
-            args: note.args().iter().map(|arg| DiagnosticArgJson::from_arg(arg, source_map)).collect(),
+            args: note
+                .args()
+                .iter()
+                .map(|arg| DiagnosticArgJson::from_arg(arg, source_map))
+                .collect(),
         }
     }
 }

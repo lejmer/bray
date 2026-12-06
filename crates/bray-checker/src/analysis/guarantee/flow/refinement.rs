@@ -21,7 +21,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let ty = self.storage.access(access).expect("checked pattern retains its subject").reached_type();
+            let ty = self
+                .storage
+                .access(access)
+                .expect("checked pattern retains its subject")
+                .reached_type();
 
             let Some((operator, expected)) =
                 crate::execution_guarantees::pattern_value(self.request.semantic_values(), ty, predicate)
@@ -90,10 +94,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> Option<(ExecutionCondition, bool)> {
         match edge.refinement()? {
             AnalysisRefinement::InvocationPresence(invocation, present) => {
-                let access =
-                    self.storage.invocation_result(invocation).expect("protocol presence has its actual result");
+                let access = self
+                    .storage
+                    .invocation_result(invocation)
+                    .expect("protocol presence has its actual result");
 
-                let ty = self.storage.access(access).expect("protocol result retains its type").reached_type();
+                let ty = self
+                    .storage
+                    .access(access)
+                    .expect("protocol result retains its type")
+                    .reached_type();
 
                 let (_, absent) = crate::execution_guarantees::pattern_value(
                     self.request.semantic_values(),
@@ -112,7 +122,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 ))
             }
             AnalysisRefinement::InvocationBoolean(invocation, value) => Some((
-                self.invocation_value(state, invocation).project(bray_bound_tree::StorageProjection::NullableValue),
+                self.invocation_value(state, invocation)
+                    .project(bray_bound_tree::StorageProjection::NullableValue),
                 value,
             )),
             AnalysisRefinement::InvocationVariant(invocation, variant) => {
@@ -219,8 +230,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         match selection.boundary().expect("ordinary propagation retains its result boundary") {
             SelectedPropagationBoundary::Callable => self.publish_return(state, value),
             SelectedPropagationBoundary::YieldRegion(_) => {
-                let target =
-                    self.yield_targets.get(&expression).expect("propagation retains its selected yield target");
+                let target = self
+                    .yield_targets
+                    .get(&expression)
+                    .expect("propagation retains its selected yield target");
 
                 self.produce_region_result(state, *target, value);
             }

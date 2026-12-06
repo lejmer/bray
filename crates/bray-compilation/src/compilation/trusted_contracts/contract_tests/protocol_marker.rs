@@ -72,9 +72,10 @@ fn complete_protocol_owners_survive_unrelated_calls_until_their_storage_is_expos
 
 #[test]
 fn shared_protocol_markers_survive_native_exposure_and_loop_merges() {
-    for (parameter, subject, binding) in
-        [("pos owner: &Owner", "owner", ""), ("pos original: Owner", "original", "let owner = &original;")]
-    {
+    for (parameter, subject, binding) in [
+        ("pos owner: &Owner", "owner", ""),
+        ("pos original: Owner", "original", "let owner = &original;"),
+    ] {
         for (use_owner, valid) in [
             ("observe(&owner.acquisition);", true),
             ("let fabricated: Marker = {}; observe(&fabricated);", false),
@@ -175,8 +176,10 @@ fn mutable_protocol_markers_survive_only_marker_free_writes() {
             ""
         };
 
-        for publication in ["", "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner));"]
-        {
+        for publication in [
+            "",
+            "_ = trusted core.target.expose_address<Owner>(core.memory.address_of<Owner>(&owner));",
+        ] {
             let capabilities = match (raw, publication.is_empty()) {
                 (true, false) => "uses(intrinsic, raw_memory, unchecked_init)",
                 (true, true) => "uses(raw_memory, unchecked_init)",
@@ -288,9 +291,11 @@ fn guarded_owner_authority_uses_entry_values_after_mutation_and_opaque_calls() {
 
 #[test]
 fn shared_marker_borrows_preserve_the_original_owner_without_mutable_authority() {
-    for (parameter, argument, valid) in
-        [("&Owner", "&owner", true), ("&mut Owner", "&mut owner", true), ("&Marker", "&owner.marker", true)]
-    {
+    for (parameter, argument, valid) in [
+        ("&Owner", "&owner", true),
+        ("&mut Owner", "&mut owner", true),
+        ("&Marker", "&owner.marker", true),
+    ] {
         let source = format!(
             r#"
             trusted module app;

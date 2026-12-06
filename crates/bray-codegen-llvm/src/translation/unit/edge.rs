@@ -151,7 +151,10 @@ fn empty_cleanup_destination<'unit>(
     let mut edge = cleanup.edge();
 
     // MIR cleanup has exactly two phases. Neither may perform work beyond forwarding the outcome.
-    for phase in [bray_ir::MirCleanupPhase::TaskCancellation, bray_ir::MirCleanupPhase::LifecycleResolution] {
+    for phase in [
+        bray_ir::MirCleanupPhase::TaskCancellation,
+        bray_ir::MirCleanupPhase::LifecycleResolution,
+    ] {
         let block = unit.block(edge.target())?;
 
         if !block.operations().is_empty() {
@@ -206,8 +209,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn take_control_source(&mut self) -> Result<(BasicBlock<'context>, Vec<MirPlace>), CodegenFailure> {
-        let source =
-            self.builder.get_insert_block().expect("checked MIR translation requires an established mapping or value");
+        let source = self
+            .builder
+            .get_insert_block()
+            .expect("checked MIR translation requires an established mapping or value");
 
         Ok((source, std::mem::take(&mut self.moved_reports)))
     }
@@ -281,7 +286,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(route);
         }
 
-        let report = self.forwarded_reports.destination(edge.target()).unwrap_or(edge.report()).clone();
+        let report = self
+            .forwarded_reports
+            .destination(edge.target())
+            .unwrap_or(edge.report())
+            .clone();
 
         self.take_call_report(context, &report)?;
 
@@ -316,7 +325,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     /// Publishes an owned report slot by copying it into the empty incoming outcome.
     pub(super) fn publish_normal_report_slot(&mut self, place: &MirPlace) -> Result<(), CodegenFailure> {
-        let destination = self.panic_report_context.expect("slot publication requires the incoming outcome");
+        let destination = self
+            .panic_report_context
+            .expect("slot publication requires the incoming outcome");
 
         let layout = self
             .type_mapping(place.ty())
@@ -595,8 +606,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn add_edge_arguments(&mut self, edge: &MirEdge) -> Result<(), CodegenFailure> {
-        let target =
-            self.unit.block(edge.target()).expect("checked MIR translation requires an established mapping or value");
+        let target = self
+            .unit
+            .block(edge.target())
+            .expect("checked MIR translation requires an established mapping or value");
 
         if target.parameters().len() != edge.arguments().len() {
             panic!("checked MIR translation violated an established compiler contract");
@@ -631,14 +644,20 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     stored.push((destination, value, ty));
                 }
             } else {
-                let phi = self.phis.get(parameter).copied().expect("register block parameter has its LLVM phi");
+                let phi = self
+                    .phis
+                    .get(parameter)
+                    .copied()
+                    .expect("register block parameter has its LLVM phi");
 
                 incoming.push((phi, value));
             }
         }
 
-        let destinations =
-            stored.iter().map(|(destination, _, _)| *destination).collect::<std::collections::HashSet<_>>();
+        let destinations = stored
+            .iter()
+            .map(|(destination, _, _)| *destination)
+            .collect::<std::collections::HashSet<_>>();
 
         // Snapshot every input that another parameter assignment could overwrite.
         // These private edge scratches are never published as value carriers, so
@@ -653,8 +672,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.store_value(destination, value, ty)?;
         }
 
-        let source =
-            self.builder.get_insert_block().expect("checked MIR translation requires an established mapping or value");
+        let source = self
+            .builder
+            .get_insert_block()
+            .expect("checked MIR translation requires an established mapping or value");
 
         for (phi, value) in incoming {
             phi.add_incoming(&[(&value, source)]);
@@ -685,7 +706,10 @@ mod tests {
 
         assert_eq!(reachable_blocks(&unit, |_| true, [unit.entry()]), [entry, completed].into());
 
-        assert_eq!(reachable_blocks(&unit, |_| false, [unit.entry()]), [entry, completed, panicked, cancelled].into());
+        assert_eq!(
+            reachable_blocks(&unit, |_| false, [unit.entry()]),
+            [entry, completed, panicked, cancelled].into()
+        );
     }
 
     #[test]
@@ -709,7 +733,10 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert_eq!(reachable_blocks(&unit, |_| true, [unit.entry()]), [entry, completed, panicked].into());
+        assert_eq!(
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
+            [entry, completed, panicked].into()
+        );
     }
 
     #[test]
@@ -733,7 +760,10 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert_eq!(reachable_blocks(&unit, |_| true, [unit.entry()]), [entry, completed, panicked, cancelled].into());
+        assert_eq!(
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
+            [entry, completed, panicked, cancelled].into()
+        );
     }
 
     #[test]
@@ -750,7 +780,10 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert_eq!(reachable_blocks(&unit, |_| true, [unit.entry()]), [entry, completed, panicked].into());
+        assert_eq!(
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
+            [entry, completed, panicked].into()
+        );
     }
 
     #[test]
@@ -759,7 +792,11 @@ mod tests {
 
         let projected = MirPlace::new(
             report.storage(),
-            [MirProjection::new(MirProjectionKind::Index(MirOperand::Move(report.clone())), report.ty(), report.ty())],
+            [MirProjection::new(
+                MirProjectionKind::Index(MirOperand::Move(report.clone())),
+                report.ty(),
+                report.ty(),
+            )],
             report.ty(),
         );
 
@@ -802,7 +839,10 @@ mod tests {
 
         let unit = builder.finish(entry);
 
-        assert_eq!(reachable_blocks(&unit, |_| true, [unit.entry()]), [entry, completed, cancelled].into());
+        assert_eq!(
+            reachable_blocks(&unit, |_| true, [unit.entry()]),
+            [entry, completed, cancelled].into()
+        );
     }
 
     fn propagation_builder(

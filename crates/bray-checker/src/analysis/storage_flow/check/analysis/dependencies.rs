@@ -94,11 +94,16 @@ pub(super) fn reached_dependency_is_satisfied(
     ) && let Some(path) = target.inline_state_path()
     {
         let moved = state.initialization.moves(None).any(|(moved, _)| {
-            !moved.access_id(storage).is_some_and(|source| access_is_borrow_value(values, storage, source))
+            !moved
+                .access_id(storage)
+                .is_some_and(|source| access_is_borrow_value(values, storage, source))
                 && storage.path_relationship(&path, moved) != StorageRelationship::Disjoint
         });
 
-        (state.initialization.is_live(path.root), state.initialization.is_initialized(path.root) && !moved)
+        (
+            state.initialization.is_live(path.root),
+            state.initialization.is_initialized(path.root) && !moved,
+        )
     } else {
         physical
     };
@@ -148,9 +153,9 @@ pub(super) fn dependency_subject_is_satisfied(
     match kind {
         BoundDependencyRequirementKind::StorageAlive => match subject {
             BoundDependencySubject::Storage(identity) => state.initialization.is_live(identity),
-            BoundDependencySubject::StorageAccess(access) => {
-                storage.root_identity(access).is_some_and(|identity| state.initialization.is_live(identity))
-            }
+            BoundDependencySubject::StorageAccess(access) => storage
+                .root_identity(access)
+                .is_some_and(|identity| state.initialization.is_live(identity)),
             BoundDependencySubject::BorrowCapability(capability) => {
                 state.definitely_active_borrows.contains(&capability)
             }
@@ -169,7 +174,9 @@ pub(super) fn dependency_subject_is_satisfied(
             };
 
             state.definitely_active_borrows.contains(&capability)
-                && storage.borrow_capability(capability).is_some_and(|capability| capability.kind() == expected)
+                && storage
+                    .borrow_capability(capability)
+                    .is_some_and(|capability| capability.kind() == expected)
         }
         BoundDependencyRequirementKind::ExclusiveMutationAuthority => {
             dependency_subject_has_exclusive_access(values, storage, state, subject, None)
@@ -199,7 +206,9 @@ fn dependency_subject_is_initialized(
             }
 
             for (moved, _) in state.initialization.moves(None) {
-                if !moved.access_id(storage).is_some_and(|source| access_is_borrow_value(values, storage, source))
+                if !moved
+                    .access_id(storage)
+                    .is_some_and(|source| access_is_borrow_value(values, storage, source))
                     && storage.relationship_to_path(access, moved) != StorageRelationship::Disjoint
                 {
                     return false;
@@ -252,19 +261,25 @@ fn dependency_subject_has_exclusive_access(
 
     if !authorizing_borrows.iter().all(|&borrow| {
         state.definitely_active_borrows.contains(&borrow)
-            && storage.borrow_capability(borrow).is_some_and(|loan| loan.kind() == BorrowKind::Mutable)
+            && storage
+                .borrow_capability(borrow)
+                .is_some_and(|loan| loan.kind() == BorrowKind::Mutable)
     }) {
         return false;
     }
 
     let loan_address = match (reached, subject) {
-        (None, BoundDependencySubject::BorrowCapability(loan)) => {
-            state.memory.borrow_address(loan).filter(|address| !address.is_unknown() && !address.is_displaced())
-        }
+        (None, BoundDependencySubject::BorrowCapability(loan)) => state
+            .memory
+            .borrow_address(loan)
+            .filter(|address| !address.is_unknown() && !address.is_displaced()),
         _ => None,
     };
 
-    let targets = reached.into_iter().chain(loan_address.into_iter().flat_map(|address| &address.targets));
+    let targets = reached
+        .into_iter()
+        .chain(loan_address.into_iter().flat_map(|address| &address.targets));
+
     let located = reached.is_some() || loan_address.is_some_and(bray_bound_tree::StorageAddressValue::has_values);
 
     (reached.is_some()
@@ -383,8 +398,10 @@ mod tests {
         let origin = BoundNodeOrigin::source(source);
         let mut tree = BoundTreeBuilder::new(unit);
 
-        let expression =
-            push_expression(&mut tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
+        let expression = push_expression(
+            &mut tree,
+            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+        );
 
         let mut builder = StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
@@ -399,7 +416,9 @@ mod tests {
         let access = builder
             .push_access(StorageAccess::new(
                 StorageAccessRoot::Storage(identity),
-                [bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(0))],
+                [bray_bound_tree::StorageProjection::TupleElement(
+                    bray_symbols::SymbolOrdinal::new(0),
+                )],
                 borrow_type,
                 source,
                 false,

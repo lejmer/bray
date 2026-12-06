@@ -40,7 +40,10 @@ impl Lowerer<'_> {
         };
 
         let Some(receiver) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = receiver.expression());
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = receiver.expression()
+            );
         };
 
         let current =
@@ -92,9 +95,15 @@ mod tests {
 
     #[test]
     fn sequence_hooks_map_to_sequence_operations() {
-        assert_eq!(sequence_operation_kind(ImplementationHook::SequenceLength), Some(SequenceOperationKind::Length));
+        assert_eq!(
+            sequence_operation_kind(ImplementationHook::SequenceLength),
+            Some(SequenceOperationKind::Length)
+        );
 
-        assert_eq!(sequence_operation_kind(ImplementationHook::SequenceIsEmpty), Some(SequenceOperationKind::IsEmpty));
+        assert_eq!(
+            sequence_operation_kind(ImplementationHook::SequenceIsEmpty),
+            Some(SequenceOperationKind::IsEmpty)
+        );
 
         assert_eq!(sequence_operation_kind(ImplementationHook::AddressOf), None);
     }

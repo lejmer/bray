@@ -68,8 +68,9 @@ pub(super) fn rust_reuse_role(input: &RetainedInput) -> Option<CompilationReuseR
 pub(super) fn cpp_reuse_role(input: &RetainedInput) -> Option<CompilationReuseRole> {
     let name = retained_artifact_name(input);
 
-    let packaged =
-        ["libc++", "libstdc++", "libcpmt", "libcmt", "msvcprt"].iter().any(|identity| name.contains(identity));
+    let packaged = ["libc++", "libstdc++", "libcpmt", "libcmt", "msvcprt"]
+        .iter()
+        .any(|identity| name.contains(identity));
 
     Some(if packaged {
         CompilationReuseRole::PackagedLibrary
@@ -79,5 +80,10 @@ pub(super) fn cpp_reuse_role(input: &RetainedInput) -> Option<CompilationReuseRo
 }
 
 fn retained_artifact_name(input: &RetainedInput) -> String {
-    input.artifact.rsplit(['/', '\\']).next().unwrap_or(&input.artifact).to_ascii_lowercase()
+    input
+        .artifact
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(&input.artifact)
+        .to_ascii_lowercase()
 }

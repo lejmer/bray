@@ -129,8 +129,10 @@ where
         return CheckerOutcome::Cancelled;
     };
 
-    let (liveness, edge_lifetime_ends, future_accesses, edge_future_accesses) =
-        complete!(diagnostics, analyze_storage_liveness_with_graph(request, &effects, storage, graph, &reachability,));
+    let (liveness, edge_lifetime_ends, future_accesses, edge_future_accesses) = complete!(
+        diagnostics,
+        analyze_storage_liveness_with_graph(request, &effects, storage, graph, &reachability,)
+    );
 
     let execution = crate::analysis::guarantee::prepare_execution_flow(
         prepared,
@@ -191,7 +193,9 @@ where
         .filter(|point| !matches!(point.kind(), bray_bound_tree::AsyncSuspensionKind::Await { .. }))
         .flat_map(|point| point.deferred_calls());
 
-    let behavior = behavior.clone().with_deferred_calls(flow.deferred_calls().chain(implicit_calls).cloned());
+    let behavior = behavior
+        .clone()
+        .with_deferred_calls(flow.deferred_calls().chain(implicit_calls).cloned());
 
     let semantics = match CheckedBodySemantics::try_new(
         liveness,

@@ -100,7 +100,9 @@ impl<'bytes> RecordTable<'bytes> {
 
         let value = value?;
 
-        reader.finish().map_err(wire_error(validation, InterfaceValidationField::RecordPayload))?;
+        reader
+            .finish()
+            .map_err(wire_error(validation, InterfaceValidationField::RecordPayload))?;
 
         Ok(value)
     }
@@ -139,15 +141,17 @@ fn validate_table_frame(
     for index in 0..count {
         let record_context = InterfaceValidationContext::Record { section, index: index as u64 };
 
-        let raw_offset =
-            reader.read_u32().map_err(wire_error(record_context, InterfaceValidationField::RecordOffset))?;
+        let raw_offset = reader
+            .read_u32()
+            .map_err(wire_error(record_context, InterfaceValidationField::RecordOffset))?;
 
         let offset = usize::try_from(raw_offset).map_err(|_| {
             numeric_overflow(record_context, InterfaceValidationField::RecordOffset, u64::from(raw_offset))
         })?;
 
-        let raw_length =
-            reader.read_u32().map_err(wire_error(record_context, InterfaceValidationField::RecordLength))?;
+        let raw_length = reader
+            .read_u32()
+            .map_err(wire_error(record_context, InterfaceValidationField::RecordLength))?;
 
         let length = usize::try_from(raw_length).map_err(|_| {
             numeric_overflow(record_context, InterfaceValidationField::RecordLength, u64::from(raw_length))
@@ -172,9 +176,10 @@ fn validate_table_frame(
         expected_offset = end;
     }
 
-    reader
-        .read_bytes(expected_offset)
-        .map_err(wire_error(InterfaceValidationContext::Section(section), InterfaceValidationField::RecordPayload))?;
+    reader.read_bytes(expected_offset).map_err(wire_error(
+        InterfaceValidationContext::Section(section),
+        InterfaceValidationField::RecordPayload,
+    ))?;
 
     Ok(RecordTableFrame { payload_length: expected_offset })
 }
@@ -243,8 +248,9 @@ pub(super) fn encode_record_table<T>(
         encoder.write_u32(offset);
         encoder.write_u32(length);
 
-        offset =
-            offset.checked_add(length).unwrap_or_else(|| unreachable!("validated semantic tables fit the wire format"));
+        offset = offset
+            .checked_add(length)
+            .unwrap_or_else(|| unreachable!("validated semantic tables fit the wire format"));
     }
 
     for record in records {

@@ -285,7 +285,10 @@ mod tests {
         let profiles = NativeTarget::ALL.map(NativeTarget::profile);
 
         assert_eq!(
-            profiles.iter().map(|profile| profile.identity().as_str()).collect::<BTreeSet<_>>(),
+            profiles
+                .iter()
+                .map(|profile| profile.identity().as_str())
+                .collect::<BTreeSet<_>>(),
             BTreeSet::from([
                 "aarch64-apple-darwin",
                 "aarch64-pc-windows-msvc",
@@ -390,7 +393,10 @@ mod tests {
                 TargetScalarKind::I64
             };
 
-            assert_eq!(profile.properties().c_abi().mapping(TargetCScalarKind::Long), Some(expected_long));
+            assert_eq!(
+                profile.properties().c_abi().mapping(TargetCScalarKind::Long),
+                Some(expected_long)
+            );
         }
     }
 
@@ -405,7 +411,10 @@ mod tests {
             let altered = crate::TargetProfile::try_new(
                 profile.identity().clone(),
                 profile.machine().clone(),
-                profile.properties().clone().with_operations(crate::TargetOperationSupport::new(false, false, false)),
+                profile
+                    .properties()
+                    .clone()
+                    .with_operations(crate::TargetOperationSupport::new(false, false, false)),
             )
             .expect("a native identity can carry a different operation contract");
 

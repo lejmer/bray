@@ -71,7 +71,10 @@ impl AbnormalCleanupMachine {
     fn end_targets(&self) -> [Option<MirBlockId>; 2] {
         [
             self.routes.iter().any(|route| route.panicking).then_some(self.panic_dispatcher),
-            self.routes.iter().any(|route| !route.panicking).then_some(self.cancellation_end),
+            self.routes
+                .iter()
+                .any(|route| !route.panicking)
+                .then_some(self.cancellation_end),
         ]
     }
 }
@@ -141,9 +144,13 @@ impl Lowerer<'_> {
     ) -> Result<MirCleanupEdge, LoweringError> {
         let plans = self.cleanup_plans(0, exit);
 
-        let entry = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let entry = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
-        let outcome = self.create_cleanup_outcome(entry, source)?.with_retention(Some(Arc::new(retention)));
+        let outcome = self
+            .create_cleanup_outcome(entry, source)?
+            .with_retention(Some(Arc::new(retention)));
 
         let broadcast = self.seed_pending_failure(
             &outcome,
@@ -332,20 +339,27 @@ impl Lowerer<'_> {
             selector_type,
         )?;
 
-        let end = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let end = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let panic_dispatcher =
-            self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panic_dispatcher = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         outcome.end_shield(&mut self.builder, panic_dispatcher, source)?;
 
-        let cancellation_end =
-            self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let cancellation_end = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let cancellation_dispatcher =
-            self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let cancellation_dispatcher = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let completed = outcome.dispatch(
             &mut self.builder,
@@ -391,8 +405,10 @@ impl Lowerer<'_> {
         panicking: bool,
         destination: CleanupDestination,
     ) -> Result<MirOperand, LoweringError> {
-        if let Some(route) =
-            machine.routes.iter().find(|route| route.panicking == panicking && route.destination == destination)
+        if let Some(route) = machine
+            .routes
+            .iter()
+            .find(|route| route.panicking == panicking && route.destination == destination)
         {
             return Ok(MirOperand::Constant { value: route.value, ty: machine.selector.ty() });
         }
@@ -409,11 +425,15 @@ impl Lowerer<'_> {
             unreachable!("integer cleanup selector must be a constant operand")
         };
 
-        let target = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let target = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         self.set_destination(target, source, destination, Some(machine.outcome.report()))?;
 
-        machine.routes.push(AbnormalCleanupRoute { panicking, destination, value, target });
+        machine
+            .routes
+            .push(AbnormalCleanupRoute { panicking, destination, value, target });
 
         Ok(MirOperand::Constant { value, ty: machine.selector.ty() })
     }
@@ -483,7 +503,9 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let block = self.builder.push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
+        let block = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::CleanupBroadcast)?;
 
         self.set_terminator(
             block,
@@ -533,8 +555,9 @@ impl Lowerer<'_> {
             [None, None] => MirTerminatorKind::Unreachable,
             [Some(target), None] | [None, Some(target)] => MirTerminatorKind::Goto(MirEdge::new(target, [])),
             [Some(_), Some(_)] => {
-                let invalid =
-                    self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+                let invalid = self
+                    .builder
+                    .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
                 self.set_terminator(invalid, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
@@ -561,7 +584,8 @@ impl Lowerer<'_> {
             }
         };
 
-        self.set_terminator(machine.end, Self::retained_source(source), terminator).map_err(Into::into)
+        self.set_terminator(machine.end, Self::retained_source(source), terminator)
+            .map_err(Into::into)
     }
 
     fn set_abnormal_cleanup_dispatcher<'route>(
@@ -579,7 +603,9 @@ impl Lowerer<'_> {
                 .map_err(Into::into);
         }
 
-        let invalid = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let invalid = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         self.set_terminator(invalid, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
 
@@ -622,9 +648,13 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let temporaries = self.input_cleanup(input_exit);
 
-        let coverage = ordinary.as_ref().map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
+        let coverage = ordinary
+            .as_ref()
+            .map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
 
-        let lifecycle = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let broadcast = self.push_cleanup_operations(
             broadcast,
@@ -665,9 +695,13 @@ impl Lowerer<'_> {
         outcome: CleanupOutcome,
         destination: CleanupDestination,
     ) -> Result<(), LoweringError> {
-        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
-        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let cancelled = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let completed = outcome.dispatch(&mut self.builder, lifecycle, source, panicked, cancelled, &mut None)?;
 

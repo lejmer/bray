@@ -158,8 +158,11 @@ impl<C: crate::CheckerRequestContext + ?Sized> super::super::flow::ExecutionFlow
             .flat_map(|carrier| {
                 let condition = entry.formal_condition(self.request.semantic_values(), carrier.guarantee());
 
-                let subject =
-                    carrier.path().iter().copied().fold(ExecutionCondition::result(), ExecutionCondition::project);
+                let subject = carrier
+                    .path()
+                    .iter()
+                    .copied()
+                    .fold(ExecutionCondition::result(), ExecutionCondition::project);
 
                 condition
                     .conjuncts()
@@ -419,7 +422,10 @@ fn checked_declared_carriers<C: crate::CheckerRequestContext + ?Sized>(
         // Combining unrelated owners here would let either one outlive the other.
         if domain.proofs.proof(&evidence, &state.assumptions).proves(&guarantee) {
             let independent = witness.dependencies.is_empty()
-                && domain.proofs.proof(&independent_evidence, &state.assumptions).proves(&guarantee);
+                && domain
+                    .proofs
+                    .proof(&independent_evidence, &state.assumptions)
+                    .proves(&guarantee);
 
             let support = if independent {
                 Some(DependencyWitnessSupport::new([], []))
@@ -655,8 +661,10 @@ impl ExecutionState {
                     if !Arc::ptr_eq(entry, &refined_entry) {
                         let frame = Arc::make_mut(&mut updated);
 
-                        let candidate =
-                            frame.producers.get_mut(source).expect("proof refinement retains the selected producer");
+                        let candidate = frame
+                            .producers
+                            .get_mut(source)
+                            .expect("proof refinement retains the selected producer");
 
                         candidate.entry = refined_entry;
                     }

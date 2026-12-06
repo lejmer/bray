@@ -436,7 +436,10 @@ pub(super) fn compilation_request(
         options.compilation_options(),
     )?;
 
-    if options.expected_source_digest().is_some_and(|expected| request.source_input_digest() != expected) {
+    if options
+        .expected_source_digest()
+        .is_some_and(|expected| request.source_input_digest() != expected)
+    {
         return Err(bray_tooling::reusable_build_identity_mismatch_diagnostics(
             configuration.product(),
             bray_emitter::ProductBuildIdentityPart::Inputs,
@@ -447,7 +450,10 @@ pub(super) fn compilation_request(
         request = request.with_standard_library_source_authority();
     }
 
-    let dependencies = configuration.dependencies().iter().map(crate::command::DriverDependencyInterface::input);
+    let dependencies = configuration
+        .dependencies()
+        .iter()
+        .map(crate::command::DriverDependencyInterface::input);
 
     request = request.with_dependency_interfaces(dependencies);
     request = request.with_platform_services(configuration.platform_services().iter().cloned());
@@ -455,7 +461,9 @@ pub(super) fn compilation_request(
 
     if let Some(profile) = options.profile() {
         // The request retains immutable package-product identity beyond driver configuration.
-        request = request.with_profile(profile).with_profile_product(configuration.product().clone());
+        request = request
+            .with_profile(profile)
+            .with_profile_product(configuration.product().clone());
     }
 
     if let Some(root) = options.standard_library_root() {
@@ -519,7 +527,9 @@ fn publish_package_interface(
 
     publish_artifact(
         &implementation_destination,
-        &implementation.shared_bytes().map_err(|error| DiagnosticBag::single(error.into_diagnostic(diagnostic_id)))?,
+        &implementation
+            .shared_bytes()
+            .map_err(|error| DiagnosticBag::single(error.into_diagnostic(diagnostic_id)))?,
         diagnostic_id,
     )
     .map_err(|diagnostic| DiagnosticBag::single(*diagnostic))
@@ -589,7 +599,10 @@ mod tests {
         let request = bray_tooling::encode_compiler_request(&arguments);
 
         let result = run_request(
-            [OsString::from("brayc"), OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT)],
+            [
+                OsString::from("brayc"),
+                OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT),
+            ],
             request.as_slice(),
         );
 
@@ -649,8 +662,13 @@ mod tests {
         let mut stdout = Vec::new();
         let mut stderr = Vec::new();
 
-        let result =
-            run_request([OsString::from("brayc"), OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT)], &b"["[..]);
+        let result = run_request(
+            [
+                OsString::from("brayc"),
+                OsString::from(bray_tooling::COMPILER_REQUEST_ARGUMENT),
+            ],
+            &b"["[..],
+        );
 
         let result = write_run_result(&result, &mut stdout, &mut stderr);
 
@@ -685,18 +703,24 @@ mod tests {
         .expect_err("failed interface publication must retain diagnostics");
 
         assert!(
-            diagnostics.iter().flat_map(|diagnostic| diagnostic.args()).any(|argument| matches!(
-                argument.value(),
-                bray_diagnostics::DiagnosticArgValue::EmissionFailure(
-                    bray_diagnostics::DiagnosticEmissionFailure::PackageInterface(
-                        bray_diagnostics::DiagnosticPackageInterfaceFailure::Unavailable
+            diagnostics
+                .iter()
+                .flat_map(|diagnostic| diagnostic.args())
+                .any(|argument| matches!(
+                    argument.value(),
+                    bray_diagnostics::DiagnosticArgValue::EmissionFailure(
+                        bray_diagnostics::DiagnosticEmissionFailure::PackageInterface(
+                            bray_diagnostics::DiagnosticPackageInterfaceFailure::Unavailable
+                        )
                     )
-                )
-            )),
+                )),
             "{diagnostics:?}"
         );
 
-        assert_eq!(std::fs::read(destination.path()).expect("fixture contents must be readable"), b"unchanged");
+        assert_eq!(
+            std::fs::read(destination.path()).expect("fixture contents must be readable"),
+            b"unchanged"
+        );
     }
 
     #[test]
@@ -725,8 +749,11 @@ mod tests {
     fn profiling_is_absent_unless_explicitly_requested() {
         let file = TemporaryFile::write("main.bray", b"module app;\n");
 
-        let result =
-            run_result([OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()]);
+        let result = run_result([
+            OsString::from("brayc"),
+            OsString::from("check"),
+            file.path().as_os_str().to_os_string(),
+        ]);
 
         assert!(result.profile().is_none());
     }
@@ -861,7 +888,9 @@ mod tests {
             .unwrap_or_else(|| panic!("diagnostic arguments must be an array"))
             .iter()
             .map(|argument| {
-                argument["name"].as_str().unwrap_or_else(|| panic!("diagnostic argument name must be text"))
+                argument["name"]
+                    .as_str()
+                    .unwrap_or_else(|| panic!("diagnostic argument name must be text"))
             })
             .collect::<Vec<_>>();
 
@@ -875,8 +904,11 @@ mod tests {
     fn run_result_carries_check_diagnostics() {
         let file = TemporaryFile::write("bad.bray", &[0xff]);
 
-        let result =
-            run_result([OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()]);
+        let result = run_result([
+            OsString::from("brayc"),
+            OsString::from("check"),
+            file.path().as_os_str().to_os_string(),
+        ]);
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
@@ -900,7 +932,10 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
         assert_eq!(result.output_format(), OutputFormat::Json);
 
-        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::RequestInvalidWorkerBudget).count(), 1);
+        assert_eq!(
+            result.diagnostics().by_kind(DiagnosticKind::RequestInvalidWorkerBudget).count(),
+            1
+        );
     }
 
     #[test]
@@ -909,7 +944,10 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::RequestMissingSourceInput).count(), 1);
+        assert_eq!(
+            result.diagnostics().by_kind(DiagnosticKind::RequestMissingSourceInput).count(),
+            1
+        );
     }
 
     #[test]
@@ -917,8 +955,11 @@ mod tests {
         let directory = bray_testing::temporary_directory();
         let missing_path = directory.path().join("missing.bray");
 
-        let result =
-            run_result([OsString::from("brayc"), OsString::from("check"), missing_path.as_os_str().to_os_string()]);
+        let result = run_result([
+            OsString::from("brayc"),
+            OsString::from("check"),
+            missing_path.as_os_str().to_os_string(),
+        ]);
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
@@ -931,8 +972,11 @@ mod tests {
     fn check_runs_parser_and_carries_lexical_diagnostics() {
         let file = TemporaryFile::write("bad.bray", b"$");
 
-        let result =
-            run_result([OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()]);
+        let result = run_result([
+            OsString::from("brayc"),
+            OsString::from("check"),
+            file.path().as_os_str().to_os_string(),
+        ]);
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
@@ -983,7 +1027,11 @@ mod tests {
         let mut stderr = Vec::new();
 
         let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("check"), OsString::from("--help")],
+            [
+                OsString::from("brayc"),
+                OsString::from("check"),
+                OsString::from("--help"),
+            ],
             &mut stdout,
             &mut stderr,
         );
@@ -1058,7 +1106,11 @@ mod tests {
         let mut stderr = Vec::new();
 
         let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()],
+            [
+                OsString::from("brayc"),
+                OsString::from("check"),
+                file.path().as_os_str().to_os_string(),
+            ],
             &mut stdout,
             &mut stderr,
         );
@@ -1085,7 +1137,11 @@ mod tests {
         let mut stderr = Vec::new();
 
         let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()],
+            [
+                OsString::from("brayc"),
+                OsString::from("check"),
+                file.path().as_os_str().to_os_string(),
+            ],
             &mut stdout,
             &mut stderr,
         );
@@ -1110,7 +1166,11 @@ mod tests {
         let mut stderr = Vec::new();
 
         let exit_code = run_with_writers(
-            [OsString::from("brayc"), OsString::from("check"), file.path().as_os_str().to_os_string()],
+            [
+                OsString::from("brayc"),
+                OsString::from("check"),
+                file.path().as_os_str().to_os_string(),
+            ],
             &mut stdout,
             &mut stderr,
         );
@@ -1614,12 +1674,21 @@ mod tests {
 
     #[test]
     fn bound_inspection_is_deterministic_across_worker_budgets() {
-        let source = concat!("module app;\n", "\n", "func main(value: i32) -> i32\n", "{\n", "    value;\n", "}\n",);
+        let source = concat!(
+            "module app;\n",
+            "\n",
+            "func main(value: i32) -> i32\n",
+            "{\n",
+            "    value;\n",
+            "}\n",
+        );
 
         let file = TemporaryFile::write("bound.bray", source.as_bytes());
 
-        let offset =
-            source.find("value;").unwrap_or_else(|| panic!("test source must contain selected expression")).to_string();
+        let offset = source
+            .find("value;")
+            .unwrap_or_else(|| panic!("test source must contain selected expression"))
+            .to_string();
 
         let inspect = |cpu_count: &str| {
             run_result([

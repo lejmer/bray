@@ -55,7 +55,9 @@ impl Lowerer<'_> {
 
             let source = self.expression_source(id);
 
-            let next = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let next = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
             let (left_matched, left_unmatched) = if binary.operator() == BoundOperator::LogicalAnd {
                 (next, unmatched)
@@ -149,7 +151,10 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = subject.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *subject_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *subject_id
+            );
         };
 
         self.lower_pattern_branch(*pattern, value, current, matched, unmatched)?;
@@ -183,9 +188,13 @@ impl Lowerer<'_> {
 
         self.active_scopes.push((*scope).into());
 
-        let matched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let matched = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let unmatched = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let unmatched = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         if !self.lower_pattern_condition(id, expression, current, matched, unmatched)? {
             self.finish_unreachable_blocks(&[matched, unmatched], &source)?;
@@ -219,7 +228,11 @@ impl Lowerer<'_> {
 
         self.active_scopes.pop();
 
-        Ok(LoweredExpression::continuing(continuation, Some(MirOperand::Value(completed_result)), source))
+        Ok(LoweredExpression::continuing(
+            continuation,
+            Some(MirOperand::Value(completed_result)),
+            source,
+        ))
     }
 
     pub(super) fn known_condition(&self, expression: BoundExpressionId, operand: &MirOperand) -> Option<bool> {

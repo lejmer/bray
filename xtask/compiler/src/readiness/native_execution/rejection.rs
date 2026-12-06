@@ -77,7 +77,10 @@ fn expect_rejection(
         command.arg("--standard-library-root").arg(standard_library);
     }
 
-    let output = command.arg(&fixture).output().map_err(|error| format!("could not check {description}: {error}"))?;
+    let output = command
+        .arg(&fixture)
+        .output()
+        .map_err(|error| format!("could not check {description}: {error}"))?;
 
     if output.status.success() {
         return Err(format!("{description} unexpectedly passed checking"));

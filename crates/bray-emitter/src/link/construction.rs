@@ -205,8 +205,10 @@ impl<'plan> LinkPlanConstructor<'plan> {
     }
 
     fn push_staged_inputs(&mut self) -> Result<(), LinkPlanConstructionError> {
-        for planned in
-            self.emission.staged_artifacts().filter(|artifact| artifact.role() == crate::ArtifactRole::LinkInput)
+        for planned in self
+            .emission
+            .staged_artifacts()
+            .filter(|artifact| artifact.role() == crate::ArtifactRole::LinkInput)
         {
             let Some(path) = self.staged_artifacts.remove(planned.id()) else {
                 // Construction errors retain the Arc-backed artifact identity.
@@ -277,7 +279,14 @@ impl<'plan> LinkPlanConstructor<'plan> {
         }
 
         // The link plan owns input specifications independently of the product-input borrow.
-        for input in self.inputs.native_inputs.iter().filter(|input| include(input)).cloned().collect::<Vec<_>>() {
+        for input in self
+            .inputs
+            .native_inputs
+            .iter()
+            .filter(|input| include(input))
+            .cloned()
+            .collect::<Vec<_>>()
+        {
             self.push_input(input)?;
         }
 
@@ -323,10 +332,12 @@ impl<'plan> LinkPlanConstructor<'plan> {
                 StagingDestination::try_new(StagingDestinationId::new(destination_ordinal), path, path_key)
                     .map_err(LinkPlanConstructionError::InvalidOutputStaging)?;
 
-            self.builder.push_output(PlannedLinkedArtifact::new(kind, planned.requirement().linked(), destination));
+            self.builder
+                .push_output(PlannedLinkedArtifact::new(kind, planned.requirement().linked(), destination));
 
-            destination_ordinal =
-                destination_ordinal.checked_add(1).ok_or(LinkPlanConstructionError::OutputOrdinalOverflow)?;
+            destination_ordinal = destination_ordinal
+                .checked_add(1)
+                .ok_or(LinkPlanConstructionError::OutputOrdinalOverflow)?;
         }
 
         Ok(())
@@ -373,7 +384,10 @@ impl<'plan> LinkPlanConstructor<'plan> {
     fn next_input_id(&mut self) -> Result<LinkInputId, LinkPlanConstructionError> {
         let id = LinkInputId::new(self.next_input);
 
-        self.next_input = self.next_input.checked_add(1).ok_or(LinkPlanConstructionError::InputOrdinalOverflow)?;
+        self.next_input = self
+            .next_input
+            .checked_add(1)
+            .ok_or(LinkPlanConstructionError::InputOrdinalOverflow)?;
 
         Ok(id)
     }
@@ -389,8 +403,13 @@ fn link_policy(
         policy.debug()
     };
 
-    LinkPolicy::new(policy.dead_strip(), policy.section_garbage_collection(), debug, policy.subsystem())
-        .with_optimization(policy.optimization())
+    LinkPolicy::new(
+        policy.dead_strip(),
+        policy.section_garbage_collection(),
+        debug,
+        policy.subsystem(),
+    )
+    .with_optimization(policy.optimization())
 }
 
 fn startup_mode(product: LinkedProductKind, inputs: &ProductLinkInputs) -> LinkStartupMode {
@@ -541,7 +560,11 @@ mod tests {
                 LinkInputProvenance::TargetProfile,
             )])
             .with_native_inputs([
-                file_input(LinkInputKind::Archive, "dependencies/support.a", LinkInputProvenance::HostConfiguration),
+                file_input(
+                    LinkInputKind::Archive,
+                    "dependencies/support.a",
+                    LinkInputProvenance::HostConfiguration,
+                ),
                 native_library("pthread"),
             ])
             .with_additional_native_inputs([
@@ -601,10 +624,17 @@ mod tests {
 
         assert_eq!(
             link_plan.outputs().iter().map(|output| output.kind()).collect::<Vec<_>>(),
-            [LinkedArtifactKind::SharedLibrary, LinkedArtifactKind::PlatformCompanion,]
+            [
+                LinkedArtifactKind::SharedLibrary,
+                LinkedArtifactKind::PlatformCompanion,
+            ]
         );
 
-        assert!(plan.artifacts().iter().any(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface));
+        assert!(
+            plan.artifacts()
+                .iter()
+                .any(|artifact| artifact.id().kind() == ArtifactKind::PackageInterface)
+        );
 
         assert!(link_plan.inputs().iter().all(|input| {
             !matches!(
@@ -623,7 +653,10 @@ mod tests {
             None,
             target_identity(),
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
-            [RequestedArtifact::new(ArtifactKind::StaticLibrary, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::StaticLibrary,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .expect("static library request must validate");
@@ -659,8 +692,10 @@ mod tests {
     fn async_executable_plans_preserve_runtime_and_entry_contracts() {
         let (plan, runtime) = async_executable_plan();
 
-        let host =
-            plan.request().executable_host().unwrap_or_else(|| panic!("async executable must have a host contract"));
+        let host = plan
+            .request()
+            .executable_host()
+            .unwrap_or_else(|| panic!("async executable must have a host contract"));
 
         let inputs = product_link_inputs()
             .with_runtime(runtime.clone())
@@ -720,7 +755,10 @@ mod tests {
 
         assert!(runtime_input < standard_library);
 
-        assert!(matches!(link_plan.inputs()[5].provenance(), LinkInputProvenance::PlatformProvider(_)));
+        assert!(matches!(
+            link_plan.inputs()[5].provenance(),
+            LinkInputProvenance::PlatformProvider(_)
+        ));
 
         let runtime_inputs = link_plan
             .inputs()
@@ -736,7 +774,10 @@ mod tests {
         assert_eq!(archive_unit.kind(), LinkInputKind::Archive);
 
         for input in [role_unit, archive_unit] {
-            assert_eq!(input.provenance(), &LinkInputProvenance::Runtime(runtime.contract().artifact().clone()));
+            assert_eq!(
+                input.provenance(),
+                &LinkInputProvenance::Runtime(runtime.contract().artifact().clone())
+            );
         }
 
         assert_eq!(host.abi_version(), runtime.contract().abi_version());
@@ -745,7 +786,10 @@ mod tests {
 
         assert_eq!(
             host.runtime_capabilities(),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane,]
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ]
         );
 
         for role in [
@@ -787,7 +831,9 @@ mod tests {
                 &product_link_inputs(),
                 &linker_for(LinkStartupMode::PlatformCompilerDriver),
             ),
-            Err(LinkPlanConstructionError::MissingOutputStaging(missing_output.artifact().clone()))
+            Err(LinkPlanConstructionError::MissingOutputStaging(
+                missing_output.artifact().clone()
+            ))
         );
 
         let interface = plan
@@ -908,7 +954,10 @@ mod tests {
             Some(host),
             target_identity(),
             RequestedArtifactDestination::FilesystemDirectory("out".into()),
-            [RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::Executable,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -1022,7 +1071,10 @@ mod tests {
     }
 
     fn runtime_artifact(host: &bray_runtime_interface::ExecutableHostContract) -> (RuntimeArtifact, tempfile::TempDir) {
-        let contract = host.runtime().cloned().unwrap_or_else(|| panic!("async test host must select a runtime"));
+        let contract = host
+            .runtime()
+            .cloned()
+            .unwrap_or_else(|| panic!("async test host must select a runtime"));
 
         let directory = bray_testing::temporary_directory();
 
@@ -1053,7 +1105,10 @@ mod tests {
             RuntimeArtifactId::try_new("runtime.test")
                 .unwrap_or_else(|| panic!("test component identity must be valid")),
             RuntimeArtifactPurpose::TestRunner,
-            contract.role_bindings().iter().map(bray_runtime_interface::RuntimeRoleBinding::role),
+            contract
+                .role_bindings()
+                .iter()
+                .map(bray_runtime_interface::RuntimeRoleBinding::role),
             contract.capabilities().iter().copied(),
         )
         .unwrap_or_else(|error| panic!("test runtime component must be valid: {error:?}"));

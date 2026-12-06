@@ -104,7 +104,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .get_insert_block()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let done = self.types.context().append_basic_block(performance_loop.function, "performance.iteration.done");
+        let done = self
+            .types
+            .context()
+            .append_basic_block(performance_loop.function, "performance.iteration.done");
 
         llvm(self.builder.build_conditional_branch(more, performance_loop.header, done))?;
 
@@ -129,7 +132,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let function = self.module.get_function(symbol).unwrap_or_else(|| {
-            self.module.add_function(symbol, self.types.context().void_type().fn_type(&[], false), None)
+            self.module
+                .add_function(symbol, self.types.context().void_type().fn_type(&[], false), None)
         });
 
         llvm(self.builder.build_call(function, &[], name))?;
@@ -179,9 +183,13 @@ mod tests {
         retain_performance_value(&context, &builder, status)
             .unwrap_or_else(|error| panic!("performance barrier must generate: {error:?}"));
 
-        builder.build_return(None).unwrap_or_else(|error| panic!("barrier fixture return must generate: {error}"));
+        builder
+            .build_return(None)
+            .unwrap_or_else(|error| panic!("barrier fixture return must generate: {error}"));
 
-        module.verify().unwrap_or_else(|error| panic!("performance barrier module must verify: {error}"));
+        module
+            .verify()
+            .unwrap_or_else(|error| panic!("performance barrier module must verify: {error}"));
 
         let ir = module.print_to_string().to_string();
 

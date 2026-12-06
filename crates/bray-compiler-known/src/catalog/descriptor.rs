@@ -389,13 +389,19 @@ mod tests {
 
     #[test]
     fn descriptors_retain_typed_identity_owner_surface_and_metadata() {
-        let descriptor =
-            declaration_descriptor(0, "RawPointerRead", CompilerKnownDeclarationOwner::Declaration(declaration_id(1)));
+        let descriptor = declaration_descriptor(
+            0,
+            "RawPointerRead",
+            CompilerKnownDeclarationOwner::Declaration(declaration_id(1)),
+        );
 
         assert_eq!(descriptor.id().raw(), 0);
         assert_eq!(descriptor.key().as_str(), "RawPointerRead");
 
-        assert_eq!(descriptor.owner(), CompilerKnownDeclarationOwner::Declaration(declaration_id(1)));
+        assert_eq!(
+            descriptor.owner(),
+            CompilerKnownDeclarationOwner::Declaration(declaration_id(1))
+        );
 
         assert_eq!(descriptor.kind(), CatalogDeclarationKind::Function);
         assert_eq!(descriptor.surface().anchor().source().raw(), 0);

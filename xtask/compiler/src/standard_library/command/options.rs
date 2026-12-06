@@ -26,7 +26,10 @@ impl BuildOptions {
         let mut native = NativeBuildOptionsBuilder::default();
 
         while let Some(argument) = arguments.next() {
-            if native.parse_option(&argument, &mut arguments).map_err(BuildError::BuildOptions)? {
+            if native
+                .parse_option(&argument, &mut arguments)
+                .map_err(BuildError::BuildOptions)?
+            {
                 continue;
             }
 
@@ -128,7 +131,13 @@ mod tests {
     #[test]
     fn build_options_accept_explicit_source_and_output_roots() {
         let options = BuildOptions::parse(
-            ["--source".to_owned(), "source".to_owned(), "--output".to_owned(), "output".to_owned()].into_iter(),
+            [
+                "--source".to_owned(),
+                "source".to_owned(),
+                "--output".to_owned(),
+                "output".to_owned(),
+            ]
+            .into_iter(),
         )
         .unwrap_or_else(|error| panic!("build options must parse: {error}"));
 
@@ -140,8 +149,13 @@ mod tests {
     #[test]
     fn build_options_accept_one_exact_native_target() {
         let options = BuildOptions::parse(
-            ["--output".to_owned(), "output".to_owned(), "--target".to_owned(), "x86_64-pc-windows-msvc".to_owned()]
-                .into_iter(),
+            [
+                "--output".to_owned(),
+                "output".to_owned(),
+                "--target".to_owned(),
+                "x86_64-pc-windows-msvc".to_owned(),
+            ]
+            .into_iter(),
         )
         .unwrap_or_else(|error| panic!("build options must parse: {error}"));
 
@@ -174,7 +188,13 @@ mod tests {
     fn build_options_require_complete_compiler_profiling_options() {
         assert!(matches!(
             BuildOptions::parse(
-                ["--output".to_owned(), "output".to_owned(), "--profile".to_owned(), "summary".to_owned(),].into_iter()
+                [
+                    "--output".to_owned(),
+                    "output".to_owned(),
+                    "--profile".to_owned(),
+                    "summary".to_owned(),
+                ]
+                .into_iter()
             ),
             Err(BuildError::MissingRequiredOption {
                 option: "--profile-output",

@@ -178,9 +178,12 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
                     pending.extend(fields.iter().rev().map(|(_, value)| value));
                     pending.push(base);
                 }
-                Self::Deferred { alternatives, .. } => {
-                    pending.extend(alternatives.iter().rev().flat_map(|alternative| alternative.captures.iter().rev()))
-                }
+                Self::Deferred { alternatives, .. } => pending.extend(
+                    alternatives
+                        .iter()
+                        .rev()
+                        .flat_map(|alternative| alternative.captures.iter().rev()),
+                ),
                 Self::Input(_) | Self::Data(_) | Self::Static(_) | Self::Unknown => {}
             }
 
@@ -264,9 +267,10 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
                 unknown: *unknown,
             },
             Self::Unknown => Value::Unknown,
-            Self::Tagged(tag, value) => {
-                Value::Tagged(variant(tag)?, Arc::new(value.try_map(input, projection, static_root, callee, variant)?))
-            }
+            Self::Tagged(tag, value) => Value::Tagged(
+                variant(tag)?,
+                Arc::new(value.try_map(input, projection, static_root, callee, variant)?),
+            ),
             Self::Operation(operation, values) => Value::Operation(
                 match operation {
                     CapturedValueOperation::Select(field) => CapturedValueOperation::Select(projection(field)?),
@@ -296,7 +300,10 @@ impl<Input, Projection, Static, Callee, Variant> CapturedValueTemplate<Input, Pr
                 fields: fields
                     .iter()
                     .map(|(field, value)| {
-                        Ok((projection(field)?, value.try_map(input, projection, static_root, callee, variant)?))
+                        Ok((
+                            projection(field)?,
+                            value.try_map(input, projection, static_root, callee, variant)?,
+                        ))
                     })
                     .collect::<Result<_, E>>()?,
             },
@@ -448,7 +455,13 @@ impl CapturedFailureOutcome {
         let mut outcomes = std::collections::BTreeMap::new();
 
         for row in left.iter().chain(right) {
-            let key = (row.kind, row.guard, row.effects.clone(), row.cell_changes.clone(), row.report.clone());
+            let key = (
+                row.kind,
+                row.guard,
+                row.effects.clone(),
+                row.cell_changes.clone(),
+                row.report.clone(),
+            );
 
             outcomes
                 .entry(key)
@@ -834,7 +847,8 @@ impl<
             rows.iter()
                 .flat_map(|row| row.inactive_payloads.iter())
                 .filter(|payload| {
-                    rows.iter().all(|row| row.inactive_payloads.iter().any(|ancestor| contains(ancestor, payload)))
+                    rows.iter()
+                        .all(|row| row.inactive_payloads.iter().any(|ancestor| contains(ancestor, payload)))
                 })
                 .cloned(),
         )
@@ -850,7 +864,11 @@ impl<
 
         if let Some(second) = reports.next() {
             Some(bray_base::sorted_unique_shared_slice(
-                first.iter().chain(second.iter()).chain(reports.flat_map(|report| report.iter())).cloned(),
+                first
+                    .iter()
+                    .chain(second.iter())
+                    .chain(reports.flat_map(|report| report.iter()))
+                    .cloned(),
             ))
         } else {
             Some(Arc::clone(first))
@@ -863,7 +881,10 @@ impl<
         destination: &Subject,
         contains: impl Fn(&Subject, &Subject) -> bool,
     ) -> bool {
-        match self.report_payloads.binary_search_by(|payload| payload.destination.cmp(destination)) {
+        match self
+            .report_payloads
+            .binary_search_by(|payload| payload.destination.cmp(destination))
+        {
             Ok(index) => self.report_payloads[index].complete,
             Err(_) => self.inactive_payloads.iter().any(|payload| contains(payload, destination)),
         }
@@ -879,7 +900,10 @@ impl<
 
         for row in rows {
             for payload in &*row.report_payloads {
-                payloads.entry(&payload.destination).or_default().extend(payload.requirements.iter().cloned());
+                payloads
+                    .entry(&payload.destination)
+                    .or_default()
+                    .extend(payload.requirements.iter().cloned());
             }
         }
 
@@ -1040,7 +1064,9 @@ fn normalize_references<Subject: Ord, Projection: Ord>(
     }
 
     bray_base::sorted_unique_shared_slice(
-        strongest.into_iter().map(|(relation, provenance)| relation.with_provenance(provenance)),
+        strongest
+            .into_iter()
+            .map(|(relation, provenance)| relation.with_provenance(provenance)),
     )
 }
 
@@ -1139,13 +1165,18 @@ where
             let destination = value.destination();
 
             if rows.iter().all(|row| {
-                row.stored_values().binary_search_by(|incoming| incoming.destination().cmp(destination)).is_ok()
+                row.stored_values()
+                    .binary_search_by(|incoming| incoming.destination().cmp(destination))
+                    .is_ok()
                     || destination.dereferences() == 0
                         && row
                             .references()
                             .iter()
                             .any(|reference| reference.exit() == destination.subject() && reference.is_no_payload())
-                    || row.inactive_payloads().iter().any(|payload| contains(payload, destination.subject()))
+                    || row
+                        .inactive_payloads()
+                        .iter()
+                        .any(|payload| contains(payload, destination.subject()))
             }) {
                 value
             } else {
@@ -1247,22 +1278,38 @@ mod tests {
 
         let active = Row::new(None, []).with_storage([origin.clone()], [dependencies.clone()]);
 
-        let inactive = Row::new(None, [])
-            .with_storage([DependencyBorrowRelation::new_no_payload(2, DependencyReferenceKind::Address)], []);
+        let inactive = Row::new(None, []).with_storage(
+            [DependencyBorrowRelation::new_no_payload(
+                2,
+                DependencyReferenceKind::Address,
+            )],
+            [],
+        );
 
         let contains = |parent: &u8, child: &u8| parent == child || *parent == 3 && *child == 2;
 
         for inactive in [inactive, Row::new(None, []).with_inactive_payloads([3])] {
             let feasible = [active.clone(), inactive];
 
-            assert_eq!(Row::reference_origins(&feasible, contains).as_ref(), std::slice::from_ref(&origin));
-            assert_eq!(Row::stored_dependencies(&feasible, contains).as_ref(), std::slice::from_ref(&dependencies));
+            assert_eq!(
+                Row::reference_origins(&feasible, contains).as_ref(),
+                std::slice::from_ref(&origin)
+            );
+
+            assert_eq!(
+                Row::stored_dependencies(&feasible, contains).as_ref(),
+                std::slice::from_ref(&dependencies)
+            );
         }
 
         let feasible = [active, Row::new(None, [])];
 
         assert!(Row::reference_origins(&feasible, PartialEq::eq).is_empty());
-        assert_eq!(Row::stored_dependencies(&feasible, PartialEq::eq).as_ref(), [dependencies.incomplete()]);
+
+        assert_eq!(
+            Row::stored_dependencies(&feasible, PartialEq::eq).as_ref(),
+            [dependencies.incomplete()]
+        );
     }
 
     #[test]
@@ -1274,7 +1321,11 @@ mod tests {
         let one_exit = Row::new(None, []).with_storage([bound.clone(), exact.clone()], []);
 
         assert_eq!(one_exit.references.as_ref(), std::slice::from_ref(&exact));
-        assert_eq!(Row::reference_origins([&one_exit], PartialEq::eq).as_ref(), std::slice::from_ref(&exact));
+
+        assert_eq!(
+            Row::reference_origins([&one_exit], PartialEq::eq).as_ref(),
+            std::slice::from_ref(&exact)
+        );
 
         let other_exit = Row::new(None, []).with_storage([bound.clone()], []);
 
@@ -1298,15 +1349,24 @@ mod tests {
         let dependency = DependencyStoredValue::new(destination, [input], true);
         let active = failure([origin.clone()], [dependency.clone()]);
 
-        assert_eq!(Failure::reference_origins([&active], PartialEq::eq).as_ref(), std::slice::from_ref(&origin),);
+        assert_eq!(
+            Failure::reference_origins([&active], PartialEq::eq).as_ref(),
+            std::slice::from_ref(&origin),
+        );
 
-        assert_eq!(Failure::stored_dependencies([&active], PartialEq::eq).as_ref(), std::slice::from_ref(&dependency),);
+        assert_eq!(
+            Failure::stored_dependencies([&active], PartialEq::eq).as_ref(),
+            std::slice::from_ref(&dependency),
+        );
 
         let rows = [active, failure([], [])];
 
         assert!(Failure::reference_origins(&rows, PartialEq::eq).is_empty());
 
-        assert_eq!(Failure::stored_dependencies(&rows, PartialEq::eq).as_ref(), &[dependency.incomplete()],);
+        assert_eq!(
+            Failure::stored_dependencies(&rows, PartialEq::eq).as_ref(),
+            &[dependency.incomplete()],
+        );
     }
 
     #[test]

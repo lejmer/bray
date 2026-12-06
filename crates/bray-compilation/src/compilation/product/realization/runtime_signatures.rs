@@ -77,7 +77,10 @@ impl Compilation {
         }
 
         if !matches!(reference, MirHelperReference::StaticFinalize(_)) {
-            for role in [RepresentationRole::ScalarU32, RepresentationRole::PanicReport] {
+            for role in [
+                RepresentationRole::ScalarU32,
+                RepresentationRole::PanicReport,
+            ] {
                 let target = self.codegen_representation_type(role)?;
 
                 let pointer = self

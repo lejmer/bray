@@ -32,7 +32,10 @@ fn ordinary_user_messages_do_not_expose_compiler_implementation_terms() {
 
     for literal in rust_string_literals(PROFILE_SOURCE.1) {
         if let Some(forbidden) = forbidden_profile_term(&literal) {
-            panic!("{} user message exposes internal term {forbidden:?}: {literal:?}", PROFILE_SOURCE.0);
+            panic!(
+                "{} user message exposes internal term {forbidden:?}: {literal:?}",
+                PROFILE_SOURCE.0
+            );
         }
     }
 }
@@ -48,8 +51,10 @@ fn english_source_inventory_covers_every_renderer_leaf() {
     actual.remove("guard.rs");
     actual.remove("tests.rs");
 
-    let mut declared =
-        argument::USER_FACING_SOURCES.iter().map(|(path, _)| (*path).to_owned()).collect::<BTreeSet<_>>();
+    let mut declared = argument::USER_FACING_SOURCES
+        .iter()
+        .map(|(path, _)| (*path).to_owned())
+        .collect::<BTreeSet<_>>();
 
     declared.extend(
         OTHER_USER_FACING_CATALOG_SOURCES

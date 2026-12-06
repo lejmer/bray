@@ -59,12 +59,16 @@ pub(super) fn export_callable_semantics(
         return Err(incomplete(symbol));
     }
 
-    let output = compilation.published_body_output(symbol).map_err(super::super::fact_query_export_error)?;
+    let output = compilation
+        .published_body_output(symbol)
+        .map_err(super::super::fact_query_export_error)?;
 
     let result_dependencies = match output.as_ref().and_then(|output| output.result_dependencies.as_ref()) {
         Some(dependencies) => Arc::clone(dependencies),
         None => binder
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallableResultDependenciesQuery>::new(
+                callable,
+            ))
             .map_err(super::super::binding_query_export_error)?,
     };
 
@@ -78,7 +82,10 @@ pub(super) fn export_callable_semantics(
         export.dependency_contract_id(*result_dependencies.value())?,
     ));
 
-    let completed_contract = output.as_ref().and_then(|output| output.callable_contract.as_ref()).map(Arc::clone);
+    let completed_contract = output
+        .as_ref()
+        .and_then(|output| output.callable_contract.as_ref())
+        .map(Arc::clone);
 
     let contracts = match completed_contract.or(compilation
         .published_callable_contract(callable, &compilation.state.cancellation)
@@ -110,7 +117,10 @@ pub(super) fn export_callable_semantics(
 
     // Only the callable's own body evaluates the guards of its `when` groups.
     for expression in template.expressions() {
-        if matches!(expression.kind(), DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard) {
+        if matches!(
+            expression.kind(),
+            DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard
+        ) {
             continue;
         }
 
@@ -128,8 +138,9 @@ pub(super) fn export_callable_semantics(
 
         let predicate = predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
 
-        let source =
-            compilation.bound_source(expression.unit_syntax()).map_err(super::super::fact_query_export_error)?;
+        let source = compilation
+            .bound_source(expression.unit_syntax())
+            .map_err(super::super::fact_query_export_error)?;
 
         // The unit key must own its Arc-backed symbol identity beyond this graph borrow.
         let owner = graph.symbol_key(symbol).cloned().ok_or_else(|| incomplete(symbol))?;
@@ -181,7 +192,9 @@ pub(super) fn export_generic_semantics(
         .map(|parameter| export.symbol_reference(parameter.into_any()))
         .collect::<Result<Vec<_>, _>>()?;
 
-    semantics.generic_declarations.push(InterfaceGenericDeclaration::new(export.symbol_reference(symbol)?, parameters));
+    semantics
+        .generic_declarations
+        .push(InterfaceGenericDeclaration::new(export.symbol_reference(symbol)?, parameters));
 
     let checked = binder
         .resolve_symbol_query(SymbolQueryRequest::<GenericConstraintsQuery>::new(owner))
@@ -191,7 +204,9 @@ pub(super) fn export_generic_semantics(
         return Err(incomplete(symbol));
     }
 
-    semantics.constraints.extend(export.generic_constraints(symbol, checked.value())?);
+    semantics
+        .constraints
+        .extend(export.generic_constraints(symbol, checked.value())?);
 
     for constraint in checked.value().constraints() {
         let CheckedConstraintKind::Predicate(predicate) = constraint.kind() else {
@@ -246,8 +261,9 @@ pub(super) fn export_default_semantics(
             ));
 
             if default.value().is_present() {
-                let checked =
-                    compilation.callable_parameter_default(parameter).map_err(super::super::fact_query_export_error)?;
+                let checked = compilation
+                    .callable_parameter_default(parameter)
+                    .map_err(super::super::fact_query_export_error)?;
 
                 if checked.diagnostics().has_errors() {
                     return Err(incomplete(symbol));
@@ -266,8 +282,9 @@ pub(super) fn export_default_semantics(
             };
 
             if field.default_presence() != RuntimeDefaultPresence::Absent {
-                let checked =
-                    compilation.struct_field_default(field.id()).map_err(super::super::fact_query_export_error)?;
+                let checked = compilation
+                    .struct_field_default(field.id())
+                    .map_err(super::super::fact_query_export_error)?;
 
                 if checked.diagnostics().has_errors() {
                     return Err(incomplete(symbol));
@@ -313,30 +330,38 @@ pub(super) fn export_type_semantics(
     export: &mut SemanticExporter<'_>,
     semantics: &mut ExportedDeclarations,
 ) -> Result<(), PackageInterfaceExportError> {
-    if let Some(template) = compilation.symbol_type_template(symbol).map_err(super::super::fact_query_export_error)? {
+    if let Some(template) = compilation
+        .symbol_type_template(symbol)
+        .map_err(super::super::fact_query_export_error)?
+    {
         if template.diagnostics().has_errors() {
             return Err(incomplete(symbol));
         }
 
         let ty = export.resolve_type_template(symbol, template.value())?;
 
-        semantics
-            .declared_types
-            .push(InterfaceDeclaredType::new(export.symbol_reference(symbol)?, export.type_id(ty)?));
+        semantics.declared_types.push(InterfaceDeclaredType::new(
+            export.symbol_reference(symbol)?,
+            export.type_id(ty)?,
+        ));
     }
 
     let Some(named_type) = NamedTypeSymbolId::try_from_any(symbol) else {
         return Ok(());
     };
 
-    let representation =
-        compilation.declared_type_representation(named_type).map_err(super::super::fact_query_export_error)?;
+    let representation = compilation
+        .declared_type_representation(named_type)
+        .map_err(super::super::fact_query_export_error)?;
 
     if representation.diagnostics().has_errors() || representation.value().is_recovered() {
         return Err(incomplete(symbol));
     }
 
-    let visible = representation.value().clone().with_visible_fields(|field| export.keys.contains_key(&field));
+    let visible = representation
+        .value()
+        .clone()
+        .with_visible_fields(|field| export.keys.contains_key(&field));
 
     semantics.type_representations.push(export.value(&visible)?);
 

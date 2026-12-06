@@ -24,8 +24,10 @@ pub(super) struct Shape {
 impl Shape {
     pub(super) fn merge_observations(&self, observations: &mut BTreeSet<(Vec<StorageProjection>, Observation)>) {
         observations.retain(|observation| {
-            !matches!(observation.1, Observation::Value | Observation::Identity | Observation::Marker(_))
-                || self.observations.contains(observation)
+            !matches!(
+                observation.1,
+                Observation::Value | Observation::Identity | Observation::Marker(_)
+            ) || self.observations.contains(observation)
         });
 
         observations.extend(
@@ -44,7 +46,10 @@ impl Shape {
 
     pub(super) fn carries_no_borrows(&self, values: &bray_symbols::SemanticValueStore) -> bool {
         self.complete_references
-            && !self.references.iter().any(|(_, ty)| matches!(values.type_data(*ty), TypeData::Borrow { .. }))
+            && !self
+                .references
+                .iter()
+                .any(|(_, ty)| matches!(values.type_data(*ty), TypeData::Borrow { .. }))
     }
 
     fn unknown(ty: TypeId) -> Self {
@@ -132,7 +137,12 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
                 .references
                 .iter()
                 .map(|(path, ty)| {
-                    (std::iter::once(StorageProjection::UninitPayload).chain(path.iter().copied()).collect(), *ty)
+                    (
+                        std::iter::once(StorageProjection::UninitPayload)
+                            .chain(path.iter().copied())
+                            .collect(),
+                        *ty,
+                    )
                 })
                 .collect();
 
@@ -140,7 +150,12 @@ fn known_shape<C: CheckerRequestContext + ?Sized>(
                 .whole_sources
                 .iter()
                 .map(|(path, ty)| {
-                    (std::iter::once(StorageProjection::UninitPayload).chain(path.iter().copied()).collect(), *ty)
+                    (
+                        std::iter::once(StorageProjection::UninitPayload)
+                            .chain(path.iter().copied())
+                            .collect(),
+                        *ty,
+                    )
                 })
                 .collect();
         }
@@ -346,7 +361,10 @@ fn value_paths<C: CheckerRequestContext + ?Sized>(
         result.push((Vec::new(), Observation::Marker(ty)));
     }
 
-    if matches!(data, TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) {
+    if matches!(
+        data,
+        TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
+    ) {
         result.push((Vec::new(), Observation::Discriminant));
     }
 
@@ -424,7 +442,14 @@ fn array_shape<C: CheckerRequestContext + ?Sized>(
     shape.whole_sources = element
         .whole_sources
         .iter()
-        .map(|(path, ty)| (std::iter::once(StorageProjection::AnyElement).chain(path.iter().copied()).collect(), *ty))
+        .map(|(path, ty)| {
+            (
+                std::iter::once(StorageProjection::AnyElement)
+                    .chain(path.iter().copied())
+                    .collect(),
+                *ty,
+            )
+        })
         .collect();
 
     // Element shape proves this without enumerating the array extent.
@@ -447,13 +472,20 @@ fn array_shape<C: CheckerRequestContext + ?Sized>(
 
             shape.observations.extend(element.observations.iter().map(|(path, kind)| {
                 (
-                    std::iter::once(StorageProjection::ElementFromStart(index)).chain(path.iter().copied()).collect(),
+                    std::iter::once(StorageProjection::ElementFromStart(index))
+                        .chain(path.iter().copied())
+                        .collect(),
                     *kind,
                 )
             }));
 
             shape.references.extend(element.references.iter().map(|(path, ty)| {
-                (std::iter::once(StorageProjection::ElementFromStart(index)).chain(path.iter().copied()).collect(), *ty)
+                (
+                    std::iter::once(StorageProjection::ElementFromStart(index))
+                        .chain(path.iter().copied())
+                        .collect(),
+                    *ty,
+                )
             }));
         }
     }

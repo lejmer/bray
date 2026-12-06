@@ -10,7 +10,9 @@ pub(crate) fn publish_string_global<'context>(
     name: &str,
     initializer: BasicValueEnum<'context>,
 ) -> GlobalValue<'context> {
-    let global = module.get_global(name).unwrap_or_else(|| module.add_global(initializer.get_type(), None, name));
+    let global = module
+        .get_global(name)
+        .unwrap_or_else(|| module.add_global(initializer.get_type(), None, name));
 
     global.set_constant(true);
     global.set_linkage(Linkage::LinkOnceODR);

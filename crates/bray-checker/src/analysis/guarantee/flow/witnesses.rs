@@ -34,15 +34,21 @@ pub(super) fn conditional_facts<'value>(
     let proposals = inputs.each_ref().map(joined_snapshot_proposals);
     let no_owners = BTreeMap::new();
 
-    let [left_proposals, right_proposals] =
-        proposals.each_ref().map(|values| ExecutionSubstitution::new(values, &no_owners));
+    let [left_proposals, right_proposals] = proposals
+        .each_ref()
+        .map(|values| ExecutionSubstitution::new(values, &no_owners));
 
     let [left_inputs, right_inputs] = inputs.each_ref().map(|inputs| SnapshotSubstitution::new(inputs));
 
     let (selected_guards, path_guards) = join_path_guards(left, right, selector);
 
     let ordinary_proofs = [left.0, right.0].map(|state| state.ordinary_proof());
-    let all_guards = guards.iter().map(|(_, guard)| guard).chain(&path_guards).collect::<BTreeSet<_>>();
+
+    let all_guards = guards
+        .iter()
+        .map(|(_, guard)| guard)
+        .chain(&path_guards)
+        .collect::<BTreeSet<_>>();
 
     let inactive = inactive_guards(
         all_guards
@@ -54,7 +60,14 @@ pub(super) fn conditional_facts<'value>(
         facts,
     );
 
-    conditional_aliases([left, right], [&left_inputs, &right_inputs], &all_guards, &inactive, &ordinary_proofs, facts);
+    conditional_aliases(
+        [left, right],
+        [&left_inputs, &right_inputs],
+        &all_guards,
+        &inactive,
+        &ordinary_proofs,
+        facts,
+    );
 
     if left.0.witnesses.is_empty() && right.0.witnesses.is_empty() {
         return Vec::new();
@@ -80,11 +93,13 @@ pub(super) fn conditional_facts<'value>(
             (state, inputs, evidence, owning, available)
         });
 
-        let proofs =
-            predecessors.each_ref().map(|(state, _, evidence, _, _)| state.proofs.proof(evidence, &state.assumptions));
+        let proofs = predecessors
+            .each_ref()
+            .map(|(state, _, evidence, _, _)| state.proofs.proof(evidence, &state.assumptions));
 
-        let owning_proofs =
-            predecessors.each_ref().map(|(state, _, _, evidence, _)| state.proofs.proof(evidence, &state.assumptions));
+        let owning_proofs = predecessors
+            .each_ref()
+            .map(|(state, _, _, evidence, _)| state.proofs.proof(evidence, &state.assumptions));
 
         let proved = |clause: &ExecutionCondition| {
             predecessors
@@ -134,8 +149,9 @@ pub(super) fn conditional_facts<'value>(
 
                 // A structured fork already chose its input snapshot. Its
                 // selector does not need to be recovered from changed storage.
-                let selected =
-                    selected_guards.as_ref().and_then(|selection| selection.iter().position(|chosen| chosen == guard));
+                let selected = selected_guards
+                    .as_ref()
+                    .and_then(|selection| selection.iter().position(|chosen| chosen == guard));
 
                 let clause = ExecutionCondition::operation(
                     BoundOperator::LogicalOr,
@@ -187,7 +203,10 @@ fn join_path_guards(
     let selected_guards = selector
         .and_then(|selector| super::merge::ExecutionJoin::Selection(selector).retained_selector())
         .map(|selector| {
-            [selector.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector.clone()])]
+            [
+                selector.clone(),
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector.clone()]),
+            ]
         });
 
     let path_guards = if let Some(guards) = &selected_guards {
@@ -200,7 +219,10 @@ fn join_path_guards(
             .flat_map(|(_, substitution)| {
                 let selector = substitution.value(selector);
 
-                [selector.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector])]
+                [
+                    selector.clone(),
+                    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![selector]),
+                ]
             })
             .collect::<BTreeSet<_>>()
     } else {
@@ -280,7 +302,10 @@ fn predecessor_evidence(
 
     // A stored loan may carry its own checked clause. Its descriptor's
     // ledger entry is independent of the referent's ownership.
-    let descriptor = source.is_reference().then(|| state.witnesses.get_key_value(source.owner_identity())).flatten();
+    let descriptor = source
+        .is_reference()
+        .then(|| state.witnesses.get_key_value(source.owner_identity()))
+        .flatten();
 
     for (_, witness) in descriptor.into_iter().chain(state.owned_witnesses([source])) {
         available &= witness.available;
@@ -372,7 +397,11 @@ fn inactive_guards<'guard>(
     for guard in guards {
         let negated = ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]);
 
-        if proofs.iter().zip(inputs).all(|(proof, inputs)| proof.decide(&inputs.apply(&negated)) == Some(true)) {
+        if proofs
+            .iter()
+            .zip(inputs)
+            .all(|(proof, inputs)| proof.decide(&inputs.apply(&negated)) == Some(true))
+        {
             // Both actual predecessors establish the ordinary fact, independently of any owner.
             // Keeping it once avoids manufacturing every vacuously guarded carrier promise.
             inactive.insert(guard.clone());
@@ -396,7 +425,10 @@ fn conditional_aliases(
     let mut aliases = BTreeSet::new();
 
     let proved = |condition: &ExecutionCondition| {
-        proofs.iter().zip(inputs).all(|(proof, inputs)| proof.decide(&inputs.apply(condition)) == Some(true))
+        proofs
+            .iter()
+            .zip(inputs)
+            .all(|(proof, inputs)| proof.decide(&inputs.apply(condition)) == Some(true))
     };
 
     for value in stable.into_iter().take(ExecutionCondition::WORK_LIMIT) {
@@ -513,7 +545,10 @@ mod tests {
                 &[super::JoinedWitness {
                     owner: owner.clone(),
                     available,
-                    clauses: vec![(claim.clone(), first.clone(), true), (first.clone(), last.clone(), true)],
+                    clauses: vec![
+                        (claim.clone(), first.clone(), true),
+                        (first.clone(), last.clone(), true),
+                    ],
                 }],
             );
 
@@ -528,7 +563,12 @@ mod tests {
                 );
 
                 assert_eq!(witness.dependencies, BTreeSet::from([dependency.clone()]));
-                assert_eq!(witness.conditions[&last].addresses[&address], BTreeSet::from([dependency.clone()]));
+
+                assert_eq!(
+                    witness.conditions[&last].addresses[&address],
+                    BTreeSet::from([dependency.clone()])
+                );
+
                 assert_eq!(state.trusted_assumptions.contains(&(last.clone(), true)), available);
             }
         }
@@ -544,7 +584,10 @@ mod tests {
 
         let claim = ExecutionCondition::operation(
             BoundOperator::LogicalOr,
-            vec![negated.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2))))],
+            vec![
+                negated.clone(),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Trusted(Arc::new(input(2)))),
+            ],
         );
 
         let mut left = ExecutionState::default();
@@ -588,7 +631,10 @@ mod tests {
 
         let left_clause = ExecutionCondition::operation(
             BoundOperator::LogicalOr,
-            vec![ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]), trusted.clone()],
+            vec![
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
+                trusted.clone(),
+            ],
         );
 
         let right_clause =
@@ -657,7 +703,10 @@ mod tests {
 
         let availability = BTreeSet::from([
             (owner.clone(), guard.clone()),
-            (owner, ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()])),
+            (
+                owner,
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard.clone()]),
+            ),
         ]);
 
         let empty = BTreeMap::new();
@@ -714,7 +763,10 @@ fn opposed_path_guards(
         .map(|(condition, holds)| (left_substitution.value(condition), *holds))
         .filter(|(condition, holds)| opposed(condition, *holds))
         .flat_map(|(condition, _)| {
-            [condition.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition])]
+            [
+                condition.clone(),
+                ExecutionCondition::operation(BoundOperator::LogicalNot, vec![condition]),
+            ]
         })
         .collect()
 }
@@ -753,10 +805,16 @@ pub(super) fn retain_conditional_guarantees(
                     // A predecessor can prove the clause through a differently guarded
                     // premise. Preserve every matching address bound on that carrier.
                     for source in witness.conditions.values() {
-                        for (address, owners) in
-                            source.addresses.iter().filter(|(address, _)| condition.observes_trusted(address))
+                        for (address, owners) in source
+                            .addresses
+                            .iter()
+                            .filter(|(address, _)| condition.observes_trusted(address))
                         {
-                            guarantee.addresses.entry(address.clone()).or_default().extend(owners.iter().cloned());
+                            guarantee
+                                .addresses
+                                .entry(address.clone())
+                                .or_default()
+                                .extend(owners.iter().cloned());
                         }
                     }
                 }
@@ -768,7 +826,9 @@ pub(super) fn retain_conditional_guarantees(
                 let witness = state.witnesses.entry(owner.clone()).or_default();
 
                 if !dependencies.is_subset(&witness.dependencies) {
-                    std::sync::Arc::make_mut(witness).dependencies.extend(dependencies.iter().cloned());
+                    std::sync::Arc::make_mut(witness)
+                        .dependencies
+                        .extend(dependencies.iter().cloned());
                 }
 
                 witness.carry(condition, guarantee.witness, &guarantee.addresses);

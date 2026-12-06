@@ -102,8 +102,12 @@ fn export_reuses_resolved_contracts_after_the_query_cache_working_set() {
     assert_eq!(bundle, checked_bundle);
 
     assert_eq!(
-        encode_package_interface(bundle).expect("fixture package interface must encode").bytes(),
-        encode_package_interface(checked_bundle).expect("fixture package interface must encode").bytes()
+        encode_package_interface(bundle)
+            .expect("fixture package interface must encode")
+            .bytes(),
+        encode_package_interface(checked_bundle)
+            .expect("fixture package interface must encode")
+            .bytes()
     );
 
     let dependencies = checked
@@ -236,7 +240,10 @@ fn internal_owner_chains_retain_identity_and_declared_visibility() {
     let hidden = surface.symbol_by_external_key(&hidden).expect("retained internal struct");
     let method = surface.symbol_by_external_key(&method).expect("retained internal method");
 
-    assert_eq!(surface.symbols().symbol(method).and_then(|symbol| symbol.container()), Some(hidden));
+    assert_eq!(
+        surface.symbols().symbol(method).and_then(|symbol| symbol.container()),
+        Some(hidden)
+    );
 
     assert!(surface.exports().iter().any(|edge| edge.owner() == module
         && edge.name().as_str() == "Hidden"
@@ -386,7 +393,9 @@ fn parallel_interface_discovery_preserves_encoded_identity() {
 
     assert_eq!(serial_artifact.shared_bytes(), parallel_artifact.shared_bytes());
 
-    let profile = parallel.profile_report().unwrap_or_else(|| panic!("parallel compilation must retain its profile"));
+    let profile = parallel
+        .profile_report()
+        .unwrap_or_else(|| panic!("parallel compilation must retain its profile"));
 
     let fragment = profile
         .descriptors
@@ -407,7 +416,11 @@ fn non_library_products_cannot_export_package_interfaces() {
     ] {
         let compilation = compilation_from_sources_for_product([source], product_kind);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         assert_eq!(
             compilation.package_interface_export_bundle(),
@@ -489,7 +502,10 @@ fn target_gated_contributions_do_not_invalidate_package_interface_export() {
         )
         .unwrap_or_else(|| panic!("target dependency value must be exported"));
 
-    assert_eq!(value.kind(), &InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(64)));
+    assert_eq!(
+        value.kind(),
+        &InterfaceConstantValueKind::Integer(IntegerConstant::from_u64(64))
+    );
 }
 
 fn compilation_from_sources_with_worker_budget<const N: usize>(

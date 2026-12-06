@@ -27,7 +27,11 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
         self.preserved.visit(visitor)?;
 
         visitor.set(
-            &self.children.iter().map(|(projection, child)| (projection.clone(), child.clone())).collect::<Vec<_>>(),
+            &self
+                .children
+                .iter()
+                .map(|(projection, child)| (projection.clone(), child.clone()))
+                .collect::<Vec<_>>(),
         )
     }
 
@@ -37,7 +41,9 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticPreservation<I> {
         let children = decoder.sequence(|decoder| decoder.value::<(crate::ConstantProjectionKind<I>, Self)>())?;
 
         let canonical = children.windows(2).all(|pair| pair[0].0 < pair[1].0)
-            && children.iter().all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
+            && children
+                .iter()
+                .all(|(_, child)| child.preserved != preserved || !child.children.is_empty());
 
         if !canonical {
             return Err(decoder.invalid());
@@ -75,7 +81,14 @@ mod tests {
 
     #[test]
     fn selector_mapping_intersects_colliding_overrides() {
-        let mask = Mask::new(true, [(0_u8, Mask::none()), (1, Mask::new(false, [(2, Mask::all())].into()))].into());
+        let mask = Mask::new(
+            true,
+            [
+                (0_u8, Mask::none()),
+                (1, Mask::new(false, [(2, Mask::all())].into())),
+            ]
+            .into(),
+        );
 
         let mapped = mask.try_map_projections(&mut |_| Ok::<_, ()>(0_u8)).unwrap();
 

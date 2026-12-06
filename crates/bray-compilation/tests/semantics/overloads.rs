@@ -41,7 +41,11 @@ fn overload_narrowing_provides_context_before_literal_defaults() {
         Err(error) => panic!("semantic selections must publish: {error:?}"),
     };
 
-    assert!(types.diagnostics().is_empty(), "overload typing must be diagnostic-free: {:?}", types.diagnostics());
+    assert!(
+        types.diagnostics().is_empty(),
+        "overload typing must be diagnostic-free: {:?}",
+        types.diagnostics()
+    );
 
     assert!(
         selections.diagnostics().is_empty(),
@@ -184,7 +188,12 @@ fn equally_applicable_source_overloads_report_every_candidate() {
             .all(|location| { location.kind() == DiagnosticRelatedLocationKind::SelectionCandidate })
     );
 
-    assert!(diagnostic.related_locations().windows(2).all(|pair| pair[0].span() < pair[1].span()));
+    assert!(
+        diagnostic
+            .related_locations()
+            .windows(2)
+            .all(|pair| pair[0].span() < pair[1].span())
+    );
 
     assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::CheckingAmbiguousCandidate);
 }

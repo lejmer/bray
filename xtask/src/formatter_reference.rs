@@ -98,20 +98,33 @@ fn write_rule(output: &mut String, rule: FormatterRule) {
     }
 
     for dependency in descriptor.dependencies {
-        writeln!(output, "- Require `{}` for `{:?}`.", dependency.rule.as_str(), dependency.decision)
-            .expect("writing to a string cannot fail");
+        writeln!(
+            output,
+            "- Require `{}` for `{:?}`.",
+            dependency.rule.as_str(),
+            dependency.decision
+        )
+        .expect("writing to a string cannot fail");
     }
 
     for parameter in descriptor.parameters {
         let schema = parameter.schema();
 
-        writeln!(output, "- Parameter `{}`: positive 16-bit integer, default `{}`.", schema.name, schema.default)
-            .expect("writing to a string cannot fail");
+        writeln!(
+            output,
+            "- Parameter `{}`: positive 16-bit integer, default `{}`.",
+            schema.name, schema.default
+        )
+        .expect("writing to a string cannot fail");
     }
 
     if !descriptor.conflicts.is_empty() {
-        let names =
-            descriptor.conflicts.iter().map(|rule| format!("`{}`", rule.as_str())).collect::<Vec<_>>().join(", ");
+        let names = descriptor
+            .conflicts
+            .iter()
+            .map(|rule| format!("`{}`", rule.as_str()))
+            .collect::<Vec<_>>()
+            .join(", ");
 
         writeln!(output, "- Resolve shared ownership with {names} by precedence.")
             .expect("writing to a string cannot fail");
@@ -126,7 +139,9 @@ mod tests {
 
     #[test]
     fn checked_in_reference_matches_the_rule_registry() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).parent().expect("xtask has a workspace root");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .expect("xtask has a workspace root");
 
         let actual = std::fs::read_to_string(root.join(REFERENCE_PATH)).expect("formatter reference must exist");
 

@@ -33,7 +33,13 @@ fn liveness_is_demanded_independently_and_reuses_its_publication() {
 
     assert!(!first.value().last_uses().is_empty());
 
-    assert!(first.value().last_uses().iter().all(|last_use| last_use.operation().unit() == first.value().unit()));
+    assert!(
+        first
+            .value()
+            .last_uses()
+            .iter()
+            .all(|last_use| last_use.operation().unit() == first.value().unit())
+    );
 
     let second = match compilation.liveness(key.clone()) {
         Ok(analysis) => analysis,
@@ -42,13 +48,15 @@ fn liveness_is_demanded_independently_and_reuses_its_publication() {
 
     assert_eq!(first.snapshot_address(), second.snapshot_address());
 
-    let dependencies =
-        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
-        {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("published liveness must retain dependencies"),
-            Err(error) => panic!("liveness dependencies must be readable: {error:?}"),
-        };
+    let dependencies = match compilation
+        .state
+        .fact_runtime
+        .dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
+    {
+        Ok(Some(dependencies)) => dependencies,
+        Ok(None) => panic!("published liveness must retain dependencies"),
+        Err(error) => panic!("liveness dependencies must be readable: {error:?}"),
+    };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
@@ -65,8 +73,13 @@ fn liveness_is_demanded_independently_and_reuses_its_publication() {
 
 #[test]
 fn dependency_contracts_reuse_the_body_semantic_publication() {
-    let compilation =
-        compilation(concat!("module app;\n", "func main(value: i32) -> i32\n", "{\n", "    return value;\n", "}\n",));
+    let compilation = compilation(concat!(
+        "module app;\n",
+        "func main(value: i32) -> i32\n",
+        "{\n",
+        "    return value;\n",
+        "}\n",
+    ));
 
     let key = source_callable_body_key(&compilation);
 
@@ -82,13 +95,17 @@ fn dependency_contracts_reuse_the_body_semantic_publication() {
         Err(error) => panic!("repeated dependency contracts must publish: {error:?}"),
     };
 
-    let liveness = compilation.liveness(key.clone()).unwrap_or_else(|error| panic!("liveness must publish: {error:?}"));
+    let liveness = compilation
+        .liveness(key.clone())
+        .unwrap_or_else(|error| panic!("liveness must publish: {error:?}"));
 
-    let refinements =
-        compilation.refinements(key.clone()).unwrap_or_else(|error| panic!("refinements must publish: {error:?}"));
+    let refinements = compilation
+        .refinements(key.clone())
+        .unwrap_or_else(|error| panic!("refinements must publish: {error:?}"));
 
-    let storage_flow =
-        compilation.storage_flow(key.clone()).unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+    let storage_flow = compilation
+        .storage_flow(key.clone())
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
 
     let asynchronous = compilation
         .async_analysis(key.clone())
@@ -100,13 +117,15 @@ fn dependency_contracts_reuse_the_body_semantic_publication() {
     assert_eq!(first.snapshot_address(), storage_flow.snapshot_address());
     assert_eq!(first.snapshot_address(), asynchronous.snapshot_address());
 
-    let dependencies =
-        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
-        {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("published dependency contracts must retain dependencies"),
-            Err(error) => panic!("dependency contract dependencies must be readable: {error:?}"),
-        };
+    let dependencies = match compilation
+        .state
+        .fact_runtime
+        .dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
+    {
+        Ok(Some(dependencies)) => dependencies,
+        Ok(None) => panic!("published dependency contracts must retain dependencies"),
+        Err(error) => panic!("dependency contract dependencies must be readable: {error:?}"),
+    };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
@@ -172,13 +191,15 @@ fn storage_flow_is_lazy_and_reports_overlapping_borrows() {
 
     assert_eq!(analysis.snapshot_address(), repeated.snapshot_address());
 
-    let dependencies =
-        match compilation.state.fact_runtime.dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
-        {
-            Ok(Some(dependencies)) => dependencies,
-            Ok(None) => panic!("published storage flow must retain dependencies"),
-            Err(error) => panic!("storage-flow dependencies must be readable: {error:?}"),
-        };
+    let dependencies = match compilation
+        .state
+        .fact_runtime
+        .dependencies(&crate::fact::CompilationFactKey::BodySemantics(key.clone()))
+    {
+        Ok(Some(dependencies)) => dependencies,
+        Ok(None) => panic!("published storage flow must retain dependencies"),
+        Err(error) => panic!("storage-flow dependencies must be readable: {error:?}"),
+    };
 
     assert!(dependencies.contains(&crate::fact::CompilationFactKey::ResultDependencyComponent(key.clone())));
 
@@ -226,8 +247,10 @@ func main()
 
     let declared_gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-    if let Err(error) =
-        compilation.state.declared_value_type_templates.set_test_observer(&key, declared_gate.observer())
+    if let Err(error) = compilation
+        .state
+        .declared_value_type_templates
+        .set_test_observer(&key, declared_gate.observer())
     {
         panic!("declared value type result must accept a test observer: {error:?}");
     }
@@ -255,7 +278,11 @@ func main()
 
     let expression_gate = FactTestGate::holding(FactCellTestEvent::Computing);
 
-    if let Err(error) = compilation.state.expression_semantics.set_test_observer(&key, expression_gate.observer()) {
+    if let Err(error) = compilation
+        .state
+        .expression_semantics
+        .set_test_observer(&key, expression_gate.observer())
+    {
         panic!("expression semantic result must accept a test observer: {error:?}");
     }
 
@@ -359,7 +386,11 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
     let checked_cancellation = CancellationToken::new();
     let checked_gate = FactTestGate::holding(FactCellTestEvent::Computed);
 
-    if let Err(error) = compilation.state.checked_control_flow.set_test_observer(&key, checked_gate.observer()) {
+    if let Err(error) = compilation
+        .state
+        .checked_control_flow
+        .set_test_observer(&key, checked_gate.observer())
+    {
         panic!("control-flow analysis must accept a test observer: {error:?}");
     }
 
@@ -387,7 +418,11 @@ fn cancelled_production_queries_publish_nothing_and_can_be_retried() {
     let expression_cancellation = CancellationToken::new();
     let expression_gate = FactTestGate::holding(FactCellTestEvent::Computed);
 
-    if let Err(error) = compilation.state.expression_semantics.set_test_observer(&key, expression_gate.observer()) {
+    if let Err(error) = compilation
+        .state
+        .expression_semantics
+        .set_test_observer(&key, expression_gate.observer())
+    {
         panic!("expression semantic result must accept a test observer: {error:?}");
     }
 
@@ -587,7 +622,11 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
         .prepared_body_analysis_with_cancellation(key.clone(), &cancellation)
         .expect("fixture `prepared_body_analysis_with_cancellation` call must succeed");
 
-    assert!(!prepared.result().diagnostics().has_errors(), "{:?}", prepared.result().diagnostics());
+    assert!(
+        !prepared.result().diagnostics().has_errors(),
+        "{:?}",
+        prepared.result().diagnostics()
+    );
 
     assert_eq!(compilation.state.body_semantics.is_published(&key), Ok(false));
 
@@ -595,7 +634,9 @@ fn prepared_body_is_shared_by_ownership_unwind_and_execution_proofs() {
 
     assert_eq!(compilation.state.execution_candidates.is_published(&key), Ok(false));
 
-    let mut pending = vec![crate::fact::CompilationFactKey::PreparedBodyAnalysis(key.clone())];
+    let mut pending = vec![crate::fact::CompilationFactKey::PreparedBodyAnalysis(
+        key.clone(),
+    )];
 
     let mut visited = std::collections::BTreeSet::new();
 
@@ -685,13 +726,17 @@ fn recursive_result_dependencies_share_one_component_publication() {
         (callable, crate::test_support::source_function_body_key(&application, name))
     });
 
-    let owner = members.iter().min_by_key(|(callable, _)| *callable).expect("fixture `min_by_key` call must succeed");
+    let owner = members
+        .iter()
+        .min_by_key(|(callable, _)| *callable)
+        .expect("fixture `min_by_key` call must succeed");
 
     let key = crate::fact::CompilationFactKey::ResultDependencyComponent(owner.1.clone());
     let cancellation = &application.state.cancellation;
 
-    let context =
-        application.binding_context(cancellation).expect("fixture compilation must provide a binding context");
+    let context = application
+        .binding_context(cancellation)
+        .expect("fixture compilation must provide a binding context");
 
     let start = std::sync::Barrier::new(members.len());
 
@@ -735,13 +780,22 @@ fn recursive_result_dependencies_share_one_component_publication() {
         let published = application
             .state
             .result_dependency_components
-            .get_or_compute(&application.state.fact_runtime, cancellation, key.clone(), owner.1.clone(), || {
-                panic!("demanding any member must publish the complete component")
-            })
+            .get_or_compute(
+                &application.state.fact_runtime,
+                cancellation,
+                key.clone(),
+                owner.1.clone(),
+                || panic!("demanding any member must publish the complete component"),
+            )
             .expect("fixture query must complete successfully");
 
         assert_eq!(
-            published.result().value().keys().cloned().collect::<std::collections::BTreeSet<_>>(),
+            published
+                .result()
+                .value()
+                .keys()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>(),
             members
                 .iter()
                 .map(|(callable, _)| bray_checker::ResultDependencyOwner::Declaration(callable.into_any()))
@@ -786,7 +840,10 @@ fn recursive_result_dependencies_share_one_component_publication() {
 
         assert!(dependencies.contains(&key), "{dependencies:?}");
 
-        assert_eq!(application.state.result_dependency_components.is_published(body), Ok(body == &owner.1));
+        assert_eq!(
+            application.state.result_dependency_components.is_published(body),
+            Ok(body == &owner.1)
+        );
     }
 
     let dependencies = application
@@ -815,8 +872,9 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
 
     let cancellation = &application.state.cancellation;
 
-    let context =
-        application.binding_context(cancellation).expect("fixture compilation must provide a binding context");
+    let context = application
+        .binding_context(cancellation)
+        .expect("fixture compilation must provide a binding context");
 
     let callable: bray_symbols::CallableSymbolId = crate::test_support::source_function(&application, "repeat").into();
 
@@ -835,7 +893,10 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
 
     let members = [(callable.into_any(), body), (provider.symbol(), default)];
 
-    let owner = members.iter().min_by_key(|(symbol, _)| *symbol).expect("fixture `min_by_key` call must succeed");
+    let owner = members
+        .iter()
+        .min_by_key(|(symbol, _)| *symbol)
+        .expect("fixture `min_by_key` call must succeed");
 
     let start = std::sync::Barrier::new(2);
 
@@ -892,10 +953,15 @@ fn recursive_runtime_default_and_callable_share_checked_component() {
 
         assert!(Arc::ptr_eq(
             body.result().value(),
-            published.result().value()[&bray_checker::ResultDependencyOwner::Declaration(*symbol)].body.value()
+            published.result().value()[&bray_checker::ResultDependencyOwner::Declaration(*symbol)]
+                .body
+                .value()
         ));
 
-        assert_eq!(application.state.result_dependency_components.is_published(key), Ok(key == &owner.1));
+        assert_eq!(
+            application.state.result_dependency_components.is_published(key),
+            Ok(key == &owner.1)
+        );
     }
 }
 
@@ -959,7 +1025,10 @@ fn dependency_component_discovery_visits_each_chain_body_once() {
         }
 
         assert_eq!(
-            application.state.result_dependency_discoveries.load(std::sync::atomic::Ordering::Relaxed),
+            application
+                .state
+                .result_dependency_discoveries
+                .load(std::sync::atomic::Ordering::Relaxed),
             LENGTH,
             "both caller-first and callee-first demand must reuse discovered membership"
         );

@@ -25,7 +25,9 @@ fn production_attachment_growth_only_transfers_prepared_backing_under_the_lease(
     let compilation = production_host_compilation("module app;");
     let key = source_function_body_key(&compilation, "insert_attachment");
 
-    let checked = compilation.lowered_unit(key.clone()).expect("production attachment growth must lower");
+    let checked = compilation
+        .lowered_unit(key.clone())
+        .expect("production attachment growth must lower");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
@@ -56,8 +58,16 @@ fn bootstrap_module_dependencies_do_not_form_export_cycles() {
 #[ignore = "tier:proof"]
 fn opaque_attachment_ordinals_complete_without_becoming_pure_observations() {
     for (parameter, result, body) in [
-        ("value: usize", "DataPointer<u8>", "trusted core.target.from_exposed_address<u8>(address = value)"),
-        ("value: DataPointer<u8>", "usize", "trusted core.target.expose_address<u8>(value)"),
+        (
+            "value: usize",
+            "DataPointer<u8>",
+            "trusted core.target.from_exposed_address<u8>(address = value)",
+        ),
+        (
+            "value: DataPointer<u8>",
+            "usize",
+            "trusted core.target.expose_address<u8>(value)",
+        ),
     ] {
         for (property, expected) in [("total", true), ("pure", false)] {
             let source = format!(
@@ -89,14 +99,20 @@ fn production_attachment_scan_keeps_its_returned_mutable_borrow_live() {
     let compilation = production_host_compilation("module app;");
     let key = source_function_body_key(&compilation, "find_attachment");
 
-    let checked = compilation.lowered_unit(key.clone()).expect("production record scan must lower");
+    let checked = compilation
+        .lowered_unit(key.clone())
+        .expect("production record scan must lower");
 
     assert!(!checked.diagnostics().has_errors(), "{checked:#?}");
 
-    let properties =
-        compilation.execution_properties(key).expect("production record scan must certify its total guarantee");
+    let properties = compilation
+        .execution_properties(key)
+        .expect("production record scan must certify its total guarantee");
 
-    assert!(properties.value().properties.contains(&bray_symbols::ExecutionProperty::Total), "{properties:#?}");
+    assert!(
+        properties.value().properties.contains(&bray_symbols::ExecutionProperty::Total),
+        "{properties:#?}"
+    );
 
     assert!(!properties.diagnostics().has_errors(), "{properties:#?}");
 }

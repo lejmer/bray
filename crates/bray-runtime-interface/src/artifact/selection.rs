@@ -64,7 +64,9 @@ impl RuntimeArtifact {
         purpose: RuntimeArtifactPurpose,
         requirements: &crate::RuntimeRequirements,
     ) -> Result<RuntimeArtifactPlan, RuntimeArtifactSelectionError> {
-        self.contract().validate(requirements).map_err(RuntimeArtifactSelectionError::IncompatibleRuntime)?;
+        self.contract()
+            .validate(requirements)
+            .map_err(RuntimeArtifactSelectionError::IncompatibleRuntime)?;
 
         let required_capabilities = requirements
             .capabilities()
@@ -88,12 +90,18 @@ impl RuntimeArtifact {
         }];
 
         let demands = requirements.roles().iter().map(|role| {
-            let binding =
-                self.contract().role_binding(*role).expect("validated runtime requirements must name a published role");
+            let binding = self
+                .contract()
+                .role_binding(*role)
+                .expect("validated runtime requirements must name a published role");
 
             NativeSymbolContract::required_name(
                 NonEmptySharedStr::try_new(
-                    artifact.index().target().object_symbol_name(binding.symbol_name().as_str()).as_ref(),
+                    artifact
+                        .index()
+                        .target()
+                        .object_symbol_name(binding.symbol_name().as_str())
+                        .as_ref(),
                 )
                 .expect("validated runtime symbol must be nonempty"),
             )
@@ -101,8 +109,11 @@ impl RuntimeArtifact {
 
         let demands = demands.collect::<Vec<_>>().into();
 
-        let components =
-            selected.into_iter().map(|index| self.metadata.components()[index].clone()).collect::<Vec<_>>().into();
+        let components = selected
+            .into_iter()
+            .map(|index| self.metadata.components()[index].clone())
+            .collect::<Vec<_>>()
+            .into();
 
         Ok(RuntimeArtifactPlan {
             contract: self.contract().clone(),

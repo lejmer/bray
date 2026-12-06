@@ -31,8 +31,9 @@ impl NativeMemoryRegion {
             options.stack();
         }
 
-        let mapping =
-            options.map_anon().map_err(|error| PlatformError::from_io(PlatformOperation::VirtualMemory, &error))?;
+        let mapping = options
+            .map_anon()
+            .map_err(|error| PlatformError::from_io(PlatformOperation::VirtualMemory, &error))?;
 
         Ok(Self { mapping, kind })
     }
@@ -111,8 +112,9 @@ mod tests {
 
         mapping.bytes_mut()[0] = 42;
 
-        let mapping =
-            mapping.make_read_only().unwrap_or_else(|error| panic!("mapping must become read-only: {error:?}"));
+        let mapping = mapping
+            .make_read_only()
+            .unwrap_or_else(|error| panic!("mapping must become read-only: {error:?}"));
 
         assert_eq!(mapping.bytes()[0], 42);
     }

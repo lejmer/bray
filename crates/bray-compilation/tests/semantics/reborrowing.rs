@@ -192,8 +192,9 @@ func run(pos counter: &mut Counter)
 
         let mir = crate::test_support::lowered_mir(&lowered);
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         for operation in mir.operations() {
             let bray_ir::MirOperationKind::Borrow { place, .. } = operation.kind() else {
@@ -280,7 +281,9 @@ func run(pos counter: &mut Counter)
         let compilation = compilation(&source);
         let key = source_function_body_key(&compilation, "run");
 
-        let flow = compilation.storage_flow(key).unwrap_or_else(|error| panic!("{body}: {error:?}"));
+        let flow = compilation
+            .storage_flow(key)
+            .unwrap_or_else(|error| panic!("{body}: {error:?}"));
 
         assert_goal_state_diagnostic_kind(flow.diagnostics(), expected);
     }
@@ -428,8 +431,9 @@ fn mutable_borrow_receivers_reborrow_for_mutable_methods() {
 
     assert!(selections.diagnostics().is_empty(), "{:?}", selections.diagnostics());
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("borrowed receiver call must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("borrowed receiver call must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:?}", lowered.diagnostics());
 }

@@ -39,7 +39,11 @@ pub(super) fn inspect(
     let inspection = String::from_utf8_lossy(&output.stdout);
 
     let (linker_map, static_archives, static_inputs) = match map {
-        Some(inspection) => (Some(inspection.report), inspection.retained_archives, inspection.retained_inputs),
+        Some(inspection) => (
+            Some(inspection.report),
+            inspection.retained_archives,
+            inspection.retained_inputs,
+        ),
         None => (None, empty_list(), empty_list()),
     };
 
@@ -70,7 +74,11 @@ impl InspectedLinkerMap {
     }
 
     pub(super) fn contains_logical_provenance(&self, identity: &str) -> bool {
-        self.report.logical_provenance.entries.binary_search_by(|candidate| candidate.as_str().cmp(identity)).is_ok()
+        self.report
+            .logical_provenance
+            .entries
+            .binary_search_by(|candidate| candidate.as_str().cmp(identity))
+            .is_ok()
     }
 }
 
@@ -84,8 +92,9 @@ pub(super) fn inspect_map(
     let retained_inputs = parse_retained_inputs(&contents);
     let retained_archives = retained_archives(&retained_inputs);
 
-    let logical_provenance =
-        catalog.map(|catalog| catalog.retained_provenance(&contents, &retained_inputs)).unwrap_or_default();
+    let logical_provenance = catalog
+        .map(|catalog| catalog.retained_provenance(&contents, &retained_inputs))
+        .unwrap_or_default();
 
     Ok(InspectedLinkerMap {
         report: LinkerMapReport {
@@ -138,7 +147,10 @@ fn parse_sections(report: &str) -> Vec<SectionSize> {
             virtual_size = parse_number(value.split_whitespace().next().unwrap_or(value));
         } else if inside_section && line == "}" {
             if let (Some(name), Some(bytes)) = (name.take(), raw_size.or(virtual_size)) {
-                sections.entry(name).and_modify(|total| *total = total.saturating_add(bytes)).or_insert(bytes);
+                sections
+                    .entry(name)
+                    .and_modify(|total| *total = total.saturating_add(bytes))
+                    .or_insert(bytes);
             }
 
             inside_section = false;
@@ -192,7 +204,9 @@ fn parse_retained_inputs(map: &str) -> Vec<RetainedInput> {
 }
 
 fn retained_map_tokens(map: &str) -> impl Iterator<Item = &str> {
-    map.lines().filter(|line| !line.trim_start().starts_with("LOAD ")).flat_map(str::split_whitespace)
+    map.lines()
+        .filter(|line| !line.trim_start().starts_with("LOAD "))
+        .flat_map(str::split_whitespace)
 }
 
 fn microsoft_archive_member(token: &str) -> Option<(&str, &str)> {
@@ -219,7 +233,9 @@ fn archive_member(token: &str) -> Option<(&str, &str)> {
 
 fn is_native_input(value: &str) -> bool {
     is_archive(value)
-        || [".o", ".obj", ".so", ".dylib", ".dll"].iter().any(|suffix| value.to_ascii_lowercase().ends_with(suffix))
+        || [".o", ".obj", ".so", ".dylib", ".dll"]
+            .iter()
+            .any(|suffix| value.to_ascii_lowercase().ends_with(suffix))
 }
 
 fn is_standalone_native_input(value: &str) -> bool {
@@ -237,7 +253,10 @@ fn is_archive(value: &str) -> bool {
 }
 
 fn parse_number(value: &str) -> Option<u64> {
-    value.strip_prefix("0x").and_then(|value| u64::from_str_radix(value, 16).ok()).or_else(|| value.parse().ok())
+    value
+        .strip_prefix("0x")
+        .and_then(|value| u64::from_str_radix(value, 16).ok())
+        .or_else(|| value.parse().ok())
 }
 
 #[cfg(test)]
@@ -276,6 +295,12 @@ mod tests {
         let inputs =
             parse_retained_inputs("std.lib:first.obj bray_platform_standard_streams:output.obj std.lib:second.obj");
 
-        assert_eq!(retained_archives(&inputs), ["bray_platform_standard_streams".to_owned(), "std.lib".to_owned()]);
+        assert_eq!(
+            retained_archives(&inputs),
+            [
+                "bray_platform_standard_streams".to_owned(),
+                "std.lib".to_owned()
+            ]
+        );
     }
 }

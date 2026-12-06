@@ -34,7 +34,9 @@ fn part_absent(
 
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     fn published_cleanup(&self) -> &bray_bound_tree::StorageFlow {
-        self.checked_body.expect("execution cleanup consumes checked body semantics").storage_flow()
+        self.checked_body
+            .expect("execution cleanup consumes checked body semantics")
+            .storage_flow()
     }
 
     pub(super) fn apply_published_cleanup(&self, state: &mut ExecutionState, mutation: StorageMutation) {
@@ -88,8 +90,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     unreachable!("checked fault iterator has one action's failures");
                 };
 
-                let Some(remainder) =
-                    flow.cleanup_remainders(mutation).find(|remainder| remainder.accesses.as_ref() == remaining)
+                let Some(remainder) = flow
+                    .cleanup_remainders(mutation)
+                    .find(|remainder| remainder.accesses.as_ref() == remaining)
                 else {
                     continue;
                 };
@@ -219,7 +222,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     continue;
                 };
 
-                let value = self.complete_captured_references(state, mutation, value).captured_value(snapshot.clone());
+                let value = self
+                    .complete_captured_references(state, mutation, value)
+                    .captured_value(snapshot.clone());
 
                 self.publish_current_value(state, target, *ty, value);
             }
@@ -246,9 +251,17 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         replacement: Option<ReplacementPath<'_>>,
         mutate: &mut Option<&mut Mutation<'_>>,
     ) {
-        let steps = self.disposal.steps.get(&access).expect("selected cancellation has prepared cleanup parts");
+        let steps = self
+            .disposal
+            .steps
+            .get(&access)
+            .expect("selected cancellation has prepared cleanup parts");
 
-        for (part, step) in steps.iter().enumerate().filter(|(_, step)| step.phases().includes_cancellation()) {
+        for (part, step) in steps
+            .iter()
+            .enumerate()
+            .filter(|(_, step)| step.phases().includes_cancellation())
+        {
             let mutation = StorageMutation::Cleanup(StorageCleanupAction {
                 occurrence: point.kind().occurrence(),
                 operation: point.id(),
@@ -315,7 +328,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     ) -> bool {
         let access = remaining[0];
 
-        let steps = self.disposal.steps.get(&access).expect("selected cleanup has prepared transitions");
+        let steps = self
+            .disposal
+            .steps
+            .get(&access)
+            .expect("selected cleanup has prepared transitions");
 
         let (start, after_slot) = match after {
             Some(StorageCleanupAction {
@@ -499,23 +516,26 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             Some(slot) => unreachable!("cleanup cannot resume after {slot:?}"),
         };
 
-        let mut slots = [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor]
-            .into_iter()
-            .skip(completed)
-            .filter_map(|slot| {
-                let lifecycle = self.disposal.lifecycles.get(&(*ty, slot))?;
+        let mut slots = [
+            TypeAssociatedLifecycleSlot::Finalizer,
+            TypeAssociatedLifecycleSlot::Destructor,
+        ]
+        .into_iter()
+        .skip(completed)
+        .filter_map(|slot| {
+            let lifecycle = self.disposal.lifecycles.get(&(*ty, slot))?;
 
-                let action = StorageCleanupAction {
-                    occurrence,
-                    operation: point.id(),
-                    access,
-                    part,
-                    kind: StorageCleanupActionKind::Lifecycle(slot),
-                };
+            let action = StorageCleanupAction {
+                occurrence,
+                operation: point.id(),
+                access,
+                part,
+                kind: StorageCleanupActionKind::Lifecycle(slot),
+            };
 
-                (solving || self.cleanup_action_reached(action)).then_some((slot, lifecycle, action))
-            })
-            .peekable();
+            (solving || self.cleanup_action_reached(action)).then_some((slot, lifecycle, action))
+        })
+        .peekable();
 
         if scope_exit
             && !*represented
@@ -546,8 +566,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
             let mut evidence = lifecycle.entry(state, value, place.as_ref(), borrow_kind);
 
-            let requirements =
-                self.prove_trusted_requirements(&evidence, &lifecycle.contract.requirements).and_then(|()| {
+            let requirements = self
+                .prove_trusted_requirements(&evidence, &lifecycle.contract.requirements)
+                .and_then(|()| {
                     evidence.prove_requirements_with_cache(
                         &self.proofs,
                         lifecycle.contract.preconditions.iter().map(|(condition, _)| condition),
@@ -583,7 +604,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     .iter()
                     .enumerate()
                     .filter_map(|(index, row)| {
-                        self.cleanup_normal_guard(state, &evidence, row).map(|guard| (index, row, guard))
+                        self.cleanup_normal_guard(state, &evidence, row)
+                            .map(|guard| (index, row, guard))
                     })
                     .collect();
 
@@ -675,10 +697,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             });
         }
 
-        let disposed =
-            (!matches!(self.request.semantic_values().type_data(*ty), bray_symbols::TypeData::Borrow { .. }))
-                .then(|| reached.as_deref().map(|path| self.storage_path_value(state, path)))
-                .flatten();
+        let disposed = (!matches!(
+            self.request.semantic_values().type_data(*ty),
+            bray_symbols::TypeData::Borrow { .. }
+        ))
+        .then(|| reached.as_deref().map(|path| self.storage_path_value(state, path)))
+        .flatten();
 
         if let Some(mutate) = mutate {
             let mut completion = None;
@@ -695,7 +719,12 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 CleanupMutation::Opaque { ty: *ty, access, path, route, failures }
             };
 
-            if !mutate(CleanupTransition::Action(state, StorageMutation::Cleanup(action), effect, &mut completion)) {
+            if !mutate(CleanupTransition::Action(
+                state,
+                StorageMutation::Cleanup(action),
+                effect,
+                &mut completion,
+            )) {
                 return false;
             }
         } else if self.replay_cleanup_action(state, action, remaining, None, observe).is_none() {
@@ -706,7 +735,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             // Destruction ends captured ownership even when cleanup has no user storage effects.
             let place = reached.as_deref().and_then(|path| self.storage_place(path));
 
-            let external = place.iter().flat_map(|place| state.current.entry_borrows_under(place)).collect::<Vec<_>>();
+            let external = place
+                .iter()
+                .flat_map(|place| state.current.entry_borrows_under(place))
+                .collect::<Vec<_>>();
 
             if let Some(place) = &place {
                 state.current.retire(place);

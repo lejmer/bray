@@ -290,7 +290,9 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test report must be written: {error}"));
 
-        let report = request.read().unwrap_or_else(|error| panic!("test report must validate: {error:?}"));
+        let report = request
+            .read()
+            .unwrap_or_else(|error| panic!("test report must validate: {error:?}"));
 
         assert_eq!(report.imported_functions(), 4);
         assert_eq!(report.eliminated_bytes(), 96);
@@ -328,7 +330,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test report must be written: {error}"));
 
-        assert_eq!(request.read(), Err(LinkOptimizationReportProblem::DriverMismatch("elf".to_owned())));
+        assert_eq!(
+            request.read(),
+            Err(LinkOptimizationReportProblem::DriverMismatch("elf".to_owned()))
+        );
 
         request.abandon();
     }

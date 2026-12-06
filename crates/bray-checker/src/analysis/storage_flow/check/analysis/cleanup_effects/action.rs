@@ -133,7 +133,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         self.check_raw_retirements(state, operation.occurrence(), performed);
         self.record_resolved_effects(&state.memory, performed, Some(&mut state.effect_prefix));
-        state.memory.apply_effects(Some(performed), &invalidation, operation.occurrence());
+
+        state
+            .memory
+            .apply_effects(Some(performed), &invalidation, operation.occurrence());
 
         if let Some((_, rows)) = &operands.lifecycle_effects {
             apply_lifecycle_cell_changes(&mut state.memory, identity, rows, lifecycle_staged);
@@ -257,7 +260,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         state.memory.escape_regions(escaped.published, Some(operation.occurrence()));
 
-        state.memory.escape_borrowed_regions(escaped.borrowed, Some(operation.occurrence()));
+        state
+            .memory
+            .escape_borrowed_regions(escaped.borrowed, Some(operation.occurrence()));
     }
 }
 

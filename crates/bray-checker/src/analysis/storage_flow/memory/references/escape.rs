@@ -53,7 +53,12 @@ impl State {
         if region.previous != target.previous
             || parent.root != field.root
             || field.projections.len() < prefix_len
-            || !field.projections.iter().copied().zip(prefix).all(|(field, parent)| field == parent)
+            || !field
+                .projections
+                .iter()
+                .copied()
+                .zip(prefix)
+                .all(|(field, parent)| field == parent)
         {
             return false;
         }
@@ -147,7 +152,12 @@ impl State {
 
                     let (origins, unbounded) = Self::effect_origins_from(&target, Some(bounds));
 
-                    pending.extend(origins.filter(|origin| *origin != &target).cloned().map(|origin| (origin, kind)));
+                    pending.extend(
+                        origins
+                            .filter(|origin| *origin != &target)
+                            .cloned()
+                            .map(|origin| (origin, kind)),
+                    );
 
                     unknown |= unbounded || bounds.is_displaced();
                 }
@@ -157,7 +167,12 @@ impl State {
                 if matches!(target.origin, Origin::Returned { .. }) {
                     let (origins, unbounded) = self.effect_origins(&target);
 
-                    pending.extend(origins.filter(|origin| *origin != &target).cloned().map(|origin| (origin, kind)));
+                    pending.extend(
+                        origins
+                            .filter(|origin| *origin != &target)
+                            .cloned()
+                            .map(|origin| (origin, kind)),
+                    );
 
                     unknown |= unbounded;
                 }
@@ -167,7 +182,9 @@ impl State {
 
             let reference_free = contents.get(&target).is_some_and(|contents| {
                 !contents.exposed
-                    && contents.storage_type.is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
+                    && contents
+                        .storage_type
+                        .is_some_and(|ty| self.complete_reference_types.get(&ty) == Some(&true))
             });
 
             let ranged = reference_free
@@ -208,7 +225,10 @@ impl State {
             }
         }
 
-        let borrowed = modes.into_iter().filter_map(|(target, kind)| (kind == Borrow).then_some(target)).collect();
+        let borrowed = modes
+            .into_iter()
+            .filter_map(|(target, kind)| (kind == Borrow).then_some(target))
+            .collect();
 
         (reached, published, input_addresses, borrowed, unknown)
     }
@@ -250,7 +270,11 @@ impl State {
         if target.is_staged() {
             let occurrence = occurrence.expect("a private effect retains its producing operation");
 
-            &mut self.pending.get_mut(&occurrence).expect("a private effect reaches the staged output").payloads
+            &mut self
+                .pending
+                .get_mut(&occurrence)
+                .expect("a private effect reaches the staged output")
+                .payloads
         } else {
             &mut self.contents
         }

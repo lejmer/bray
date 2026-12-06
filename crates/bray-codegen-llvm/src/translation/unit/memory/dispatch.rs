@@ -93,9 +93,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | CheckedMemoryOperationKind::RawBufferInitializedSliceMut => {
                 self.translate_raw_buffer_slice(operation, memory).map(Some)
             }
-            CheckedMemoryOperationKind::RawBufferSparePointer { element } => {
-                self.translate_raw_buffer_spare_pointer(memory, element).map(|pointer| Some(pointer.into()))
-            }
+            CheckedMemoryOperationKind::RawBufferSparePointer { element } => self
+                .translate_raw_buffer_spare_pointer(memory, element)
+                .map(|pointer| Some(pointer.into())),
             CheckedMemoryOperationKind::RawBufferSetInitializedCount => {
                 self.translate_raw_buffer_set_initialized_count(memory)?;
 
@@ -235,7 +235,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     MemoryOffsetUnit::Byte => 1,
                 };
 
-                self.dynamic_offset_pointer(pointer, offset, stride).map(|value| Some(value.into()))
+                self.dynamic_offset_pointer(pointer, offset, stride)
+                    .map(|value| Some(value.into()))
             }
             CheckedMemoryOperationKind::ByteAddress { .. } | CheckedMemoryOperationKind::Reinterpret { .. } => {
                 let [pointer] = memory.operands() else {
@@ -413,8 +414,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
         };
 
-        let mapping =
-            self.type_mapping(value).expect("checked MIR memory translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(value)
+            .expect("checked MIR memory translation requires an established mapping or value");
 
         let representation = match mapping.kind() {
             CodegenTypeKind::Boolean if matches!(kind, CheckedMemoryOperationKind::AtomicFetch { .. }) => {
@@ -431,8 +433,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             },
             CodegenTypeKind::Pointer { .. } => Representation::Pointer,
             CodegenTypeKind::Aggregate(_) | CodegenTypeKind::Array { .. } | CodegenTypeKind::Union { .. } => {
-                let Some(representation) =
-                    mapping.layout().and_then(|layout| Representation::for_storage_size(layout.size()))
+                let Some(representation) = mapping
+                    .layout()
+                    .and_then(|layout| Representation::for_storage_size(layout.size()))
                 else {
                     return Ok(false);
                 };
@@ -442,7 +445,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             _ => return Ok(false),
         };
 
-        let support = self.request.target().profile().properties().atomics().representation(representation);
+        let support = self
+            .request
+            .target()
+            .profile()
+            .properties()
+            .atomics()
+            .representation(representation);
 
         let operations = support.operations();
 
@@ -548,9 +557,19 @@ mod tests {
                 MirTargetContract::new(codegen_target.profile().clone(), RuntimeAbiVersion::new(1, 0)),
             );
 
-            let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("spin hint entry is valid");
+            let entry = builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
+                .expect("spin hint entry is valid");
 
-            push_memory(&mut builder, entry, &source, CheckedMemoryOperationKind::SpinLoopHint, [], [], None);
+            push_memory(
+                &mut builder,
+                entry,
+                &source,
+                CheckedMemoryOperationKind::SpinLoopHint,
+                [],
+                [],
+                None,
+            );
 
             builder.set_terminator(entry, source, MirTerminatorKind::Return { value: None, report: None });
 
@@ -625,7 +644,10 @@ mod tests {
 
         module.verify().unwrap_or_else(|error| panic!("invalid memory LLVM: {error}"));
 
-        assert!(ir.contains("memory.uninit.move"), "protected uninitialized storage did not lower to a typed load");
+        assert!(
+            ir.contains("memory.uninit.move"),
+            "protected uninitialized storage did not lower to a typed load"
+        );
 
         for spelling in [
             "memory.buffer.owner",
@@ -651,7 +673,8 @@ mod tests {
         );
 
         assert!(
-            ir.lines().any(|line| { line.contains("store volatile i32") && line.contains("ptr addrspace(5)") }),
+            ir.lines()
+                .any(|line| { line.contains("store volatile i32") && line.contains("ptr addrspace(5)") }),
             "device volatile store did not retain target address space 5: {ir}"
         );
 
@@ -686,11 +709,13 @@ mod tests {
                 })
                 .unwrap_or_else(|| panic!("missing generated call to {intrinsic}"));
 
-            let destination =
-                call.find("null").unwrap_or_else(|| panic!("{intrinsic} destination must use the null fixture"));
+            let destination = call
+                .find("null")
+                .unwrap_or_else(|| panic!("{intrinsic} destination must use the null fixture"));
 
-            let source =
-                call.find("%storage.0").unwrap_or_else(|| panic!("{intrinsic} source must use fixture storage"));
+            let source = call
+                .find("%storage.0")
+                .unwrap_or_else(|| panic!("{intrinsic} source must use fixture storage"));
 
             assert!(destination < source, "{intrinsic} operands are reversed");
         }
@@ -842,9 +867,12 @@ mod tests {
 
         let ir = module.print_to_string().to_string();
 
-        for spelling in
-            ["atomic.value.bits.storage", "atomic.value.bits", "atomic.bits.value.storage", "atomic.bits.value"]
-        {
+        for spelling in [
+            "atomic.value.bits.storage",
+            "atomic.value.bits",
+            "atomic.bits.value.storage",
+            "atomic.bits.value",
+        ] {
             assert!(ir.contains(spelling), "missing aggregate atomic LLVM for {spelling}");
         }
     }
@@ -869,8 +897,9 @@ mod tests {
             mir_target,
         );
 
-        let entry =
-            builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("checked allocation entry must be valid");
+        let entry = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("checked allocation entry must be valid");
 
         let size = push_memory(
             &mut builder,
@@ -896,7 +925,11 @@ mod tests {
 
         let completed = checked_memory_continuation(&mut builder, entry, &source, types);
 
-        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            completed,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let mir = builder.finish(entry);
         let allocation = helper_instance_key(172, 1, mir.target());
@@ -1012,7 +1045,11 @@ mod tests {
             entry,
             &source,
             CheckedMemoryOperationKind::RawDeallocate,
-            [MirOperand::Value(raw_allocation), MirOperand::Value(size), MirOperand::Value(size)],
+            [
+                MirOperand::Value(raw_allocation),
+                MirOperand::Value(size),
+                MirOperand::Value(size),
+            ],
             [types.pointer, types.usize, types.usize],
             None,
         );
@@ -1141,7 +1178,10 @@ mod tests {
                 pointee: types.value,
                 address_space: VolatileAddressSpace::Device,
             },
-            [MirOperand::Value(device_pointer), MirOperand::Value(device_value)],
+            [
+                MirOperand::Value(device_pointer),
+                MirOperand::Value(device_value),
+            ],
             [types.device_pointer, types.value],
             None,
         );
@@ -1168,7 +1208,10 @@ mod tests {
             Some(types.pointer),
         );
 
-        for comparison in [PointerAddressComparison::Equal, PointerAddressComparison::Less] {
+        for comparison in [
+            PointerAddressComparison::Equal,
+            PointerAddressComparison::Less,
+        ] {
             push_memory(
                 &mut builder,
                 entry,
@@ -1197,13 +1240,20 @@ mod tests {
                 entry,
                 &source,
                 CheckedMemoryOperationKind::Copy { pointee: types.value, kind },
-                [MirOperand::Value(address), MirOperand::Value(null), MirOperand::Value(size)],
+                [
+                    MirOperand::Value(address),
+                    MirOperand::Value(null),
+                    MirOperand::Value(size),
+                ],
                 [types.pointer, types.pointer, types.usize],
                 None,
             );
         }
 
-        for kind in [MemoryLayoutQueryKind::Alignment, MemoryLayoutQueryKind::Stride] {
+        for kind in [
+            MemoryLayoutQueryKind::Alignment,
+            MemoryLayoutQueryKind::Stride,
+        ] {
             push_memory(
                 &mut builder,
                 entry,
@@ -1281,7 +1331,11 @@ mod tests {
 
         let completed = push_buffer_and_byte_operations(&mut builder, entry, &source, types, address, null, size);
 
-        builder.set_terminator(completed, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            completed,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let mir = builder.finish(root);
 
@@ -1331,7 +1385,12 @@ mod tests {
         let operation = MirMemoryOperation::new(kind, operands, operand_types, result_type);
 
         builder
-            .push_operation(block, source.clone(), MirOperationKind::Memory(Box::new(operation)), result_type)
+            .push_operation(
+                block,
+                source.clone(),
+                MirOperationKind::Memory(Box::new(operation)),
+                result_type,
+            )
             .unwrap_or_else(|error| panic!("memory test operation must be valid: {error:?}"))
     }
 
@@ -1344,7 +1403,12 @@ mod tests {
         result_type: TypeId,
     ) -> MirValueId {
         builder
-            .push_operation(block, source.clone(), MirOperationKind::Borrow { kind, place }, Some(result_type))
+            .push_operation(
+                block,
+                source.clone(),
+                MirOperationKind::Borrow { kind, place },
+                Some(result_type),
+            )
             .unwrap_or_else(|error| panic!("memory test borrow must be valid: {error:?}"))
             .result()
             .unwrap_or_else(|| panic!("memory test borrow must produce a value"))
@@ -1450,8 +1514,9 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("checked memory completion must be valid");
 
-        let panicked =
-            builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("checked memory panic must be valid");
+        let panicked = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .expect("checked memory panic must be valid");
 
         let cancelled = builder
             .push_block(source.clone(), MirBlockKind::Ordinary)
@@ -1493,7 +1558,11 @@ mod tests {
             block,
             source,
             CheckedMemoryOperationKind::RawBufferAllocate,
-            [MirOperand::Value(size), MirOperand::Value(size), MirOperand::Value(size)],
+            [
+                MirOperand::Value(size),
+                MirOperand::Value(size),
+                MirOperand::Value(size),
+            ],
             [types.usize, types.usize, types.usize],
             Some(types.raw_buffer),
         );
@@ -1503,9 +1572,10 @@ mod tests {
         let buffer = push_borrowed_storage(builder, block, source, types);
         let source_buffer = push_borrowed_storage(builder, block, source, types);
 
-        for kind in
-            [CheckedMemoryOperationKind::RawBufferCapacity, CheckedMemoryOperationKind::RawBufferInitializedCount]
-        {
+        for kind in [
+            CheckedMemoryOperationKind::RawBufferCapacity,
+            CheckedMemoryOperationKind::RawBufferInitializedCount,
+        ] {
             push_memory(
                 builder,
                 block,
@@ -1646,7 +1716,11 @@ mod tests {
             block,
             source,
             CheckedMemoryOperationKind::ByteBufferFill,
-            [MirOperand::Value(null), MirOperand::Value(byte), MirOperand::Value(size)],
+            [
+                MirOperand::Value(null),
+                MirOperand::Value(byte),
+                MirOperand::Value(size),
+            ],
             [types.pointer, types.byte, types.usize],
             None,
         );
@@ -1748,7 +1822,10 @@ mod tests {
 
         let atomic_compare_exchange_result = intern_type(&store, TypeData::tuple([atomic_value, boolean, value]));
 
-        let tag = intern_type(&store, TypeData::tuple([compare_exchange_result, atomic_compare_exchange_result]));
+        let tag = intern_type(
+            &store,
+            TypeData::tuple([compare_exchange_result, atomic_compare_exchange_result]),
+        );
 
         let layout = intern_type(&store, TypeData::tuple([tag]));
         let layout_error = intern_type(&store, TypeData::tuple([layout]));
@@ -1857,7 +1934,11 @@ mod tests {
                     success: MemoryOrder::AcquireRelease,
                     failure: MemoryOrder::Acquire,
                 },
-                [MirOperand::Value(address), MirOperand::Value(value), MirOperand::Value(value)],
+                [
+                    MirOperand::Value(address),
+                    MirOperand::Value(value),
+                    MirOperand::Value(value),
+                ],
                 [types.pointer, types.value, types.value],
                 Some(types.compare_exchange_result),
             );
@@ -1986,7 +2067,11 @@ mod tests {
                 success: MemoryOrder::AcquireRelease,
                 failure: MemoryOrder::Acquire,
             },
-            [MirOperand::Value(address), MirOperand::Value(aggregate), MirOperand::Value(aggregate)],
+            [
+                MirOperand::Value(address),
+                MirOperand::Value(aggregate),
+                MirOperand::Value(aggregate),
+            ],
             [types.atomic_pointer, types.atomic_value, types.atomic_value],
             Some(types.atomic_compare_exchange_result),
         );
@@ -2015,7 +2100,9 @@ mod tests {
     }
 
     fn intern_type(store: &SemanticValueStore, data: TypeData) -> TypeId {
-        store.intern_type(data).unwrap_or_else(|error| panic!("memory test type must be valid: {error:?}"))
+        store
+            .intern_type(data)
+            .unwrap_or_else(|error| panic!("memory test type must be valid: {error:?}"))
     }
 
     fn memory_mappings(
@@ -2097,7 +2184,11 @@ mod tests {
                 layout(4, align4),
                 CodegenTypeKind::aggregate([CodegenFieldLayout::new(None, types.value, 0)]),
             ),
-            CodegenTypeMapping::new(types.atomic_storage, layout(4, align4), CodegenTypeKind::UnsignedInteger(width32)),
+            CodegenTypeMapping::new(
+                types.atomic_storage,
+                layout(4, align4),
+                CodegenTypeKind::UnsignedInteger(width32),
+            ),
             CodegenTypeMapping::new(
                 types.atomic_pointer,
                 layout(8, align8),
@@ -2203,7 +2294,10 @@ mod tests {
             ),
         ];
 
-        let instance = unit.instances().first().unwrap_or_else(|| panic!("memory test unit must contain one instance"));
+        let instance = unit
+            .instances()
+            .first()
+            .unwrap_or_else(|| panic!("memory test unit must contain one instance"));
 
         let Some(name) = BinarySymbolName::try_new("bray_memory_operation_test") else {
             panic!("memory test symbol must be valid");
@@ -2317,7 +2411,9 @@ mod tests {
             target,
             type_mappings,
             [],
-            [owner_symbol, allocation_symbol, deallocation_symbol].into_iter().chain(atomic_symbols),
+            [owner_symbol, allocation_symbol, deallocation_symbol]
+                .into_iter()
+                .chain(atomic_symbols),
             [],
             [],
             [],
@@ -2336,6 +2432,11 @@ mod tests {
     ) -> CodegenSymbolMapping {
         let name = BinarySymbolName::try_new(name).unwrap_or_else(|| panic!("memory helper symbol must be valid"));
 
-        CodegenSymbolMapping::new(CodegenSymbolKey::Instance(instance.clone()), name, CodegenLinkage::Import, signature)
+        CodegenSymbolMapping::new(
+            CodegenSymbolKey::Instance(instance.clone()),
+            name,
+            CodegenLinkage::Import,
+            signature,
+        )
     }
 }

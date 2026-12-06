@@ -39,12 +39,16 @@ pub(crate) fn copy_reader(
             return Err(ContentCopyError::Cancelled);
         }
 
-        writer.write_all(&buffer[..count]).map_err(|error| ContentCopyError::Write(error.kind()))?;
+        writer
+            .write_all(&buffer[..count])
+            .map_err(|error| ContentCopyError::Write(error.kind()))?;
     }
 }
 
 pub(crate) fn open_content(content: &ArtifactContent) -> Result<ContentReader<'_>, io::ErrorKind> {
-    content.open_reader().map_err(|error| error.source().map_or(io::ErrorKind::Other, io::Error::kind))
+    content
+        .open_reader()
+        .map_err(|error| error.source().map_or(io::ErrorKind::Other, io::Error::kind))
 }
 
 pub(crate) fn open_linked_staging(path: &Path) -> Result<ContentReader<'static>, io::ErrorKind> {
@@ -98,7 +102,9 @@ fn validate_reader(
             return Err(ContentValidationError::Cancelled);
         }
 
-        let read = reader.read(&mut buffer).map_err(|error| ContentValidationError::Read(error.kind()))?;
+        let read = reader
+            .read(&mut buffer)
+            .map_err(|error| ContentValidationError::Read(error.kind()))?;
 
         if read == 0 {
             break;

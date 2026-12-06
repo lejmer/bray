@@ -380,8 +380,10 @@ mod tests {
     fn real_and_integer_widening_do_not_use_host_floats() {
         let real = convert_real(RealConstantBits::Binary32(0x3fc0_0000), RepresentationRole::ScalarR64);
 
-        let integer =
-            integer_to_real(&IntegerConstant::new(IntegerSign::NonNegative, [42]), RepresentationRole::ScalarR32);
+        let integer = integer_to_real(
+            &IntegerConstant::new(IntegerSign::NonNegative, [42]),
+            RepresentationRole::ScalarR32,
+        );
 
         assert_eq!(real, Ok(RealConstantBits::Binary64(0x3ff8_0000_0000_0000)));
         assert_eq!(integer, Ok(RealConstantBits::Binary32(0x4228_0000)));
@@ -514,8 +516,9 @@ mod truncation_tests {
                 let value = RealConstantBits::Binary64(bits);
                 let real = Double::from_bits(u128::from(bits));
 
-                let representation =
-                    target.integer_representation().expect("fixture `integer_representation` call must succeed");
+                let representation = target
+                    .integer_representation()
+                    .expect("fixture `integer_representation` call must succeed");
 
                 let expected = match representation {
                     bray_compiler_known::IntegerRepresentation::Signed(width) => {

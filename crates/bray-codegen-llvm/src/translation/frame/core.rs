@@ -34,7 +34,9 @@ pub(crate) fn translate_protected_instance<'context, 'request>(
 
     let context_type = frame_context_type(context, storage.name().as_str(), instance, types)?;
 
-    let identity = instance.protected_frame_identity().expect("protected frame has a concrete instance identity");
+    let identity = instance
+        .protected_frame_identity()
+        .expect("protected frame has a concrete instance identity");
 
     let value = crate::mapping::cleanup::descriptor_value(
         context,
@@ -129,12 +131,14 @@ fn frame_context_type<'context>(
     fields.push(context.i8_type().into());
 
     for (_, storage) in instance.mir().storages_with_ids() {
-        fields.push(if matches!(storage.kind(), MirStorageKind::BroadcastLocal | MirStorageKind::FrameCompletion) {
-            // Preserve storage indexing without reserving callback scratch bytes in each frame.
-            context.i8_type().array_type(0).into()
-        } else {
-            types.map(storage.ty())?
-        });
+        fields.push(
+            if matches!(storage.kind(), MirStorageKind::BroadcastLocal | MirStorageKind::FrameCompletion) {
+                // Preserve storage indexing without reserving callback scratch bytes in each frame.
+                context.i8_type().array_type(0).into()
+            } else {
+                types.map(storage.ty())?
+            },
+        );
     }
 
     fields.push(crate::native::activation::header_type(context, types.target()).into());
@@ -212,7 +216,9 @@ fn translate_constructor<'context>(
                 .and_then(pointer_value)
                 .expect("protected-frame translation requires an established mapping or value");
 
-            builder.build_store(destination, inactive).map_err(CodegenFailure::backend_library)?;
+            builder
+                .build_store(destination, inactive)
+                .map_err(CodegenFailure::backend_library)?;
 
             builder.build_return(None).map_err(CodegenFailure::backend_library)?;
         }
@@ -245,7 +251,9 @@ fn initialize_parameters(
     let mut parameter_index = u32::from(matches!(signature.result(), CodegenResultMapping::Indirect { .. }));
 
     for (position, mapping) in signature.parameters().iter().enumerate() {
-        let storage = u32::try_from(position).ok().and_then(|position| storages.get(&position).copied());
+        let storage = u32::try_from(position)
+            .ok()
+            .and_then(|position| storages.get(&position).copied());
 
         if matches!(mapping, CodegenParameterMapping::Ignore) {
             continue;
@@ -268,7 +276,9 @@ fn initialize_parameters(
         match mapping {
             CodegenParameterMapping::Ignore => unreachable!(),
             CodegenParameterMapping::Direct { .. } => {
-                builder.build_store(destination, value).map_err(CodegenFailure::backend_library)?;
+                builder
+                    .build_store(destination, value)
+                    .map_err(CodegenFailure::backend_library)?;
             }
             CodegenParameterMapping::Indirect { pointee, .. } => {
                 let source = pointer_value(value).expect("indirect frame parameter is an address");
@@ -276,7 +286,9 @@ fn initialize_parameters(
                 let size = types.target_data().get_store_size(&mapped);
                 let size = types.context().i64_type().const_int(size, false);
 
-                builder.build_memcpy(destination, 1, source, 1, size).map_err(CodegenFailure::backend_library)?;
+                builder
+                    .build_memcpy(destination, 1, source, 1, size)
+                    .map_err(CodegenFailure::backend_library)?;
             }
         }
     }

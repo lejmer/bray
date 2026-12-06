@@ -93,7 +93,11 @@ impl Compilation {
                 BoundWalkControl::Continue
             });
 
-            assert_eq!(outcome, BoundWalkOutcome::Completed, "bound count dependencies form a complete tree");
+            assert_eq!(
+                outcome,
+                BoundWalkOutcome::Completed,
+                "bound count dependencies form a complete tree"
+            );
         }
 
         let mut diagnostics = DiagnosticBag::new();

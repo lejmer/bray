@@ -62,8 +62,12 @@ fn llvm_library_path(producer: &Path, search: &OsStr) -> Result<PathBuf, String>
     }
 
     // Cargo puts dependency DLL directories on PATH when running build scripts.
-    resolve_in_path(OsStr::new("LLVM-C.dll"), search)
-        .ok_or_else(|| format!("preparation library LLVM-C.dll is absent beside {} and from PATH", producer.display()))
+    resolve_in_path(OsStr::new("LLVM-C.dll"), search).ok_or_else(|| {
+        format!(
+            "preparation library LLVM-C.dll is absent beside {} and from PATH",
+            producer.display()
+        )
+    })
 }
 
 pub(crate) fn provider_digest(
@@ -321,7 +325,10 @@ mod tests {
 
         assert_eq!(
             super::llvm_library_path(&producer, &search),
-            Err(format!("preparation library LLVM-C.dll is absent beside {} and from PATH", producer.display()))
+            Err(format!(
+                "preparation library LLVM-C.dll is absent beside {} and from PATH",
+                producer.display()
+            ))
         );
     }
 
@@ -335,7 +342,14 @@ mod tests {
 
         fs::create_dir(&bin).expect("tool directory");
 
-        for name in ["clang++", "clang-cl", "alternative-clang++", "llvm-ar", "llvm-lib", "sccache"] {
+        for name in [
+            "clang++",
+            "clang-cl",
+            "alternative-clang++",
+            "llvm-ar",
+            "llvm-lib",
+            "sccache",
+        ] {
             let path = bin.join(name);
 
             fs::write(&path, b"#!/bin/sh\necho __clang__\n# version-a\n").expect("selected tool");
@@ -346,15 +360,20 @@ mod tests {
             let mut command = std::process::Command::new(std::env::current_exe().expect("test executable"));
 
             command
-                .args(["--exact", "preparation_tools::tests::configured_provider_tools_child", "--ignored"])
+                .args([
+                    "--exact",
+                    "preparation_tools::tests::configured_provider_tools_child",
+                    "--ignored",
+                ])
                 .env("BRAY_LLVM_PREFIX", directory.path())
                 .env("RUSTC_WRAPPER", bin.join("sccache"))
                 .env("CXX", directory.path().join("unrelated-compiler"))
                 .env("AR", directory.path().join("unrelated-archiver"));
 
-            for target in
-                [bray_target::NativeTarget::current().expect("host"), bray_target::NativeTarget::X86_64WindowsMsvc]
-            {
+            for target in [
+                bray_target::NativeTarget::current().expect("host"),
+                bray_target::NativeTarget::X86_64WindowsMsvc,
+            ] {
                 for prefix in ["CXX", "AR"] {
                     let raw = format!("{prefix}_{}", target.as_str());
 
@@ -396,8 +415,18 @@ mod tests {
         let bin = root.join("bin");
 
         for (target, compilation, compiler, archiver) in [
-            (bray_target::NativeTarget::current().expect("host"), NativeCompilation::ThinLto, "clang++", "llvm-ar"),
-            (bray_target::NativeTarget::X86_64WindowsMsvc, NativeCompilation::Object, "clang-cl", "llvm-lib"),
+            (
+                bray_target::NativeTarget::current().expect("host"),
+                NativeCompilation::ThinLto,
+                "clang++",
+                "llvm-ar",
+            ),
+            (
+                bray_target::NativeTarget::X86_64WindowsMsvc,
+                NativeCompilation::Object,
+                "clang-cl",
+                "llvm-lib",
+            ),
         ] {
             let compiler = std::env::var_os(format!("CXX_{}", target.as_str()))
                 .map(std::path::PathBuf::from)
@@ -436,7 +465,10 @@ mod tests {
                     .set_modified(modified)
                     .expect("restore mtime");
 
-                assert_ne!(before, super::provider_digest(&root, target, compilation).expect("replacement identity"));
+                assert_ne!(
+                    before,
+                    super::provider_digest(&root, target, compilation).expect("replacement identity")
+                );
             }
         }
     }

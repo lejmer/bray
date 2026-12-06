@@ -367,7 +367,10 @@ fn numeric_value<C: CheckerRequestContext + ?Sized>(
 
             values.intern_constant_value(ConstantValueData::new(result_type, kind))?
         }
-        _ => panic!("checked numeric policy {hook:?} retains its declared argument count, actual: {}", arguments.len()),
+        _ => panic!(
+            "checked numeric policy {hook:?} retains its declared argument count, actual: {}",
+            arguments.len()
+        ),
     };
 
     Ok(Some(value))

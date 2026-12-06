@@ -144,7 +144,10 @@ fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_n
 fn require_disposition(rows: &[CoverageRow], expected: Disposition) -> Result<(), String> {
     for row in rows {
         if row.disposition != expected {
-            return Err(format!("{} has disposition {:?}, expected {expected:?}", row.name, row.disposition));
+            return Err(format!(
+                "{} has disposition {:?}, expected {expected:?}",
+                row.name, row.disposition
+            ));
         }
     }
 
@@ -192,7 +195,10 @@ fn require_executable_contracts(rows: &[ContractRow], workspace: &RustWorkspace)
         require_source_anchor(&row.production, workspace, &row.name)?;
 
         if !is_fixture_anchor(&row.test) || !tests.contains(row.test.as_str()) {
-            return Err(format!("missing executable code generation test for {}: {}", row.name, row.test));
+            return Err(format!(
+                "missing executable code generation test for {}: {}",
+                row.name, row.test
+            ));
         }
     }
 
@@ -207,7 +213,11 @@ fn require_closed_categories(categories: &[ClosedCategory], workspace: &RustWork
     )?;
 
     for category in categories {
-        let expected = workspace.enum_variants(&category.name)?.iter().cloned().collect::<BTreeSet<_>>();
+        let expected = workspace
+            .enum_variants(&category.name)?
+            .iter()
+            .cloned()
+            .collect::<BTreeSet<_>>();
 
         let actual = category.variants.iter().cloned().collect::<BTreeSet<_>>();
 
@@ -234,18 +244,28 @@ fn require_source_anchor(anchor: &SourceAnchor, workspace: &RustWorkspace, row_n
     }
 
     let Some(contents) = workspace.files().get(&anchor.path) else {
-        return Err(format!("missing code generation production file for {row_name}: {}", anchor.path));
+        return Err(format!(
+            "missing code generation production file for {row_name}: {}",
+            anchor.path
+        ));
     };
 
     if contents.contains(&anchor.symbol) {
         Ok(())
     } else {
-        Err(format!("missing code generation production symbol for {row_name}: {} in {}", anchor.symbol, anchor.path))
+        Err(format!(
+            "missing code generation production symbol for {row_name}: {} in {}",
+            anchor.symbol, anchor.path
+        ))
     }
 }
 
 fn require_backend_neutral_boundaries(workspace: &RustWorkspace) -> Result<(), String> {
-    for (path, contents) in workspace.files().iter().filter(|(path, _)| path.starts_with("crates/bray-codegen/src/")) {
+    for (path, contents) in workspace
+        .files()
+        .iter()
+        .filter(|(path, _)| path.starts_with("crates/bray-codegen/src/"))
+    {
         for forbidden in ["LLVM", "inkwell"] {
             if contents.contains(forbidden) {
                 return Err(format!("{path} exposes backend-specific code generation text: {forbidden}"));

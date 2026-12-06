@@ -142,11 +142,15 @@ impl Compilation {
         };
 
         diagnostics.add(
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::BindingInterfaceTargetMismatch, SeverityKind::Error)
-                .with_arg(DiagnosticArg::declaration_name(name))
-                .with_arg(DiagnosticArg::target_fact(fact))
-                .with_arg(DiagnosticArg::expected_target_value(expected))
-                .with_arg(DiagnosticArg::actual_target_value(actual)),
+            Diagnostic::new(
+                DiagnosticId::new(0),
+                DiagnosticKind::BindingInterfaceTargetMismatch,
+                SeverityKind::Error,
+            )
+            .with_arg(DiagnosticArg::declaration_name(name))
+            .with_arg(DiagnosticArg::target_fact(fact))
+            .with_arg(DiagnosticArg::expected_target_value(expected))
+            .with_arg(DiagnosticArg::actual_target_value(actual)),
         );
 
         Ok(diagnostics)
@@ -174,7 +178,10 @@ impl Compilation {
     ) -> Result<Option<TargetDependency>, FactQueryError> {
         match input {
             TargetInput::Property(symbol) => {
-                let property = self.available_compiler_known_symbols().provider().symbol_target_property(symbol);
+                let property = self
+                    .available_compiler_known_symbols()
+                    .provider()
+                    .symbol_target_property(symbol);
 
                 let Some(property) = property else {
                     return Ok(None);
@@ -208,7 +215,11 @@ impl Compilation {
             return Ok(None);
         };
 
-        let Some(property) = self.available_compiler_known_symbols().provider().symbol_target_property(symbol) else {
+        let Some(property) = self
+            .available_compiler_known_symbols()
+            .provider()
+            .symbol_target_property(symbol)
+        else {
             return Ok(None);
         };
 
@@ -389,7 +400,10 @@ impl Compilation {
                 .collect()
         };
 
-        Ok(DiagnosticResult::new(ModuleContributionGate::new(enabled, dependencies), diagnostics))
+        Ok(DiagnosticResult::new(
+            ModuleContributionGate::new(enabled, dependencies),
+            diagnostics,
+        ))
     }
 
     fn target_gate_reference(
@@ -408,7 +422,10 @@ impl Compilation {
 
         let value = self.target_property_value(property)?;
 
-        Ok((ConstantReferenceResolution::Value(value), Some(TargetPropertyDependency::new(symbol, value))))
+        Ok((
+            ConstantReferenceResolution::Value(value),
+            Some(TargetPropertyDependency::new(symbol, value)),
+        ))
     }
 
     fn target_gate_is_enabled(
@@ -458,8 +475,10 @@ impl Compilation {
             TargetPropertyValue::Boolean(_) => RepresentationRole::ScalarBool,
         };
 
-        let definition =
-            self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).ok_or_else(|| {
+        let definition = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .ok_or_else(|| {
                 FactQueryError::from(SemanticQueryFailure::contract(
                     SemanticQueryContext::CompilerKnownRepresentation(role),
                     SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
@@ -472,7 +491,11 @@ impl Compilation {
 
 fn add_duplicate_gate_diagnostics(directives: &DirectiveSurface, diagnostics: &mut DiagnosticBag) {
     for kind in [DirectiveKind::Target, DirectiveKind::Test] {
-        let matching = directives.directives().iter().filter(|directive| directive.kind() == kind).collect::<Vec<_>>();
+        let matching = directives
+            .directives()
+            .iter()
+            .filter(|directive| directive.kind() == kind)
+            .collect::<Vec<_>>();
 
         for (index, directive) in matching.iter().copied().enumerate().skip(1) {
             diagnostics.add(duplicate_module_contribution_directive(directive, &matching[..index]));

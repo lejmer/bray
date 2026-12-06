@@ -15,13 +15,17 @@ use std::sync::Arc;
 #[ignore = "tier:native"]
 fn demanded_runtime_roles_cannot_disappear_from_product_validation() {
     let (_, compilation) = codegen_compilation(source_request_with_runtime(
-        &[include_str!("../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray")],
+        &[include_str!(
+            "../../../../../../../../xtask/fixtures/native-execution/sync-panic.bray"
+        )],
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Executable, SelectedTarget::baseline()),
     ));
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
 
-    let roles = RuntimeAbiRole::ALL.into_iter().filter(|role| *role != RuntimeAbiRole::PanicPropagation);
+    let roles = RuntimeAbiRole::ALL
+        .into_iter()
+        .filter(|role| *role != RuntimeAbiRole::PanicPropagation);
 
     let runtime = runtime_artifact_with_roles(&compilation, archive.path(), roles);
 
@@ -57,7 +61,10 @@ fn runtime_native_plan_with_source_roles(
     product_kind: ProductKind,
     target: SelectedTarget,
     runtime_roles: impl IntoIterator<Item = bray_runtime_interface::RuntimeRoleSourceBinding>,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     let (backend, compilation) = codegen_compilation(
         source_request_with_runtime(sources, CompilationOptions::new(WorkerBudget::serial(), product_kind, target))
             .with_runtime_roles(runtime_roles),
@@ -188,7 +195,9 @@ fn runtime_source_bindings_export_and_retain_the_canonical_role_symbol() {
     let (backend, plan) =
         runtime_native_plan_with_source_roles(&[source], ProductKind::Library, SelectedTarget::baseline(), [binding]);
 
-    let symbol = role.native_symbol().unwrap_or_else(|| panic!("runtime role must have a native symbol"));
+    let symbol = role
+        .native_symbol()
+        .unwrap_or_else(|| panic!("runtime role must have a native symbol"));
 
     assert!(plan.mappings().iter().any(|mappings| {
         mappings
@@ -252,9 +261,13 @@ fn bootstrap_identity_entries_contain_abnormal_exits_without_attaching() {
                 .map(|artifact| String::from_utf8_lossy(artifact))
                 .collect::<String>();
 
-            assert!(!ir.contains(
-                RuntimeAbiRole::ForeignCallbackExecution.native_symbol().expect("callback role has a symbol")
-            ));
+            assert!(
+                !ir.contains(
+                    RuntimeAbiRole::ForeignCallbackExecution
+                        .native_symbol()
+                        .expect("callback role has a symbol")
+                )
+            );
 
             if body != "return 73;" {
                 assert!(ir.contains("ret i64 0"), "abnormal identity lookup must return zero: {ir}");
@@ -311,7 +324,10 @@ fn bootstrap_status_entries_contain_body_failures_without_attaching() {
 
             let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
-            let ir = artifacts.iter().map(|artifact| String::from_utf8_lossy(artifact)).collect::<String>();
+            let ir = artifacts
+                .iter()
+                .map(|artifact| String::from_utf8_lossy(artifact))
+                .collect::<String>();
 
             assert!(ir.lines().any(|line| line.starts_with("define ") && line.contains(symbol)));
 
@@ -375,8 +391,9 @@ fn bootstrap_status_cancellation_returns_native_failure_without_reporting_a_pani
             return status == {failure} && reports == 0 ? 0 : 1;
         }}
         "#,
-        report =
-            RuntimeAbiRole::PanicReporting.native_symbol().expect("fixture runtime role must have a native symbol"),
+        report = RuntimeAbiRole::PanicReporting
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
         entry = role.native_symbol().expect("fixture runtime role must have a native symbol"),
         failure = bray_runtime_abi::NativeRuntimeStatus::RUNTIME_FAILURE.code(),
     );
@@ -477,12 +494,17 @@ trusted internal func initialize() -> u32
     let (backend, plan) =
         runtime_native_plan_with_source_roles(&[source], ProductKind::Library, SelectedTarget::baseline(), [binding]);
 
-    let symbol = role.native_symbol().unwrap_or_else(|| panic!("runtime role must have a native symbol"));
+    let symbol = role
+        .native_symbol()
+        .unwrap_or_else(|| panic!("runtime role must have a native symbol"));
 
     assert!(plan.preservation_roots().any(|root| root.as_str() == symbol));
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings.static_storages().iter().any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
+        mappings
+            .static_storages()
+            .iter()
+            .any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
     }));
 
     assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
@@ -505,7 +527,9 @@ trusted internal func initialize() -> u32
         .filter(|mapping| mapping.defines_storage())
     {
         assert!(
-            definitions.iter().any(|symbol| symbol.name() == Some(mapping.accessor_name().as_str())),
+            definitions
+                .iter()
+                .any(|symbol| symbol.name() == Some(mapping.accessor_name().as_str())),
             "a preceding reference declaration must not suppress its accessor definition"
         );
     }
@@ -543,14 +567,22 @@ fn native_atomic_word_calls_survive_generic_specialization() {
 
     let artifacts = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
 
-    let ir = artifacts.iter().map(|artifact| String::from_utf8_lossy(artifact)).collect::<String>();
+    let ir = artifacts
+        .iter()
+        .map(|artifact| String::from_utf8_lossy(artifact))
+        .collect::<String>();
 
-    for role in
-        [RuntimeAbiRole::AtomicWordWait, RuntimeAbiRole::AtomicWordNotifyOne, RuntimeAbiRole::AtomicWordNotifyAll]
-    {
+    for role in [
+        RuntimeAbiRole::AtomicWordWait,
+        RuntimeAbiRole::AtomicWordNotifyOne,
+        RuntimeAbiRole::AtomicWordNotifyAll,
+    ] {
         let symbol = role.native_symbol().expect("fixture runtime role must have a native symbol");
 
-        let calls = ir.lines().filter(|line| line.contains("call ") && line.contains(symbol)).count();
+        let calls = ir
+            .lines()
+            .filter(|line| line.contains("call ") && line.contains(symbol))
+            .count();
 
         assert_eq!(calls, 2, "direct and generic calls must use {symbol}: {ir}");
     }
@@ -577,7 +609,10 @@ fn native_atomic_word_production_source_bindings_export() {
 
     // Retain real SDK declarations. Loader convenience bodies need a different library closure.
     let native_apis = native_apis.map(|source| {
-        source.split_once("// Dynamic code symbol").expect("generated SDK separates its loader helpers").0
+        source
+            .split_once("// Dynamic code symbol")
+            .expect("generated SDK separates its loader helpers")
+            .0
     });
 
     let sources = [
@@ -592,8 +627,11 @@ fn native_atomic_word_production_source_bindings_export() {
         include_str!("../../../../../../../../runtime/bootstrap/src/atomic/windows.bray"),
     ];
 
-    let roles =
-        [RuntimeAbiRole::AtomicWordWait, RuntimeAbiRole::AtomicWordNotifyOne, RuntimeAbiRole::AtomicWordNotifyAll];
+    let roles = [
+        RuntimeAbiRole::AtomicWordWait,
+        RuntimeAbiRole::AtomicWordNotifyOne,
+        RuntimeAbiRole::AtomicWordNotifyAll,
+    ];
 
     for target in bray_target::NativeTarget::ALL {
         let backend = Arc::new(
@@ -643,7 +681,9 @@ fn native_atomic_word_production_source_bindings_export() {
         )
         .with_standard_library_source_authority()
         .with_runtime_roles(
-            roles.into_iter().map(|role| role.source_binding().expect("fixture `source_binding` call must succeed")),
+            roles
+                .into_iter()
+                .map(|role| role.source_binding().expect("fixture `source_binding` call must succeed")),
         );
 
         let compilation = Compilation::load_with_codegen(request, codegen)
@@ -661,16 +701,20 @@ fn native_atomic_word_production_source_bindings_export() {
 
         for role in roles {
             assert!(
-                plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::symbols).any(|mapping| mapping
-                    .name()
-                    .as_str()
-                    == role.native_symbol().expect("fixture runtime role must have a native symbol")
-                    && mapping.linkage() == CodegenLinkage::Export),
+                plan.mappings()
+                    .iter()
+                    .flat_map(bray_codegen::CodegenMappings::symbols)
+                    .any(|mapping| mapping.name().as_str()
+                        == role.native_symbol().expect("fixture runtime role must have a native symbol")
+                        && mapping.linkage() == CodegenLinkage::Export),
                 "{target:?}: {role:?}"
             );
         }
 
-        assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()), "{target:?}");
+        assert!(
+            generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()),
+            "{target:?}"
+        );
     }
 }
 
@@ -1064,12 +1108,15 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         }}
 
     "#,
-        shield_enter =
-            RuntimeAbiRole::CleanupShieldEnter.native_symbol().expect("fixture runtime role must have a native symbol"),
-        shield_leave =
-            RuntimeAbiRole::CleanupShieldLeave.native_symbol().expect("fixture runtime role must have a native symbol"),
-        propagate_panic =
-            RuntimeAbiRole::PanicPropagation.native_symbol().expect("fixture runtime role must have a native symbol"),
+        shield_enter = RuntimeAbiRole::CleanupShieldEnter
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        shield_leave = RuntimeAbiRole::CleanupShieldLeave
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        propagate_panic = RuntimeAbiRole::PanicPropagation
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
         construction = RuntimeAbiRole::PanicReportConstruction
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
@@ -1086,12 +1133,15 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
         cancelled = bray_runtime_abi::NativeRunState::CANCELLED.code(),
-        control =
-            RuntimeAbiRole::ProductHostControl.native_symbol().expect("fixture runtime role must have a native symbol"),
-        consumer =
-            RuntimeAbiRole::ReportConsumer.native_symbol().expect("fixture runtime role must have a native symbol"),
-        report =
-            RuntimeAbiRole::PanicReporting.native_symbol().expect("fixture runtime role must have a native symbol"),
+        control = RuntimeAbiRole::ProductHostControl
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        consumer = RuntimeAbiRole::ReportConsumer
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        report = RuntimeAbiRole::PanicReporting
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
     );
 
     use super::support::dependencies::{GenericDependencyFixture, dependency_from_fixture_for_target};
@@ -1112,7 +1162,9 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
     let target = SelectedTarget::for_native(bray_target::NativeTarget::X86_64WindowsMsvc);
 
     for imported in [false, true] {
-        let mut dependencies = vec![crate::test_support::runtime_standard_library_dependency(&target)];
+        let mut dependencies = vec![crate::test_support::runtime_standard_library_dependency(
+            &target,
+        )];
 
         let source = if imported {
             dependencies.push(dependency_from_fixture_for_target(
@@ -1142,7 +1194,10 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
             ));
 
             source
-                .replace("trusted module app;", "trusted module app; using example.dependency.templates.forwarded;")
+                .replace(
+                    "trusted module app;",
+                    "trusted module app; using example.dependency.templates.forwarded;",
+                )
                 .replace("return scalar(mode);", "return example.dependency.templates.forwarded(mode);")
         } else {
             source.to_owned()
@@ -1163,7 +1218,11 @@ fn foreign_callbacks_resolve_abnormal_outcomes_before_boundary_release() {
         let compilation = crate::Compilation::load_with_codegen(request, codegen.clone())
             .expect("fixture compilation must load for code generation");
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
         let runtime = super::support::runtime::runtime_artifact(&compilation, archive.path());
@@ -1364,19 +1423,23 @@ fn entry_cleanup_panic_preserves_completion_or_appends_after_the_body_panic() {
         }}
 
     "#,
-        shield_enter =
-            RuntimeAbiRole::CleanupShieldEnter.native_symbol().expect("fixture runtime role must have a native symbol"),
-        shield_leave =
-            RuntimeAbiRole::CleanupShieldLeave.native_symbol().expect("fixture runtime role must have a native symbol"),
-        propagate_panic =
-            RuntimeAbiRole::PanicPropagation.native_symbol().expect("fixture runtime role must have a native symbol"),
+        shield_enter = RuntimeAbiRole::CleanupShieldEnter
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        shield_leave = RuntimeAbiRole::CleanupShieldLeave
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
+        propagate_panic = RuntimeAbiRole::PanicPropagation
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
         align = std::mem::align_of::<bray_runtime_abi::NativePanicReport>(),
         source_size = std::mem::size_of::<bray_runtime_abi::NativeSourceAnchor>(),
         construct = RuntimeAbiRole::PanicReportConstruction
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
-        report =
-            RuntimeAbiRole::PanicReporting.native_symbol().expect("fixture runtime role must have a native symbol"),
+        report = RuntimeAbiRole::PanicReporting
+            .native_symbol()
+            .expect("fixture runtime role must have a native symbol"),
         suppress = RuntimeAbiRole::PanicReportSuppression
             .native_symbol()
             .expect("fixture runtime role must have a native symbol"),
@@ -1477,11 +1540,16 @@ fn task_observation_callbacks_retain_the_existing_execution_boundary() {
             assert!(!mapping.signature().has_panic_report_context());
         }
 
-        assert!(plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::symbols).any(|mapping| {
-            mapping
-                .native_entry()
-                .is_some_and(|entry| entry.kind() == bray_runtime_interface::NativeEntryKind::ForeignCallback)
-        }));
+        assert!(
+            plan.mappings()
+                .iter()
+                .flat_map(bray_codegen::CodegenMappings::symbols)
+                .any(|mapping| {
+                    mapping
+                        .native_entry()
+                        .is_some_and(|entry| entry.kind() == bray_runtime_interface::NativeEntryKind::ForeignCallback)
+                })
+        );
 
         assert!(!generated_artifacts(&backend, &plan).is_empty());
     }

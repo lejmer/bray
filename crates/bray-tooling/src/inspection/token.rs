@@ -359,7 +359,10 @@ mod tests {
 
         assert_eq!(output_json["sources"][0]["tokens"][0]["location"]["start"]["line"], 1);
 
-        assert_eq!(output_json["sources"][0]["tokens"][0]["trailing_trivia"][0]["kind"], "whitespace_trivia");
+        assert_eq!(
+            output_json["sources"][0]["tokens"][0]["trailing_trivia"][0]["kind"],
+            "whitespace_trivia"
+        );
 
         assert_eq!(output_json["sources"][0]["diagnostics"][0]["kind"], "lexical_invalid_character");
 

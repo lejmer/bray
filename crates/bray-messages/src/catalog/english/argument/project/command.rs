@@ -321,14 +321,20 @@ fn format_english_profile_validation_problem(problem: &bray_diagnostics::Diagnos
             format!("uses schema revision {actual}, but this toolchain requires revision {expected}")
         }
         Problem::DuplicateDescriptor { kind, id } => {
-            format!("contains duplicate {} descriptor {id}", format_english_profile_descriptor_kind(*kind))
+            format!(
+                "contains duplicate {} descriptor {id}",
+                format_english_profile_descriptor_kind(*kind)
+            )
         }
         Problem::DuplicateObservation { kind, id } => format!(
             "contains duplicate observation for {} descriptor {id}",
             format_english_profile_descriptor_kind(*kind)
         ),
         Problem::UnknownDescriptor { kind, id } => {
-            format!("references undeclared {} descriptor {id}", format_english_profile_descriptor_kind(*kind))
+            format!(
+                "references undeclared {} descriptor {id}",
+                format_english_profile_descriptor_kind(*kind)
+            )
         }
         Problem::InvalidRuntimeArtifactIdentity { index } => {
             format!("contains an empty runtime artifact identity at index {index}")
@@ -387,10 +393,16 @@ fn format_english_test_plan_problem(problem: &bray_diagnostics::DiagnosticTestEx
             format!("test plan has {entries} selected entries but {invocations} invocation policies")
         }
         Problem::InvocationIdentityMismatch(test) => {
-            format!("test invocation {} does not match its selected entry", format_english_quoted_text(test.as_str()))
+            format!(
+                "test invocation {} does not match its selected entry",
+                format_english_quoted_text(test.as_str())
+            )
         }
         Problem::DuplicateIdentity(test) => {
-            format!("test identity {} is selected more than once", format_english_quoted_text(test.as_str()))
+            format!(
+                "test identity {} is selected more than once",
+                format_english_quoted_text(test.as_str())
+            )
         }
         Problem::CaptureBudgetExceeded { test, required_bytes, maximum_bytes } => format!(
             "test {} requires {required_bytes} output-capture bytes, but the command budget is {maximum_bytes} bytes",

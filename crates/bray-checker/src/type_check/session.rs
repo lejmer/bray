@@ -173,7 +173,9 @@ where
             );
         }
 
-        self.types.repeated_array_lengths.extend(input.repeated_array_lengths().iter().copied());
+        self.types
+            .repeated_array_lengths
+            .extend(input.repeated_array_lengths().iter().copied());
 
         let mut applied_replacements = BTreeSet::new();
 
@@ -308,8 +310,13 @@ where
     }
 
     pub(crate) fn apply_literal_defaults(&mut self) -> SessionProgress<()> {
-        match apply_literal_defaults(self.request, &self.expressions, &self.variables, &self.types, &mut self.inference)
-        {
+        match apply_literal_defaults(
+            self.request,
+            &self.expressions,
+            &self.variables,
+            &self.types,
+            &mut self.inference,
+        ) {
             Some(_) => SessionProgress::Complete(()),
             None => SessionProgress::Cancelled,
         }
@@ -358,7 +365,8 @@ where
                         continue;
                     };
 
-                    self.inference.add_directional_conflict(expression, result_type, self.types.unit);
+                    self.inference
+                        .add_directional_conflict(expression, result_type, self.types.unit);
 
                     self.inference.mark_recovered(variable);
                 }
@@ -485,7 +493,11 @@ fn initialize_expression_variables<C>(
             let source = request.source(literal.origin().source_anchor());
 
             let spelling = source.text_for_range(literal.spelling_range()).unwrap_or_else(|| {
-                panic!("byte literal {:?} has an invalid source range {:?}", expression, literal.spelling_range())
+                panic!(
+                    "byte literal {:?} has an invalid source range {:?}",
+                    expression,
+                    literal.spelling_range()
+                )
             });
 
             let bytes = parse_byte_string(spelling)
@@ -534,7 +546,10 @@ fn initialize_block_variables<C>(
         }
 
         let Some(bound) = request.view().block(block) else {
-            panic!("bound node {:?} must belong to the committed tree and checked inputs", AnyBoundNodeId::from(block));
+            panic!(
+                "bound node {:?} must belong to the committed tree and checked inputs",
+                AnyBoundNodeId::from(block)
+            );
         };
 
         let Some(variable) = inference.fresh(bound.is_recovered()) else {

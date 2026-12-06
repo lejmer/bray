@@ -37,9 +37,15 @@ pub(in crate::compilation) struct SourceOutputUnit {
 impl SourceOutputUnit {
     pub(in crate::compilation) fn has_errors(&self) -> bool {
         self.diagnostics.iter().any(DiagnosticBag::has_errors)
-            || self.callable_contract.as_ref().is_some_and(|contract| contract.diagnostics().has_errors())
+            || self
+                .callable_contract
+                .as_ref()
+                .is_some_and(|contract| contract.diagnostics().has_errors())
             || self.lowered.as_ref().is_some_and(|lowered| lowered.diagnostics().has_errors())
-            || self.result_dependencies.as_ref().is_some_and(|dependencies| dependencies.diagnostics().has_errors())
+            || self
+                .result_dependencies
+                .as_ref()
+                .is_some_and(|dependencies| dependencies.diagnostics().has_errors())
     }
 
     pub(in crate::compilation) fn diagnostic_bag(&self) -> DiagnosticBag {
@@ -89,7 +95,9 @@ impl SourceOutputs {
         });
 
         // Each actual output demand owns one stable unit identity and one shared publication.
-        Ok(Arc::clone(units.entry(key.clone()).or_insert_with(|| Arc::new(FactCell::new()))))
+        Ok(Arc::clone(
+            units.entry(key.clone()).or_insert_with(|| Arc::new(FactCell::new())),
+        ))
     }
 
     pub(in crate::compilation) fn published(
@@ -103,9 +111,10 @@ impl SourceOutputs {
             )
         });
 
-        Ok(units
-            .get(key)
-            .and_then(|cell| cell.get_if_published(&CompilationFactKey::SourceOutputUnit(key.clone())).map(Arc::clone)))
+        Ok(units.get(key).and_then(|cell| {
+            cell.get_if_published(&CompilationFactKey::SourceOutputUnit(key.clone()))
+                .map(Arc::clone)
+        }))
     }
 }
 
@@ -123,7 +132,9 @@ impl Compilation {
             cancellation,
             |cancellation| {
                 let callable = if key.kind() == BoundUnitKind::CallableBody {
-                    self.symbol_graph()?.symbol_for_key(key.declared_owner()).and_then(CallableSymbolId::try_from_any)
+                    self.symbol_graph()?
+                        .symbol_for_key(key.declared_owner())
+                        .and_then(CallableSymbolId::try_from_any)
                 } else {
                     None
                 };
@@ -142,7 +153,9 @@ impl Compilation {
                 let (diagnostics, nested) = self.semantic_unit_diagnostic_work(&key, cancellation)?;
 
                 let has_errors = diagnostics.iter().any(DiagnosticBag::has_errors)
-                    || callable_contract.as_ref().is_some_and(|contract| contract.diagnostics().has_errors());
+                    || callable_contract
+                        .as_ref()
+                        .is_some_and(|contract| contract.diagnostics().has_errors());
 
                 // Invalid source cannot cross the checked-unit boundary into lowering.
                 let lowered = if has_errors {
@@ -166,8 +179,9 @@ impl Compilation {
                     })
                     .transpose()?;
 
-                let result_targets =
-                    exported.map(|callable| self.result_target_inputs(callable.into_any())).transpose()?;
+                let result_targets = exported
+                    .map(|callable| self.result_target_inputs(callable.into_any()))
+                    .transpose()?;
 
                 Ok(Arc::new(SourceOutputUnit {
                     lowered,
@@ -293,7 +307,14 @@ mod tests {
                 .source_output_unit(key.clone(), &compilation.state.cancellation)
                 .expect("requested source output must complete");
 
-            assert!(!output.lowered.as_ref().expect("valid unit must lower").diagnostics().has_errors());
+            assert!(
+                !output
+                    .lowered
+                    .as_ref()
+                    .expect("valid unit must lower")
+                    .diagnostics()
+                    .has_errors()
+            );
         }
 
         let bundle = compilation
@@ -310,8 +331,9 @@ mod tests {
                 .source_output_unit(key.clone(), &compilation.state.cancellation)
                 .expect("source output must remain owned");
 
-            let second =
-                compilation.lowered_unit(key.clone()).expect("later lowering must reuse the output publication");
+            let second = compilation
+                .lowered_unit(key.clone())
+                .expect("later lowering must reuse the output publication");
 
             assert!(Arc::ptr_eq(first.lowered.as_ref().expect("valid unit must lower"), &second));
         }
@@ -319,14 +341,20 @@ mod tests {
         let report = compilation.profile_report().expect("fixture profile must be available");
 
         for id in [1_028, 1_032, 1_033, 1_073, 1_078] {
-            let query =
-                report.queries.iter().find(|query| query.id == id).expect("source output must record its source work");
+            let query = report
+                .queries
+                .iter()
+                .find(|query| query.id == id)
+                .expect("source output must record its source work");
 
             assert_eq!(query.evaluations, u64::try_from(count).expect("fixture count must fit u64"));
         }
 
-        let guarantees =
-            report.queries.iter().find(|query| query.id == 1_079).expect("whole-source guarantees must be checked");
+        let guarantees = report
+            .queries
+            .iter()
+            .find(|query| query.id == 1_079)
+            .expect("whole-source guarantees must be checked");
 
         assert_eq!(guarantees.evaluations, 1);
     }
@@ -339,7 +367,14 @@ mod tests {
 
         assert!(compilation.check_diagnostics().is_empty());
 
-        assert!(compilation.state.source_outputs.published(&key).expect("output lookup must succeed").is_none());
+        assert!(
+            compilation
+                .state
+                .source_outputs
+                .published(&key)
+                .expect("output lookup must succeed")
+                .is_none()
+        );
 
         assert_eq!(compilation.state.lowered_units.is_published(&key), Ok(false));
     }
@@ -411,7 +446,10 @@ mod tests {
                 })
                 .collect::<Vec<_>>();
 
-            workers.into_iter().map(|worker| worker.join().expect("source worker must finish")).collect::<Vec<_>>()
+            workers
+                .into_iter()
+                .map(|worker| worker.join().expect("source worker must finish"))
+                .collect::<Vec<_>>()
         });
 
         assert!(outputs.iter().all(|output| Arc::ptr_eq(&outputs[0], output)));
@@ -420,7 +458,10 @@ mod tests {
 
         cancellation.cancel();
 
-        assert!(matches!(compilation.source_output_unit(key, &cancellation), Err(FactQueryError::Cancelled)));
+        assert!(matches!(
+            compilation.source_output_unit(key, &cancellation),
+            Err(FactQueryError::Cancelled)
+        ));
     }
 
     #[test]
@@ -458,10 +499,18 @@ mod tests {
 
         let key = source_function_body_key(&updated, "value");
 
-        assert!(updated.state.source_outputs.published(&key).expect("output lookup must succeed").is_none());
+        assert!(
+            updated
+                .state
+                .source_outputs
+                .published(&key)
+                .expect("output lookup must succeed")
+                .is_none()
+        );
 
-        let revised =
-            updated.source_output_unit(key, &updated.state.cancellation).expect("revised source output must complete");
+        let revised = updated
+            .source_output_unit(key, &updated.state.cancellation)
+            .expect("revised source output must complete");
 
         assert_ne!(
             original.lowered.as_ref().expect("original unit must lower").value(),

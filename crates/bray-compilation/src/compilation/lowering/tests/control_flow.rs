@@ -88,7 +88,11 @@ fn operators_and_selectors_lower_with_operands_that_never_return() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "run");
 
@@ -262,8 +266,14 @@ const GENERATOR_LOWERING_SOURCE: &str = r#"
     }
 "#;
 
-const FAILURE_LOWERING_SOURCE: &str =
-    concat!("module app;\n", "\n", "func main(pos condition: bool)\n", "{\n", "    assert(condition);\n", "}\n",);
+const FAILURE_LOWERING_SOURCE: &str = concat!(
+    "module app;\n",
+    "\n",
+    "func main(pos condition: bool)\n",
+    "{\n",
+    "    assert(condition);\n",
+    "}\n",
+);
 
 const DIVERGING_ASSERTION_MESSAGE_SOURCE: &str = concat!(
     "module app;\n",
@@ -275,8 +285,14 @@ const DIVERGING_ASSERTION_MESSAGE_SOURCE: &str = concat!(
     "}\n",
 );
 
-const TERMINATING_ASSERTION_SOURCE: &str =
-    concat!("module app;\n", "\n", "func value() -> i32\n", "{\n", "    assert(false);\n", "}\n",);
+const TERMINATING_ASSERTION_SOURCE: &str = concat!(
+    "module app;\n",
+    "\n",
+    "func value() -> i32\n",
+    "{\n",
+    "    assert(false);\n",
+    "}\n",
+);
 
 const RANGE_LOWERING_SOURCE: &str = concat!(
     "module app;\n",
@@ -326,7 +342,11 @@ const RANGE_LOWERING_SOURCE: &str = concat!(
 fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
     let compilation = compilation(RANGE_LOWERING_SOURCE);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_callable_body_key(&compilation))
@@ -340,10 +360,16 @@ fn half_open_ranges_lower_to_aggregate_cursors_and_direct_advancement() {
             if aggregate.kind() == MirAggregateKind::Range
     )));
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(_))));
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+    );
 
     assert!(
-        mir.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::RangeIterate { .. }))
+        mir.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::RangeIterate { .. }))
     );
 }
 
@@ -403,7 +429,11 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
     let compilation = compilation(CONTROL_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let result = compilation
         .lowered_unit(key.clone())
@@ -440,7 +470,9 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
 
     assert!(iteration_bodies > 0);
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let mut checked_next_calls = 0;
 
@@ -456,7 +488,9 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
                 return false;
             };
 
-            symbols.member_name(target.instance().definition().symbol()).is_some_and(|name| name.as_str() == "next")
+            symbols
+                .member_name(target.instance().definition().symbol())
+                .is_some_and(|name| name.as_str() == "next")
         });
 
         if calls_next {
@@ -484,7 +518,11 @@ fn checked_control_patterns_and_iteration_lower_to_explicit_mir() {
         }
     )));
 
-    assert!(mir.blocks().iter().any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. })));
+    assert!(
+        mir.blocks()
+            .iter()
+            .any(|block| matches!(block.terminator().kind(), MirTerminatorKind::Branch { .. }))
+    );
 
     assert!(mir.operations().iter().any(|operation| {
         let mut projected_move = false;
@@ -609,8 +647,9 @@ fn checked_general_generators_lower_to_accumulation_operations() {
     let compilation = compilation(GENERATOR_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("generator MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("generator MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -692,8 +731,14 @@ fn general_generator_retains_its_partial_owner_on_panic() {
 
     let key = source_function_body_key(&compilation, "main");
     let unit = compilation.bound_unit(key.clone()).expect("generator has one checked body");
-    let storage = compilation.storage_plan(key.clone()).expect("staged element has planned storage");
-    let flow = compilation.storage_flow(key.clone()).expect("generator growth has a checked failure exit");
+
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("staged element has planned storage");
+
+    let flow = compilation
+        .storage_flow(key.clone())
+        .expect("generator growth has a checked failure exit");
 
     let mut growth_failures = flow
         .value()
@@ -714,7 +759,10 @@ fn general_generator_retains_its_partial_owner_on_panic() {
                 return None;
             }
 
-            let element = storage.value().value_slot(transfer.operand()?).expect("yield has an evaluated element");
+            let element = storage
+                .value()
+                .value_slot(transfer.operand()?)
+                .expect("yield has an evaluated element");
 
             Some((exit, element))
         })
@@ -756,7 +804,9 @@ fn array_generator_uses_yielded_element_type() {
         "#,
     );
 
-    let result = compilation.lowered_unit(source_callable_body_key(&compilation)).expect("array generator must lower");
+    let result = compilation
+        .lowered_unit(source_callable_body_key(&compilation))
+        .expect("array generator must lower");
 
     let mir = lowered_mir(&result);
 
@@ -797,8 +847,9 @@ fn checked_assertion_lowers_to_explicit_failure_control() {
     let compilation = compilation(FAILURE_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("failure MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("failure MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -814,7 +865,10 @@ fn checked_assertion_lowers_to_explicit_failure_control() {
 
 #[test]
 fn established_assertions_do_not_lower_failure_messages_or_reports() {
-    for body in ["assert(true);", "let value: i32 = 1; assert(value == 1, panic(\"unreachable\"));"] {
+    for body in [
+        "assert(true);",
+        "let value: i32 = 1; assert(value == 1, panic(\"unreachable\"));",
+    ] {
         let source = format!("module app; func main() {{ {body} }}");
         let compilation = compilation(&source);
         let key = source_callable_body_key(&compilation);
@@ -824,7 +878,9 @@ fn established_assertions_do_not_lower_failure_messages_or_reports() {
         let mir = lowered_mir(&result);
 
         assert!(
-            !mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(_))),
+            !mir.operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::PanicReport(_))),
             "{body}: {mir:#?}"
         );
     }
@@ -835,8 +891,9 @@ fn diverging_assertion_messages_leave_the_success_path_available() {
     let compilation = compilation(DIVERGING_ASSERTION_MESSAGE_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("assertion MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("assertion MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
@@ -863,8 +920,9 @@ fn constant_false_assertions_terminate_non_unit_callables() {
     let compilation = compilation(TERMINATING_ASSERTION_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("assertion MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("assertion MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -926,7 +984,11 @@ fn generator_iteration_lowers_selected_cursor_operations() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -948,9 +1010,10 @@ fn iteration_sources_preserve_termination_and_normal_completion() {
         "_ = any(produce());",
     ];
 
-    for (ty, ready, statements) in
-        [("Items", "return Items {};", &consumers[..]), ("Range<i32>", "return 0..2;", &consumers[..4])]
-    {
+    for (ty, ready, statements) in [
+        ("Items", "return Items {};", &consumers[..]),
+        ("Range<i32>", "return 0..2;", &consumers[..4]),
+    ] {
         for statement in statements {
             for (production, completes) in [(ready, true), ("panic(\"source failure\");", false)] {
                 for execution in ["", "async "] {
@@ -1014,7 +1077,11 @@ fn temporary_generator_iteration_evaluates_its_producer() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let result = compilation
             .lowered_unit(source_callable_body_key(&compilation))
@@ -1032,7 +1099,12 @@ fn temporary_generator_iteration_evaluates_its_producer() {
 fn native_const_generator_folds_reuse_the_checked_storage_elision() {
     for (modifier, result, returned, elided) in [
         ("const ", "bool", "finished && !all(alias) && (any(alias) == flag)", true),
-        ("const ", "i32", "if finished && !all(alias) && any(alias) == flag { yield 7; } else { yield 3; }", true),
+        (
+            "const ",
+            "i32",
+            "if finished && !all(alias) && any(alias) == flag { yield 7; } else { yield 3; }",
+            true,
+        ),
         ("", "bool", "finished && !all(alias) && (any(alias) == flag)", false),
     ] {
         let source = format!(
@@ -1053,7 +1125,11 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&compilation, "probe");
 
@@ -1077,7 +1153,10 @@ fn native_const_generator_folds_reuse_the_checked_storage_elision() {
 
 #[test]
 fn native_generator_default_reuses_its_checked_observation() {
-    for (yielded, requirement, elided) in [("item < count", "requires(observed(count))", true), ("fail()", "", false)] {
+    for (yielded, requirement, elided) in [
+        ("item < count", "requires(observed(count))", true),
+        ("fail()", "", false),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -1092,7 +1171,11 @@ fn native_generator_default_reuses_its_checked_observation() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = super::support::declared_unit_key(&compilation, bray_bound_tree::BoundUnitKind::RuntimeDefault);
 
@@ -1148,8 +1231,12 @@ fn predicate_generator_runtime_checks_preserve_private_loop_state() {
         .constant_body_template(key, &crate::CancellationToken::new())
         .expect("generator predicate has its checked template");
 
-    let template =
-        template.result().value().as_ref().map(|body| &body.template).expect("predicate template is executable");
+    let template = template
+        .result()
+        .value()
+        .as_ref()
+        .map(|body| &body.template)
+        .expect("predicate template is executable");
 
     assert!(
         template.nodes().iter().any(|node| matches!(

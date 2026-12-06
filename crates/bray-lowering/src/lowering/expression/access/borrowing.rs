@@ -48,7 +48,10 @@ impl Lowerer<'_> {
 
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
-        Ok((LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)), ty))
+        Ok((
+            LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)),
+            ty,
+        ))
     }
 
     pub(in crate::lowering::expression) fn lower_selected_argument_input(
@@ -68,7 +71,9 @@ impl Lowerer<'_> {
             .semantic_selections()
             .expression(call)
             .expect("selected call input retains its checked selection")
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(*ordinal)))
+            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
+                bray_symbols::SymbolOrdinal::new(*ordinal),
+            ))
             .expect("selected argument retains its receiver-first input ordinal");
 
         let input = bray_bound_tree::BoundExecutionSite::CallInput { expression: call, ordinal };
@@ -88,7 +93,11 @@ impl Lowerer<'_> {
         let ty = self.builder.operand_type(&operand);
         let operand = self.materialize_call_input(input, current, source, operand, ty)?;
 
-        Ok(LoweredExpression::continuing(current, Some(operand), Self::retained_source(source)))
+        Ok(LoweredExpression::continuing(
+            current,
+            Some(operand),
+            Self::retained_source(source),
+        ))
     }
 
     pub(in crate::lowering::expression) fn lower_call_argument(
@@ -172,7 +181,9 @@ impl Lowerer<'_> {
             ReceiverMode::Shared => BorrowKind::Shared,
             ReceiverMode::Mutable => BorrowKind::Mutable,
             ReceiverMode::Consuming | ReceiverMode::ConsumingMutable => {
-                return self.lower_expression(receiver.expression(), current).map(|lowered| (lowered, target));
+                return self
+                    .lower_expression(receiver.expression(), current)
+                    .map(|lowered| (lowered, target));
             }
         };
 
@@ -206,8 +217,9 @@ impl Lowerer<'_> {
         result_type: TypeId,
         source: bray_ir::MirSourceAnchor,
     ) -> Result<LoweredExpression, LoweringError> {
-        let decision =
-            self.storage_decision(access_expression.into(), |purpose| purpose == StorageAccessPurpose::Borrow(kind));
+        let decision = self.storage_decision(access_expression.into(), |purpose| {
+            purpose == StorageAccessPurpose::Borrow(kind)
+        });
 
         let storage = self.input.storage_plan();
 
@@ -246,7 +258,10 @@ impl Lowerer<'_> {
                 )?;
 
                 let value = commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-                    panic!("lowering contract violation: MissingOperationResult {value:?}", value = access_expression)
+                    panic!(
+                        "lowering contract violation: MissingOperationResult {value:?}",
+                        value = access_expression
+                    )
                 });
 
                 Ok(LoweredExpression::continuing(current, Some(value), source))

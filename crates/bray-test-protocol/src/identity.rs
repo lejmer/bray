@@ -113,6 +113,9 @@ mod tests {
             SymbolName::try_new("works").expect("name"),
         );
 
-        assert_eq!(TestIdentity::new(product, path).to_string(), "sample.package/checks::nested.module.works");
+        assert_eq!(
+            TestIdentity::new(product, path).to_string(),
+            "sample.package/checks::nested.module.works"
+        );
     }
 }

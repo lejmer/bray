@@ -51,8 +51,12 @@ impl Compilation {
                 continue;
             }
 
-            let templates =
-                signature.value().parameters().iter().map(|parameter| parameter.ty().clone()).collect::<Vec<_>>();
+            let templates = signature
+                .value()
+                .parameters()
+                .iter()
+                .map(|parameter| parameter.ty().clone())
+                .collect::<Vec<_>>();
 
             let checked =
                 self.checked_constant_terms_for_templates_with_cancellation(templates.iter(), cancellation)?;
@@ -63,7 +67,11 @@ impl Compilation {
                 continue;
             }
 
-            assert_eq!(templates.len(), arguments.len(), "checked predicate retains its signature arity");
+            assert_eq!(
+                templates.len(),
+                arguments.len(),
+                "checked predicate retains its signature arity"
+            );
 
             for (template, argument) in templates.iter().zip(arguments.iter()) {
                 let ty = bray_checker::resolve_type_expression_template(values, template, checked.value())
@@ -115,8 +123,13 @@ impl Compilation {
         conditions: &[ExecutionCondition],
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
-    ) -> Result<(Vec<(ExecutionCondition, ExecutionCondition)>, Vec<bray_checker::TrustedAddressSubject>), FactQueryError>
-    {
+    ) -> Result<
+        (
+            Vec<(ExecutionCondition, ExecutionCondition)>,
+            Vec<bray_checker::TrustedAddressSubject>,
+        ),
+        FactQueryError,
+    > {
         let context = self.binding_context(cancellation)?;
         let values = self.semantic_value_store()?;
 
@@ -165,7 +178,11 @@ impl Compilation {
                             continue;
                         }
 
-                        assert_eq!(templates.len(), arguments.len(), "checked predicate retains its signature arity");
+                        assert_eq!(
+                            templates.len(),
+                            arguments.len(),
+                            "checked predicate retains its signature arity"
+                        );
 
                         for (template, argument) in templates.iter().zip(arguments.iter()) {
                             let ty = bray_checker::resolve_type_expression_template(values, template, checked.value())
@@ -311,8 +328,10 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<bool, FactQueryError> {
-        let mut result_guarantees =
-            guarantees.iter().filter(|condition| condition.observes_completion_result()).peekable();
+        let mut result_guarantees = guarantees
+            .iter()
+            .filter(|condition| condition.observes_completion_result())
+            .peekable();
 
         if result_guarantees.peek().is_none() {
             return Ok(false);

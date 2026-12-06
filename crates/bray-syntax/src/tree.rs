@@ -189,7 +189,9 @@ mod tests {
             )
             .expect("empty source must fit in TextSize");
 
-            SourceUnitSyntax::builder(snapshot).tokens([SyntaxToken::end_of_file(bray_source::TextSize::ZERO)]).build()
+            SourceUnitSyntax::builder(snapshot)
+                .tokens([SyntaxToken::end_of_file(bray_source::TextSize::ZERO)])
+                .build()
         });
 
         let tree = SyntaxTree::compilation_unit(source_units);

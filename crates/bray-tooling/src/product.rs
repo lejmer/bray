@@ -137,7 +137,12 @@ pub fn project_output_directory(
     product: &ProductIdentity,
     target_name: &str,
 ) -> PathBuf {
-    graph.output_root().beneath(workspace_root).join(target_name).join(product.package().as_str()).join(product.name())
+    graph
+        .output_root()
+        .beneath(workspace_root)
+        .join(target_name)
+        .join(product.package().as_str())
+        .join(product.name())
 }
 
 /// Returns the package-interface path for one product and selected target.
@@ -297,9 +302,13 @@ impl NativeLinkerBuildError {
 
 #[cfg(feature = "compiler")]
 fn unsupported_emission_diagnostic(target: &TargetIdentity, reason: DiagnosticUnsupportedEmissionReason) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::RequestUnsupportedProductEmission, SeverityKind::Error)
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-        .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
+    Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RequestUnsupportedProductEmission,
+        SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
+    .with_arg(DiagnosticArg::unsupported_emission_reason(reason))
 }
 
 #[cfg(feature = "compiler")]
@@ -337,7 +346,15 @@ fn system_linker_configuration(target: NativeTarget) -> Result<Option<SystemLink
             Ok(Some((
                 SystemLinkerFamily::WslGnuCompiler,
                 root.join("System32").join("wsl.exe"),
-                selected_environment(&["SystemRoot", "USERPROFILE", "LOCALAPPDATA", "WSLENV", "PATH", "TEMP", "TMP"]),
+                selected_environment(&[
+                    "SystemRoot",
+                    "USERPROFILE",
+                    "LOCALAPPDATA",
+                    "WSLENV",
+                    "PATH",
+                    "TEMP",
+                    "TMP",
+                ]),
             )))
         }
         ObjectFormat::Elf if cfg!(target_os = "linux") => Ok(Some((
@@ -376,7 +393,9 @@ fn system_linker_configuration(target: NativeTarget) -> Result<Option<SystemLink
 fn system_root_path(value: Option<OsString>) -> Result<PathBuf, NativeLinkerBuildError> {
     let variable = DiagnosticHostEnvironmentVariable::WindowsSystemRoot;
 
-    let root = value.map(PathBuf::from).ok_or(NativeLinkerBuildError::MissingEnvironment(variable))?;
+    let root = value
+        .map(PathBuf::from)
+        .ok_or(NativeLinkerBuildError::MissingEnvironment(variable))?;
 
     if !root.is_absolute() {
         return Err(NativeLinkerBuildError::InvalidEnvironment { variable, value: root });
@@ -387,7 +406,10 @@ fn system_root_path(value: Option<OsString>) -> Result<PathBuf, NativeLinkerBuil
 
 #[cfg(feature = "compiler")]
 fn selected_environment(names: &[&str]) -> Vec<(OsString, OsString)> {
-    names.iter().filter_map(|name| env::var_os(name).map(|value| ((*name).into(), value))).collect()
+    names
+        .iter()
+        .filter_map(|name| env::var_os(name).map(|value| ((*name).into(), value)))
+        .collect()
 }
 
 #[cfg(feature = "compiler")]
@@ -416,7 +438,9 @@ mod tests {
     fn system_root_requires_an_absolute_configured_path() {
         assert!(matches!(
             super::system_root_path(None),
-            Err(NativeLinkerBuildError::MissingEnvironment(DiagnosticHostEnvironmentVariable::WindowsSystemRoot,))
+            Err(NativeLinkerBuildError::MissingEnvironment(
+                DiagnosticHostEnvironmentVariable::WindowsSystemRoot,
+            ))
         ));
 
         let relative = PathBuf::from("relative/windows");
@@ -434,8 +458,9 @@ mod tests {
         assert!(rendered.message().contains("relative/windows"));
         assert!(rendered.message().contains("absolute"));
 
-        let absolute =
-            std::env::current_dir().expect("fixture `std::env::current_dir` call must succeed").join("windows");
+        let absolute = std::env::current_dir()
+            .expect("fixture `std::env::current_dir` call must succeed")
+            .join("windows");
 
         assert_eq!(
             super::system_root_path(Some(absolute.clone().into_os_string()))
@@ -477,7 +502,10 @@ mod tests {
         std::fs::write(blocked.path().join(".bray"), b"file")
             .unwrap_or_else(|error| panic!("cache parent fixture must be writable: {error}"));
 
-        assert!(matches!(prepare_thin_lto_cache(blocked.path(), target), Err(NativeLinkerBuildError::Storage(_))));
+        assert!(matches!(
+            prepare_thin_lto_cache(blocked.path(), target),
+            Err(NativeLinkerBuildError::Storage(_))
+        ));
     }
 
     #[test]

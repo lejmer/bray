@@ -5,13 +5,21 @@ fn replacement_plans_capture_old_state_after_rhs_transfers() {
     use bray_bound_tree::{AsyncStorageCleanupRequirement, StorageReplacementState};
 
     for (body, expected, partial) in [
-        ("let mut value: Guard = Guard {}; value = Guard {};", StorageReplacementState::Present, false),
+        (
+            "let mut value: Guard = Guard {}; value = Guard {};",
+            StorageReplacementState::Present,
+            false,
+        ),
         (
             "let mut value: Guard = Guard {}; let taken = value; value = Guard {};",
             StorageReplacementState::Absent,
             false,
         ),
-        ("let mut value: Guard = Guard {}; value = value;", StorageReplacementState::Absent, false),
+        (
+            "let mut value: Guard = Guard {}; value = value;",
+            StorageReplacementState::Absent,
+            false,
+        ),
         (
             "let mut value: Guard = Guard {}; if flag { take(value); } value = Guard {};",
             StorageReplacementState::Conditional,
@@ -29,11 +37,17 @@ fn replacement_plans_capture_old_state_after_rhs_transfers() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "probe");
 
-        let flow = compilation.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
+        let flow = compilation
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage-flow analysis");
 
         let [decision] = flow.value().replacements() else {
             panic!("one assignment must publish one old-state decision: {flow:?}");
@@ -51,7 +65,10 @@ fn replacement_plans_capture_old_state_after_rhs_transfers() {
 
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(), "{source}: {lowered:?}");
+        assert!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
+            "{source}: {lowered:?}"
+        );
     }
 }
 
@@ -68,12 +85,19 @@ fn replacement_lowering_covers_borrowed_projected_and_nullable_destinations() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "probe");
 
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(), "{source}: {lowered:?}");
+        assert!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
+            "{source}: {lowered:?}"
+        );
     }
 }

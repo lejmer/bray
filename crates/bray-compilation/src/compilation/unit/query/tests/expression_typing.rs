@@ -8,7 +8,11 @@ use bray_symbols::ConstantValueKind;
 
 #[test]
 fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order() {
-    for equality in ["Self(Cursor).Element == Element", "Self(Operations).Element == Self(Cursor).Element", ""] {
+    for equality in [
+        "Self(Cursor).Element == Element",
+        "Self(Operations).Element == Self(Cursor).Element",
+        "",
+    ] {
         for header_first in [false, true] {
             let constraints = if equality.is_empty() {
                 "Self: Cursor".to_owned()
@@ -50,10 +54,13 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
             let key = crate::test_support::source_trait_callable_member_body_key(&compilation, "first");
 
             if header_first {
-                let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+                let symbols = compilation
+                    .symbol_graph()
+                    .expect("fixture compilation must build its symbol graph");
 
-                let owner =
-                    symbols.symbol_for_key(key.declared_owner()).expect("fixture `symbol_for_key` call must succeed");
+                let owner = symbols
+                    .symbol_for_key(key.declared_owner())
+                    .expect("fixture `symbol_for_key` call must succeed");
 
                 let cancellation = crate::fact::CancellationToken::new();
 
@@ -72,8 +79,9 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                 assert!(constraints.diagnostics().is_empty());
             }
 
-            let types =
-                compilation.expression_types(key.clone()).expect("fixture callable must complete expression typing");
+            let types = compilation
+                .expression_types(key.clone())
+                .expect("fixture callable must complete expression typing");
 
             if equality.is_empty() {
                 bray_testing::assert_goal_state_diagnostic_kind(
@@ -87,10 +95,18 @@ fn trait_default_bodies_apply_associated_type_equalities_in_either_query_order()
                     types.diagnostics()
                 );
 
-                assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+                assert!(
+                    compilation.check_diagnostics().is_empty(),
+                    "{:#?}",
+                    compilation.check_diagnostics()
+                );
 
                 assert!(
-                    compilation.lowered_unit(key).expect("fixture callable must lower successfully").value().is_some()
+                    compilation
+                        .lowered_unit(key)
+                        .expect("fixture callable must lower successfully")
+                        .value()
+                        .is_some()
                 );
             }
         }
@@ -121,7 +137,10 @@ fn literal_values_are_adapted_once_to_final_types_and_selected_target() {
 
     assert_eq!(values.value().entries().len(), 2);
 
-    assert_eq!(values.value().target_integer_width_bits(), compilation.selected_target().target().integer_width_bits());
+    assert_eq!(
+        values.value().target_integer_width_bits(),
+        compilation.selected_target().target().integer_width_bits()
+    );
 
     let semantic_values = match compilation.semantic_value_store() {
         Ok(values) => values,
@@ -169,7 +188,11 @@ fn expression_typing_and_call_selection_converge_into_cached_results() {
         Err(error) => panic!("semantic selections must publish: {error:?}"),
     };
 
-    assert!(types.diagnostics().is_empty(), "expression typing must be diagnostic-free: {:?}", types.diagnostics());
+    assert!(
+        types.diagnostics().is_empty(),
+        "expression typing must be diagnostic-free: {:?}",
+        types.diagnostics()
+    );
 
     assert!(
         selections.diagnostics().is_empty(),

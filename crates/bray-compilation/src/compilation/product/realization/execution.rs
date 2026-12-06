@@ -66,8 +66,9 @@ impl Compilation {
         let demanded = bray_base::transitive_dependencies(
             roots.values().flat_map(|operations| operations.values().flatten().cloned()),
             |key| {
-                let (instance, _) =
-                    helpers.get(key).expect("frame operation retains its concrete lifecycle dependency");
+                let (instance, _) = helpers
+                    .get(key)
+                    .expect("frame operation retains its concrete lifecycle dependency");
 
                 instance
                     .dependencies()
@@ -134,8 +135,10 @@ impl Compilation {
 
         let requirements = close_requirements(local, &edges);
 
-        let helper_requirements =
-            positions.iter().map(|(key, position)| (*key, requirements[*position])).collect::<BTreeMap<_, _>>();
+        let helper_requirements = positions
+            .iter()
+            .map(|(key, position)| (*key, requirements[*position]))
+            .collect::<BTreeMap<_, _>>();
 
         let mut result = BTreeMap::new();
 
@@ -157,7 +160,10 @@ impl Compilation {
             result.insert(instance.key().clone(), states);
         }
 
-        let helpers = helper_requirements.into_iter().map(|(key, lanes)| (key.clone(), lanes)).collect();
+        let helpers = helper_requirements
+            .into_iter()
+            .map(|(key, lanes)| (key.clone(), lanes))
+            .collect();
 
         Ok((result, helpers))
     }
@@ -345,7 +351,10 @@ fn close_requirements(
     // There are three lane requirements. Each visits the existing helper graph once,
     // including cycles, without re-expanding types or iterating to a fixed point.
     for requirement in ExecutionLaneRequirement::ALL {
-        let roots = local.iter().enumerate().filter_map(|(index, own)| own.contains(&requirement).then_some(index));
+        let roots = local
+            .iter()
+            .enumerate()
+            .filter_map(|(index, own)| own.contains(&requirement).then_some(index));
 
         let affected = bray_base::transitive_dependencies(roots, |index| callers[*index].iter().copied());
 

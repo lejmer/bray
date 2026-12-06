@@ -94,7 +94,11 @@ fn audit_target_views(audit: &mut CompilerKnownCatalogAudit<'_>) -> Result<(), C
         .audit_target_view(CompilerKnownTargetProfile::Complete, |_| true)
         .map_err(CompilerKnownCatalogCheckError::Audit)?;
 
-    for capability in AvailabilityRule::ALL.iter().copied().filter(|rule| *rule != AvailabilityRule::Always) {
+    for capability in AvailabilityRule::ALL
+        .iter()
+        .copied()
+        .filter(|rule| *rule != AvailabilityRule::Always)
+    {
         audit
             .audit_target_view(CompilerKnownTargetProfile::Capability(capability), |rule| {
                 rule == AvailabilityRule::Always || rule == capability

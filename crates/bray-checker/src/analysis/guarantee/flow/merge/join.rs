@@ -300,23 +300,27 @@ fn join_observations<'a>(
     let mut owned_results = joined_current_owners(target, incoming, published, &joined_values);
 
     if rewrite {
-        for (state, values, identities) in
-            [(&*target, &mut left, &mut left_identities), (incoming, &mut right, &mut right_identities)]
-        {
+        for (state, values, identities) in [
+            (&*target, &mut left, &mut left_identities),
+            (incoming, &mut right, &mut right_identities),
+        ] {
             current_replacements(state, &joined_values, &stable_values, &stable_identities, values, identities);
         }
     }
 
     for expression in pending_results {
         if let Some(place) = published {
-            let joined = joined_values.get(place).expect("the published result has a joined storage value");
+            let joined = joined_values
+                .get(place)
+                .expect("the published result has a joined storage value");
 
             results.push((expression, joined.clone()));
             continue;
         }
 
-        let [value, other] =
-            join.result_inputs(expression, [target, incoming]).map(|source| source.unwrap_or(&unknown));
+        let [value, other] = join
+            .result_inputs(expression, [target, incoming])
+            .map(|source| source.unwrap_or(&unknown));
 
         let root = match join {
             ExecutionJoin::Result { root, .. } => root.clone(),
@@ -337,9 +341,23 @@ fn join_observations<'a>(
 
         joins |= value != &joined || other != &joined;
 
-        result_replacements(value, &joined, &stable_values, &stable_identities, &mut left, &mut left_identities);
+        result_replacements(
+            value,
+            &joined,
+            &stable_values,
+            &stable_identities,
+            &mut left,
+            &mut left_identities,
+        );
 
-        result_replacements(other, &joined, &stable_values, &stable_identities, &mut right, &mut right_identities);
+        result_replacements(
+            other,
+            &joined,
+            &stable_values,
+            &stable_identities,
+            &mut right,
+            &mut right_identities,
+        );
 
         if join.explicit_result().is_some()
             || value != other
@@ -473,7 +491,10 @@ mod tests {
             let mut state = ExecutionState::default();
 
             for (place, owner) in [(&first, 4), (&second, 5)] {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), input(contents)));
+                state.assign(
+                    place.clone(),
+                    ExecutionCondition::scalar_observation(input(owner), input(contents)),
+                );
             }
 
             let value = state.current.live_value(&first).expect("the first copy is initialized");
@@ -517,7 +538,10 @@ mod tests {
             let mut state = ExecutionState::default();
 
             for ((place, owner), contents) in [(&retired, 3), (&copy, 4), (&other, 5)].into_iter().zip(contents) {
-                state.assign(place.clone(), ExecutionCondition::scalar_observation(input(owner), contents.clone()));
+                state.assign(
+                    place.clone(),
+                    ExecutionCondition::scalar_observation(input(owner), contents.clone()),
+                );
             }
 
             state
@@ -595,7 +619,10 @@ mod tests {
         let cases = [
             (None, None),
             (None, Some(element)),
-            (Some(literal(ConstantValueKind::NullableAbsent)), Some(StorageProjection::NullableValue)),
+            (
+                Some(literal(ConstantValueKind::NullableAbsent)),
+                Some(StorageProjection::NullableValue),
+            ),
         ];
 
         for ((entry, field), observed) in cases.into_iter().flat_map(|case| [(case.clone(), false), (case, true)]) {
@@ -611,8 +638,12 @@ mod tests {
             for number in [6, 7] {
                 let mut next = joined.clone();
 
-                let before =
-                    joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+                let before = joined
+                    .current
+                    .live_value(&value)
+                    .expect("the value is initialized")
+                    .computed_value()
+                    .clone();
 
                 next.assign(value.clone(), ExecutionCondition::scalar_observation(owner(4), integer(number)));
 
@@ -645,7 +676,13 @@ mod tests {
                 super::join_states(&mut joined, &next, super::ExecutionJoin::LoopHeader(header));
             }
 
-            let current = joined.current.live_value(&value).expect("the value is initialized").computed_value().clone();
+            let current = joined
+                .current
+                .live_value(&value)
+                .expect("the value is initialized")
+                .computed_value()
+                .clone();
+
             let kept = stored.value_in(&joined.current).expect("the loop stored a condition");
             let kept = field.map_or(kept.clone(), |field| kept.project(field));
 
@@ -761,7 +798,9 @@ mod tests {
                 },
             );
 
-            right.current.write(place.clone(), CurrentValue { value: value.clone(), availability });
+            right
+                .current
+                .write(place.clone(), CurrentValue { value: value.clone(), availability });
 
             let mut joined = Some(left);
 
@@ -840,8 +879,16 @@ mod tests {
                 state.trusted_assumptions
             );
 
-            assert_eq!(value.owned_components().count(), 0, "a loan cannot acquire its pointee's ownership");
-            assert!(!super::merge(&mut joined, &incoming, boundary), "the same predecessor must stabilize");
+            assert_eq!(
+                value.owned_components().count(),
+                0,
+                "a loan cannot acquire its pointee's ownership"
+            );
+
+            assert!(
+                !super::merge(&mut joined, &incoming, boundary),
+                "the same predecessor must stabilize"
+            );
         }
 
         let second_owned = ExecutionCondition::owned_value(
@@ -879,9 +926,11 @@ mod tests {
         let captured_second = second_owned.clone().captured_value(capture.clone());
         let captured_third = third_owned.clone().captured_value(capture);
 
-        for (first, second) in
-            [(&refreshed, &second), (&refreshed_owned, &second_owned), (&captured_first, &captured_second)]
-        {
+        for (first, second) in [
+            (&refreshed, &second),
+            (&refreshed_owned, &second_owned),
+            (&captured_first, &captured_second),
+        ] {
             for valid in [false, true] {
                 let mut left = ExecutionState::default();
                 let mut right = ExecutionState::default();
@@ -980,10 +1029,25 @@ mod tests {
         let incoming = Some(evaluated);
 
         assert!(super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
-        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), Some(false));
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            Some(false)
+        );
+
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
-        assert!(super::merge(&mut joined, &Some(ExecutionState::default()), super::ExecutionJoin::Boundary));
-        assert_eq!(joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected), None);
+
+        assert!(super::merge(
+            &mut joined,
+            &Some(ExecutionState::default()),
+            super::ExecutionJoin::Boundary
+        ));
+
+        assert_eq!(
+            joined.as_ref().expect("reachable join").ordinary_proof().decide(&rejected),
+            None
+        );
+
         assert!(!super::merge(&mut joined, &incoming, super::ExecutionJoin::Boundary));
     }
 }

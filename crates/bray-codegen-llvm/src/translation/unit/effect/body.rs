@@ -44,8 +44,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     .type_mapping(place.ty())
                     .expect("checked MIR effect translation requires an established mapping or value");
 
-                if matches!(source.kind(), CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView) {
-                    Some(llvm(self.builder.build_load(self.types.map(result)?, pointer, "borrow.metadata"))?)
+                if matches!(
+                    source.kind(),
+                    CodegenTypeKind::UnsizedSlice { .. } | CodegenTypeKind::UnsizedTraitView
+                ) {
+                    Some(llvm(self.builder.build_load(
+                        self.types.map(result)?,
+                        pointer,
+                        "borrow.metadata",
+                    ))?)
                 } else {
                     Some(pointer.into())
                 }
@@ -103,7 +110,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let operand = self.operand(query.operand())?;
 
                 if !matches!(
-                    self.type_mapping(query.result_type()).map(bray_codegen::CodegenTypeMapping::kind),
+                    self.type_mapping(query.result_type())
+                        .map(bray_codegen::CodegenTypeMapping::kind),
                     Some(CodegenTypeKind::Boolean)
                 ) {
                     panic!("checked MIR effect translation violated an established compiler contract");
@@ -207,7 +215,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         destination: &MirPlace,
         normal_report: Option<&bray_ir::MirOperand>,
     ) -> Result<(), CodegenFailure> {
-        let context = self.panic_report_context.expect("an inlined report transfer requires its Bray incoming context");
+        let context = self
+            .panic_report_context
+            .expect("an inlined report transfer requires its Bray incoming context");
 
         let report = normal_report.map(|report| self.operand(report)).transpose()?;
 
@@ -331,18 +341,25 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             }
             bray_ir::MirPanicCause::Assertion(None) => (
                 bray_runtime_abi::NativePanicCause::ASSERTION,
-                crate::native::string_view_type(self.types.context(), self.request.target()).const_zero().into(),
+                crate::native::string_view_type(self.types.context(), self.request.target())
+                    .const_zero()
+                    .into(),
             ),
-            bray_ir::MirPanicCause::ExplicitTestFailure(message) => {
-                (bray_runtime_abi::NativePanicCause::EXPLICIT_TEST_FAILURE, self.native_string_view(message)?)
-            }
+            bray_ir::MirPanicCause::ExplicitTestFailure(message) => (
+                bray_runtime_abi::NativePanicCause::EXPLICIT_TEST_FAILURE,
+                self.native_string_view(message)?,
+            ),
             bray_ir::MirPanicCause::MemoryLayoutSizeOverflow => (
                 bray_runtime_abi::NativePanicCause::MEMORY_LAYOUT_SIZE_OVERFLOW,
-                crate::native::string_view_type(self.types.context(), self.request.target()).const_zero().into(),
+                crate::native::string_view_type(self.types.context(), self.request.target())
+                    .const_zero()
+                    .into(),
             ),
             bray_ir::MirPanicCause::MemoryLayoutUnsupportedAlignment => (
                 bray_runtime_abi::NativePanicCause::MEMORY_LAYOUT_UNSUPPORTED_ALIGNMENT,
-                crate::native::string_view_type(self.types.context(), self.request.target()).const_zero().into(),
+                crate::native::string_view_type(self.types.context(), self.request.target())
+                    .const_zero()
+                    .into(),
             ),
         };
 
@@ -383,7 +400,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let arguments = std::iter::once(cause)
             .chain(source_fields)
             .chain(message_fields)
-            .chain(std::iter::once(crate::mapping::provider::key(self.module, &self.builder, self.types)?.into()))
+            .chain(std::iter::once(
+                crate::mapping::provider::key(self.module, &self.builder, self.types)?.into(),
+            ))
             .collect::<Vec<_>>();
 
         self.invoke_native_runtime_into(*runtime, &arguments, destination)
@@ -398,7 +417,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let (pointer, length, _) = self.string_view_parts(message, message_type)?;
 
-        let mut view = crate::native::string_view_type(self.types.context(), self.request.target()).const_zero().into();
+        let mut view = crate::native::string_view_type(self.types.context(), self.request.target())
+            .const_zero()
+            .into();
 
         view = insert_value(&self.builder, view, pointer.into(), 0)?;
 
@@ -423,7 +444,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         }
 
-        Ok(self.helper_address(helper)?.expect("anonymous callable helpers must have an address"))
+        Ok(self
+            .helper_address(helper)?
+            .expect("anonymous callable helpers must have an address"))
     }
 
     pub(super) fn translate_declared_callable(
@@ -441,7 +464,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         }
 
-        Ok(self.helper_address(helper)?.expect("declared callable helpers must have an address"))
+        Ok(self
+            .helper_address(helper)?
+            .expect("declared callable helpers must have an address"))
     }
 
     fn translate_lifecycle_helper(
@@ -476,7 +501,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let mut arguments = vec![self.place(place)?.into()];
 
-        if matches!(helper.reference(), MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)) {
+        if matches!(
+            helper.reference(),
+            MirHelperReference::Destroy(_, bray_ir::MirDestructionDisposition::Dynamic)
+        ) {
             arguments.push(match abandoned {
                 Some(value) => self.operand(value)?,
                 None => self.types.context().bool_type().const_zero().into(),
@@ -492,7 +520,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         };
 
         let slots = if let Some(collection) = collection {
-            [self.place(collection.state())?, self.place(collection.report())?]
+            [
+                self.place(collection.state())?,
+                self.place(collection.report())?,
+            ]
         } else {
             crate::mapping::cleanup::begin_collection(
                 self.module,

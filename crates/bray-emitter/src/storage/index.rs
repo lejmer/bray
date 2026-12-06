@@ -27,7 +27,8 @@ impl ManagedStore {
         let lock_path = metadata.join("storage.lock");
         let lock = open_lock(&lock_path)?;
 
-        lock.lock().map_err(|error| StorageError::io(&lock_path, StorageOperation::Lock, error))?;
+        lock.lock()
+            .map_err(|error| StorageError::io(&lock_path, StorageOperation::Lock, error))?;
 
         let path = metadata.join("storage-index.json");
 
@@ -87,7 +88,10 @@ impl ManagedStore {
                 return Err(StorageError::new(&path, StorageErrorKind::UnsafePath));
             };
 
-            let valid_owner = index.entries.get(&claim.owner).is_some_and(|record| record.kind == EntryKind::Product);
+            let valid_owner = index
+                .entries
+                .get(&claim.owner)
+                .is_some_and(|record| record.kind == EntryKind::Product);
 
             if !valid_owner || public_path_key(&relative) != *claim_key {
                 return Err(StorageError::new(
@@ -162,7 +166,12 @@ impl ManagedStore {
 
         let path = self.metadata.join(key);
 
-        if self.index.entries.get(key).is_some_and(|record| record.state != EntryState::Live) {
+        if self
+            .index
+            .entries
+            .get(key)
+            .is_some_and(|record| record.state != EntryState::Live)
+        {
             self.finish_retirement(key, cancellation)?;
         }
 
@@ -207,8 +216,13 @@ impl ManagedStore {
             }
         }
 
-        let lease =
-            self.register(&key, EntryKind::Product, StorageOwner::product(plan), SystemTime::now(), cancellation)?;
+        let lease = self.register(
+            &key,
+            EntryKind::Product,
+            StorageOwner::product(plan),
+            SystemTime::now(),
+            cancellation,
+        )?;
 
         for (claim_key, relative) in public_paths {
             self.index.public_paths.insert(

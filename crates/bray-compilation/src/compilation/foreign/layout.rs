@@ -19,8 +19,9 @@ pub(super) fn aggregate_alignment(
 ) -> Result<Option<NonZeroU64>, FactQueryError> {
     let values = compilation.semantic_value_store()?;
 
-    let ty =
-        values.intern_type(TypeData::Named { definition, substitution }).map_err(FactQueryError::SemanticValueStore)?;
+    let ty = values
+        .intern_type(TypeData::Named { definition, substitution })
+        .map_err(FactQueryError::SemanticValueStore)?;
 
     alignment_of_type(compilation, ty, cancellation, &mut BTreeSet::new())
 }
@@ -142,8 +143,10 @@ fn named_alignment(
             alignments.into_iter().max().unwrap_or(NonZeroU64::MIN)
         }
         NamedTypeSymbolId::Union(union) => {
-            let union =
-                binding_context.union(union).map_err(super::super::binder::binding_query_error)?.ok_or_else(|| {
+            let union = binding_context
+                .union(union)
+                .map_err(super::super::binder::binding_query_error)?
+                .ok_or_else(|| {
                     ForeignQueryFailure::missing(
                         ForeignQueryContext::Symbol(union.into()),
                         ForeignDataKind::UnionRecord,
@@ -292,7 +295,13 @@ fn representation_alignment(compilation: &Compilation, role: bray_compiler_known
     use bray_compiler_known::RepresentationRole;
 
     if let Some(scalar) = super::super::representation::target_scalar(role) {
-        return compilation.selected_target().target().profile().properties().scalars().alignment(scalar);
+        return compilation
+            .selected_target()
+            .target()
+            .profile()
+            .properties()
+            .scalars()
+            .alignment(scalar);
     }
 
     match role {
@@ -345,7 +354,14 @@ fn representation_alignment(compilation: &Compilation, role: bray_compiler_known
 }
 
 fn pointer_alignment(compilation: &Compilation) -> NonZeroU64 {
-    NonZeroU64::from(compilation.selected_target().target().profile().machine().pointer_alignment_bytes())
+    NonZeroU64::from(
+        compilation
+            .selected_target()
+            .target()
+            .profile()
+            .machine()
+            .pointer_alignment_bytes(),
+    )
 }
 
 #[cfg(test)]
@@ -432,7 +448,9 @@ struct PlainState
                 .iter()
                 .find(|structure| {
                     structure.origin() == SymbolOrigin::Source
-                        && symbols.member_name(structure.id().into()).is_some_and(|found| found.as_str() == name)
+                        && symbols
+                            .member_name(structure.id().into())
+                            .is_some_and(|found| found.as_str() == name)
                 })
                 .map(|structure| NamedTypeSymbolId::Struct(structure.id()))
                 .unwrap_or_else(|| panic!("fixture must declare {name}"));
@@ -466,8 +484,9 @@ struct PlainState
 
         let definition = NamedTypeSymbolId::from(structure.id());
 
-        let values =
-            compilation.semantic_value_store().unwrap_or_else(|error| panic!("semantic values must load: {error:?}"));
+        let values = compilation
+            .semantic_value_store()
+            .unwrap_or_else(|error| panic!("semantic values must load: {error:?}"));
 
         let substitution = empty_substitution(values, definition.into_any())
             .unwrap_or_else(|error| panic!("empty substitution must intern: {error:?}"));

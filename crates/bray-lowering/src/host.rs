@@ -65,7 +65,11 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
     let source = MirSourceAnchor::executable_host(contract.product().clone());
     let runtime_abi = target.runtime_abi();
 
-    assert_eq!(roots.len(), contract.entries().len(), "host roots must match the executable-host contract");
+    assert_eq!(
+        roots.len(),
+        contract.entries().len(),
+        "host roots must match the executable-host contract"
+    );
 
     // The finished MIR owns the contract while lowering still reads each entry below.
     let mut builder = MirUnitBuilder::for_executable_host(
@@ -95,7 +99,12 @@ pub fn lower_executable_host(input: ExecutableHostLoweringInput) -> Result<MirUn
         }
     }
 
-    builder.push_operation(entry, source.clone(), MirOperationKind::Host(MirHostOperation::BeginProductEntry), None)?;
+    builder.push_operation(
+        entry,
+        source.clone(),
+        MirOperationKind::Host(MirHostOperation::BeginProductEntry),
+        None,
+    )?;
 
     for static_instance in statics.into_iter().rev() {
         let storage = builder.push_storage(
@@ -275,9 +284,13 @@ mod tests {
 
         assert!(!host.requirements().requires_role(RuntimeAbiRole::TestEntrySelection));
 
-        for role in [RuntimeAbiRole::MainThreadLaneStartup, RuntimeAbiRole::MainThreadLaneDrive] {
+        for role in [
+            RuntimeAbiRole::MainThreadLaneStartup,
+            RuntimeAbiRole::MainThreadLaneDrive,
+        ] {
             assert_eq!(
-                host.role_binding(role).map(bray_runtime_interface::RuntimeRoleBinding::implementation),
+                host.role_binding(role)
+                    .map(bray_runtime_interface::RuntimeRoleBinding::implementation),
                 Some(RuntimeRoleImplementation::BrayRuntime)
             );
         }
@@ -364,7 +377,10 @@ mod tests {
         let reporting = operations
             .iter()
             .position(|operation| {
-                matches!(operation, MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. }))
+                matches!(
+                    operation,
+                    MirOperationKind::Host(MirHostOperation::ReportCleanupIncidents { .. })
+                )
             })
             .expect("the host reports cleanup incidents");
 

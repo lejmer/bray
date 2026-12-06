@@ -103,7 +103,11 @@ fn borrowed_trait_view_preserves_mutability_and_reborrows() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "exercise");
 
@@ -161,7 +165,11 @@ fn borrowed_trait_view_forms_at_argument_and_return_boundaries() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["erase", "exercise"] {
         let lowered = crate::test_support::source_function_lowering(&compilation, name);
@@ -172,9 +180,11 @@ fn borrowed_trait_view_forms_at_argument_and_return_boundaries() {
 
 #[test]
 fn borrowed_trait_view_rejects_missing_and_mismatched_implementations() {
-    for (implemented, application, valid) in
-        [(true, "Value<i32>", true), (true, "Value<bool>", false), (false, "Value<i32>", false)]
-    {
+    for (implemented, application, valid) in [
+        (true, "Value<i32>", true),
+        (true, "Value<bool>", false),
+        (false, "Value<i32>", false),
+    ] {
         let implementation = if implemented {
             r#"
             impl cell_value = Cell(Value<i32>)
@@ -220,7 +230,11 @@ fn borrowed_trait_view_rejects_missing_and_mismatched_implementations() {
         let compilation = compilation(&source);
 
         if valid {
-            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{:?}",
+                compilation.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -353,12 +367,19 @@ fn borrowed_trait_view_rejects_members_outside_its_surface() {
         let compilation = compilation(&source);
 
         if call.is_empty() {
-            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{:?}",
+                compilation.check_diagnostics()
+            );
         } else {
             assert!(compilation.check_diagnostics().has_errors(), "{call}");
 
             assert!(
-                compilation.check_diagnostics().iter().all(|diagnostic| diagnostic.kind().code().raw() >= 7000),
+                compilation
+                    .check_diagnostics()
+                    .iter()
+                    .all(|diagnostic| diagnostic.kind().code().raw() >= 7000),
                 "{call}: {:?}",
                 compilation.check_diagnostics()
             );
@@ -474,7 +495,11 @@ fn borrowed_trait_view_preserves_stored_borrows() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 
@@ -615,7 +640,11 @@ fn borrowed_trait_view_lowers_async_methods() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&application, "read");
 
@@ -673,11 +702,20 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
         "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&application, "read");
 
-    let mir = lowered.value().as_ref().and_then(|unit| unit.mir()).expect("read retains its MIR");
+    let mir = lowered
+        .value()
+        .as_ref()
+        .and_then(|unit| unit.mir())
+        .expect("read retains its MIR");
+
     let reached = bray_ir::reachable_blocks(mir, [mir.entry()], &Default::default());
 
     let operations = || {
@@ -687,8 +725,10 @@ fn borrowed_trait_view_preserves_parameter_preconditions() {
             .map(|id| mir.operation(*id).expect("reached block retains its operations").kind())
     };
 
-    assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::Call(call)
-        if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. }))));
+    assert!(
+        operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::Call(call)
+        if matches!(call.target(), bray_ir::MirCallTarget::Indirect { .. })))
+    );
 
     assert!(operations().any(|operation| matches!(operation, bray_ir::MirOperationKind::PanicReport(_))));
 }
@@ -754,7 +794,11 @@ fn borrowed_trait_view_checks_cleanup_of_unused_default_providers() {
         ));
 
         if valid {
-            assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+            assert!(
+                application.check_diagnostics().is_empty(),
+                "{:?}",
+                application.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 application.check_diagnostics(),
@@ -812,7 +856,11 @@ fn borrowed_trait_view_requires_matching_trusted_evidence() {
         let application = compilation(&source);
 
         if valid {
-            assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+            assert!(
+                application.check_diagnostics().is_empty(),
+                "{:?}",
+                application.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 application.check_diagnostics(),
@@ -865,7 +913,11 @@ fn borrowed_trait_view_forms_inside_contextual_containers() {
             "#
         ));
 
-        assert!(application.check_diagnostics().is_empty(), "{statement}: {:?}", application.check_diagnostics());
+        assert!(
+            application.check_diagnostics().is_empty(),
+            "{statement}: {:?}",
+            application.check_diagnostics()
+        );
 
         let lowered = crate::test_support::source_function_lowering(&application, "exercise");
 

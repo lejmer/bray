@@ -133,7 +133,13 @@ fn scan_whitespace_trivia(snapshot: &SourceSnapshot, start: TextSize, position: 
         }
     }
 
-    make_trivia_item(snapshot, SyntaxKind::WhitespaceTrivia, start, text_size_from_usize(index), contains_line_break)
+    make_trivia_item(
+        snapshot,
+        SyntaxKind::WhitespaceTrivia,
+        start,
+        text_size_from_usize(index),
+        contains_line_break,
+    )
 }
 
 fn scan_line_comment_trivia(snapshot: &SourceSnapshot, start: TextSize) -> TriviaItem {

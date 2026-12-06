@@ -33,15 +33,21 @@ pub(super) fn symbol_span(
         return Ok(SourceSpan::new(syntax.source_id(), syntax.range()));
     }
 
-    let semantics = symbols.compiler_known_provider().declaration_semantics_for_symbol(symbol).ok_or_else(|| {
-        SemanticQueryFailure::contract(
-            SemanticQueryContext::Symbol(symbol),
-            SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
-        )
-    })?;
+    let semantics = symbols
+        .compiler_known_provider()
+        .declaration_semantics_for_symbol(symbol)
+        .ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Symbol(symbol),
+                SemanticQueryViolation::Missing(SemanticDataKind::Syntax),
+            )
+        })?;
 
     let fragment = semantics.surface().syntax_fragment().unwrap_or_else(|cause| {
-        panic!("semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}", symbol, cause)
+        panic!(
+            "semantic PreparsedSyntax construction failed: symbol={:?}, cause={:?}",
+            symbol, cause
+        )
     });
 
     Ok(SourceSpan::new(fragment.source().source_id(), fragment.root().range()))

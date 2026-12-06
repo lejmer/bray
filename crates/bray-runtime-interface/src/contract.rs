@@ -205,14 +205,17 @@ impl ExecutableHostContractBuilder {
         let host_role_bindings = canonical_role_bindings(self.host_role_bindings)
             .map_err(ExecutableHostContractBuildError::DuplicateRole)?;
 
-        if let Some(binding) =
-            host_role_bindings.iter().find(|binding| binding.implementation() == RuntimeRoleImplementation::BrayRuntime)
+        if let Some(binding) = host_role_bindings
+            .iter()
+            .find(|binding| binding.implementation() == RuntimeRoleImplementation::BrayRuntime)
         {
             return Err(ExecutableHostContractBuildError::RuntimeOwnedHostBinding(binding.role()));
         }
 
         if let Some(runtime) = &self.runtime {
-            runtime.validate(&self.requirements).map_err(ExecutableHostContractBuildError::IncompatibleRuntime)?;
+            runtime
+                .validate(&self.requirements)
+                .map_err(ExecutableHostContractBuildError::IncompatibleRuntime)?;
 
             if let Some(role) = host_role_bindings.iter().map(RuntimeRoleBinding::role).find(|role| {
                 self.requirements.roles().binary_search(role).is_ok() && runtime.role_binding(*role).is_some()
@@ -224,7 +227,9 @@ impl ExecutableHostContractBuilder {
         }
 
         if !has_role_binding(RuntimeAbiRole::StructuredShutdown, self.runtime.as_ref(), &host_role_bindings) {
-            return Err(ExecutableHostContractBuildError::MissingRole(RuntimeAbiRole::StructuredShutdown));
+            return Err(ExecutableHostContractBuildError::MissingRole(
+                RuntimeAbiRole::StructuredShutdown,
+            ));
         }
 
         for entry in &self.entries {
@@ -296,7 +301,9 @@ impl ExecutableHostContract {
 
     /// Returns the source entry at an exact contract position.
     pub fn entry(&self, entry: ExecutableHostEntryId) -> Option<&ExecutableHostEntry> {
-        usize::try_from(entry.slot()).ok().and_then(|entry| self.data.entries.get(entry))
+        usize::try_from(entry.slot())
+            .ok()
+            .and_then(|entry| self.data.entries.get(entry))
     }
 
     /// Returns the complete reachable runtime requirements.
@@ -421,11 +428,18 @@ fn validate_root_contract(
         return Err(ExecutableHostContractBuildError::MissingProtectedFrameAbi);
     }
 
-    if requirements.capabilities().binary_search(&RuntimeCapability::MainThreadLane).is_err() {
+    if requirements
+        .capabilities()
+        .binary_search(&RuntimeCapability::MainThreadLane)
+        .is_err()
+    {
         return Err(ExecutableHostContractBuildError::MissingMainThreadLaneCapability);
     }
 
-    for role in [RuntimeAbiRole::MainThreadLaneStartup, RuntimeAbiRole::MainThreadLaneDrive] {
+    for role in [
+        RuntimeAbiRole::MainThreadLaneStartup,
+        RuntimeAbiRole::MainThreadLaneDrive,
+    ] {
         if !has_role_binding(role, runtime, host_role_bindings) {
             return Err(ExecutableHostContractBuildError::MissingRole(role));
         }
@@ -500,7 +514,8 @@ mod tests {
         assert_eq!(host.runtime(), None);
 
         assert_eq!(
-            host.role_binding(RuntimeAbiRole::CleanupIncidentReporting).map(RuntimeRoleBinding::implementation),
+            host.role_binding(RuntimeAbiRole::CleanupIncidentReporting)
+                .map(RuntimeRoleBinding::implementation),
             Some(RuntimeRoleImplementation::CompilerLowering)
         );
     }
@@ -516,12 +531,14 @@ mod tests {
         };
 
         assert_eq!(
-            host.role_binding(RuntimeAbiRole::RootExecution).map(RuntimeRoleBinding::implementation),
+            host.role_binding(RuntimeAbiRole::RootExecution)
+                .map(RuntimeRoleBinding::implementation),
             Some(RuntimeRoleImplementation::CompilerLowering)
         );
 
         assert_eq!(
-            host.role_binding(RuntimeAbiRole::MainThreadLaneDrive).map(RuntimeRoleBinding::implementation),
+            host.role_binding(RuntimeAbiRole::MainThreadLaneDrive)
+                .map(RuntimeRoleBinding::implementation),
             Some(RuntimeRoleImplementation::BrayRuntime)
         );
     }
@@ -575,7 +592,10 @@ mod tests {
             Some(ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0))),
             target(),
             panic_abi(),
-            [RuntimeAbiRole::MainThreadLaneStartup, RuntimeAbiRole::MainThreadLaneDrive],
+            [
+                RuntimeAbiRole::MainThreadLaneStartup,
+                RuntimeAbiRole::MainThreadLaneDrive,
+            ],
             [RuntimeCapability::CooperativeExecution].into_iter().chain(additional),
             [],
         )
@@ -589,7 +609,10 @@ mod tests {
             ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)),
             target(),
             panic_abi(),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             [
                 runtime_binding(RuntimeAbiRole::MainThreadLaneStartup),
                 runtime_binding(RuntimeAbiRole::MainThreadLaneDrive),

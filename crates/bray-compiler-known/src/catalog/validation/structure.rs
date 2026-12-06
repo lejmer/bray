@@ -58,8 +58,11 @@ pub(crate) fn validate_catalog(
         return None;
     }
 
-    let compiler_scope_indexes =
-        compiler_scopes.iter().enumerate().map(|(index, scope)| (Arc::clone(&scope.key), index)).collect();
+    let compiler_scope_indexes = compiler_scopes
+        .iter()
+        .enumerate()
+        .map(|(index, scope)| (Arc::clone(&scope.key), index))
+        .collect();
 
     Some(ValidatedCatalog {
         compiler_known_scopes: compiler_scopes,
@@ -249,9 +252,10 @@ fn collect_entries(
                     continue;
                 };
 
-                let Some(representation_role) =
-                    representation(Some((&representation_spelling.value, representation_spelling.anchor)), diagnostics)
-                else {
+                let Some(representation_role) = representation(
+                    Some((&representation_spelling.value, representation_spelling.anchor)),
+                    diagnostics,
+                ) else {
                     continue;
                 };
 
@@ -414,8 +418,10 @@ fn validate_representation_uniqueness(
         .chain(values.iter().map(|value| (value.representation_role, value.anchor)))
     {
         if roles.insert(role, anchor).is_some() {
-            diagnostics
-                .push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::DuplicateRepresentationRole { role }));
+            diagnostics.push(CatalogDiagnostic::new(
+                anchor,
+                CatalogDiagnosticKind::DuplicateRepresentationRole { role },
+            ));
         }
     }
 }

@@ -61,7 +61,10 @@ pub trait BindingQueryContext: Send + Sync {
         &self,
         parameter: CallableParameterSymbolId,
     ) -> BindingQueryResult<Option<CallableParameterDefaultProviderSymbolId>, Self::UpstreamError> {
-        Ok(self.symbols().callable_parameter(parameter).and_then(|parameter| parameter.default_provider()))
+        Ok(self
+            .symbols()
+            .callable_parameter(parameter)
+            .and_then(|parameter| parameter.default_provider()))
     }
 
     /// Returns the declaration evaluated by one runtime-default provider.
@@ -179,7 +182,12 @@ mod tests {
         assert_eq!(context.declarations().declarations().len(), 2);
 
         assert_eq!(
-            context.symbols().constants().iter().filter(|constant| constant.origin() == SymbolOrigin::Source).count(),
+            context
+                .symbols()
+                .constants()
+                .iter()
+                .filter(|constant| constant.origin() == SymbolOrigin::Source)
+                .count(),
             1
         );
 

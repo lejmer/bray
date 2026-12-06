@@ -95,7 +95,12 @@ impl InspectionStorage {
                     })
                 })
                 .collect::<Result<_, StorageInspectionError>>()?,
-            bindings: plan.bindings().iter().copied().map(InspectionStorageBindingEntry::from).collect(),
+            bindings: plan
+                .bindings()
+                .iter()
+                .copied()
+                .map(InspectionStorageBindingEntry::from)
+                .collect(),
             plans: plan.access_plans().iter().copied().map(InspectionStoragePlan::from).collect(),
         })
     }
@@ -283,7 +288,11 @@ impl InspectionStorageAccess {
         } else {
             format!(
                 " projections={}",
-                self.projections.iter().map(InspectionStorageProjection::text).collect::<Vec<_>>().join(".")
+                self.projections
+                    .iter()
+                    .map(InspectionStorageProjection::text)
+                    .collect::<Vec<_>>()
+                    .join(".")
             )
         };
 
@@ -435,7 +444,11 @@ impl InspectionStorageProjection {
             Self::AnyElement => String::from("any_element"),
             Self::AddressTarget => String::from("address_target"),
             Self::SliceRange { start_expression, end_expression } => {
-                format!("slice:{}:{}", optional_ordinal(*start_expression), optional_ordinal(*end_expression))
+                format!(
+                    "slice:{}:{}",
+                    optional_ordinal(*start_expression),
+                    optional_ordinal(*end_expression)
+                )
             }
             Self::NullableValue => String::from("nullable_value"),
             Self::OwnedTarget => String::from("owned_target"),

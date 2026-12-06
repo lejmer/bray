@@ -54,7 +54,11 @@ fn bray_unit_digests(output: &Path, target: NativeTarget) -> Result<BTreeSet<Nat
             .expect("producer implementation must carry native units");
 
         units.extend(
-            index.units().iter().filter(|unit| unit.kind() != NativeUnitKind::OpaqueArchive).map(|unit| unit.digest()),
+            index
+                .units()
+                .iter()
+                .filter(|unit| unit.kind() != NativeUnitKind::OpaqueArchive)
+                .map(|unit| unit.digest()),
         );
     }
 

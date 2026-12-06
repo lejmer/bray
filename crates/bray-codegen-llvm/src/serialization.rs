@@ -82,7 +82,12 @@ pub(crate) fn native_unit(
         )
     });
 
-    Ok(Some(NativeUnit::new(NativeContentDigest::new(digest), kind, summary, native_link)))
+    Ok(Some(NativeUnit::new(
+        NativeContentDigest::new(digest),
+        kind,
+        summary,
+        native_link,
+    )))
 }
 
 fn artifact_serialization_failure(artifact: BackendArtifactKind, failure: CodegenFailure) -> CodegenFailure {
@@ -173,7 +178,11 @@ mod tests {
                     );
                 }
 
-                let libraries = unit.native_links().iter().map(|link| (link.name(), link.kind())).collect::<Vec<_>>();
+                let libraries = unit
+                    .native_links()
+                    .iter()
+                    .map(|link| (link.name(), link.kind()))
+                    .collect::<Vec<_>>();
 
                 assert_eq!(libraries, [(library, bray_symbols::NativeLinkKind::System)]);
             }

@@ -52,8 +52,12 @@ where
         let access = match checked.projection() {
             Some(projection) => {
                 if let Some(value) = &mut value_path {
-                    value.projections =
-                        value.projections.iter().copied().chain([StorageProjection::from(projection)]).collect();
+                    value.projections = value
+                        .projections
+                        .iter()
+                        .copied()
+                        .chain([StorageProjection::from(projection)])
+                        .collect();
                 }
 
                 let access = self.project_pattern_access(
@@ -119,8 +123,12 @@ where
             let access = match checked.projection() {
                 Some(projection) => {
                     if let Some(value) = &mut entry_path {
-                        value.projections =
-                            value.projections.iter().copied().chain([StorageProjection::from(projection)]).collect();
+                        value.projections = value
+                            .projections
+                            .iter()
+                            .copied()
+                            .chain([StorageProjection::from(projection)])
+                            .collect();
                     }
 
                     let access =
@@ -136,8 +144,9 @@ where
             self.bind_pattern_local(binding, id, subject_expression, access, entry_path.as_ref())?;
         }
 
-        if let Some(target) =
-            checked.target().filter(|target| pattern.mode() == BoundPatternMode::Assignment || target.is_constant())
+        if let Some(target) = checked
+            .target()
+            .filter(|target| pattern.mode() == BoundPatternMode::Assignment || target.is_constant())
         {
             self.plan_pattern_target(id, subject_expression, pattern.mode(), target)?;
 
@@ -181,7 +190,11 @@ where
                     self.bind_owned_pattern_storage(target, pattern, checked.ty(), checked.is_recovered())?;
 
                     if self.type_is_borrow(checked.ty())
-                        && self.request.view().pattern(pattern).is_some_and(|pattern| !pattern.is_mutable())
+                        && self
+                            .request
+                            .view()
+                            .pattern(pattern)
+                            .is_some_and(|pattern| !pattern.is_mutable())
                         && let Some(StorageBinding::Identity(identity)) = self.builder().binding(target)
                     {
                         // An immutable binding keeps this exact source for every later projection.
@@ -212,8 +225,12 @@ where
             }
         }
 
-        let mode =
-            self.request.view().pattern(pattern).map(BoundPattern::mode).unwrap_or_else(|| missing_node(pattern));
+        let mode = self
+            .request
+            .view()
+            .pattern(pattern)
+            .map(BoundPattern::mode)
+            .unwrap_or_else(|| missing_node(pattern));
 
         let purpose = pattern_operation_purpose(mode, checked.operation());
 
@@ -307,7 +324,11 @@ where
     }
 
     fn finalize_alternative_bindings(&mut self, pattern_id: BoundPatternId) -> Result<(), PlanError<C::UpstreamError>> {
-        let pattern = self.request.view().pattern(pattern_id).unwrap_or_else(|| missing_node(pattern_id));
+        let pattern = self
+            .request
+            .view()
+            .pattern(pattern_id)
+            .unwrap_or_else(|| missing_node(pattern_id));
 
         for binding in self.descendant_bindings(pattern_id)? {
             let Some(alternatives) = self.alternative_pattern_bindings.get_mut(&binding) else {
@@ -425,9 +446,11 @@ where
     ) -> Result<(), PlanError<C::UpstreamError>> {
         let purpose = self.materialization_purpose(expression, purpose, access)?;
 
-        self.builder_mut().plan_access(pattern.into(), expression, purpose, access).unwrap_or_else(|error| {
-            panic!("record_pattern_purpose must satisfy its checked construction contract: {error:?}")
-        });
+        self.builder_mut()
+            .plan_access(pattern.into(), expression, purpose, access)
+            .unwrap_or_else(|error| {
+                panic!("record_pattern_purpose must satisfy its checked construction contract: {error:?}")
+            });
 
         Ok(())
     }

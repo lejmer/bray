@@ -327,7 +327,8 @@ impl MirUnitBuilder {
         let block_index = self.block_index(block);
         let value = MirValueId::from_slot(self.unit, compact_slot(self.values.len())?);
 
-        self.values.push(MirValue::new(source, ty, MirValueOrigin::BlockParameter(block)));
+        self.values
+            .push(MirValue::new(source, ty, MirValueOrigin::BlockParameter(block)));
 
         self.blocks[block_index].parameters.push(value);
 
@@ -368,7 +369,8 @@ impl MirUnitBuilder {
                 let value = MirValueId::from_slot(self.unit, compact_slot(self.values.len())?);
 
                 // The result and operation independently retain the same source provenance.
-                self.values.push(MirValue::new(source.clone(), ty, MirValueOrigin::Operation(operation)));
+                self.values
+                    .push(MirValue::new(source.clone(), ty, MirValueOrigin::Operation(operation)));
 
                 Some(value)
             }
@@ -400,7 +402,10 @@ impl MirUnitBuilder {
 
         let block_index = self.block_index(block);
 
-        assert!(self.blocks[block_index].terminator.is_none(), "MIR block already has a terminator");
+        assert!(
+            self.blocks[block_index].terminator.is_none(),
+            "MIR block already has a terminator"
+        );
 
         self.blocks[block_index].terminator = Some(MirTerminator::new(source, kind));
     }
@@ -481,10 +486,16 @@ impl MirUnitBuilder {
             let block = MirBlockId::from_slot(self.unit, u32::try_from(index).expect("validated block index"));
 
             if let Some(terminator) = self.blocks[index].terminator.as_ref() {
-                terminator.kind().for_each_successor(|successor| pending.push(self.block_index(successor)));
+                terminator
+                    .kind()
+                    .for_each_successor(|successor| pending.push(self.block_index(successor)));
             }
 
-            pending.extend(additional_successors(block).into_iter().map(|successor| self.block_index(successor)));
+            pending.extend(
+                additional_successors(block)
+                    .into_iter()
+                    .map(|successor| self.block_index(successor)),
+            );
         }
 
         false
@@ -547,7 +558,11 @@ impl MirUnitBuilder {
 
         assert_eq!(entry.unit(), self.unit, "MIR entry block belongs to another unit");
 
-        assert_eq!(self.block_kind(entry), MirBlockKind::Ordinary, "MIR entry block must be ordinary");
+        assert_eq!(
+            self.block_kind(entry),
+            MirBlockKind::Ordinary,
+            "MIR entry block must be ordinary"
+        );
 
         let blocks = self
             .blocks
@@ -693,9 +708,10 @@ mod tests {
 
         let bound = test_bound_unit(4);
 
-        for foreign in
-            [MirSourceAnchor::CompilerProvidedCallable(definition(4)), MirSourceAnchor::from(bound.key().source())]
-        {
+        for foreign in [
+            MirSourceAnchor::CompilerProvidedCallable(definition(4)),
+            MirSourceAnchor::from(bound.key().source()),
+        ] {
             assert!(
                 std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     builder.push_block(foreign, MirBlockKind::Ordinary)
@@ -769,7 +785,10 @@ mod tests {
         assert_eq!(unit.storages().len(), 1);
         assert_eq!(unit.values().len(), 2);
 
-        assert_eq!(unit.operation(operation.operation()).and_then(|item| item.result()), Some(result));
+        assert_eq!(
+            unit.operation(operation.operation()).and_then(|item| item.result()),
+            Some(result)
+        );
     }
 
     #[test]
@@ -843,9 +862,19 @@ mod tests {
         let disconnected = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let join = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
-        set_terminator(&mut builder, disconnected, source, MirTerminatorKind::Goto(MirEdge::new(join, [])));
+        set_terminator(
+            &mut builder,
+            disconnected,
+            source,
+            MirTerminatorKind::Goto(MirEdge::new(join, [])),
+        );
 
         assert!(builder.has_incoming_edge(join));
         assert!(!builder.is_reachable(entry, join, |_| std::iter::empty()));
@@ -862,7 +891,12 @@ mod tests {
         let dispatcher = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let join = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Goto(MirEdge::new(dispatcher, [])));
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Goto(MirEdge::new(dispatcher, [])),
+        );
 
         assert!(!builder.is_reachable(entry, join, |_| std::iter::empty()));
 
@@ -901,13 +935,24 @@ mod tests {
             )),
         );
 
-        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            lifecycle,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let unit = finish(builder, entry);
 
-        assert_eq!(unit.block(cancellation).map(|block| block.kind()), Some(MirBlockKind::CleanupBroadcast));
+        assert_eq!(
+            unit.block(cancellation).map(|block| block.kind()),
+            Some(MirBlockKind::CleanupBroadcast)
+        );
 
-        assert_eq!(unit.block(lifecycle).map(|block| block.kind()), Some(MirBlockKind::LifecycleResolution));
+        assert_eq!(
+            unit.block(lifecycle).map(|block| block.kind()),
+            Some(MirBlockKind::LifecycleResolution)
+        );
     }
 
     #[test]
@@ -931,7 +976,12 @@ mod tests {
             )),
         );
 
-        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            lifecycle,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -947,9 +997,19 @@ mod tests {
 
         let lifecycle = push_block(&mut builder, source.clone(), MirBlockKind::LifecycleResolution);
 
-        set_terminator(&mut builder, entry, source.clone(), MirTerminatorKind::Goto(MirEdge::new(lifecycle, [])));
+        set_terminator(
+            &mut builder,
+            entry,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(lifecycle, [])),
+        );
 
-        set_terminator(&mut builder, lifecycle, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            lifecycle,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -976,7 +1036,12 @@ mod tests {
             },
         );
 
-        set_terminator(&mut builder, other, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            other,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1003,7 +1068,12 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1074,7 +1144,12 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1106,7 +1181,12 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1140,7 +1220,12 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         };
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
@@ -1170,16 +1255,23 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         assert!(!builder.finish(entry).is_valid());
     }
 
     #[test]
     fn checked_cleanup_outcomes_require_a_local_cancellation_edge_and_fallible_operation() {
-        for (fallible, cancellation_kind) in
-            [(true, MirBlockKind::Ordinary), (false, MirBlockKind::Ordinary), (true, MirBlockKind::LifecycleResolution)]
-        {
+        for (fallible, cancellation_kind) in [
+            (true, MirBlockKind::Ordinary),
+            (false, MirBlockKind::Ordinary),
+            (true, MirBlockKind::LifecycleResolution),
+        ] {
             let bound = test_bound_unit(6);
             let source = MirSourceAnchor::from(bound.key().source());
             let ty = crate::test_support::test_type();
@@ -1263,7 +1355,10 @@ mod tests {
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                builder.push_block(MirSourceAnchor::source(BoundNodeOrigin::source(foreign)), MirBlockKind::Ordinary)
+                builder.push_block(
+                    MirSourceAnchor::source(BoundNodeOrigin::source(foreign)),
+                    MirBlockKind::Ordinary,
+                )
             }))
             .is_err()
         );
@@ -1296,7 +1391,12 @@ mod tests {
             Err(error) => panic!("test MIR operation must commit before validation: {error:?}"),
         }
 
-        set_terminator(&mut builder, entry, source, MirTerminatorKind::Return { value: None, report: None });
+        set_terminator(
+            &mut builder,
+            entry,
+            source,
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let descriptor = frame_descriptor(frame, entry, ty);
 

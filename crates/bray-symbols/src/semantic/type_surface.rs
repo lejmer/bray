@@ -67,7 +67,9 @@ impl TypeAssociatedMember {
 
     /// Returns whether recovery prevents this member from entering ordinary-name lookup.
     pub fn is_recovered(&self) -> bool {
-        self.entry.as_ref().is_none_or(|entry| entry.validity() == crate::MemberValidity::Malformed)
+        self.entry
+            .as_ref()
+            .is_none_or(|entry| entry.validity() == crate::MemberValidity::Malformed)
     }
 
     /// Returns where the member enters the associated surface.
@@ -202,7 +204,10 @@ impl TypeAssociatedImplementation {
             implementation,
             generic,
             target_dependencies: target_dependencies.into(),
-            members: members.into_iter().map(|(id, entry)| TypeAssociatedMember::new(id, entry, origin)).collect(),
+            members: members
+                .into_iter()
+                .map(|(id, entry)| TypeAssociatedMember::new(id, entry, origin))
+                .collect(),
             lifecycle_members: lifecycle_members
                 .into_iter()
                 .map(|(id, slot)| TypeAssociatedLifecycleMember::new(id, slot, origin))
@@ -403,7 +408,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test surface must build: {error:?}"));
 
-        assert_eq!(surface.lookup("shared"), MemberLookupResult::Ambiguous(Box::new([direct.into(), inherent.into()])));
+        assert_eq!(
+            surface.lookup("shared"),
+            MemberLookupResult::Ambiguous(Box::new([direct.into(), inherent.into()]))
+        );
 
         assert_eq!(surface.callable_members().collect::<Vec<_>>(), [direct, inherent]);
 
@@ -424,12 +432,18 @@ mod tests {
         assert_eq!(lifecycle.id(), lifecycle_id);
         assert_eq!(lifecycle.slot(), TypeAssociatedLifecycleSlot::Finalizer);
 
-        assert_eq!(lifecycle.origin(), TypeAssociatedMemberOrigin::InherentImplementation(implementation));
+        assert_eq!(
+            lifecycle.origin(),
+            TypeAssociatedMemberOrigin::InherentImplementation(implementation)
+        );
     }
 
     fn member(id: AnySymbolId, name: &str) -> (AnySymbolId, Option<MemberEntry<AnySymbolId>>) {
         let name = SymbolName::try_new(name).unwrap_or_else(|| panic!("test member name must be valid: {name}"));
 
-        (id, Some(MemberEntry::new(id, name, MemberVisibility::Public, MemberValidity::Valid)))
+        (
+            id,
+            Some(MemberEntry::new(id, name, MemberVisibility::Public, MemberValidity::Valid)),
+        )
     }
 }

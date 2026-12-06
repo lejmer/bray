@@ -195,12 +195,10 @@ impl StorageTarget {
 
         let path = self.inline_state_path()?;
 
-        Some(
-            path.access_id(storage).map_or(
-                crate::BoundDependencySubject::Storage(path.root),
-                crate::BoundDependencySubject::StorageAccess,
-            ),
-        )
+        Some(path.access_id(storage).map_or(
+            crate::BoundDependencySubject::Storage(path.root),
+            crate::BoundDependencySubject::StorageAccess,
+        ))
     }
 
     /// Identifies one current value slot.
@@ -590,8 +588,10 @@ impl StorageTarget {
 
 fn region_relationship(left: &[StorageProjection], right: &[StorageProjection]) -> crate::StorageRelationship {
     // An owned target is another allocation. Its bytes do not overlap the owner header.
-    let boundary =
-        |path: &[StorageProjection]| path.iter().rposition(|projection| *projection == StorageProjection::OwnedTarget);
+    let boundary = |path: &[StorageProjection]| {
+        path.iter()
+            .rposition(|projection| *projection == StorageProjection::OwnedTarget)
+    };
 
     if boundary(left) != boundary(right) {
         return crate::StorageRelationship::Disjoint;
@@ -700,7 +700,11 @@ mod tests {
         assert!(projected.is_exact());
 
         assert_eq!(
-            projected.observation_path().expect("fixture `observation_path` call must succeed").projections.as_ref(),
+            projected
+                .observation_path()
+                .expect("fixture `observation_path` call must succeed")
+                .projections
+                .as_ref(),
             &[StorageProjection::TupleElement(SymbolOrdinal::new(1))]
         );
 
@@ -767,7 +771,10 @@ mod tests {
         assert_eq!(payload.allocation_region(), Some(payload.clone()));
         assert_eq!(root.relationship(&thread), StorageRelationship::Disjoint);
 
-        assert_eq!(root.relationship(&StorageTarget::storage(slot(0))), StorageRelationship::Disjoint);
+        assert_eq!(
+            root.relationship(&StorageTarget::storage(slot(0))),
+            StorageRelationship::Disjoint
+        );
 
         assert_eq!(root.relationship(&payload), StorageRelationship::Disjoint);
 
@@ -802,10 +809,14 @@ mod tests {
             for previous in [false, true] {
                 let header = StorageTarget { origin: origin.clone(), previous };
 
-                let payload = header
-                    .project(&[StorageProjection::OwnedTarget, StorageProjection::TupleElement(SymbolOrdinal::new(1))]);
+                let payload = header.project(&[
+                    StorageProjection::OwnedTarget,
+                    StorageProjection::TupleElement(SymbolOrdinal::new(1)),
+                ]);
 
-                let region = payload.allocation_region().expect("fixture `allocation_region` call must succeed");
+                let region = payload
+                    .allocation_region()
+                    .expect("fixture `allocation_region` call must succeed");
 
                 assert_eq!(region, header.project(&[StorageProjection::OwnedTarget]));
                 assert_eq!(region.previous, previous);

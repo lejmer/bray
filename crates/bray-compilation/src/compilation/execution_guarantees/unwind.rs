@@ -199,8 +199,9 @@ impl Compilation {
 
                 let context = crate::compilation::checker::CompilationCheckerContext::new(binding);
 
-                let Some((callable, _, _)) =
-                    context.witness_callable(callable, requirement, &[]).map_err(FactQueryError::from)?
+                let Some((callable, _, _)) = context
+                    .witness_callable(callable, requirement, &[])
+                    .map_err(FactQueryError::from)?
                 else {
                     return Ok(UnwindBehavior::ANY);
                 };
@@ -218,14 +219,15 @@ impl Compilation {
 
                 let imported = self.checked_default_template(provider, cancellation)?;
 
-                return Ok(imported.value().as_ref().filter(|_| !imported.diagnostics().has_errors()).map_or(
-                    UnwindBehavior::ANY,
-                    |template| {
+                return Ok(imported
+                    .value()
+                    .as_ref()
+                    .filter(|_| !imported.diagnostics().has_errors())
+                    .map_or(UnwindBehavior::ANY, |template| {
                         let execution = template.behavior().execution();
 
                         UnwindBehavior::new(execution.may_unwind(), execution.current_run_cancellation())
-                    },
-                ));
+                    }));
             }
         };
 
@@ -350,7 +352,10 @@ impl Compilation {
             let behavior = contract.value().phase_behaviors().invocation();
 
             // A declared total invocation was certified where its body was checked.
-            if behavior.execution_properties().contains(&bray_symbols::ExecutionProperty::Total) {
+            if behavior
+                .execution_properties()
+                .contains(&bray_symbols::ExecutionProperty::Total)
+            {
                 UnwindBehavior::NONE
             } else {
                 UnwindBehavior::new(behavior.may_unwind(), behavior.current_run_cancellation())
@@ -524,7 +529,11 @@ mod tests {
                 .unwind_behavior(key.clone(), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(!result.result().diagnostics().has_errors(), "{body}: {:?}", result.result().diagnostics());
+            assert!(
+                !result.result().diagnostics().has_errors(),
+                "{body}: {:?}",
+                result.result().diagnostics()
+            );
 
             assert_eq!(result.result().value().may_unwind(), expected, "{body}");
 
@@ -542,9 +551,11 @@ mod tests {
 
     #[test]
     fn inherited_execution_context_proves_only_the_matching_requirement() {
-        for (requirement, expected) in
-            [("requires(blocking_execution())", false), ("", true), ("requires(compute_execution())", true)]
-        {
+        for (requirement, expected) in [
+            ("requires(blocking_execution())", false),
+            ("", true),
+            ("requires(compute_execution())", true),
+        ] {
             let source = format!(
                 "module example; func wait() requires(blocking_execution()) {{ while true {{}} }} func root() {requirement} {{ wait(); }}"
             );
@@ -555,7 +566,11 @@ mod tests {
                 .unwind_behavior(source_function_body_key(&compilation, "root"), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(!result.result().diagnostics().has_errors(), "{:?}", result.result().diagnostics());
+            assert!(
+                !result.result().diagnostics().has_errors(),
+                "{:?}",
+                result.result().diagnostics()
+            );
 
             assert_eq!(result.result().value().may_unwind(), expected, "{source}");
         }
@@ -593,7 +608,11 @@ mod tests {
                 .unwind_behavior(source_function_body_key(&compilation, "root"), &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(!result.result().diagnostics().has_errors(), "{source}: {:?}", result.result().diagnostics());
+            assert!(
+                !result.result().diagnostics().has_errors(),
+                "{source}: {:?}",
+                result.result().diagnostics()
+            );
 
             assert_eq!(result.result().value().may_unwind(), expected, "{source}");
         }
@@ -607,7 +626,11 @@ mod tests {
                 "let value: Value = { value = true };",
                 true,
             ),
-            ("struct Value { value: bool; destruct() {} }", "let value: Value = { value = true };", false),
+            (
+                "struct Value { value: bool; destruct() {} }",
+                "let value: Value = { value = true };",
+                false,
+            ),
             ("func checked(pos flag: bool) requires(flag) {}", "checked(false);", true),
             (
                 "struct Value { value: bool; enter() -> bool { return true; } exit(pos lease: bool) { panic(\"exit\"); } }",
@@ -629,7 +652,11 @@ mod tests {
                 "let value: Value = { value = true }; with lease = value {}",
                 true,
             ),
-            ("func fail() -> bool { panic(\"default\"); } func accept(value: bool = fail()) {}", "accept();", true),
+            (
+                "func fail() -> bool { panic(\"default\"); } func accept(value: bool = fail()) {}",
+                "accept();",
+                true,
+            ),
         ] {
             let compilation = compilation(&format!("module example; {declarations} func root() {{ {body} }}"));
 
@@ -639,7 +666,11 @@ mod tests {
                 .unwind_behavior(key, &compilation.state.cancellation)
                 .expect("fixture callable must resolve its unwind behavior");
 
-            assert!(!result.result().diagnostics().has_errors(), "{declarations}: {:?}", result.result().diagnostics());
+            assert!(
+                !result.result().diagnostics().has_errors(),
+                "{declarations}: {:?}",
+                result.result().diagnostics()
+            );
 
             assert_eq!(result.result().value().may_unwind(), expected, "{declarations}");
         }
@@ -660,7 +691,10 @@ mod tests {
                 "trusted module example; callable Native = @abi(c) trusted func(pos flag: bool); func fail() -> bool { panic(\"argument\"); } trusted func invoke(pos callback: Native) uses(foreign_call) { callback(fail()); }",
                 true,
             ),
-            ("module example; @abi(c) func callback() { panic(\"ordinary\"); } func invoke() { callback(); }", true),
+            (
+                "module example; @abi(c) func callback() { panic(\"ordinary\"); } func invoke() { callback(); }",
+                true,
+            ),
             (
                 "module example; @abi(c) func callback(pos flag: bool) requires(flag) {} func invoke() { callback(false); }",
                 true,
@@ -673,7 +707,11 @@ mod tests {
                 .unwind_behavior(key, &compilation.state.cancellation)
                 .expect("native invocation must retain its admission and body contracts");
 
-            assert!(!result.result().diagnostics().has_errors(), "{declarations}: {:?}", result.result().diagnostics());
+            assert!(
+                !result.result().diagnostics().has_errors(),
+                "{declarations}: {:?}",
+                result.result().diagnostics()
+            );
 
             assert_eq!(result.result().value().may_unwind(), expected, "{declarations}");
 

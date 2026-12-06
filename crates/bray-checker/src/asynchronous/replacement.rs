@@ -19,7 +19,11 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             );
         }
 
-        let requirements = self.requirements.as_ref().expect("replacement selection uses prepared destination cleanup");
+        let requirements = self
+            .requirements
+            .as_ref()
+            .expect("replacement selection uses prepared destination cleanup");
+
         let cleanup = requirements.replacement(decision.access());
 
         if decision.state() == StorageReplacementState::Absent {
@@ -46,7 +50,9 @@ impl<C: CheckerRequestContext + ?Sized> CleanupShapeResolver<'_, C> {
             return decision.with_cleanup_selection(cleanup, None);
         }
 
-        let parts = requirements.get(path.root).and_then(|owner| owner.parts_below(&path.projections));
+        let parts = requirements
+            .get(path.root)
+            .and_then(|owner| owner.parts_below(&path.projections));
 
         let cleanup = if parts.is_some() {
             cleanup

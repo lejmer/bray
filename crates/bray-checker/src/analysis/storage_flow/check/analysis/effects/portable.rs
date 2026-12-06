@@ -180,7 +180,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .memory
             .entry_cell_changes()
             .filter_map(|(target, kind)| {
-                self.portable_target_effect(target, true, kind, None).filter(DependencyStorageEffect::is_cell_change)
+                self.portable_target_effect(target, true, kind, None)
+                    .filter(DependencyStorageEffect::is_cell_change)
             })
             .collect::<Vec<_>>();
 
@@ -315,7 +316,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     }
 
     fn formal_effect(&self, path: &StoragePath, kind: DependencyMutationKind) -> Option<DependencyStorageEffect> {
-        let identity = self.storage.identity(path.root).expect("flow mutation retains its planned root");
+        let identity = self
+            .storage
+            .identity(path.root)
+            .expect("flow mutation retains its planned root");
 
         let borrowed = self
             .storage
@@ -330,7 +334,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 | StorageIdentity::ContractParameter(_)
         ) && identity.is_invocation_owned(self.storage.kind())
             && (!borrowed || path.projections.is_empty() && kind == DependencyMutationKind::Consume)
-            && !matches!(kind, DependencyMutationKind::Dispose(_) | DependencyMutationKind::DisposeCaptured { .. })
+            && !matches!(
+                kind,
+                DependencyMutationKind::Dispose(_) | DependencyMutationKind::DisposeCaptured { .. }
+            )
             && (kind != DependencyMutationKind::Escape || self.input.reference_free(self.storage, path).is_some())
             && !path.projections.contains(&StorageProjection::OwnedTarget)
         {
@@ -343,12 +350,12 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             StorageIdentity::Parameter(_)
             | StorageIdentity::Receiver(_)
             | StorageIdentity::AnonymousParameter(_)
-            | StorageIdentity::ContractParameter(_) => {
-                self.formal_root(path.root).expect("checked callable input retains its formal dependency subject")
-            }
-            StorageIdentity::Static(_) => {
-                self.formal_root(path.root).expect("planned static storage retains its selected dependency root")
-            }
+            | StorageIdentity::ContractParameter(_) => self
+                .formal_root(path.root)
+                .expect("checked callable input retains its formal dependency subject"),
+            StorageIdentity::Static(_) => self
+                .formal_root(path.root)
+                .expect("planned static storage retains its selected dependency root"),
             StorageIdentity::Error(_) | StorageIdentity::CustomIndexBorrow(_) | StorageIdentity::Alternative { .. } => {
                 return Some(DependencyStorageEffect::Unknown);
             }

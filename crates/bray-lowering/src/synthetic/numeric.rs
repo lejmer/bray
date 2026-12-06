@@ -34,7 +34,9 @@ pub fn lower_numeric_callable(
         target.clone(),
     );
 
-    let entry = builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(SyntheticLoweringError::Capacity)?;
+    let entry = builder
+        .push_block(source.clone(), MirBlockKind::Ordinary)
+        .map_err(SyntheticLoweringError::Capacity)?;
 
     let input = match parameters {
         [] => None,
@@ -61,7 +63,9 @@ pub fn lower_numeric_callable(
                 .push_operation(entry, source.clone(), operation, Some(ty))
                 .map_err(SyntheticLoweringError::Capacity)?;
 
-            Ok(MirOperand::Value(commit.result().expect("numeric operation produces its typed value")))
+            Ok(MirOperand::Value(
+                commit.result().expect("numeric operation produces its typed value"),
+            ))
         },
         SyntheticLoweringError::SemanticValue,
     )?;

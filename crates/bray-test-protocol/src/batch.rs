@@ -95,7 +95,11 @@ impl TestBatchPlan {
             return Err(TestBatchPlanError::FilterCount);
         }
 
-        if self.filters.iter().any(|filter| filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES) {
+        if self
+            .filters
+            .iter()
+            .any(|filter| filter.is_empty() || filter.len() > MAXIMUM_TEST_BATCH_FILTER_BYTES)
+        {
             return Err(TestBatchPlanError::Filter);
         }
 
@@ -106,7 +110,9 @@ impl TestBatchPlan {
 fn valid_plan_identity(identity: &str) -> bool {
     !identity.is_empty()
         && identity.len() <= MAXIMUM_TEST_BATCH_PLAN_IDENTITY_BYTES
-        && identity.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && identity
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
 /// Stable rejection category for one test batch plan.
@@ -176,7 +182,11 @@ fn validate_plans(plans: &[TestBatchPlan]) -> Result<(), TestBatchRequestError> 
 
         text_bytes = text_bytes
             .checked_add(plan.identity.len())
-            .and_then(|bytes| plan.filters.iter().try_fold(bytes, |bytes, filter| bytes.checked_add(filter.len())))
+            .and_then(|bytes| {
+                plan.filters
+                    .iter()
+                    .try_fold(bytes, |bytes, filter| bytes.checked_add(filter.len()))
+            })
             .ok_or(TestBatchRequestError::AggregateBytes)?;
     }
 
@@ -220,7 +230,10 @@ mod tests {
 
         assert_eq!(batch.plans(), [first.clone(), second]);
 
-        assert_eq!(TestBatchRequest::try_new([first.clone(), first]), Err(TestBatchRequestError::DuplicateIdentity));
+        assert_eq!(
+            TestBatchRequest::try_new([first.clone(), first]),
+            Err(TestBatchRequestError::DuplicateIdentity)
+        );
 
         assert_eq!(TestBatchRequest::try_new([]), Err(TestBatchRequestError::PlanCount));
     }

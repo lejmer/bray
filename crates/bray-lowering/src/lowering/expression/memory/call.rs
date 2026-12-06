@@ -59,7 +59,10 @@ impl Lowerer<'_> {
             current = continuation;
 
             let Some(operand) = lowered.value else {
-                panic!("lowering contract violation: MissingOperationResult {value:?}", value = *expression);
+                panic!(
+                    "lowering contract violation: MissingOperationResult {value:?}",
+                    value = *expression
+                );
             };
 
             let input = selection
@@ -108,7 +111,10 @@ impl Lowerer<'_> {
         arguments.sort_unstable_by_key(|(runtime_index, _, _)| *runtime_index);
 
         if arguments.len() != kind.operand_count()
-            || arguments.iter().enumerate().any(|(expected, (actual, _, _))| expected != *actual)
+            || arguments
+                .iter()
+                .enumerate()
+                .any(|(expected, (actual, _, _))| expected != *actual)
         {
             panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
         }
@@ -145,9 +151,11 @@ impl Lowerer<'_> {
                 | CheckedMemoryOperationKind::InlineAssembly { output: None, .. }
         );
 
-        let admitted_owner =
-            matches!(kind, CheckedMemoryOperationKind::RawBufferAllocate | CheckedMemoryOperationKind::Allocate)
-                .then_some(result_type);
+        let admitted_owner = matches!(
+            kind,
+            CheckedMemoryOperationKind::RawBufferAllocate | CheckedMemoryOperationKind::Allocate
+        )
+        .then_some(result_type);
 
         // Deallocation consumes its owner without running the owner's lifecycle.
         let released_owner =
@@ -230,7 +238,8 @@ impl Lowerer<'_> {
 
         for (operand, ty) in memory.operands().iter().zip(memory.operand_types()) {
             let storage =
-                self.builder.push_storage(Self::retained_source(source), bray_ir::MirStorageKind::Temporary, *ty)?;
+                self.builder
+                    .push_storage(Self::retained_source(source), bray_ir::MirStorageKind::Temporary, *ty)?;
 
             let place = bray_ir::MirPlace::new(storage, [], *ty);
 
@@ -257,8 +266,9 @@ impl Lowerer<'_> {
 
         let place = arguments[0].project(bray_ir::MirProjectionKind::Dereference, target);
 
-        let previous_occurrence =
-            self.cleanup_occurrence.replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
+        let previous_occurrence = self
+            .cleanup_occurrence
+            .replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
 
         let outcome = self.create_cleanup_outcome(block, source)?;
         let retention = self.cleanup_retention(source)?;
@@ -266,8 +276,9 @@ impl Lowerer<'_> {
 
         let broadcast = self.begin_cleanup_broadcast(block, source)?;
 
-        let lifecycle =
-            self.builder.push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
 
         let mut current = broadcast;
 
@@ -347,7 +358,12 @@ fn ordered_memory_arguments<'a>(
     id: BoundExpressionId,
     selection: &'a bray_bound_tree::SelectedCall,
     operation: &CheckedMemoryOperation,
-) -> Vec<(u32, BoundExpressionId, &'a bray_bound_tree::SelectedConversion, Option<bray_symbols::BorrowKind>)> {
+) -> Vec<(
+    u32,
+    BoundExpressionId,
+    &'a bray_bound_tree::SelectedConversion,
+    Option<bray_symbols::BorrowKind>,
+)> {
     let mut selected_arguments = Vec::with_capacity(operation.arguments().len());
 
     for argument in selection.arguments() {
@@ -361,7 +377,10 @@ fn ordered_memory_arguments<'a>(
     selected_arguments.sort_unstable_by_key(|(ordinal, _, _, _)| *ordinal);
 
     if selected_arguments.len() != operation.arguments().len()
-        || selected_arguments.iter().map(|(_, expression, _, _)| expression).ne(operation.arguments())
+        || selected_arguments
+            .iter()
+            .map(|(_, expression, _, _)| expression)
+            .ne(operation.arguments())
     {
         panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = id);
     }

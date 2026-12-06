@@ -88,7 +88,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             if let Some(value) = self.bindings.get(&reference) {
                 *value
             } else {
-                let input = *self.input_ids.get(&reference).expect("checked value state retains its formal input");
+                let input = *self
+                    .input_ids
+                    .get(&reference)
+                    .expect("checked value state retains its formal input");
 
                 let ty = self.inputs[usize::try_from(input.raw()).expect("checked input fits host")].ty();
 
@@ -124,9 +127,14 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let projected = bray_checker::projected_storage_type(self.checker, ty, *projection)?;
 
-            assert!(!projected.diagnostics().has_errors(), "checked state projection retains valid declarations");
+            assert!(
+                !projected.diagnostics().has_errors(),
+                "checked state projection retains valid declarations"
+            );
 
-            let ty = projected.value().expect("checked inline state projection retains its component type");
+            let ty = projected
+                .value()
+                .expect("checked inline state projection retains its component type");
 
             let operation = self.value_projection(value, *projection)?;
 
@@ -137,7 +145,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     pub(super) fn introduce_state(&mut self, root: StorageIdentityId, value: CheckedTemplateNodeId) {
-        assert!(self.state_values.insert(root, value).is_none(), "source owner has one state birth");
+        assert!(
+            self.state_values.insert(root, value).is_none(),
+            "source owner has one state birth"
+        );
 
         self.state_changes.push(StateChange::Introduced(root));
     }
@@ -161,7 +172,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     pub(super) fn assign_state(&mut self, target: StorageIdentityId, value: CheckedTemplateNodeId) {
-        let previous = self.state_values.insert(target, value).expect("a mutable template binding has its entry value");
+        let previous = self
+            .state_values
+            .insert(target, value)
+            .expect("a mutable template binding has its entry value");
 
         self.state_changes.push(StateChange::Assigned(target, previous));
     }
@@ -173,7 +187,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         while self.state_changes.len() > checkpoint {
             match self.state_changes.pop().expect("state checkpoint lies within its change log") {
                 StateChange::Assigned(root, previous) => {
-                    let value = self.state_values.insert(root, previous).expect("assigned owner retains its state");
+                    let value = self
+                        .state_values
+                        .insert(root, previous)
+                        .expect("assigned owner retains its state");
 
                     updates.outer.entry(root).or_insert(value);
                 }
@@ -200,7 +217,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         true_updates: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
         false_updates: BTreeMap<StorageIdentityId, CheckedTemplateNodeId>,
     ) -> CheckedTemplateNodeId {
-        let roots = true_updates.keys().chain(false_updates.keys()).copied().collect::<std::collections::BTreeSet<_>>();
+        let roots = true_updates
+            .keys()
+            .chain(false_updates.keys())
+            .copied()
+            .collect::<std::collections::BTreeSet<_>>();
 
         let mut outputs = Vec::new();
         let mut committed = Vec::new();
@@ -271,8 +292,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             panic!("checked assignment has its destination and source");
         };
 
-        let target_path =
-            self.flow.assignment_target(expression).expect("admitted assignment retains its checked target");
+        let target_path = self
+            .flow
+            .assignment_target(expression)
+            .expect("admitted assignment retains its checked target");
 
         assert_ne!(
             target_path.mutation_scope(self.storage, self.context.semantic_values()),
@@ -280,7 +303,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             "admitted assignment stays within its observation frame"
         );
 
-        let path = target_path.inline_state_path().expect("admitted template assignment has its exact inline state");
+        let path = target_path
+            .inline_state_path()
+            .expect("admitted template assignment has its exact inline state");
 
         let target = path.root;
 
@@ -322,8 +347,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let root_type = self.nodes[usize::try_from(current.raw()).expect("current root fits host")].ty();
 
-        let value =
-            self.push_node(CheckedTemplateOperation::Update { subject: current, base, component, value }, root_type);
+        let value = self.push_node(
+            CheckedTemplateOperation::Update { subject: current, base, component, value },
+            root_type,
+        );
 
         self.assign_state(target, value);
 

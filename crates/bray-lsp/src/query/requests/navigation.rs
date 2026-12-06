@@ -63,7 +63,9 @@ pub(super) fn definition(
     let offset = offset_for_position(source, position)?;
 
     let definition =
-        document.compilation.definition_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
+        document
+            .compilation
+            .definition_at(document.source_id, offset, cancellation, QueryPriority::Interactive)?;
 
     let anchor = match definition {
         SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => anchor,
@@ -72,7 +74,9 @@ pub(super) fn definition(
         }
     };
 
-    location_for_anchor(document.compilation.as_ref(), anchor).ok_or(QueryError::MissingLocation(anchor)).map(Some)
+    location_for_anchor(document.compilation.as_ref(), anchor)
+        .ok_or(QueryError::MissingLocation(anchor))
+        .map(Some)
 }
 
 pub(super) fn references(

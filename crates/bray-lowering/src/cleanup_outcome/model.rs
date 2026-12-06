@@ -39,8 +39,11 @@ impl CleanupOutcome {
         kind: MirStorageKind,
     ) -> Result<Self, MirCapacityError> {
         // Every generated operation retains the same Arc-backed source provenance.
-        let mut storage =
-            |ty| builder.push_storage(source.clone(), kind.clone(), ty).map(|id| MirPlace::new(id, [], ty));
+        let mut storage = |ty| {
+            builder
+                .push_storage(source.clone(), kind.clone(), ty)
+                .map(|id| MirPlace::new(id, [], ty))
+        };
 
         Ok(Self {
             state: storage(states.0)?,

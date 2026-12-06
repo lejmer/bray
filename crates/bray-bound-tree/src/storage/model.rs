@@ -570,9 +570,18 @@ mod tests {
 
         for (pattern, storage) in [
             (PatternProjection::ProductField(field), StorageProjection::ProductField(field)),
-            (PatternProjection::TupleElement(ordinal), StorageProjection::TupleElement(ordinal)),
-            (PatternProjection::ElementFromStart(ordinal), StorageProjection::ElementFromStart(ordinal)),
-            (PatternProjection::ElementFromEnd(ordinal), StorageProjection::ElementFromEnd(ordinal)),
+            (
+                PatternProjection::TupleElement(ordinal),
+                StorageProjection::TupleElement(ordinal),
+            ),
+            (
+                PatternProjection::ElementFromStart(ordinal),
+                StorageProjection::ElementFromStart(ordinal),
+            ),
+            (
+                PatternProjection::ElementFromEnd(ordinal),
+                StorageProjection::ElementFromEnd(ordinal),
+            ),
             (
                 PatternProjection::ActiveUnionPayloadField { variant, field: payload },
                 StorageProjection::ActiveUnionPayloadField { variant, field: payload },

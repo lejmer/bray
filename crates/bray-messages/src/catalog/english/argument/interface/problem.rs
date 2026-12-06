@@ -49,17 +49,26 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             format!("lookup in loaded interface {interface} references missing owner record {owner}")
         }
         Problem::InvalidLookupOwner { owner, kind } => {
-            format!("{} symbol {owner} cannot own an exported name lookup", format_english_interface_symbol_kind(*kind))
+            format!(
+                "{} symbol {owner} cannot own an exported name lookup",
+                format_english_interface_symbol_kind(*kind)
+            )
         }
         Problem::MissingLookupTarget(identity) => format!(
             "exported lookup target {} is not defined by the loaded interfaces",
             format_english_interface_symbol_identity(identity)
         ),
         Problem::DuplicateLookupName { owner, name } => {
-            format!("lookup owner {owner} exports name {} more than once", format_english_quoted_text(name.as_str()))
+            format!(
+                "lookup owner {owner} exports name {} more than once",
+                format_english_quoted_text(name.as_str())
+            )
         }
         Problem::UnsupportedSymbolKind(kind) => {
-            format!("{} cannot be represented as an imported symbol", format_english_interface_symbol_kind(*kind))
+            format!(
+                "{} cannot be represented as an imported symbol",
+                format_english_interface_symbol_kind(*kind)
+            )
         }
         Problem::InvalidRecordRelationships { symbol, kind } => format!(
             "relationships for {} symbol {symbol} do not form a valid record",
@@ -132,7 +141,10 @@ pub(crate) fn format_english_interface_symbol_graph_problem(
             )
         }
         Problem::SurfaceDuplicateExportName { owner, name } => {
-            format!("lookup owner {owner} exports name {} more than once", format_english_quoted_text(name.as_str()))
+            format!(
+                "lookup owner {owner} exports name {} more than once",
+                format_english_quoted_text(name.as_str())
+            )
         }
     }
 }
@@ -189,7 +201,10 @@ pub(crate) fn format_english_interface_semantic_problem(
 
     match problem {
         Problem::UnresolvedSymbol(reference) => {
-            format!("semantic content references unavailable {}", format_english_interface_symbol_reference(reference))
+            format!(
+                "semantic content references unavailable {}",
+                format_english_interface_symbol_reference(reference)
+            )
         }
         Problem::InvalidSymbolKind(reference) => format!(
             "semantic content uses {} as an incompatible declaration category",
@@ -208,10 +223,16 @@ pub(crate) fn format_english_interface_symbol_reference(
     match reference {
         Reference::Local(symbol) => format!("local symbol record {symbol}"),
         Reference::Dependency { dependency, identity } => {
-            format!("symbol {} from dependency slot {dependency}", format_english_interface_symbol_identity(identity))
+            format!(
+                "symbol {} from dependency slot {dependency}",
+                format_english_interface_symbol_identity(identity)
+            )
         }
         Reference::CompilerKnown(identity) => {
-            format!("compiler-provided declaration {}", format_english_interface_symbol_identity(identity))
+            format!(
+                "compiler-provided declaration {}",
+                format_english_interface_symbol_identity(identity)
+            )
         }
     }
 }
@@ -228,7 +249,11 @@ pub(crate) fn interface_symbol_identity_text(identity: &DiagnosticInterfaceSymbo
         Identity::CompilerKnownEnvironment => "compiler environment".to_owned(),
         Identity::Package(package) => package.as_str().to_owned(),
         Identity::Module { owner, path } => {
-            format!("{}::{}", interface_symbol_identity_text(owner), super::super::source::join_text(path, "::"))
+            format!(
+                "{}::{}",
+                interface_symbol_identity_text(owner),
+                super::super::source::join_text(path, "::")
+            )
         }
         Identity::CompilerKnownDeclaration { key, kind } => {
             format!("compiler {} {}", format_english_interface_symbol_kind(*kind), key)
@@ -403,9 +428,10 @@ mod tests {
 
     #[test]
     fn direct_visibility_mismatch_names_the_declaration_and_both_accessibilities() {
-        for (expected_public, actual_public, expected, actual) in
-            [(true, false, "public", "internal"), (false, true, "internal", "public")]
-        {
+        for (expected_public, actual_public, expected, actual) in [
+            (true, false, "public", "internal"),
+            (false, true, "internal", "public"),
+        ] {
             let text = format_english_interface_symbol_graph_problem(
                 &DiagnosticInterfaceSymbolGraphProblem::SurfaceDirectExportVisibilityMismatch {
                     name: crate::test_support::name("Widget"),
@@ -414,7 +440,10 @@ mod tests {
                 },
             );
 
-            assert_eq!(text, format!("compiled declaration 'Widget' is {expected}, but its lookup is {actual}"));
+            assert_eq!(
+                text,
+                format!("compiled declaration 'Widget' is {expected}, but its lookup is {actual}")
+            );
         }
     }
 }

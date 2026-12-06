@@ -72,7 +72,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             return Ok(None);
         };
 
-        let storage = body.unit.storage(tail.context()).expect("checked body has its record parameter");
+        let storage = body
+            .unit
+            .storage(tail.context())
+            .expect("checked body has its record parameter");
 
         let pointer = body.types[&storage.ty()];
 
@@ -144,7 +147,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         body: &DestructionBody,
         parameter: MirPlace,
     ) -> Result<MirBlockId, C::Error> {
-        let tail = body.unit.cleanup_continuation().expect("record belongs to a checked receiver tail");
+        let tail = body
+            .unit
+            .cleanup_continuation()
+            .expect("record belongs to a checked receiver tail");
 
         let outcome = self.cleanup_outcome(builder, block, source)?;
 
@@ -347,7 +353,14 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             .map_err(|cause| self.capacity_error(cause))?;
 
         outcome
-            .retain_report(builder, entry, source, MirEdge::new(finish, []), state, MirOperand::Value(report))
+            .retain_report(
+                builder,
+                entry,
+                source,
+                MirEdge::new(finish, []),
+                state,
+                MirOperand::Value(report),
+            )
             .map_err(|cause| self.capacity_error(cause))?;
 
         Ok(entry)
@@ -355,7 +368,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 }
 
 fn receiver_selector(body: &DestructionBody, parameter: &MirPlace) -> MirPlace {
-    let selector = body.unit.cleanup_continuation().expect("record belongs to a checked receiver tail").selector();
+    let selector = body
+        .unit
+        .cleanup_continuation()
+        .expect("record belongs to a checked receiver tail")
+        .selector();
 
     selector.projections().iter().fold(parameter.clone(), |place, projection| {
         place.project(projection.kind().clone(), body.types[&projection.result_type()])

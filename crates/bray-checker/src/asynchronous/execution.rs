@@ -122,7 +122,10 @@ pub(crate) fn execution_cleanup_dependencies<C: CheckerRequestContext + ?Sized>(
                     }
                     Some(_) => {}
                     None => {
-                        for slot in [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor] {
+                        for slot in [
+                            TypeAssociatedLifecycleSlot::Finalizer,
+                            TypeAssociatedLifecycleSlot::Destructor,
+                        ] {
                             let selected = request.context().lifecycle_callable(ty, slot)?;
 
                             // The aggregate owns diagnostics beyond the selected query result.

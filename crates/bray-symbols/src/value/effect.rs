@@ -125,8 +125,10 @@ impl<Effect: Ord + Clone> DependencyEffectOutcomes<Effect> {
         let mut normal = Vec::with_capacity(self.normal.len());
         let mut abnormal = (select_failures || self.abnormal.is_some()).then(Vec::new);
 
-        let mut failures =
-            self.failures.each_ref().map(|effects| (select_failures || effects.is_some()).then(Vec::new));
+        let mut failures = self
+            .failures
+            .each_ref()
+            .map(|effects| (select_failures || effects.is_some()).then(Vec::new));
 
         let selected_effects = self.possible.iter().map(|effect| (effect, true)).chain(
             additional_failure_effects
@@ -153,7 +155,9 @@ impl<Effect: Ord + Clone> DependencyEffectOutcomes<Effect> {
             let on_abnormal_path = if select_failures {
                 on_failure_paths.into_iter().any(|selected| selected)
             } else {
-                self.abnormal.as_ref().is_some_and(|effects| effects.binary_search(effect).is_ok())
+                self.abnormal
+                    .as_ref()
+                    .is_some_and(|effects| effects.binary_search(effect).is_ok())
             };
 
             for mapped in resolved {
@@ -162,7 +166,10 @@ impl<Effect: Ord + Clone> DependencyEffectOutcomes<Effect> {
                 }
 
                 if on_abnormal_path {
-                    abnormal.as_mut().expect("a selected failure has an abnormal envelope").push(mapped.clone());
+                    abnormal
+                        .as_mut()
+                        .expect("a selected failure has an abnormal envelope")
+                        .push(mapped.clone());
                 }
 
                 for (selected, output) in on_failure_paths.into_iter().zip(&mut failures) {
@@ -243,7 +250,10 @@ impl<Effect> DependencyEffectOutcomes<Effect> {
     }
 
     fn failure_transitions(&self, kind: DependencyFailureKind) -> &Arc<[Effect]> {
-        self.failures[kind.index()].as_ref().or(self.abnormal.as_ref()).unwrap_or(&self.possible)
+        self.failures[kind.index()]
+            .as_ref()
+            .or(self.abnormal.as_ref())
+            .unwrap_or(&self.possible)
     }
 }
 
@@ -312,7 +322,10 @@ impl<Type> DependencyMutationKind<Type> {
 
     /// These transitions cannot install a new initialized value in the cell.
     pub fn preserves_discharge(&self) -> bool {
-        matches!(self, Self::Atomic | Self::Escape | Self::Consume | Self::Discharge(_) | Self::Retire)
+        matches!(
+            self,
+            Self::Atomic | Self::Escape | Self::Consume | Self::Discharge(_) | Self::Retire
+        )
     }
 
     /// Removes the layout claim of a mutation known only through its footprint.
@@ -431,7 +444,12 @@ pub struct DependencyEffectInvocation<
     /// Each callee input root with the routes through which entry values reach its referent.
     /// A route is the indirect write that a write through the whole referent would perform.
     #[semantic(set)]
-    pub inputs: Arc<[(Subject, Arc<[DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>]>)]>,
+    pub inputs: Arc<
+        [(
+            Subject,
+            Arc<[DependencyStorageEffect<Subject, Projection, Type, Callable, Requirement>]>,
+        )],
+    >,
 }
 
 impl<Subject: Clone, Projection, Type, Callable: Clone, Requirement: Clone>
@@ -451,7 +469,10 @@ impl<Subject: Clone, Projection, Type, Callable: Clone, Requirement: Clone>
             .map(|(root, routes)| {
                 let mapped = routes.iter().map(&mut route).collect::<Vec<_>>();
 
-                let routes = if mapped.iter().all(|route| matches!(route, DependencyStorageEffect::Indirect { .. })) {
+                let routes = if mapped
+                    .iter()
+                    .all(|route| matches!(route, DependencyStorageEffect::Indirect { .. }))
+                {
                     mapped.into()
                 } else {
                     Arc::from([])
@@ -502,7 +523,10 @@ impl<Subject, Projection, Type, Callable, Requirement>
             return self;
         }
 
-        assert!(self.is_addressed_retirement(), "a discharge prefix requires an addressed retirement");
+        assert!(
+            self.is_addressed_retirement(),
+            "a discharge prefix requires an addressed retirement"
+        );
 
         assert!(
             discharged.iter().all(Self::is_addressed_discharge),
@@ -584,7 +608,9 @@ impl<Subject, Projection, Type, Callable, Requirement>
                 !discharged.is_empty()
                     && retirement.is_addressed_retirement()
                     && retirement.is_valid_route()
-                    && discharged.iter().all(|effect| effect.is_addressed_discharge() && effect.is_valid_route())
+                    && discharged
+                        .iter()
+                        .all(|effect| effect.is_addressed_discharge() && effect.is_valid_route())
             }
             Self::Direct {
                 addressed: false,
@@ -638,7 +664,9 @@ impl<Subject, Projection, Type, Callable, Requirement>
             _ => &[],
         };
 
-        std::iter::once(effect).chain(discharged).chain(inputs.iter().flat_map(|(_, routes)| routes.iter()))
+        std::iter::once(effect)
+            .chain(discharged)
+            .chain(inputs.iter().flat_map(|(_, routes)| routes.iter()))
     }
 
     /// Entry slots needed to bind the effect and its definite discharges.

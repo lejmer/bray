@@ -14,8 +14,10 @@ impl Compilation {
         &self,
         role: RepresentationRole,
     ) -> Result<TypeId, FactQueryError> {
-        let definition =
-            self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).ok_or_else(|| {
+        let definition = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .ok_or_else(|| {
                 ProductQueryFailure::missing(
                     ProductQueryContext::CompilerKnownRepresentation(role),
                     ProductDataKind::CompilerKnownRepresentation,
@@ -61,11 +63,13 @@ pub(in crate::compilation::product) fn closed_array_length(
                 panic!("checked native InvalidArrayLength contract failed: {:?}", term_id);
             };
 
-            value.to_u64().ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id))
+            value
+                .to_u64()
+                .ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id))
         }
-        ConstantTermData::IntegerLiteral { value, .. } => {
-            value.to_u64().ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id))
-        }
+        ConstantTermData::IntegerLiteral { value, .. } => value
+            .to_u64()
+            .ok_or_else(|| panic!("checked native InvalidArrayLength contract failed: {:?}", term_id)),
         _ => panic!("checked native OpenConstantTerm contract failed: {:?}", term_id),
     }
 }

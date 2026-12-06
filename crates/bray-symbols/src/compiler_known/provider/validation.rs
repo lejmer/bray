@@ -158,7 +158,10 @@ mod tests {
             ),
             (
                 implementation,
-                (CompilerKnownDeclarationOwner::Scope(scope), CatalogDeclarationKind::NamedTraitImplementation),
+                (
+                    CompilerKnownDeclarationOwner::Scope(scope),
+                    CatalogDeclarationKind::NamedTraitImplementation,
+                ),
             ),
         ]);
 
@@ -184,10 +187,19 @@ mod tests {
         let second = CompilerKnownDeclarationId::new(1);
 
         let descriptors = BTreeMap::from([
-            (first, (CompilerKnownDeclarationOwner::Declaration(second), CatalogDeclarationKind::TypeCallableMember)),
+            (
+                first,
+                (
+                    CompilerKnownDeclarationOwner::Declaration(second),
+                    CatalogDeclarationKind::TypeCallableMember,
+                ),
+            ),
             (
                 second,
-                (CompilerKnownDeclarationOwner::Declaration(first), CatalogDeclarationKind::NamedTraitImplementation),
+                (
+                    CompilerKnownDeclarationOwner::Declaration(first),
+                    CatalogDeclarationKind::NamedTraitImplementation,
+                ),
             ),
         ]);
 

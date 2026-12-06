@@ -68,7 +68,10 @@ impl ExecutionGuarantee {
         self.witness |= incoming.witness;
 
         for (address, owners) in &incoming.addresses {
-            self.addresses.entry(address.clone()).or_default().extend(owners.iter().cloned());
+            self.addresses
+                .entry(address.clone())
+                .or_default()
+                .extend(owners.iter().cloned());
         }
     }
 }
@@ -175,8 +178,16 @@ impl ExecutionWitness {
             if condition.contains_trusted() {
                 condition.clone().assume(true, trusted);
 
-                if !self.conditions.get(condition).is_some_and(|retained| retained.contains(guarantee)) {
-                    Arc::make_mut(self).conditions.entry(condition.clone()).or_default().extend(guarantee);
+                if !self
+                    .conditions
+                    .get(condition)
+                    .is_some_and(|retained| retained.contains(guarantee))
+                {
+                    Arc::make_mut(self)
+                        .conditions
+                        .entry(condition.clone())
+                        .or_default()
+                        .extend(guarantee);
                 }
             } else {
                 condition.clone().assume(true, assumptions);
@@ -208,7 +219,11 @@ impl ExecutionWitness {
 
                 for (address, owners) in guarantee.addresses.iter().filter(|(address, _)| observation.observes(address))
                 {
-                    retained.addresses.entry(address.clone()).or_default().extend(owners.iter().cloned());
+                    retained
+                        .addresses
+                        .entry(address.clone())
+                        .or_default()
+                        .extend(owners.iter().cloned());
                 }
             }
         }
@@ -242,7 +257,10 @@ impl ExecutionWitness {
                 (owning && !retained.witness)
                     || addresses.iter().any(|(address, owners)| {
                         clause.observes_trusted(address)
-                            && !retained.addresses.get(address).is_some_and(|retained| owners.is_subset(retained))
+                            && !retained
+                                .addresses
+                                .get(address)
+                                .is_some_and(|retained| owners.is_subset(retained))
                     })
             });
 
@@ -255,7 +273,11 @@ impl ExecutionWitness {
             retained.witness |= owning;
 
             for (address, owners) in addresses.iter().filter(|(address, _)| clause.observes_trusted(address)) {
-                retained.addresses.entry(address.clone()).or_default().extend(owners.iter().cloned());
+                retained
+                    .addresses
+                    .entry(address.clone())
+                    .or_default()
+                    .extend(owners.iter().cloned());
             }
         }
     }
@@ -284,13 +306,20 @@ impl ExecutionWitness {
     }
 
     pub(crate) fn merge(self: &mut Arc<Self>, incoming: &Self) -> bool {
-        let dependencies = incoming.dependencies.difference(&self.dependencies).cloned().collect::<Vec<_>>();
+        let dependencies = incoming
+            .dependencies
+            .difference(&self.dependencies)
+            .cloned()
+            .collect::<Vec<_>>();
 
         let conditions = incoming
             .conditions
             .iter()
             .filter(|(condition, guarantee)| {
-                !self.conditions.get(*condition).is_some_and(|retained| retained.contains(guarantee))
+                !self
+                    .conditions
+                    .get(*condition)
+                    .is_some_and(|retained| retained.contains(guarantee))
             })
             .collect::<Vec<_>>();
 
@@ -326,7 +355,10 @@ impl super::ExecutionCallEvidence {
         rename_owner: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
     ) -> Option<Self> {
         let rename_arguments = |arguments: &BTreeMap<crate::ValueName, ExecutionCondition>| {
-            arguments.iter().map(|(place, value)| (place.clone(), rename(value))).collect::<BTreeMap<_, _>>()
+            arguments
+                .iter()
+                .map(|(place, value)| (place.clone(), rename(value)))
+                .collect::<BTreeMap<_, _>>()
         };
 
         let arguments = rename_arguments(&self.arguments);
@@ -362,7 +394,11 @@ impl super::ExecutionCallEvidence {
             })
             .collect();
 
-        let extracted_values = self.extracted_values.iter().map(|(term, value)| (*term, rename(value))).collect();
+        let extracted_values = self
+            .extracted_values
+            .iter()
+            .map(|(term, value)| (*term, rename(value)))
+            .collect();
 
         let rename_facts = |facts: &BTreeSet<(ExecutionCondition, bool)>| {
             facts
@@ -384,7 +420,13 @@ impl super::ExecutionCallEvidence {
             .addresses
             .iter()
             .map(|(place, addresses)| {
-                (place.clone(), addresses.iter().map(|(address, owners)| (rename(address), owners.clone())).collect())
+                (
+                    place.clone(),
+                    addresses
+                        .iter()
+                        .map(|(address, owners)| (rename(address), owners.clone()))
+                        .collect(),
+                )
             })
             .collect();
 
@@ -448,7 +490,10 @@ mod tests {
         let guarded = |guard: ExecutionCondition, value: ExecutionCondition| {
             ExecutionCondition::operation(
                 BoundOperator::LogicalOr,
-                vec![ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard]), value],
+                vec![
+                    ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard]),
+                    value,
+                ],
             )
         };
 

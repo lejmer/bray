@@ -57,8 +57,15 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
 
     let native_links = native_links(package).map_err(CommandError::ObservationSmoke)?;
 
-    let (executable, map) =
-        compile_c_smoke(C_SMOKE_SOURCE, "runtime-observation-smoke", &archives, target, directory, &native_links, &[])?;
+    let (executable, map) = compile_c_smoke(
+        C_SMOKE_SOURCE,
+        "runtime-observation-smoke",
+        &archives,
+        target,
+        directory,
+        &native_links,
+        &[],
+    )?;
 
     let empty = directory.join("runtime-observation-empty.bin");
 
@@ -81,7 +88,9 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
     let values = read_records(&records)?;
 
     if values.len() != 3 || values[0] != (1, 3) || values[1] != (2, 5) || values[2].0 != 3 {
-        return Err(CommandError::ObservationSmoke(format!("direct-hook session has unexpected records {values:?}")));
+        return Err(CommandError::ObservationSmoke(format!(
+            "direct-hook session has unexpected records {values:?}"
+        )));
     }
 
     let concurrent = directory.join("runtime-observation-concurrent.bin");
@@ -123,7 +132,9 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
     }
 
     let missing = command_output(
-        Exec::cmd(&executable).arg("empty").env_remove(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT),
+        Exec::cmd(&executable)
+            .arg("empty")
+            .env_remove(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT),
         "observation missing path",
     )?;
 
@@ -131,7 +142,12 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
 
     let invalid = directory.join("runtime-observation-invalid.bin");
 
-    require_mode_failure(&executable, "invalid-interval", &invalid, "performance observation interval is not active")?;
+    require_mode_failure(
+        &executable,
+        "invalid-interval",
+        &invalid,
+        "performance observation interval is not active",
+    )?;
 
     require_mode_failure(
         &executable,
@@ -147,9 +163,16 @@ fn smoke_test_direct_hooks(package: &Package, target: NativeTarget, directory: &
         "performance observation interval is already completed",
     )?;
 
-    require_mode_failure(&executable, "record-cap", &invalid, "performance observation record limit exceeded")?;
+    require_mode_failure(
+        &executable,
+        "record-cap",
+        &invalid,
+        "performance observation record limit exceeded",
+    )?;
 
-    let record_cap_length = fs::metadata(&invalid).map_err(|error| CommandError::read(&invalid, error))?.len();
+    let record_cap_length = fs::metadata(&invalid)
+        .map_err(|error| CommandError::read(&invalid, error))?
+        .len();
 
     let expected_record_cap_length = bray_runtime_abi::PERFORMANCE_OBSERVATION_HEADER.len() as u64
         + bray_runtime_abi::MAX_PERFORMANCE_OBSERVATION_RECORDS * 9;
@@ -171,7 +194,15 @@ fn smoke_test_generated_products(
     let (compilation, product) = observation_product(package, target)?;
 
     let (ordinary, ordinary_map) = xtask::progress::run("Emitting an ordinary Bray smoke product", || {
-        emit_product(&compilation, product.clone(), package, target, directory, "ordinary", BuildConfiguration::Release)
+        emit_product(
+            &compilation,
+            product.clone(),
+            package,
+            target,
+            directory,
+            "ordinary",
+            BuildConfiguration::Release,
+        )
     })?;
 
     let ordinary_execution = command_output(
@@ -200,7 +231,18 @@ fn smoke_test_generated_products(
 
     let memory_records = read_records(&memory_output)?;
 
-    let expected_memory_records = [(1, 4), (2, 0), (1, 8), (2, 4), (1, 16), (2, 8), (1, 32), (2, 16), (1, 64), (2, 32)];
+    let expected_memory_records = [
+        (1, 4),
+        (2, 0),
+        (1, 8),
+        (2, 4),
+        (1, 16),
+        (2, 8),
+        (1, 32),
+        (2, 16),
+        (1, 64),
+        (2, 32),
+    ];
 
     if memory_records != expected_memory_records {
         return Err(CommandError::ObservationSmoke(format!(
@@ -319,7 +361,9 @@ fn emit_product(
 
 fn require_mode_failure(executable: &Path, mode: &str, output: &Path, expected: &str) -> Result<(), CommandError> {
     let execution = command_output(
-        Exec::cmd(executable).arg(mode).env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, output),
+        Exec::cmd(executable)
+            .arg(mode)
+            .env(bray_runtime_abi::PERFORMANCE_OBSERVATION_PATH_ENVIRONMENT, output),
         "observation invalid mode",
     )?;
 
@@ -383,7 +427,9 @@ fn read_records(path: &Path) -> Result<Vec<(u8, u64)>, CommandError> {
             (
                 record[0],
                 u64::from_le_bytes(
-                    record[1..9].try_into().unwrap_or_else(|_| unreachable!("nine-byte records contain u64 values")),
+                    record[1..9]
+                        .try_into()
+                        .unwrap_or_else(|_| unreachable!("nine-byte records contain u64 values")),
                 ),
             )
         })

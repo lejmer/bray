@@ -51,8 +51,9 @@ impl Compilation {
 
         let packing = representation.value().packing().and_then(NonZeroU64::new);
 
-        let tag_alignment =
-            tag_layout.map(|layout| packed_alignment(layout.alignment(), packing)).unwrap_or(NonZeroU64::MIN);
+        let tag_alignment = tag_layout
+            .map(|layout| packed_alignment(layout.alignment(), packing))
+            .unwrap_or(NonZeroU64::MIN);
 
         let mut payload_alignment = NonZeroU64::MIN;
         let mut payload_size = 0_u64;
@@ -82,7 +83,9 @@ impl Compilation {
                     offset,
                 ));
 
-                offset = offset.checked_add(field_layout.size()).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+                offset = offset
+                    .checked_add(field_layout.size())
+                    .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
             }
 
             let size = align_to(offset, alignment).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
@@ -297,8 +300,10 @@ impl Compilation {
         &self,
         role: RepresentationRole,
     ) -> Result<TypeId, FactQueryError> {
-        let definition =
-            self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).ok_or_else(|| {
+        let definition = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .ok_or_else(|| {
                 ProductQueryFailure::missing(
                     ProductQueryContext::CompilerKnownRepresentation(role),
                     ProductDataKind::CompilerKnownRepresentation,
@@ -355,7 +360,9 @@ impl Compilation {
 
             layouts.push(CodegenFieldLayout::new(reference, field, offset));
 
-            offset = offset.checked_add(field_layout.size()).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+            offset = offset
+                .checked_add(field_layout.size())
+                .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
         }
 
         if let Some(requested) = requested_alignment.and_then(NonZeroU64::new) {
@@ -404,7 +411,9 @@ impl Compilation {
 
             layouts.push(CodegenFieldLayout::new(*reference, *field, offset));
 
-            offset = offset.checked_add(field_layout.size()).ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
+            offset = offset
+                .checked_add(field_layout.size())
+                .ok_or(CodegenPreparationError::LayoutOverflow(ty))?;
         }
 
         self.codegen_type(element, target, cancellation, mappings, pending)?;
@@ -448,7 +457,9 @@ impl Compilation {
             .into());
         };
 
-        self.semantic_value_store()?.substitute_type(ty, substitution).map_err(FactQueryError::SemanticValueStore)
+        self.semantic_value_store()?
+            .substitute_type(ty, substitution)
+            .map_err(FactQueryError::SemanticValueStore)
     }
 
     pub(in crate::compilation) fn plain_storage_atomic_representation(

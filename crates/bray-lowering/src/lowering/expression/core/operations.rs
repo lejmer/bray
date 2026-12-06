@@ -88,7 +88,11 @@ impl Lowerer<'_> {
         };
 
         let lowered = if let Some(operand) = constant {
-            Ok(LoweredExpression::continuing(current, Some(operand.clone()), self.source(expression.origin())))
+            Ok(LoweredExpression::continuing(
+                current,
+                Some(operand.clone()),
+                self.source(expression.origin()),
+            ))
         } else {
             match expression {
                 BoundExpression::Block(expression) => self.lower_block_expression(id, expression, current),
@@ -101,7 +105,11 @@ impl Lowerer<'_> {
 
                     let ty = self.expression_type(id);
 
-                    Ok(LoweredExpression::continuing(current, Some(MirOperand::Constant { value, ty }), source))
+                    Ok(LoweredExpression::continuing(
+                        current,
+                        Some(MirOperand::Constant { value, ty }),
+                        source,
+                    ))
                 }
                 BoundExpression::Name(name) => {
                     if let Some(callable) = self.declared_callable_reference(id, *name)? {
@@ -264,7 +272,10 @@ impl Lowerer<'_> {
 
         let instance = match self.input.semantic_selections().expression(expression) {
             Some(SemanticSelection::CallableReference(instance)) => *instance,
-            Some(_) => panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression),
+            Some(_) => panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            ),
             None => {
                 let owner = GenericOwnerId::try_new(definition.symbol()).unwrap_or_else(|| {
                     panic!(
@@ -329,7 +340,10 @@ impl Lowerer<'_> {
         };
 
         let Some(operand) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *operand);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *operand
+            );
         };
 
         let source = self.expression_source(id);
@@ -364,7 +378,10 @@ impl Lowerer<'_> {
                     MirCallTarget::Direct(MirCallableReference::new(fulfillment, CallableAbi::Bray)),
                     BoundCallResult::Immediate(self.expression_type(id)),
                     [operand],
-                    [bray_bound_tree::SelectedImplementationWitness::new(requirement, witness)],
+                    [bray_bound_tree::SelectedImplementationWitness::new(
+                        requirement,
+                        witness,
+                    )],
                 ),
                 self.expression_type(id),
             )?,
@@ -492,7 +509,10 @@ impl Lowerer<'_> {
         };
 
         let Some(left) = left.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *left_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *left_id
+            );
         };
 
         let right = self.lower_operator_operand(id, *right_id, selection, current)?;
@@ -502,7 +522,10 @@ impl Lowerer<'_> {
         };
 
         let Some(right) = right.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *right_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *right_id
+            );
         };
 
         let source = self.expression_source(id);
@@ -579,7 +602,10 @@ impl Lowerer<'_> {
                         MirCallTarget::Direct(MirCallableReference::new(fulfillment, CallableAbi::Bray)),
                         BoundCallResult::Immediate(call_result_type),
                         [left, right],
-                        [bray_bound_tree::SelectedImplementationWitness::new(requirement, witness)],
+                        [bray_bound_tree::SelectedImplementationWitness::new(
+                            requirement,
+                            witness,
+                        )],
                     ),
                     call_result_type,
                 )?;
@@ -592,8 +618,9 @@ impl Lowerer<'_> {
                     _ => operator,
                 };
 
-                let intrinsic =
-                    binary_operator(intrinsic_operator).map(MirCallIntrinsic::Binary).unwrap_or_else(|| {
+                let intrinsic = binary_operator(intrinsic_operator)
+                    .map(MirCallIntrinsic::Binary)
+                    .unwrap_or_else(|| {
                         panic!("lowering contract violation: operator {operator:?} is invalid for {id:?}")
                     });
 
@@ -663,9 +690,13 @@ impl Lowerer<'_> {
         let representation = self.ordering_representation()?;
         let result_type = self.expression_type(expression);
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(join, Self::retained_source(&source), result_type)?;
+        let result = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
         let (variant, matched_result) = operator
             .ordering_test(representation.less_variant, representation.greater_variant)
@@ -739,12 +770,17 @@ impl Lowerer<'_> {
         );
 
         let Some(mut value) = value.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *value_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *value_id
+            );
         };
 
         let source = self.expression_source(id);
 
-        let value_type = compound.map(|(_, _, result_type)| result_type).unwrap_or(self.expression_type(*value_id));
+        let value_type = compound
+            .map(|(_, _, result_type)| result_type)
+            .unwrap_or(self.expression_type(*value_id));
 
         let destination_type = destination.ty();
 
@@ -937,9 +973,12 @@ impl Lowerer<'_> {
 
         let target = if self.is_trait_view_call(selection) {
             None
-        } else if let Some(role) = super::super::run::runtime_call_role(selection.implementation_hook())
-            .or_else(|| selection.target().declaration().and_then(|declaration| self.input.runtime_call(declaration)))
-        {
+        } else if let Some(role) = super::super::run::runtime_call_role(selection.implementation_hook()).or_else(|| {
+            selection
+                .target()
+                .declaration()
+                .and_then(|declaration| self.input.runtime_call(declaration))
+        }) {
             Some(MirCallTarget::Runtime(self.runtime_reference(role)))
         } else {
             Some(match selection.target() {
@@ -1093,19 +1132,58 @@ impl Lowerer<'_> {
         }
 
         [
-            (CompilerKnownOperationRole::UnaryNegate, MirCallIntrinsic::Unary(MirUnaryOperator::Negate)),
-            (CompilerKnownOperationRole::UnaryBitNot, MirCallIntrinsic::Unary(MirUnaryOperator::BitwiseNot)),
-            (CompilerKnownOperationRole::BinaryAdd, MirCallIntrinsic::Binary(MirBinaryOperator::Add)),
-            (CompilerKnownOperationRole::BinarySubtract, MirCallIntrinsic::Binary(MirBinaryOperator::Subtract)),
-            (CompilerKnownOperationRole::BinaryMultiply, MirCallIntrinsic::Binary(MirBinaryOperator::Multiply)),
-            (CompilerKnownOperationRole::BinaryDivide, MirCallIntrinsic::Binary(MirBinaryOperator::Divide)),
-            (CompilerKnownOperationRole::BinaryRemainder, MirCallIntrinsic::Binary(MirBinaryOperator::Remainder)),
-            (CompilerKnownOperationRole::BinaryBitAnd, MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseAnd)),
-            (CompilerKnownOperationRole::BinaryBitOr, MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseOr)),
-            (CompilerKnownOperationRole::BinaryBitXor, MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseXor)),
-            (CompilerKnownOperationRole::BinaryShiftLeft, MirCallIntrinsic::Binary(MirBinaryOperator::ShiftLeft)),
-            (CompilerKnownOperationRole::BinaryShiftRight, MirCallIntrinsic::Binary(MirBinaryOperator::ShiftRight)),
-            (CompilerKnownOperationRole::Equality, MirCallIntrinsic::Binary(MirBinaryOperator::Equal)),
+            (
+                CompilerKnownOperationRole::UnaryNegate,
+                MirCallIntrinsic::Unary(MirUnaryOperator::Negate),
+            ),
+            (
+                CompilerKnownOperationRole::UnaryBitNot,
+                MirCallIntrinsic::Unary(MirUnaryOperator::BitwiseNot),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryAdd,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Add),
+            ),
+            (
+                CompilerKnownOperationRole::BinarySubtract,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Subtract),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryMultiply,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Multiply),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryDivide,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Divide),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryRemainder,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Remainder),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryBitAnd,
+                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseAnd),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryBitOr,
+                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseOr),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryBitXor,
+                MirCallIntrinsic::Binary(MirBinaryOperator::BitwiseXor),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryShiftLeft,
+                MirCallIntrinsic::Binary(MirBinaryOperator::ShiftLeft),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryShiftRight,
+                MirCallIntrinsic::Binary(MirBinaryOperator::ShiftRight),
+            ),
+            (
+                CompilerKnownOperationRole::Equality,
+                MirCallIntrinsic::Binary(MirBinaryOperator::Equal),
+            ),
         ]
         .into_iter()
         .find_map(|(role, intrinsic)| {
@@ -1119,10 +1197,14 @@ impl Lowerer<'_> {
         &self,
         expression: BoundExpressionId,
     ) -> &SelectedOperation {
-        let operation = self.input.semantic_selections().expression(expression).and_then(|selection| match selection {
-            SemanticSelection::Operation(operation) => Some(operation),
-            _ => None,
-        });
+        let operation = self
+            .input
+            .semantic_selections()
+            .expression(expression)
+            .and_then(|selection| match selection {
+                SemanticSelection::Operation(operation) => Some(operation),
+                _ => None,
+            });
 
         operation.unwrap_or_else(|| {
             panic!(
@@ -1143,11 +1225,17 @@ impl Lowerer<'_> {
         let operation = self.selected_operation(expression);
 
         let target = operation.operator_target().unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            )
         });
 
         let result_type = operation.operator_value_type().unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            )
         });
 
         (target, result_type)
@@ -1191,7 +1279,10 @@ impl Lowerer<'_> {
         let commit = self.push_operation(current, source, operation, Some(result_type))?;
 
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = expression
+            )
         }))
     }
 
@@ -1273,9 +1364,16 @@ impl Lowerer<'_> {
     }
 
     pub(in crate::lowering) fn expression_type(&self, expression: BoundExpressionId) -> TypeId {
-        self.input.expression_types().expression(expression).map(|result| result.ty()).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingExpressionType {value:?}", value = expression)
-        })
+        self.input
+            .expression_types()
+            .expression(expression)
+            .map(|result| result.ty())
+            .unwrap_or_else(|| {
+                panic!(
+                    "lowering contract violation: MissingExpressionType {value:?}",
+                    value = expression
+                )
+            })
     }
 
     pub(in crate::lowering) fn expression_source(&self, expression: BoundExpressionId) -> MirSourceAnchor {
@@ -1309,7 +1407,10 @@ impl Lowerer<'_> {
             Some(storage) => storage,
             None => {
                 let identity = self.input.storage_plan().identity(id).unwrap_or_else(|| {
-                    panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = id)
+                    panic!(
+                        "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                        value = id
+                    )
                 });
 
                 let mut kind = storage_kind(&self.input, &identity, self.parameter_positions.get(&id).copied());

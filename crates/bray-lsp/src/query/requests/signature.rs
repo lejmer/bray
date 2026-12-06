@@ -65,9 +65,16 @@ pub(super) fn signature_help(
         })
         .collect::<Vec<_>>();
 
-    let callable_name = graph.member_name(definition.symbol()).map(|name| name.as_str()).unwrap_or("<callable>");
+    let callable_name = graph
+        .member_name(definition.symbol())
+        .map(|name| name.as_str())
+        .unwrap_or("<callable>");
 
-    let parameter_text = parameters.iter().map(|parameter| parameter.label.as_str()).collect::<Vec<_>>().join(", ");
+    let parameter_text = parameters
+        .iter()
+        .map(|parameter| parameter.label.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
 
     let parameter_count = u32::try_from(parameter_ids.len()).unwrap_or(u32::MAX);
     let supplied_count = u32::try_from(arguments.arguments().count()).unwrap_or(u32::MAX);
@@ -109,7 +116,9 @@ fn callable_definition_before_call(
     };
 
     let definition =
-        document.compilation.definition_at(document.source_id, callable, cancellation, QueryPriority::Interactive)?;
+        document
+            .compilation
+            .definition_at(document.source_id, callable, cancellation, QueryPriority::Interactive)?;
 
     let anchor = match definition {
         SemanticAvailability::Available(anchor) | SemanticAvailability::Recovered(Some(anchor)) => anchor,
@@ -130,7 +139,9 @@ fn callable_definition_before_call(
 
     let graph = document.compilation.symbol_graph()?;
 
-    let definition = graph.symbol_for_declaration(declaration.id()).and_then(CallableDefinitionId::try_new);
+    let definition = graph
+        .symbol_for_declaration(declaration.id())
+        .and_then(CallableDefinitionId::try_new);
 
     Ok(definition)
 }
@@ -171,8 +182,13 @@ fn call_syntax_at(
             .find(|(_, argument)| range_covers_cursor(argument.full_range(), offset))
             .map(|(index, _)| u32::try_from(index).unwrap_or(u32::MAX))
             .unwrap_or_else(|| {
-                u32::try_from(arguments.arguments().filter(|argument| argument.full_range().end() <= offset).count())
-                    .unwrap_or(u32::MAX)
+                u32::try_from(
+                    arguments
+                        .arguments()
+                        .filter(|argument| argument.full_range().end() <= offset)
+                        .count(),
+                )
+                .unwrap_or(u32::MAX)
             });
 
         selected = Some((call, arguments, active));

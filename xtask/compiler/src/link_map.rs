@@ -3,7 +3,11 @@ pub(crate) fn contains_symbol(contents: &str, symbol: &str) -> bool {
 }
 
 pub(crate) fn contains_archive(contents: &str, stem: &str) -> bool {
-    let names = [format!("lib{stem}.a"), format!("{stem}.a"), format!("{stem}.lib")];
+    let names = [
+        format!("lib{stem}.a"),
+        format!("{stem}.a"),
+        format!("{stem}.lib"),
+    ];
 
     contents
         .split(|character: char| character.is_whitespace() || matches!(character, '(' | ')' | ':'))
@@ -26,15 +30,24 @@ mod tests {
 
     #[test]
     fn archive_matching_distinguishes_native_symbols_and_archive_members() {
-        assert!(!contains_archive("bray_runtime_event_signal\n_bray_runtime_event_creation", "bray_runtime_event"));
+        assert!(!contains_archive(
+            "bray_runtime_event_signal\n_bray_runtime_event_creation",
+            "bray_runtime_event"
+        ));
 
-        assert!(contains_archive("/runtime/libbray_runtime_event.a(member.o)", "bray_runtime_event"));
+        assert!(contains_archive(
+            "/runtime/libbray_runtime_event.a(member.o)",
+            "bray_runtime_event"
+        ));
 
         assert!(contains_archive("bray_runtime_event.lib:member.obj", "bray_runtime_event"));
 
         assert!(!contains_archive("/runtime/libbray_std.a(member.o)", "std"));
 
-        assert!(contains_archive("\"C:\\native output\\bray_runtime_event.lib\":member.obj", "bray_runtime_event"));
+        assert!(contains_archive(
+            "\"C:\\native output\\bray_runtime_event.lib\":member.obj",
+            "bray_runtime_event"
+        ));
     }
 
     #[test]
@@ -49,6 +62,9 @@ mod tests {
     fn symbol_matching_accepts_mach_o_prefix_without_partial_names() {
         assert!(contains_symbol("0000 _bray_platform_file_write", "bray_platform_file_write"));
 
-        assert!(!contains_symbol("0000 bray_platform_file_write_extra", "bray_platform_file_write"));
+        assert!(!contains_symbol(
+            "0000 bray_platform_file_write_extra",
+            "bray_platform_file_write"
+        ));
     }
 }

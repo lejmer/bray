@@ -25,7 +25,11 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
             "let mut original = acquire(&first); let guard: Guard = { owner = &second, permit = original.permit }; original = acquire(&first); observe(&guard);",
             Some(DiagnosticKind::CheckingIncompleteLifecycleStorage),
         ),
-        ("whole move", "let original = acquire(&first); let guard = original; observe(&guard);", None),
+        (
+            "whole move",
+            "let original = acquire(&first); let guard = original; observe(&guard);",
+            None,
+        ),
         (
             "fresh detached",
             "let guard: Guard = { owner = &second, permit = acquire(&first).permit }; observe(&guard);",
@@ -90,7 +94,11 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
         let application = compilation(&source);
         let diagnostics = application.check_diagnostics();
 
-        assert_eq!(!diagnostics.has_errors(), expected.is_none(), "{name}: {source}: {diagnostics:#?}");
+        assert_eq!(
+            !diagnostics.has_errors(),
+            expected.is_none(),
+            "{name}: {source}: {diagnostics:#?}"
+        );
 
         if let Some(expected) = expected {
             bray_testing::assert_goal_state_diagnostic_kind(diagnostics, expected);
@@ -100,12 +108,14 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
                 let source_id = key.source().syntax().source_id();
 
                 assert!(
-                    diagnostics.by_kind(expected).any(|diagnostic| crate::test_support::diagnostic_at_call(
-                        diagnostic,
-                        source_id,
-                        &source,
-                        "observe_pair(&guard.permit, &second)",
-                    )),
+                    diagnostics
+                        .by_kind(expected)
+                        .any(|diagnostic| crate::test_support::diagnostic_at_call(
+                            diagnostic,
+                            source_id,
+                            &source,
+                            "observe_pair(&guard.permit, &second)",
+                        )),
                     "{diagnostics:#?}"
                 );
             }
@@ -117,9 +127,17 @@ fn immutable_guard_fields_keep_acquisition_permits_paired() {
 fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
     for (name, body, valid) in [
         ("whole fresh", "let guard = acquire(&first); observe(&guard);", true),
-        ("whole moved", "let original = acquire(&first); let guard = original; observe(&guard);", true),
+        (
+            "whole moved",
+            "let original = acquire(&first); let guard = original; observe(&guard);",
+            true,
+        ),
         ("fresh extracted", "let marker = acquire(&first).marker;", false),
-        ("named extracted", "let guard = acquire(&first); let marker = guard.marker;", false),
+        (
+            "named extracted",
+            "let guard = acquire(&first); let marker = guard.marker;",
+            false,
+        ),
         (
             "fresh reassembled",
             "let guard: Guard = { owner = &second, marker = acquire(&first).marker }; observe(&guard);",
@@ -131,8 +149,16 @@ fn acquisition_authority_belongs_to_the_complete_produced_carrier() {
             false,
         ),
         ("fresh destructured", "let { owner, marker } = acquire(&first);", false),
-        ("extract before divergence", "let marker = acquire(&first).marker; loop {}", false),
-        ("fabricated", "let guard: Guard = { owner = &first, marker = Marker {} }; observe(&guard);", false),
+        (
+            "extract before divergence",
+            "let marker = acquire(&first).marker; loop {}",
+            false,
+        ),
+        (
+            "fabricated",
+            "let guard: Guard = { owner = &first, marker = Marker {} }; observe(&guard);",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -305,7 +331,10 @@ fn forwarded_nested_carrier_keeps_its_original_authority_boundary() {
     for (body, valid) in [
         ("let wrapper = wrap(); let guard = wrapper.guard; observe(&guard);", true),
         ("let marker = wrap().guard.marker;", false),
-        ("let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; observe(&wrapper.guard);", false),
+        (
+            "let wrapper: Wrapper = { guard = Guard { marker = Marker {} } }; observe(&wrapper.guard);",
+            false,
+        ),
     ] {
         let source = format!(
             r#"

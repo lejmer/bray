@@ -118,8 +118,10 @@ impl<'model> TypeFormatter<'model> {
                 Ok(format!("{subject}.<{application}>::{member}"))
             }
             TypeExpressionTemplate::Tuple(elements) => {
-                let elements =
-                    elements.iter().map(|element| self.template(element, depth + 1)).collect::<Result<Vec<_>, _>>()?;
+                let elements = elements
+                    .iter()
+                    .map(|element| self.template(element, depth + 1))
+                    .collect::<Result<Vec<_>, _>>()?;
 
                 Ok(format!("({})", elements.join(", ")))
             }
@@ -220,8 +222,10 @@ impl<'model> TypeFormatter<'model> {
                 Ok(format!("{subject}.<{application}>::{member}"))
             }
             TypeData::Tuple(elements) => {
-                let elements =
-                    elements.iter().map(|element| self.ty(*element, depth + 1)).collect::<Result<Vec<_>, _>>()?;
+                let elements = elements
+                    .iter()
+                    .map(|element| self.ty(*element, depth + 1))
+                    .collect::<Result<Vec<_>, _>>()?;
 
                 Ok(format!("({})", elements.join(", ")))
             }
@@ -316,7 +320,11 @@ impl<'model> TypeFormatter<'model> {
         substitution: &GenericSubstitutionData,
         depth: usize,
     ) -> Result<Vec<String>, TypeInspectionError> {
-        substitution.bindings().iter().map(|binding| self.argument(binding.argument(), depth + 1)).collect()
+        substitution
+            .bindings()
+            .iter()
+            .map(|binding| self.argument(binding.argument(), depth + 1))
+            .collect()
     }
 
     fn trait_template(

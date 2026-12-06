@@ -55,7 +55,11 @@ pub(super) fn implementation_semantics(
 
         let reference = export.symbol_reference(symbol)?;
 
-        implementations.push(InterfaceImplementationRecord::new(reference.clone(), subject, trait_application));
+        implementations.push(InterfaceImplementationRecord::new(
+            reference.clone(),
+            subject,
+            trait_application,
+        ));
 
         if let Some(application) = trait_application {
             coherence.entry((subject, application)).or_default().push(reference);
@@ -87,7 +91,9 @@ pub(super) fn export_constant_semantics(
         return Ok(());
     };
 
-    let definition = compilation.constant_definition(definition).map_err(super::super::fact_query_export_error)?;
+    let definition = compilation
+        .constant_definition(definition)
+        .map_err(super::super::fact_query_export_error)?;
 
     if definition.diagnostics().has_errors() {
         return Err(incomplete(symbol));
@@ -122,7 +128,9 @@ pub(super) fn export_static_semantics(
 ) -> Result<(), PackageInterfaceExportError> {
     let symbol = AnySymbolId::Static(declaration);
 
-    let native = compilation.foreign_static_contract(declaration).map_err(super::super::fact_query_export_error)?;
+    let native = compilation
+        .foreign_static_contract(declaration)
+        .map_err(super::super::fact_query_export_error)?;
 
     if native
         .value()

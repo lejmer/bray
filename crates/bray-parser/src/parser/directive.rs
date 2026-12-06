@@ -301,8 +301,9 @@ impl Parser {
 
             let name_token = self.consume();
 
-            let directive_kind =
-                self.token_text(&name_token).map_or(DirectiveScanKind::Unknown, &mut classify_directive);
+            let directive_kind = self
+                .token_text(&name_token)
+                .map_or(DirectiveScanKind::Unknown, &mut classify_directive);
 
             match directive_kind {
                 DirectiveScanKind::ArgumentList => {
@@ -434,7 +435,10 @@ mod tests {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
         assert_eq!(arguments.len(), 2);
 
-        assert_eq!(arguments[1].name_token().expect("named argument").kind(), SyntaxKind::IdentifierToken);
+        assert_eq!(
+            arguments[1].name_token().expect("named argument").kind(),
+            SyntaxKind::IdentifierToken
+        );
 
         assert_eq!(arguments[1].expression().full_text().trim(), "static");
         assert_eq!(list.full_text(), r#"(name = "native", kind = static)"#);
@@ -531,7 +535,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedExpression,]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedExpression,
+            ]
         );
     }
 }

@@ -66,7 +66,9 @@ fn execute(options: Options) -> Result<(), String> {
     let root = xtask::workspace::root()?;
     let target = NativeTarget::current().ok_or("composition requires a supported native host")?;
 
-    let directory = options.output.unwrap_or_else(|| xtask::workspace::cargo_target(&root).join("composition"));
+    let directory = options
+        .output
+        .unwrap_or_else(|| xtask::workspace::cargo_target(&root).join("composition"));
 
     let directory =
         std::path::absolute(&directory).map_err(|error| xtask::workspace::io_error("resolve", &directory, error))?;
@@ -86,7 +88,8 @@ fn execute(options: Options) -> Result<(), String> {
         .open(&lock_path)
         .map_err(|error| xtask::workspace::io_error("open", &lock_path, error))?;
 
-    lock.try_lock().map_err(|error| format!("composition output is in use at {}: {error}", directory.display()))?;
+    lock.try_lock()
+        .map_err(|error| format!("composition output is in use at {}: {error}", directory.display()))?;
 
     xtask::progress::message(&format!("Retaining composition products in {}", directory.display()));
 
@@ -101,8 +104,10 @@ fn execute(options: Options) -> Result<(), String> {
 
         prepare_workspace(&root, &workspace, target)?;
 
-        for case in
-            CASES.iter().copied().filter(|case| options.case.as_deref().is_none_or(|selected| selected == *case))
+        for case in CASES
+            .iter()
+            .copied()
+            .filter(|case| options.case.as_deref().is_none_or(|selected| selected == *case))
         {
             xtask::progress::run(&format!("Composition {case}"), || {
                 run_case(&workspace, &toolchain, &directory, case, options.no_build)
@@ -154,8 +159,9 @@ fn remove_obsolete_sources(source: &Path, destination: &Path) -> Result<(), Stri
     for entry in fs::read_dir(destination).map_err(|error| xtask::workspace::io_error("read", destination, error))? {
         let entry = entry.map_err(|error| xtask::workspace::io_error("read", destination, error))?;
 
-        let file_type =
-            entry.file_type().map_err(|error| xtask::workspace::io_error("inspect", &entry.path(), error))?;
+        let file_type = entry
+            .file_type()
+            .map_err(|error| xtask::workspace::io_error("inspect", &entry.path(), error))?;
 
         let original = source.join(entry.file_name());
         let copied = entry.path();
@@ -232,21 +238,27 @@ fn invoke(
 pub(super) fn test_command(workspace: &Path, toolchain: &Path, case: &str, no_build: bool) -> Command {
     let mut command = Command::new(crate::native_toolchain::compiler_executable("bray"));
 
-    command.current_dir(workspace).arg("--workspace").arg(workspace).arg("--toolchain-root").arg(toolchain).args([
-        "--format",
-        "json",
-        "test",
-        "--release",
-        "--target",
-        "native",
-        "--product",
-        case,
-        "run",
-        "--jobs",
-        "1",
-        "--timeout-ms",
-        "10000",
-    ]);
+    command
+        .current_dir(workspace)
+        .arg("--workspace")
+        .arg(workspace)
+        .arg("--toolchain-root")
+        .arg(toolchain)
+        .args([
+            "--format",
+            "json",
+            "test",
+            "--release",
+            "--target",
+            "native",
+            "--product",
+            case,
+            "run",
+            "--jobs",
+            "1",
+            "--timeout-ms",
+            "10000",
+        ]);
 
     if no_build {
         command.arg("--no-build");
@@ -261,7 +273,11 @@ mod tests {
 
     #[test]
     fn selectors_reject_typos_and_duplicate_options() {
-        for arguments in [vec!["--case", "typo"], vec!["--case"], vec!["--no-build", "--no-build"]] {
+        for arguments in [
+            vec!["--case", "typo"],
+            vec!["--case"],
+            vec!["--no-build", "--no-build"],
+        ] {
             assert!(Options::parse(arguments.into_iter().map(str::to_owned)).is_err());
         }
 

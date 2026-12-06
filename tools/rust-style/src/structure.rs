@@ -163,8 +163,11 @@ fn check_wildcard_imports(file: &ast::SourceFile, diagnostics: &mut Vec<Diagnost
     for use_item in file.syntax().descendants().filter_map(ast::Use::cast) {
         let range = use_item.syntax().text_range();
 
-        for wildcard in
-            use_item.syntax().descendants().filter_map(ast::UseTree::cast).filter_map(|tree| tree.star_token())
+        for wildcard in use_item
+            .syntax()
+            .descendants()
+            .filter_map(ast::UseTree::cast)
+            .filter_map(|tree| tree.star_token())
         {
             diagnostics.push(
                 Diagnostic::new(Rule::WildcardImport, wildcard.text_range().start())
@@ -191,7 +194,10 @@ mod tests {
     fn rules(path: &Path, source: &str) -> Vec<Rule> {
         let file = SourceFile::parse(source, Edition::Edition2024).tree();
 
-        check(path, source, &file).into_iter().map(|diagnostic| diagnostic.rule).collect()
+        check(path, source, &file)
+            .into_iter()
+            .map(|diagnostic| diagnostic.rule)
+            .collect()
     }
 
     #[test]
@@ -265,7 +271,10 @@ macro_rules! helper {
         assert_eq!(invalid_diagnostics.len(), 4);
 
         assert_eq!(
-            rules(Path::new("lib.rs"), invalid).into_iter().filter(|rule| *rule == Rule::NonThinLibRoot).count(),
+            rules(Path::new("lib.rs"), invalid)
+                .into_iter()
+                .filter(|rule| *rule == Rule::NonThinLibRoot)
+                .count(),
             4
         );
     }
@@ -285,7 +294,10 @@ pub use visible::{self, *};
 ";
 
         assert_eq!(
-            rules(Path::new("example.rs"), source).into_iter().filter(|rule| *rule == Rule::WildcardImport).count(),
+            rules(Path::new("example.rs"), source)
+                .into_iter()
+                .filter(|rule| *rule == Rule::WildcardImport)
+                .count(),
             2
         );
     }

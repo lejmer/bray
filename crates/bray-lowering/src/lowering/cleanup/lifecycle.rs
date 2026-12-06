@@ -128,17 +128,21 @@ impl Lowerer<'_> {
             None => self.create_cleanup_outcome(block, source)?,
         };
 
-        let retention =
-            if matches!(operation, MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, .. }) {
-                None
-            } else {
-                self.cleanup_retention(source)?
-            };
+        let retention = if matches!(
+            operation,
+            MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, .. }
+        ) {
+            None
+        } else {
+            self.cleanup_retention(source)?
+        };
 
         let outcome = outcome.with_retention(retention);
 
-        let reports =
-            matches!(operation, MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. }));
+        let reports = matches!(
+            operation,
+            MirOperationKind::Async(bray_ir::MirAsyncOperation::ResolveInactiveFrame { .. })
+        );
 
         self.push_operation(block, Self::retained_source(source), operation, None)?;
 
@@ -157,8 +161,9 @@ impl Lowerer<'_> {
         source: &MirSourceAnchor,
         place: MirPlace,
     ) -> Result<MirBlockId, LoweringError> {
-        let occurrence =
-            self.cleanup_occurrence.expect("inactive capture cleanup retains its ownership-end occurrence");
+        let occurrence = self
+            .cleanup_occurrence
+            .expect("inactive capture cleanup retains its ownership-end occurrence");
 
         let local = self.cleanup_outcome.is_none();
 
@@ -222,8 +227,9 @@ impl Lowerer<'_> {
         let (block, value) = match invocation {
             bray_bound_tree::BoundCallResult::Immediate(_) => (block, MirOperand::Value(value)),
             bray_bound_tree::BoundCallResult::LazyFuture(_) => {
-                let occurrence =
-                    self.cleanup_occurrence.expect("async finalization retains its ownership-end occurrence");
+                let occurrence = self
+                    .cleanup_occurrence
+                    .expect("async finalization retains its ownership-end occurrence");
 
                 let awaited = self.lower_awaited_frame(
                     occurrence,
@@ -329,9 +335,15 @@ impl Lowerer<'_> {
         let Some(super::CleanupFailureTargets { panicked, cancelled, report }) =
             self.register_cleanup_continuation(source, failed_finalizer)?
         else {
-            let impossible = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+            let impossible = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-            self.set_terminator(impossible, Self::retained_source(source), bray_ir::MirTerminatorKind::Unreachable)?;
+            self.set_terminator(
+                impossible,
+                Self::retained_source(source),
+                bray_ir::MirTerminatorKind::Unreachable,
+            )?;
 
             let completed = outcome.dispatch(&mut self.builder, block, source, impossible, impossible, value)?;
 
@@ -341,7 +353,9 @@ impl Lowerer<'_> {
         let mut transfers = [panicked, cancelled];
 
         for target in &mut transfers {
-            let transfer = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+            let transfer = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
             self.push_operation(
                 transfer,

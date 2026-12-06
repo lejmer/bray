@@ -6,7 +6,11 @@ use super::product_query::format_english_product_query_failure;
 use bray_diagnostics::DiagnosticArtifactDigest;
 
 pub(crate) fn format_artifact_failure(message: &str, artifact: bray_diagnostics::DiagnosticEmissionArtifact) -> String {
-    format!("{message}: {} artifact #{}", format_english_artifact_kind(artifact.kind()), artifact.ordinal(),)
+    format!(
+        "{message}: {} artifact #{}",
+        format_english_artifact_kind(artifact.kind()),
+        artifact.ordinal(),
+    )
 }
 
 pub(crate) fn format_unit_failure(message: &str, unit: &DiagnosticArtifactDigest) -> String {

@@ -18,7 +18,10 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
 ) -> BindingQueryResult<DiagnosticResult<Vec<PredicateSemanticSummary>>> {
     let compilation = context.compilation();
 
-    let owner_key = context.symbols().symbol_key(owner).expect("checked predicate owner has a semantic identity");
+    let owner_key = context
+        .symbols()
+        .symbol_key(owner)
+        .expect("checked predicate owner has a semantic identity");
 
     let source = BoundSourceAnchor::new(bray_declarations::SyntaxAnchor::from_node(&clause), clause.source().version());
 
@@ -69,8 +72,10 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
         .map_err(super::super::binding::binder_error)?;
 
-    let dependency =
-        context.semantic_values().empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)?;
+    let dependency = context
+        .semantic_values()
+        .empty_dependency_contract_template()
+        .map_err(BindingQueryError::SemanticValue)?;
 
     let predicates = normalized
         .into_iter()
@@ -81,5 +86,8 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
         })
         .collect::<BindingQueryResult<Vec<_>>>()?;
 
-    Ok(DiagnosticResult::new(predicates, diagnostics.merged(computation.result().diagnostics())))
+    Ok(DiagnosticResult::new(
+        predicates,
+        diagnostics.merged(computation.result().diagnostics()),
+    ))
 }

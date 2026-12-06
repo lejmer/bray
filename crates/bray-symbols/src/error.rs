@@ -86,16 +86,25 @@ impl std::fmt::Display for SymbolGraphBuildError {
                 write!(formatter, "symbol index {index} exceeds compact identity capacity")
             }
             Self::MissingContainer { declaration, container } => {
-                write!(formatter, "declaration {declaration:?} refers to missing container {container:?}")
+                write!(
+                    formatter,
+                    "declaration {declaration:?} refers to missing container {container:?}"
+                )
             }
             Self::MissingModuleOwner { declaration, container } => {
-                write!(formatter, "declaration {declaration:?} has module container {container:?} without a symbol")
+                write!(
+                    formatter,
+                    "declaration {declaration:?} has module container {container:?} without a symbol"
+                )
             }
             Self::MissingModulePath { container } => {
                 write!(formatter, "module container {container:?} has no path")
             }
             Self::MissingModulePart { container, module_part } => {
-                write!(formatter, "module container {container:?} refers to missing part {module_part:?}")
+                write!(
+                    formatter,
+                    "module container {container:?} refers to missing part {module_part:?}"
+                )
             }
             Self::MissingContainingDeclaration { declaration, container } => write!(
                 formatter,
@@ -106,7 +115,10 @@ impl std::fmt::Display for SymbolGraphBuildError {
                 "declaration {declaration:?} has containing declaration {containing_declaration:?} without a symbol"
             ),
             Self::MissingSourceSymbol { declaration } => {
-                write!(formatter, "declaration {declaration:?} did not produce its required source symbol")
+                write!(
+                    formatter,
+                    "declaration {declaration:?} did not produce its required source symbol"
+                )
             }
             Self::InvalidSourceSymbolKind { declaration, declaration_kind, symbol_kind } => write!(
                 formatter,

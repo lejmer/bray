@@ -41,7 +41,12 @@ semantic_view!(ExpressionTypesView, CheckedExpressionSemantics, CheckedExpressio
 
 semantic_view!(LiteralValuesView, CheckedExpressionSemantics, CheckedLiteralValues, literals);
 
-semantic_view!(SemanticSelectionsView, CheckedExpressionSemantics, CheckedSemanticSelections, selections);
+semantic_view!(
+    SemanticSelectionsView,
+    CheckedExpressionSemantics,
+    CheckedSemanticSelections,
+    selections
+);
 
 semantic_view!(LivenessView, Arc<CheckedBodySemantics>, Liveness, liveness);
 
@@ -49,6 +54,11 @@ semantic_view!(RefinementsView, Arc<CheckedBodySemantics>, CheckedRefinements, r
 
 semantic_view!(StorageFlowView, Arc<CheckedBodySemantics>, StorageFlow, storage_flow);
 
-semantic_view!(DependencyContractsView, Arc<CheckedBodySemantics>, CheckedDependencyContracts, dependencies);
+semantic_view!(
+    DependencyContractsView,
+    Arc<CheckedBodySemantics>,
+    CheckedDependencyContracts,
+    dependencies
+);
 
 semantic_view!(AsyncAnalysisView, Arc<CheckedBodySemantics>, CheckedAsync, asynchronous);

@@ -108,7 +108,11 @@ impl TypeInferenceContext {
 
         let expectation = TypeExpectation { expression, ty };
 
-        if !self.nodes[index].expectations.iter().any(|current| current.expression == expression && current.ty == ty) {
+        if !self.nodes[index]
+            .expectations
+            .iter()
+            .any(|current| current.expression == expression && current.ty == ty)
+        {
             self.nodes[index].expectations.push(expectation);
             self.revision = self.revision.saturating_add(1);
         }
@@ -261,7 +265,8 @@ impl TypeInferenceContext {
     }
 
     pub(super) fn add_directional_conflict(&mut self, expression: BoundExpressionId, expected: TypeId, actual: TypeId) {
-        self.conflicts.push(TypeConflict { expression, expected, actual, is_directional: true });
+        self.conflicts
+            .push(TypeConflict { expression, expected, actual, is_directional: true });
     }
 
     pub(super) fn check_expectations(&mut self, expressions: &[(BoundExpressionId, InferenceTypeId)]) {
@@ -311,7 +316,11 @@ impl TypeInferenceContext {
     pub(super) fn finish(
         mut self,
         expressions: &[(BoundExpressionId, InferenceTypeId)],
-    ) -> (Vec<(BoundExpressionId, ExpressionTypeResult)>, Vec<TypeConflict>, Vec<BoundExpressionId>) {
+    ) -> (
+        Vec<(BoundExpressionId, ExpressionTypeResult)>,
+        Vec<TypeConflict>,
+        Vec<BoundExpressionId>,
+    ) {
         self.check_expectations(expressions);
 
         self.conflicts.sort_unstable();

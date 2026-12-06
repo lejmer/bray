@@ -73,7 +73,12 @@ impl GeneratorTool {
         &self.target
     }
     pub(crate) fn qualified_name(&self) -> String {
-        format!("{}/{}/{}", self.product.package().as_str(), self.product.name(), self.target.as_str())
+        format!(
+            "{}/{}/{}",
+            self.product.package().as_str(),
+            self.product.name(),
+            self.target.as_str()
+        )
     }
 }
 

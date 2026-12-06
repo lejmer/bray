@@ -95,9 +95,17 @@ fn contextual_self_generic_statics_share_the_concrete_instance() {
     );
 
     for compilation in [&source_compilation, &imported_compilation] {
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
-        for optimization in [OptimizationLevel::None, OptimizationLevel::Basic, OptimizationLevel::Full] {
+        for optimization in [
+            OptimizationLevel::None,
+            OptimizationLevel::Basic,
+            OptimizationLevel::Full,
+        ] {
             let reachability =
                 product_codegen_reachability(compilation, CodegenOptions::default().with_optimization(optimization))
                     .expect("contextual Self static instances must close");
@@ -155,7 +163,11 @@ fn generic_statics_resolve_the_contracts_of_callable_type_arguments() {
         .map(|mapping| mapping.instance())
         .collect::<BTreeSet<_>>();
 
-    assert_eq!(instances.len(), 2, "callable types with different contracts must select different storage");
+    assert_eq!(
+        instances.len(),
+        2,
+        "callable types with different contracts must select different storage"
+    );
 }
 
 #[test]
@@ -236,23 +248,33 @@ fn trivial_generic_statics_use_direct_native_storage() {
 
     let (backend, plan) = runtime_native_plan(source);
 
-    let static_mappings =
-        plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::static_storages).collect::<Vec<_>>();
+    let static_mappings = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .collect::<Vec<_>>();
 
     assert!(static_mappings.len() >= 4);
 
-    let instances = static_mappings.iter().map(|mapping| mapping.instance()).collect::<BTreeSet<_>>();
+    let instances = static_mappings
+        .iter()
+        .map(|mapping| mapping.instance())
+        .collect::<BTreeSet<_>>();
 
     let symbols = static_mappings.iter().map(|mapping| mapping.symbol()).collect::<BTreeSet<_>>();
 
     assert_eq!(instances.len(), 2);
     assert_eq!(symbols.len(), instances.len());
 
-    let product_instances =
-        instances.iter().filter(|instance| instance.duration() == StaticStorageDuration::Product).count();
+    let product_instances = instances
+        .iter()
+        .filter(|instance| instance.duration() == StaticStorageDuration::Product)
+        .count();
 
-    let thread_instances =
-        instances.iter().filter(|instance| instance.duration() == StaticStorageDuration::ExactThread).count();
+    let thread_instances = instances
+        .iter()
+        .filter(|instance| instance.duration() == StaticStorageDuration::ExactThread)
+        .count();
 
     assert_eq!(product_instances, 2);
     assert_eq!(thread_instances, 0);
@@ -326,7 +348,11 @@ public func main() -> i32
         .next()
         .expect("fixture iterator must provide its expected item");
 
-    for name in [storage.symbol().as_str().to_owned(), storage.accessor_name(), storage.host_name()] {
+    for name in [
+        storage.symbol().as_str().to_owned(),
+        storage.accessor_name(),
+        storage.host_name(),
+    ] {
         assert_eq!(
             definitions
                 .iter()
@@ -388,8 +414,12 @@ public func main() -> i32
     // Every unit that reaches a static repeats its host code. Units built with different
     // optimization emit different bytes for that code, so only data must match exactly.
     assert_eq!(
-        [storage.accessor_name(), format!("{}.dependency", storage.host_name()), storage.host_name(),]
-            .map(|name| selections.get(&name).copied()),
+        [
+            storage.accessor_name(),
+            format!("{}.dependency", storage.host_name()),
+            storage.host_name(),
+        ]
+        .map(|name| selections.get(&name).copied()),
         [
             Some(bray_native_artifact::NativeComdatSelection::Any),
             Some(bray_native_artifact::NativeComdatSelection::Any),
@@ -461,13 +491,30 @@ fn const_generic_static_specializations_emit_distinct_native_instances() {
         SelectedTarget::for_native(NativeTarget::X86_64WindowsMsvc),
     );
 
-    let mappings = plan.mappings().iter().flat_map(bray_codegen::CodegenMappings::static_storages).collect::<Vec<_>>();
+    let mappings = plan
+        .mappings()
+        .iter()
+        .flat_map(bray_codegen::CodegenMappings::static_storages)
+        .collect::<Vec<_>>();
 
-    assert_eq!(mappings.iter().map(|mapping| mapping.instance()).collect::<BTreeSet<_>>().len(), 2);
+    assert_eq!(
+        mappings.iter().map(|mapping| mapping.instance()).collect::<BTreeSet<_>>().len(),
+        2
+    );
 
-    assert_eq!(mappings.iter().map(|mapping| mapping.symbol()).collect::<BTreeSet<_>>().len(), 2);
+    assert_eq!(
+        mappings.iter().map(|mapping| mapping.symbol()).collect::<BTreeSet<_>>().len(),
+        2
+    );
 
-    assert_eq!(mappings.iter().map(|mapping| mapping.initial_value()).collect::<BTreeSet<_>>().len(), 2);
+    assert_eq!(
+        mappings
+            .iter()
+            .map(|mapping| mapping.initial_value())
+            .collect::<BTreeSet<_>>()
+            .len(),
+        2
+    );
 
     let host = plan.product_host().expect("thread static instances need a host");
 
@@ -502,7 +549,10 @@ fn const_generic_static_specializations_emit_distinct_native_instances() {
 #[ignore = "tier:native"]
 fn native_static_storage_fixture_prepares_for_windows() {
     let sources = [
-        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../xtask/fixtures/native-execution/static-storage.bray")),
+        include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../xtask/fixtures/native-execution/static-storage.bray"
+        )),
         include_str!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../xtask/fixtures/native-execution/static-storage-contribution.bray"
@@ -516,8 +566,10 @@ fn native_static_storage_fixture_prepares_for_windows() {
         &[],
     );
 
-    let requirements =
-        plan.executable_host().unwrap_or_else(|| panic!("fixture must retain an executable host")).requirements();
+    let requirements = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("fixture must retain an executable host"))
+        .requirements();
 
     assert!(requirements.requires_role(RuntimeAbiRole::AwaitedFrameComposition));
     assert!(requirements.requires_role(RuntimeAbiRole::FrameCompletionMove));

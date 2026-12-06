@@ -71,7 +71,9 @@ fn validate_and_sort_inputs(
         }
 
         if !packages.insert(input.symbols().package()) {
-            return Err(ImportedSymbolSkeletonBuildError::DuplicatePackage(input.symbols().package().clone()));
+            return Err(ImportedSymbolSkeletonBuildError::DuplicatePackage(
+                input.symbols().package().clone(),
+            ));
         }
     }
 
@@ -86,7 +88,14 @@ fn assign_symbol_ids(
 ) -> Result<AssignedSymbols, ImportedSymbolSkeletonBuildError> {
     let mut identities = inputs
         .iter()
-        .flat_map(|input| input.symbols().symbols().iter().cloned().map(move |identity| (input.interface(), identity)))
+        .flat_map(|input| {
+            input
+                .symbols()
+                .symbols()
+                .iter()
+                .cloned()
+                .map(move |identity| (input.interface(), identity))
+        })
         .collect::<Vec<_>>();
 
     let imported_count = u64::try_from(identities.len()).unwrap_or(u64::MAX);
@@ -170,7 +179,11 @@ fn build_relationships(
     let mut relationships = inputs
         .iter()
         .flat_map(|input| {
-            input.relationships().iter().copied().map(move |relationship| (input.interface(), relationship))
+            input
+                .relationships()
+                .iter()
+                .copied()
+                .map(move |relationship| (input.interface(), relationship))
         })
         .map(|(interface, relationship)| {
             let owner = local_symbol(local_index, interface, relationship.owner(), true)?;
@@ -284,7 +297,12 @@ fn build_lookups(
                 return Err(ImportedSymbolSkeletonBuildError::MissingLookupTarget(edge.target().clone()));
             };
 
-            if lookups.entry(owner).or_default().insert(edge.name().clone(), (target, edge.visibility())).is_some() {
+            if lookups
+                .entry(owner)
+                .or_default()
+                .insert(edge.name().clone(), (target, edge.visibility()))
+                .is_some()
+            {
                 return Err(ImportedSymbolSkeletonBuildError::DuplicateLookupName { owner, name: edge.name().clone() });
             }
         }
@@ -347,7 +365,10 @@ mod tests {
 
         assert_eq!(forward.member_name(function).map(|name| name.as_str()), Some("zeta"));
 
-        assert_eq!(forward.lookup_member(module, "zeta"), crate::MemberLookupResult::Found(function));
+        assert_eq!(
+            forward.lookup_member(module, "zeta"),
+            crate::MemberLookupResult::Found(function)
+        );
     }
 
     #[test]

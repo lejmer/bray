@@ -111,12 +111,16 @@ impl NativeUdpSocket {
 
     /// Receives one datagram without blocking.
     pub fn receive_from(&self, buffer: &mut [u8]) -> Result<(usize, SocketAddr), PlatformError> {
-        self.0.recv_from(buffer).map_err(|error| PlatformError::from_io(PlatformOperation::SocketReceive, &error))
+        self.0
+            .recv_from(buffer)
+            .map_err(|error| PlatformError::from_io(PlatformOperation::SocketReceive, &error))
     }
 
     /// Sends one datagram without blocking.
     pub fn send_to(&self, buffer: &[u8], target: SocketAddr) -> Result<usize, PlatformError> {
-        self.0.send_to(buffer, target).map_err(|error| PlatformError::from_io(PlatformOperation::SocketSend, &error))
+        self.0
+            .send_to(buffer, target)
+            .map_err(|error| PlatformError::from_io(PlatformOperation::SocketSend, &error))
     }
 
     poll_registration!();
@@ -177,8 +181,9 @@ mod tests {
         let listener =
             bind_tcp_listener(("127.0.0.1", 0)).unwrap_or_else(|error| panic!("listener must bind: {error:?}"));
 
-        let address =
-            listener.local_addr().unwrap_or_else(|error| panic!("listener address must be available: {error:?}"));
+        let address = listener
+            .local_addr()
+            .unwrap_or_else(|error| panic!("listener address must be available: {error:?}"));
 
         let server = thread::spawn(move || {
             let mut stream = loop {
@@ -226,8 +231,9 @@ mod tests {
         let mut listener =
             bind_tcp_listener(("127.0.0.1", 0)).unwrap_or_else(|error| panic!("listener must bind: {error:?}"));
 
-        let address =
-            listener.local_addr().unwrap_or_else(|error| panic!("listener address must be available: {error:?}"));
+        let address = listener
+            .local_addr()
+            .unwrap_or_else(|error| panic!("listener address must be available: {error:?}"));
 
         let mut poller = NativeEventPoller::new().unwrap_or_else(|error| panic!("poller must initialize: {error:?}"));
 

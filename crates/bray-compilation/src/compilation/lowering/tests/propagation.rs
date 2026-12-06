@@ -113,7 +113,10 @@ func main() -> Result<unit, std.memory.MemoryLayoutError>
         _ => None,
     });
 
-    assert!(propagation_destroys_local(mir, failure_edges), "the failed nested Result must destroy the live Deque");
+    assert!(
+        propagation_destroys_local(mir, failure_edges),
+        "the failed nested Result must destroy the live Deque"
+    );
 }
 
 #[test]
@@ -143,8 +146,9 @@ func main(pos value: i32?) -> i32?
 
     let key = source_function_body_key(&compilation, "main");
 
-    let bound =
-        compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("nullable unit must bind: {error:?}"));
+    let bound = compilation
+        .bound_unit(key.clone())
+        .unwrap_or_else(|error| panic!("nullable unit must bind: {error:?}"));
 
     assert!(bound.diagnostics().is_empty(), "{:#?}", bound.diagnostics());
 
@@ -154,13 +158,15 @@ func main(pos value: i32?) -> i32?
 
     assert!(types.diagnostics().is_empty(), "{:#?}", types.diagnostics());
 
-    let patterns =
-        compilation.patterns(key.clone()).unwrap_or_else(|error| panic!("nullable patterns must check: {error:?}"));
+    let patterns = compilation
+        .patterns(key.clone())
+        .unwrap_or_else(|error| panic!("nullable patterns must check: {error:?}"));
 
     assert!(patterns.diagnostics().is_empty(), "{:#?}", patterns.diagnostics());
 
-    let storage =
-        compilation.storage_plan(key.clone()).unwrap_or_else(|error| panic!("nullable storage must plan: {error:?}"));
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("nullable storage must plan: {error:?}"));
 
     assert!(storage.diagnostics().is_empty(), "{:#?}", storage.diagnostics());
 
@@ -172,8 +178,9 @@ func main(pos value: i32?) -> i32?
         .async_analysis(key.clone())
         .unwrap_or_else(|error| panic!("nullable cleanup plans must publish: {error:?}"));
 
-    let lowered =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("nested nullable cleanup must lower: {error:?}"));
+    let lowered = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("nested nullable cleanup must lower: {error:?}"));
 
     assert!(lowered.diagnostics().is_empty(), "{:#?}", lowered.diagnostics());
 
@@ -193,7 +200,10 @@ func main(pos value: i32?) -> i32?
         _ => None,
     });
 
-    assert!(propagation_destroys_local(mir, failure_edges), "propagating none must destroy Probe");
+    assert!(
+        propagation_destroys_local(mir, failure_edges),
+        "propagating none must destroy Probe"
+    );
 }
 
 fn propagation_destroys_local(
@@ -217,7 +227,9 @@ fn propagation_destroys_local(
             };
 
             place.projections().is_empty()
-                && mir.storage(place.storage()).is_some_and(|storage| storage.kind() == &bray_ir::MirStorageKind::Local)
+                && mir
+                    .storage(place.storage())
+                    .is_some_and(|storage| storage.kind() == &bray_ir::MirStorageKind::Local)
         })
 }
 
@@ -260,7 +272,11 @@ fn result_propagation_applies_the_checked_error_conversion() {
 
     let mir = lowered_mir(&result);
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Convert { .. })));
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Convert { .. }))
+    );
 }
 
 #[test]
@@ -282,7 +298,9 @@ fn result_propagation_requires_a_compatible_lexical_boundary() {
         bray_diagnostics::DiagnosticKind::CheckingNoCompatiblePropagationBoundary,
     );
 
-    let lowered = compilation.lowered_unit(key).expect("rejected propagation retains its source diagnostic");
+    let lowered = compilation
+        .lowered_unit(key)
+        .expect("rejected propagation retains its source diagnostic");
 
     assert!(lowered.value().is_none());
 
@@ -311,7 +329,9 @@ fn nullable_propagation_requires_a_nullable_lexical_boundary() {
         bray_diagnostics::DiagnosticKind::CheckingNoCompatiblePropagationBoundary,
     );
 
-    let lowered = compilation.lowered_unit(key).expect("rejected propagation retains its source diagnostic");
+    let lowered = compilation
+        .lowered_unit(key)
+        .expect("rejected propagation retains its source diagnostic");
 
     assert!(lowered.value().is_none());
 
@@ -324,7 +344,13 @@ fn nullable_propagation_requires_a_nullable_lexical_boundary() {
 #[test]
 fn patterns_observe_the_transferred_propagation_payload() {
     for (input, propagated, output, success, failure) in [
-        ("Result<Choice, i32>", "try input", "Result<i32, i32>", "Ok(first.read() + second.read())", "Ok(0)"),
+        (
+            "Result<Choice, i32>",
+            "try input",
+            "Result<i32, i32>",
+            "Ok(first.read() + second.read())",
+            "Ok(0)",
+        ),
         ("RunResult<Choice>", "try input", "i32", "first.read() + second.read()", "0"),
         ("Choice?", "input?", "i32?", "first.read() + second.read()", "none"),
     ] {
@@ -409,7 +435,13 @@ fn patterns_observe_the_transferred_propagation_payload() {
             };
 
             assert_eq!(symbols.member_name((*variant).into()).map(|name| name.as_str()), Some("Pair"));
-            names.push(symbols.member_name((*field).into()).expect("declared payload field has its name").as_str());
+
+            names.push(
+                symbols
+                    .member_name((*field).into())
+                    .expect("declared payload field has its name")
+                    .as_str(),
+            );
         }
 
         names.sort_unstable();

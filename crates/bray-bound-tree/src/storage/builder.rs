@@ -44,8 +44,12 @@ pub struct StoragePlanBuilder {
     pub(super) borrow_capabilities: Vec<PlannedBorrowCapability>,
     pub(super) bindings: BTreeMap<StorageBindingTarget, StorageBinding>,
     pub(super) plans: Vec<StorageAccessPlan>,
-    pub(super) planned_accesses:
-        BTreeSet<(crate::BoundExecutionSite, crate::BoundExpressionId, StorageAccessPurpose, StorageAccessId)>,
+    pub(super) planned_accesses: BTreeSet<(
+        crate::BoundExecutionSite,
+        crate::BoundExpressionId,
+        StorageAccessPurpose,
+        StorageAccessId,
+    )>,
 }
 
 impl StoragePlanBuilder {
@@ -206,7 +210,9 @@ impl StoragePlanBuilder {
         &mut self,
         capability: PlannedBorrowCapability,
     ) -> Result<BorrowCapabilityId, StoragePlanBuildError> {
-        if capability.occurrence().is_some_and(|occurrence| occurrence.node().unit() != self.unit)
+        if capability
+            .occurrence()
+            .is_some_and(|occurrence| occurrence.node().unit() != self.unit)
             || capability.access().unit() != self.unit
             || capability.parent().is_some_and(|parent| parent.unit() != self.unit)
         {
@@ -217,7 +223,10 @@ impl StoragePlanBuilder {
             return Err(StoragePlanBuildError::MissingAccess);
         }
 
-        if capability.parent().is_some_and(|parent| self.borrow_capability(parent).is_none()) {
+        if capability
+            .parent()
+            .is_some_and(|parent| self.borrow_capability(parent).is_none())
+        {
             return Err(StoragePlanBuildError::MissingBorrowCapability);
         }
 
@@ -503,7 +512,9 @@ mod tests {
 
         let ty = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let other = values.intern_type(TypeData::Nullable(ty)).expect("fixture type must be interned");
+        let other = values
+            .intern_type(TypeData::Nullable(ty))
+            .expect("fixture type must be interned");
 
         let function = FunctionSymbolId::from_symbol_id(SymbolId::new(1));
 

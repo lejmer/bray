@@ -13,12 +13,18 @@ impl DiagnosticArg {
 
     /// Creates an expected artifact-digest argument.
     pub const fn expected_artifact_digest(digest: DiagnosticArtifactDigest) -> Self {
-        Self::new(DiagnosticArgName::ExpectedArtifactDigest, DiagnosticArgValue::ArtifactDigest(digest))
+        Self::new(
+            DiagnosticArgName::ExpectedArtifactDigest,
+            DiagnosticArgValue::ArtifactDigest(digest),
+        )
     }
 
     /// Creates an actual artifact-digest argument.
     pub const fn actual_artifact_digest(digest: DiagnosticArtifactDigest) -> Self {
-        Self::new(DiagnosticArgName::ActualArtifactDigest, DiagnosticArgValue::ArtifactDigest(digest))
+        Self::new(
+            DiagnosticArgName::ActualArtifactDigest,
+            DiagnosticArgValue::ArtifactDigest(digest),
+        )
     }
 }
 

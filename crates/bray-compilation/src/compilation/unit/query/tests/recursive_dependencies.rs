@@ -184,7 +184,10 @@ fn returned_dependencies_do_not_expand_unneeded_recursive_type_arguments() {
 
         let result = compilation.storage_flow(source_function_body_key(&compilation, "caller"));
 
-        assert!(result.is_ok(), "ordinary returned dependencies must not expand recursive type arguments: {result:?}");
+        assert!(
+            result.is_ok(),
+            "ordinary returned dependencies must not expand recursive type arguments: {result:?}"
+        );
 
         let result = result.expect("fixture `result` call must succeed");
 

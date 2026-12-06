@@ -96,7 +96,10 @@ impl CurrentValues {
 
     /// Seed the complete entry snapshot once. Observing a component does not write it.
     pub(super) fn observe_input(&mut self, place: &ExecutionPlace) {
-        assert!(!place.is_pointee(), "physical contents require an actual typed value publication");
+        assert!(
+            !place.is_pointee(),
+            "physical contents require an actual typed value publication"
+        );
 
         let root = root_place(place);
 
@@ -166,7 +169,10 @@ impl CurrentValues {
         let root = self.roots.get(&root_place(place))?;
 
         if root.availability == ValueAvailability::Absent
-            || !matches!(self.availability(place), ValueAvailability::Present | ValueAvailability::Guarded(_))
+            || !matches!(
+                self.availability(place),
+                ValueAvailability::Present | ValueAvailability::Guarded(_)
+            )
             || root
                 .components
                 .range(place.clone()..)
@@ -325,7 +331,9 @@ impl CurrentValues {
         }
 
         if let Some(root) = self.roots.get_mut(&root_place(&place)) {
-            CurrentRoot::edit(root).components.retain(|component, _| !place.contains(component));
+            CurrentRoot::edit(root)
+                .components
+                .retain(|component, _| !place.contains(component));
         }
 
         self.write(place, value);
@@ -395,7 +403,9 @@ impl CurrentValues {
     }
 
     pub(super) fn keys(&self) -> impl Iterator<Item = &ExecutionPlace> {
-        self.roots.iter().flat_map(|(place, root)| std::iter::once(place).chain(root.components.keys()))
+        self.roots
+            .iter()
+            .flat_map(|(place, root)| std::iter::once(place).chain(root.components.keys()))
     }
 
     pub(super) fn iter(&self) -> impl Iterator<Item = (&ExecutionPlace, &ExecutionCondition)> {
@@ -411,12 +421,15 @@ impl CurrentValues {
     /// Maximal live subtrees of the retained actual objects. A terminal field
     /// remains readable as data, but cannot keep its former owner alive.
     pub(super) fn live_values(&self) -> impl Iterator<Item = ExecutionCondition> + '_ {
-        self.roots.iter().flat_map(|(place, root)| self.live_values_at(place, root).cloned())
+        self.roots
+            .iter()
+            .flat_map(|(place, root)| self.live_values_at(place, root).cloned())
     }
 
     pub(super) fn live_entries(&self) -> impl Iterator<Item = (ExecutionPlace, ExecutionCondition)> + '_ {
         self.roots.iter().flat_map(|(place, root)| {
-            self.live_entries_at(place, root).map(|(place, value)| (place.clone(), value.clone()))
+            self.live_entries_at(place, root)
+                .map(|(place, value)| (place.clone(), value.clone()))
         })
     }
 
@@ -424,7 +437,8 @@ impl CurrentValues {
     pub(super) fn live_entry(&self, place: &ExecutionPlace) -> Option<&ExecutionCondition> {
         let (root_place, root) = self.roots.get_key_value(&root_place(place))?;
 
-        self.live_entries_at(root_place, root).find_map(|(candidate, value)| (candidate == place).then_some(value))
+        self.live_entries_at(root_place, root)
+            .find_map(|(candidate, value)| (candidate == place).then_some(value))
     }
 
     fn live_entries_at<'a>(
@@ -439,7 +453,12 @@ impl CurrentValues {
         {
             (Some((place, &root.value)), &[][..])
         } else {
-            (None, root.live_parts.get_or_init(|| self.live_components(place, root).into()).as_ref())
+            (
+                None,
+                root.live_parts
+                    .get_or_init(|| self.live_components(place, root).into())
+                    .as_ref(),
+            )
         };
 
         whole.into_iter().chain(parts.iter().map(|(part, value)| (part, value)))
@@ -453,7 +472,9 @@ impl CurrentValues {
         let backing = (place.is_pointee() && root.availability == ValueAvailability::Present)
             .then(|| root.value.owning_storage_components());
 
-        self.live_entries_at(place, root).map(|(_, value)| value).chain(backing.into_iter().flatten())
+        self.live_entries_at(place, root)
+            .map(|(_, value)| value)
+            .chain(backing.into_iter().flatten())
     }
 
     /// Scalar copies are a view of each retained root and share its invalidation boundary.
@@ -492,7 +513,9 @@ impl CurrentValues {
         let mut live = Vec::<(ExecutionPlace, ExecutionCondition)>::new();
 
         for candidate in candidates {
-            if absent.iter().any(|absent| absent.contains(&candidate) || candidate.contains(absent))
+            if absent
+                .iter()
+                .any(|absent| absent.contains(&candidate) || candidate.contains(absent))
                 || live.iter().any(|(parent, _)| parent.contains(&candidate))
             {
                 continue;
@@ -633,7 +656,13 @@ impl ExecutionValues for CurrentValues {
             return self.absent_at_entry.contains(&root).then(ExecutionCondition::unknown);
         };
 
-        Some(place.projections.iter().copied().fold(value.clone(), ExecutionCondition::project))
+        Some(
+            place
+                .projections
+                .iter()
+                .copied()
+                .fold(value.clone(), ExecutionCondition::project),
+        )
     }
 
     fn formal_input(&self, _place: &ExecutionPlace) -> Option<ExecutionCondition> {
@@ -714,17 +743,35 @@ mod tests {
 
         assert!(!diagnostics.has_errors(), "{diagnostics:?}");
 
-        let ty = types.expression(expression).expect("the one-element tuple has a checked type").ty();
+        let ty = types
+            .expression(expression)
+            .expect("the one-element tuple has a checked type")
+            .ty();
+
         let kind = bound.key().kind();
         let scope = StorageScope::Block(bound.tree().blocks().next().expect("the callable owns its body block").0);
         let mut storage = StoragePlanBuilder::new(unit, kind);
-        let identity = storage.push_identity(StorageIdentity::Temporary(expression)).expect("planned temporary");
 
-        storage.set_identity_type(identity, ty).expect("the temporary has a checked type");
-        storage.set_value_slot(expression, identity).expect("the expression produces the temporary");
+        let identity = storage
+            .push_identity(StorageIdentity::Temporary(expression))
+            .expect("planned temporary");
 
         storage
-            .push_access(StorageAccess::new(StorageAccessRoot::Storage(identity), [], ty, bound.key().source(), false))
+            .set_identity_type(identity, ty)
+            .expect("the temporary has a checked type");
+
+        storage
+            .set_value_slot(expression, identity)
+            .expect("the expression produces the temporary");
+
+        storage
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Storage(identity),
+                [],
+                ty,
+                bound.key().source(),
+                false,
+            ))
             .expect("the temporary has a complete root access");
 
         let storage = storage.finish();
@@ -796,17 +843,29 @@ mod tests {
 
         expired.current.insert(place.clone(), value.clone());
         flow.expire_trusted_scope(&mut expired, scope);
-        assert!(expired.current.get(&place).is_none(), "lexical retirement releases the private root");
+
+        assert!(
+            expired.current.get(&place).is_none(),
+            "lexical retirement releases the private root"
+        );
 
         for (first, second) in [(&bypass, &expired), (&expired, &bypass)] {
             let mut joined = Some(first.clone());
 
-            assert!(!merge_execution(&mut joined, &Some(second.clone()), super::super::flow::ExecutionJoin::Boundary));
+            assert!(!merge_execution(
+                &mut joined,
+                &Some(second.clone()),
+                super::super::flow::ExecutionJoin::Boundary
+            ));
 
             let mut joined = joined.expect("both predecessors reach the join");
 
             assert!(joined.current.is_subtree_absent(&place));
-            assert!(joined.current.get(&place).is_none(), "an absent slot contributes no materialized root");
+
+            assert!(
+                joined.current.get(&place).is_none(),
+                "an absent slot contributes no materialized root"
+            );
 
             assert_eq!(
                 joined.current.get(&formal),
@@ -814,24 +873,38 @@ mod tests {
                 "formal completion still reads its terminal value"
             );
 
-            assert_eq!(joined.current.availability(&ExecutionPlace::slot(1)), ValueAvailability::Unknown);
+            assert_eq!(
+                joined.current.availability(&ExecutionPlace::slot(1)),
+                ValueAvailability::Unknown
+            );
 
             joined.current.insert(place.clone(), value.clone());
             assert_eq!(joined.current.live_value(&place), Some(value.clone()));
 
             let mut conditional = Some(second.clone());
 
-            assert!(merge_execution(&mut conditional, &Some(joined), super::super::flow::ExecutionJoin::Boundary));
+            assert!(merge_execution(
+                &mut conditional,
+                &Some(joined),
+                super::super::flow::ExecutionJoin::Boundary
+            ));
 
             let conditional = conditional.expect("conditional initialization reaches the join");
 
-            assert!(matches!(conditional.current.availability(&place), ValueAvailability::Guarded(_)));
+            assert!(matches!(
+                conditional.current.availability(&place),
+                ValueAvailability::Guarded(_)
+            ));
 
             let mut vacant = conditional;
 
             vacant.vacate(place.clone());
             assert!(vacant.current.is_subtree_absent(&place));
-            assert!(vacant.current.get(&place).is_none(), "repeated call setup releases the previous result");
+
+            assert!(
+                vacant.current.get(&place).is_none(),
+                "repeated call setup releases the previous result"
+            );
         }
     }
 
@@ -845,8 +918,9 @@ mod tests {
         let mutation = bray_bound_tree::StorageMutation::Operation(producer.into());
         let mut storage = StoragePlanBuilder::new(unit, BoundUnitKind::CallableBody);
 
-        let reference =
-            storage.push_identity(StorageIdentity::Temporary(producer)).expect("test producer is in its storage unit");
+        let reference = storage
+            .push_identity(StorageIdentity::Temporary(producer))
+            .expect("test producer is in its storage unit");
 
         let storage = storage.finish();
 
@@ -866,7 +940,11 @@ mod tests {
         state.current.insert(place.clone(), value.clone());
 
         assert_eq!(state.current.live_value(&place), Some(value.clone()));
-        assert!(state.current.live_values().next().is_none(), "observing a pointee supplies no independent owner");
+
+        assert!(
+            state.current.live_values().next().is_none(),
+            "observing a pointee supplies no independent owner"
+        );
 
         state.current.retire(&place);
 
@@ -879,7 +957,11 @@ mod tests {
 
         state.retire_evaluation(mutation);
 
-        assert!(state.current.get(&place).is_none(), "a genuine new producer must not inherit consumed contents");
+        assert!(
+            state.current.get(&place).is_none(),
+            "a genuine new producer must not inherit consumed contents"
+        );
+
         assert!(observation.without_evaluation(mutation).is_unknown());
 
         assert!(
@@ -894,8 +976,15 @@ mod tests {
     #[test]
     fn observed_input_components_remain_live_after_a_sibling_moves() {
         let root = ExecutionPlace::slot(0);
-        let first = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
-        let second = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+
+        let first = root
+            .clone()
+            .component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+
+        let second = root
+            .clone()
+            .component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+
         let mut values = super::CurrentValues::default();
 
         values.observe_input(&first);
@@ -905,13 +994,24 @@ mod tests {
 
         assert_eq!(values.availability(&first), ValueAvailability::Absent);
         assert_eq!(values.availability(&second), ValueAvailability::Present);
-        assert!(first.value_in(&values).is_some(), "terminal data remains readable for postconditions");
+
+        assert!(
+            first.value_in(&values).is_some(),
+            "terminal data remains readable for postconditions"
+        );
+
         assert!(values.live_value(&first).is_none());
-        assert!(values.live_value(&root).is_none(), "a partial owner cannot preserve the retired child");
+
+        assert!(
+            values.live_value(&root).is_none(),
+            "a partial owner cannot preserve the retired child"
+        );
 
         assert_eq!(
             values.live_value(&second),
-            Some(ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&second))))
+            Some(ExecutionCondition::new(crate::ExecutionConditionKind::Input(
+                ValueName::initial(&second)
+            )))
         );
 
         assert_eq!(
@@ -939,12 +1039,22 @@ mod tests {
     #[test]
     fn producing_and_replacing_an_opaque_owner_initializes_its_observed_components() {
         let root = ExecutionPlace::slot(0);
-        let first = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
-        let second = root.clone().component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+
+        let first = root
+            .clone()
+            .component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(0)));
+
+        let second = root
+            .clone()
+            .component(bray_bound_tree::StorageProjection::TupleElement(SymbolOrdinal::new(1)));
+
         let source = ValueName::argument(SymbolOrdinal::new(1));
 
         let mut values = super::CurrentValues::with_planned_places(
-            Arc::new(std::collections::BTreeMap::from([(first.clone(), None), (second.clone(), None)])),
+            Arc::new(std::collections::BTreeMap::from([
+                (first.clone(), None),
+                (second.clone(), None),
+            ])),
             Default::default(),
         );
 
@@ -958,14 +1068,23 @@ mod tests {
             },
         );
 
-        assert!(values.live_value(&root).is_none(), "initializing one field does not initialize the whole owner");
+        assert!(
+            values.live_value(&root).is_none(),
+            "initializing one field does not initialize the whole owner"
+        );
 
         assert_eq!(
             values.live_entries().collect::<Vec<_>>(),
-            vec![(first.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.clone())))]
+            vec![(
+                first.clone(),
+                ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.clone()))
+            )]
         );
 
-        values.insert(root.clone(), ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.clone())));
+        values.insert(
+            root.clone(),
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(source.clone())),
+        );
 
         assert_eq!(values.keys().cloned().collect::<Vec<_>>(), vec![root.clone()]);
 
@@ -1034,9 +1153,18 @@ mod tests {
         assert_eq!(state.current.iter().count(), 1);
         assert_eq!(field.value_in(&state.current), Some(replacement.clone()));
         state.current.retire(&field);
-        assert_eq!(field.value_in(&state.current), Some(replacement.clone()), "terminal data remains observable");
 
-        let live = state.current.live_values().flat_map(|value| state.owned_values(&value)).collect::<Vec<_>>();
+        assert_eq!(
+            field.value_in(&state.current),
+            Some(replacement.clone()),
+            "terminal data remains observable"
+        );
+
+        let live = state
+            .current
+            .live_values()
+            .flat_map(|value| state.owned_values(&value))
+            .collect::<Vec<_>>();
 
         assert!(!live.contains(&replacement), "retired field must not retain its former owner");
         assert!(live.contains(&sibling), "independent live field retains its actual owner");
@@ -1087,7 +1215,11 @@ mod tests {
 
             guard.assume(true, &mut cleanup);
             assert_eq!(claim.prove_trusted(&state.trusted_assumptions, &cleanup), Some(true));
-            assert!(!merge_execution(&mut joined, &Some(right), None.into()), "availability joins must converge");
+
+            assert!(
+                !merge_execution(&mut joined, &Some(right), None.into()),
+                "availability joins must converge"
+            );
         }
     }
 
@@ -1164,7 +1296,11 @@ mod tests {
 
             let right_value = loan.with_referent(ExecutionCondition::constructed(
                 ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(9))),
-                [(marker, owner.clone().project(marker)), (progress, ExecutionCondition::boolean(false))].into(),
+                [
+                    (marker, owner.clone().project(marker)),
+                    (progress, ExecutionCondition::boolean(false)),
+                ]
+                .into(),
             ));
 
             let symbol = crate::test_support::compiler_known_symbol::<bray_symbols::PredicateSymbolId>("ValidRead");
@@ -1196,7 +1332,11 @@ mod tests {
                     holder.clone(),
                     ExecutionCondition::constructed(
                         holder_owner.clone(),
-                        [(marker, left_value.clone()), (progress, ExecutionCondition::boolean(true))].into(),
+                        [
+                            (marker, left_value.clone()),
+                            (progress, ExecutionCondition::boolean(true)),
+                        ]
+                        .into(),
                     ),
                 );
 
@@ -1211,7 +1351,11 @@ mod tests {
                     holder.clone(),
                     ExecutionCondition::constructed(
                         holder_owner.clone(),
-                        [(marker, right_value.clone()), (progress, ExecutionCondition::boolean(false))].into(),
+                        [
+                            (marker, right_value.clone()),
+                            (progress, ExecutionCondition::boolean(false)),
+                        ]
+                        .into(),
                     ),
                 );
 
@@ -1239,7 +1383,10 @@ mod tests {
                     merge_execution(&mut joined, &Some(right.clone()), Some(block).into());
                 }
 
-                assert!(!merge_execution(&mut joined, &Some(right), Some(block).into()), "alias joins must stabilize");
+                assert!(
+                    !merge_execution(&mut joined, &Some(right), Some(block).into()),
+                    "alias joins must stabilize"
+                );
             }
         }
     }

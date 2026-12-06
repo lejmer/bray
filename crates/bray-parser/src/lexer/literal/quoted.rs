@@ -17,9 +17,11 @@ pub(in crate::lexer) fn scan_character_literal(snapshot: &SourceSnapshot, start:
     };
 
     match snapshot.bytes().get(body).copied() {
-        Some(b'\'') => {
-            TokenScan::clean(make_token(SyntaxKind::CharacterLiteralToken, start, text_size_from_usize(body + 1)))
-        }
+        Some(b'\'') => TokenScan::clean(make_token(
+            SyntaxKind::CharacterLiteralToken,
+            start,
+            text_size_from_usize(body + 1),
+        )),
         Some(b'\n' | b'\r') | None => {
             make_invalid_character_literal_token(snapshot, start, CharacterLiteralError::Unterminated)
         }

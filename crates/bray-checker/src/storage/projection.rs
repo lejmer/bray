@@ -87,7 +87,9 @@ pub(crate) fn expression_storage_projections(
         .filter(|source| storage.access_contains(source.access(), access))
         .max_by_key(|source| storage.resolved_projections(source.access()).map_or(0, <[_]>::len));
 
-    let source_path = source.and_then(|source| storage.resolved_projections(source.access())).unwrap_or_default();
+    let source_path = source
+        .and_then(|source| storage.resolved_projections(source.access()))
+        .unwrap_or_default();
 
     storage.resolved_projections(access)?.strip_prefix(source_path)
 }
@@ -168,13 +170,16 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
         }
         (TypeData::OwnedIndirection { target, .. }, DependencyProjection::OwnedTarget) => Some(*target),
         (TypeData::Named { definition, substitution }, DependencyProjection::OwnedTarget) => {
-            request.context().raw_buffer_element(*definition, *substitution)?.map(|element| {
-                // This is the allocation's storage shape, not proof of an initialized slice.
-                request
-                    .semantic_values()
-                    .intern_type(TypeData::Slice(element))
-                    .expect("recognized buffer element has a slice storage type")
-            })
+            request
+                .context()
+                .raw_buffer_element(*definition, *substitution)?
+                .map(|element| {
+                    // This is the allocation's storage shape, not proof of an initialized slice.
+                    request
+                        .semantic_values()
+                        .intern_type(TypeData::Slice(element))
+                        .expect("recognized buffer element has a slice storage type")
+                })
         }
         (TypeData::Generator(element), DependencyProjection::OwnedTarget) => Some(
             request
@@ -217,7 +222,9 @@ pub(crate) fn projected_value_type<C: CheckerRequestContext + ?Sized>(
                 _ => None,
             };
 
-            let queried = member.map(|member| request.context().storage_declaration_type(member)).transpose()?;
+            let queried = member
+                .map(|member| request.context().storage_declaration_type(member))
+                .transpose()?;
 
             let template = queried.as_ref().map(|queried| {
                 diagnostics.add_range(queried.diagnostics().iter().cloned());
@@ -335,7 +342,10 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    assert!(reads.as_mut().is_none_or(|reads| reads.peek().is_none()), "effect reads lie within the checked route");
+    assert!(
+        reads.as_mut().is_none_or(|reads| reads.peek().is_none()),
+        "effect reads lie within the checked route"
+    );
 
     let projections = if address_reads.is_empty() {
         projections
@@ -351,7 +361,10 @@ fn prepare_reference_path<C: CheckerRequestContext + ?Sized>(
             .collect()
     };
 
-    Ok(Some((ty, bray_bound_tree::StorageReferencePath::new(projections, steps.into()))))
+    Ok(Some((
+        ty,
+        bray_bound_tree::StorageReferencePath::new(projections, steps.into()),
+    )))
 }
 
 fn address_target_type<C: CheckerRequestContext + ?Sized>(
@@ -424,7 +437,10 @@ pub(crate) fn storage_projections(
     values: &bray_symbols::SemanticValueStore,
     projections: &[DependencyProjection],
 ) -> Option<Vec<StorageProjection>> {
-    projections.iter().map(|projection| storage_projection(values, *projection)).collect()
+    projections
+        .iter()
+        .map(|projection| storage_projection(values, *projection))
+        .collect()
 }
 
 /// Selects storage components like [`storage_projections`], and keeps an element that a call input selects.
@@ -477,7 +493,10 @@ fn constant_index(
         return None;
     };
 
-    index.to_u64().and_then(|index| u32::try_from(index).ok()).map(bray_symbols::SymbolOrdinal::new)
+    index
+        .to_u64()
+        .and_then(|index| u32::try_from(index).ok())
+        .map(bray_symbols::SymbolOrdinal::new)
 }
 
 /// Resolves a checked storage component using its established declaration and substitution.
@@ -520,7 +539,10 @@ fn sequence_element_type<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     owner: TypeId,
 ) -> Option<TypeId> {
-    match request.semantic_values().type_data(request.semantic_values().unborrowed_type(owner)) {
+    match request
+        .semantic_values()
+        .type_data(request.semantic_values().unborrowed_type(owner))
+    {
         TypeData::Array { element, .. } | TypeData::Slice(element) => Some(*element),
         _ => None,
     }
@@ -553,7 +575,11 @@ pub(crate) fn dependency_projections<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     projections: &[StorageProjection],
 ) -> Option<Vec<DependencyProjection>> {
-    projections.iter().copied().map(|projection| dependency_projection(request, projection)).collect()
+    projections
+        .iter()
+        .copied()
+        .map(|projection| dependency_projection(request, projection))
+        .collect()
 }
 
 /// Returns the portable path component of an actual evaluated value.

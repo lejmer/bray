@@ -21,7 +21,9 @@ pub(crate) fn initialize_factory(
 
     let constructor = mappings.instance_symbol(instance).expect("factory retains its constructor");
 
-    let function = module.get_function(constructor.name().as_str()).expect("factory constructor is declared");
+    let function = module
+        .get_function(constructor.name().as_str())
+        .expect("factory constructor is declared");
 
     let descriptor = super::cleanup::storage_descriptor(module, mappings, instance);
 
@@ -86,9 +88,14 @@ pub(crate) fn cleanup_callback<'context>(
 
     let payload = callback.get_nth_param(0).expect("cleanup receives its payload");
 
-    let outcome = callback.get_nth_param(1).expect("cleanup receives its outcome").into_pointer_value();
+    let outcome = callback
+        .get_nth_param(1)
+        .expect("cleanup receives its outcome")
+        .into_pointer_value();
 
-    let function = module.get_function(symbol.name().as_str()).expect("selected cleanup is declared");
+    let function = module
+        .get_function(symbol.name().as_str())
+        .expect("selected cleanup is declared");
 
     assert!(
         matches!(symbol.signature().result(), bray_codegen::CodegenResultMapping::Void),
@@ -123,12 +130,18 @@ pub(crate) fn lifecycle_factory_callback<'context>(
     types: &mut super::LlvmTypeMappings<'context, '_>,
 ) -> Result<Option<(PointerValue<'context>, PointerValue<'context>)>, CodegenFailure> {
     let Some(CodegenSymbolKey::Instance(instance)) = helper.symbol() else {
-        assert!(helper.symbol().is_none(), "a lifecycle factory selects its concrete constructor");
+        assert!(
+            helper.symbol().is_none(),
+            "a lifecycle factory selects its concrete constructor"
+        );
 
         return Ok(None);
     };
 
-    let symbol = mappings.instance_symbol(instance).expect("typed cleanup retains its constructor");
+    let symbol = mappings
+        .instance_symbol(instance)
+        .expect("typed cleanup retains its constructor");
+
     let descriptor = super::cleanup::storage_descriptor(module, mappings, instance).as_pointer_value();
     let name = format!("{}.frame.factory", symbol.name().as_str());
 
@@ -151,13 +164,20 @@ pub(crate) fn lifecycle_factory_callback<'context>(
 
     let payload = callback.get_nth_param(0).expect("the factory borrows its value");
 
-    let collection =
-        callback.get_nth_param(1).expect("the factory borrows its persistent collection").into_pointer_value();
+    let collection = callback
+        .get_nth_param(1)
+        .expect("the factory borrows its persistent collection")
+        .into_pointer_value();
 
-    let output = callback.get_nth_param(2).expect("the factory receives its token destination").into_pointer_value();
+    let output = callback
+        .get_nth_param(2)
+        .expect("the factory receives its token destination")
+        .into_pointer_value();
 
-    let outcome =
-        callback.get_nth_param(3).expect("the factory receives its construction outcome").into_pointer_value();
+    let outcome = callback
+        .get_nth_param(3)
+        .expect("the factory receives its construction outcome")
+        .into_pointer_value();
 
     let collection_type = crate::native::run_outcome_type(context, types.target());
 
@@ -182,7 +202,10 @@ pub(crate) fn lifecycle_factory_callback<'context>(
             Some((ty, slot))
         }
         bray_codegen::CodegenResultMapping::Direct { coercion, .. } => {
-            assert!(coercion.is_none(), "Bray lifecycle constructors return their protected future representation");
+            assert!(
+                coercion.is_none(),
+                "Bray lifecycle constructors return their protected future representation"
+            );
 
             None
         }
@@ -204,9 +227,13 @@ pub(crate) fn lifecycle_factory_callback<'context>(
     )?;
 
     let future = if let Some((ty, slot)) = indirect {
-        builder.build_load(ty, slot, "cleanup.future.value").map_err(CodegenFailure::backend_library)?
+        builder
+            .build_load(ty, slot, "cleanup.future.value")
+            .map_err(CodegenFailure::backend_library)?
     } else {
-        call.try_as_basic_value().basic().expect("the constructor returns its inactive future")
+        call.try_as_basic_value()
+            .basic()
+            .expect("the constructor returns its inactive future")
     };
 
     let future = future.into_struct_value();

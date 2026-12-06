@@ -21,8 +21,14 @@ pub enum TargetAtomicRepresentation {
 
 impl TargetAtomicRepresentation {
     /// Every atomic representation in stable language order.
-    pub const ALL: [Self; ATOMIC_REPRESENTATION_COUNT] =
-        [Self::U8, Self::U16, Self::U32, Self::U64, Self::U128, Self::Pointer];
+    pub const ALL: [Self; ATOMIC_REPRESENTATION_COUNT] = [
+        Self::U8,
+        Self::U16,
+        Self::U32,
+        Self::U64,
+        Self::U128,
+        Self::Pointer,
+    ];
 
     /// Returns the integer atomic representation for one exact plain-storage size.
     pub const fn for_storage_size(size_bytes: u64) -> Option<Self> {
@@ -265,7 +271,14 @@ impl TargetAtomicSupport {
 
 impl Default for TargetAtomicSupport {
     fn default() -> Self {
-        Self::new(unavailable(1), unavailable(2), unavailable(4), unavailable(8), unavailable(16), unavailable(8))
+        Self::new(
+            unavailable(1),
+            unavailable(2),
+            unavailable(4),
+            unavailable(8),
+            unavailable(16),
+            unavailable(8),
+        )
     }
 }
 
@@ -285,7 +298,10 @@ mod tests {
 
     #[test]
     fn plain_storage_sizes_map_only_to_supported_integer_representations() {
-        assert_eq!(TargetAtomicRepresentation::for_storage_size(4), Some(TargetAtomicRepresentation::U32));
+        assert_eq!(
+            TargetAtomicRepresentation::for_storage_size(4),
+            Some(TargetAtomicRepresentation::U32)
+        );
 
         assert_eq!(TargetAtomicRepresentation::for_storage_size(3), None);
         assert_eq!(TargetAtomicRepresentation::for_storage_size(0), None);
@@ -296,6 +312,9 @@ mod tests {
         let alignment = NonZeroU64::new(4).unwrap_or(NonZeroU64::MIN);
         let exchange_only = TargetAtomicOperations::new(false, true, false, false, false);
 
-        assert_eq!(TargetAtomicRepresentationSupport::try_new(exchange_only, alignment, false, true, false,), None);
+        assert_eq!(
+            TargetAtomicRepresentationSupport::try_new(exchange_only, alignment, false, true, false,),
+            None
+        );
     }
 }

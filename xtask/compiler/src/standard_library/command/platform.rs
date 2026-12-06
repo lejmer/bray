@@ -129,7 +129,10 @@ mod tests {
 
         assert!(inventory_matches(&[binding(PlatformServiceRole::StandardOutputWrite)]));
 
-        for family in [PlatformServiceFamily::Temporal, PlatformServiceFamily::DynamicLibrary] {
+        for family in [
+            PlatformServiceFamily::Temporal,
+            PlatformServiceFamily::DynamicLibrary,
+        ] {
             let roles = family.roles().collect::<Vec<_>>();
             let complete = roles.iter().copied().map(binding).collect::<Vec<_>>();
 

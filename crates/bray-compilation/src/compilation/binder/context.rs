@@ -131,12 +131,12 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             BindingQueryError::Binding(BindingError::ImportedPackageUnavailable(identity.clone()))
         })?;
 
-        ImportedPathRoot::for_path(symbols, package.id(), components).map(Some).ok_or(BindingQueryError::Binding(
-            BindingError::ImportedPathUnavailable {
+        ImportedPathRoot::for_path(symbols, package.id(), components)
+            .map(Some)
+            .ok_or(BindingQueryError::Binding(BindingError::ImportedPathUnavailable {
                 package: package.id(),
                 component_count: components.len(),
-            },
-        ))
+            }))
     }
 
     pub(in crate::compilation) fn imported_symbols(&self) -> BindingQueryResult<Option<&ImportedSymbolSkeleton>> {
@@ -156,7 +156,9 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(None);
         }
 
-        Ok(self.imported_symbols()?.and_then(|symbols| symbols.imported_semantic_address(symbol)))
+        Ok(self
+            .imported_symbols()?
+            .and_then(|symbols| symbols.imported_semantic_address(symbol)))
     }
 
     pub(in crate::compilation) fn lookup_member(
@@ -168,7 +170,9 @@ impl<'compilation> CompilationBindingContext<'compilation> {
             return Ok(self.symbols.lookup_member(owner, name));
         }
 
-        Ok(self.imported_symbols()?.map_or(MemberLookupResult::NotFound, |symbols| symbols.lookup_member(owner, name)))
+        Ok(self
+            .imported_symbols()?
+            .map_or(MemberLookupResult::NotFound, |symbols| symbols.lookup_member(owner, name)))
     }
 
     pub(in crate::compilation) fn member_name(
@@ -318,8 +322,10 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
         &self,
         parameter: CallableParameterSymbolId,
     ) -> BindingQueryResult<Option<CallableParameterDefaultProviderSymbolId>> {
-        if let Some(provider) =
-            self.symbols.callable_parameter(parameter).and_then(|parameter| parameter.default_provider())
+        if let Some(provider) = self
+            .symbols
+            .callable_parameter(parameter)
+            .and_then(|parameter| parameter.default_provider())
         {
             return Ok(Some(provider));
         }
@@ -335,7 +341,9 @@ impl BindingQueryContext for CompilationBindingContext<'_> {
             return Ok(Some(subject));
         }
 
-        Ok(self.imported_symbols()?.and_then(|symbols| symbols.runtime_default_subject(provider)))
+        Ok(self
+            .imported_symbols()?
+            .and_then(|symbols| symbols.runtime_default_subject(provider)))
     }
 
     fn lookup_member(&self, owner: AnySymbolId, name: &str) -> BindingQueryResult<MemberLookupResult<AnySymbolId>> {
@@ -519,7 +527,13 @@ mod tests {
 
         assert!(compilation.state.imported_symbol_skeleton.get().is_none());
 
-        assert!(compilation.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
+        assert!(
+            compilation
+                .state
+                .loaded_dependency_interfaces
+                .iter()
+                .all(|interface| interface.get().is_none())
+        );
     }
 
     #[test]
@@ -539,7 +553,13 @@ mod tests {
         assert!(root.is_some());
         assert!(compilation.state.imported_symbol_skeleton.get().is_some());
 
-        assert!(compilation.state.imported_semantic_graphs.iter().all(|graph| graph.get().is_none()));
+        assert!(
+            compilation
+                .state
+                .imported_semantic_graphs
+                .iter()
+                .all(|graph| graph.get().is_none())
+        );
 
         assert_eq!(root.map(|root| root.consumed_components()), Some(components.len()));
     }
@@ -663,8 +683,9 @@ mod tests {
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound =
-            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound = compilation
+            .bound_unit(key.clone())
+            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -701,7 +722,10 @@ mod tests {
             panic!("direct call must produce one declared callable");
         };
 
-        assert!(matches!(direct.signature().callable_type(), TypeExpressionTemplate::Callable(_)));
+        assert!(matches!(
+            direct.signature().callable_type(),
+            TypeExpressionTemplate::Callable(_)
+        ));
 
         let [parameter] = direct.signature().parameters() else {
             panic!("direct callable must retain one parameter identity");
@@ -740,7 +764,11 @@ mod tests {
 
         assert_eq!(overload.len(), 2);
 
-        assert!(overload.iter().all(|candidate| matches!(candidate, CallableCandidateTemplate::Declaration(_))));
+        assert!(
+            overload
+                .iter()
+                .all(|candidate| matches!(candidate, CallableCandidateTemplate::Declaration(_)))
+        );
 
         let values = results
             .iter()
@@ -827,8 +855,9 @@ mod tests {
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound =
-            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound = compilation
+            .bound_unit(key.clone())
+            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -878,8 +907,9 @@ mod tests {
 
         let key = crate::test_support::source_callable_body_key(&compilation);
 
-        let bound =
-            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
+        let bound = compilation
+            .bound_unit(key.clone())
+            .unwrap_or_else(|error| panic!("test callable must bind: {error:?}"));
 
         let cancellation = CancellationToken::new();
 
@@ -950,7 +980,13 @@ mod tests {
                 .expect("selected imported records must have available cache state")
         }));
 
-        assert!(compilation.state.imported_semantic_graphs.iter().all(|graph| graph.get().is_none()));
+        assert!(
+            compilation
+                .state
+                .imported_semantic_graphs
+                .iter()
+                .all(|graph| graph.get().is_none())
+        );
     }
 
     fn candidates(
@@ -1054,8 +1090,10 @@ mod tests {
             )),
         );
 
-        let call =
-            push_expression(&mut tree, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
+        let call = push_expression(
+            &mut tree,
+            BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
+        );
 
         let block = tree
             .push_block(BoundBlock::new(origin, [BoundBlockItem::Expression(call)], false))
@@ -1089,7 +1127,12 @@ mod tests {
     ) -> Compilation {
         let request = CompilationRequest::new(
             package("current.package"),
-            vec![SourceInput::virtual_text(SourceIdentity::new(1), "main.bray", SourceVersion::new(1), source)],
+            vec![SourceInput::virtual_text(
+                SourceIdentity::new(1),
+                "main.bray",
+                SourceVersion::new(1),
+                source,
+            )],
         )
         .with_dependency_interfaces(dependencies);
 

@@ -130,7 +130,9 @@ impl RetainedSnapshots {
 
             if let crate::ExecutionConditionKind::Observation { owner, contents, kind: ObservationKind::Reference } =
                 value.kind()
-                && contents.ownership_identity().is_some_and(|(kind, _)| kind == ObservationKind::Owned)
+                && contents
+                    .ownership_identity()
+                    .is_some_and(|(kind, _)| kind == ObservationKind::Owned)
                 && **owner == contents.owner_identity().clone().borrowed()
                 && self.matching(contents, false, |selected| {
                     selected.has_same_owner(contents) && Self::same_contents(selected, contents)

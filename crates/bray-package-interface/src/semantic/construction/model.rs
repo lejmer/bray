@@ -121,7 +121,11 @@ impl InterfaceSemanticIdRemap {
 
     pub(super) fn validate(&self, fragment: &InterfaceSemantics) -> Result<(), InterfaceSemanticCommitError> {
         let counts = [
-            (fragment.substitutions.len(), self.substitutions.len(), InterfaceSemanticTableKind::GenericSubstitution),
+            (
+                fragment.substitutions.len(),
+                self.substitutions.len(),
+                InterfaceSemanticTableKind::GenericSubstitution,
+            ),
             (
                 fragment.trait_applications.len(),
                 self.trait_applications.len(),
@@ -143,8 +147,16 @@ impl InterfaceSemanticIdRemap {
                 InterfaceSemanticTableKind::DependencyContract,
             ),
             (fragment.types.len(), self.types.len(), InterfaceSemanticTableKind::Type),
-            (fragment.constant_values.len(), self.constant_values.len(), InterfaceSemanticTableKind::ConstantValue),
-            (fragment.constant_terms.len(), self.constant_terms.len(), InterfaceSemanticTableKind::ConstantTerm),
+            (
+                fragment.constant_values.len(),
+                self.constant_values.len(),
+                InterfaceSemanticTableKind::ConstantValue,
+            ),
+            (
+                fragment.constant_terms.len(),
+                self.constant_terms.len(),
+                InterfaceSemanticTableKind::ConstantTerm,
+            ),
         ];
 
         for (records, mappings, table) in counts {
@@ -194,7 +206,11 @@ impl RenumberIds for InterfaceSemanticIdRemap {
         &self,
         id: InterfaceDependencyContractId,
     ) -> Result<InterfaceDependencyContractId, InterfaceSemanticCommitError> {
-        mapped(&self.dependency_contracts, id.raw(), InterfaceSemanticTableKind::DependencyContract)
+        mapped(
+            &self.dependency_contracts,
+            id.raw(),
+            InterfaceSemanticTableKind::DependencyContract,
+        )
     }
 
     fn type_id(&self, id: InterfaceTypeId) -> Result<InterfaceTypeId, InterfaceSemanticCommitError> {
@@ -226,7 +242,11 @@ impl RenumberIds for InterfaceSemanticIdRemap {
         &self,
         id: InterfaceImplementationInstanceId,
     ) -> Result<InterfaceImplementationInstanceId, InterfaceSemanticCommitError> {
-        mapped(&self.implementation_instances, id.raw(), InterfaceSemanticTableKind::ImplementationInstance)
+        mapped(
+            &self.implementation_instances,
+            id.raw(),
+            InterfaceSemanticTableKind::ImplementationInstance,
+        )
     }
 }
 
@@ -235,5 +255,8 @@ fn mapped<T: Copy>(
     reference: u32,
     table: InterfaceSemanticTableKind,
 ) -> Result<T, InterfaceSemanticCommitError> {
-    mappings.get(reference as usize).copied().ok_or(InterfaceSemanticCommitError::MissingReference { table, reference })
+    mappings
+        .get(reference as usize)
+        .copied()
+        .ok_or(InterfaceSemanticCommitError::MissingReference { table, reference })
 }

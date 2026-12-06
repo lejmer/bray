@@ -38,7 +38,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
             Ok::<_, C::Error>(bray_ir::MirPlace::new(
                 storage,
-                [bray_ir::MirProjection::new(bray_ir::MirProjectionKind::Dereference, pointer, ty)],
+                [bray_ir::MirProjection::new(
+                    bray_ir::MirProjectionKind::Dereference,
+                    pointer,
+                    ty,
+                )],
                 ty,
             ))
         };
@@ -70,7 +74,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let outcome = self.allocate_outcome(builder, source)?;
 
-        outcome.begin(builder, block, source).map_err(|cause| self.capacity_error(cause))?;
+        outcome
+            .begin(builder, block, source)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         Ok(outcome)
     }
@@ -125,7 +131,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let cancelled = builder.push_block(source.clone(), kind).map_err(invalid)?;
         let abi = builder.target().runtime_abi();
 
-        let completed = outcome.dispatch(builder, block, source, panicked, cancelled, value).map_err(invalid)?;
+        let completed = outcome
+            .dispatch(builder, block, source, panicked, cancelled, value)
+            .map_err(invalid)?;
 
         self.finish_cleanup_propagation(
             builder,
@@ -147,7 +155,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        outcome.forward_incidents(builder, completed, source, self.pending_reports.as_ref(), value).map_err(invalid)
+        outcome
+            .forward_incidents(builder, completed, source, self.pending_reports.as_ref(), value)
+            .map_err(invalid)
     }
 
     pub(super) fn check_lifecycle_value(
@@ -211,12 +221,15 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let completed = builder.push_block(source.clone(), kind).map_err(invalid)?;
 
-        let value_parameter = builder.push_block_parameter(completed, source.clone(), result).map_err(invalid)?;
+        let value_parameter = builder
+            .push_block_parameter(completed, source.clone(), result)
+            .map_err(invalid)?;
 
         let panicked = builder.push_block(source.clone(), kind).map_err(invalid)?;
 
-        let report_storage =
-            builder.push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, report_type).map_err(invalid)?;
+        let report_storage = builder
+            .push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, report_type)
+            .map_err(invalid)?;
 
         let report = bray_ir::MirPlace::new(report_storage, [], report_type);
 
@@ -321,7 +334,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             return Ok(());
         }
 
-        let terminal = builder.push_block(source.clone(), MirBlockKind::LifecycleResolution).map_err(invalid)?;
+        let terminal = builder
+            .push_block(source.clone(), MirBlockKind::LifecycleResolution)
+            .map_err(invalid)?;
 
         let argument = if let MirTerminatorKind::PropagatePanic { report, .. }
         | MirTerminatorKind::PropagateCancellation { report, .. } = &mut terminator
@@ -329,7 +344,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         {
             let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
-            let parameter = builder.push_block_parameter(terminal, source.clone(), report_type).map_err(invalid)?;
+            let parameter = builder
+                .push_block_parameter(terminal, source.clone(), report_type)
+                .map_err(invalid)?;
 
             Some(std::mem::replace(report, bray_ir::MirOperand::Value(parameter)))
         } else {

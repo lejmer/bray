@@ -466,11 +466,16 @@ impl<K: Ord, V: PartialEq> PersistentMap<K, V> {
     pub fn differences<'a>(&'a self, other: &'a Self) -> Vec<Difference<'a, K, V>> {
         let mut found = Vec::new();
 
-        differences(Window { lower: None, upper: None }, &self.root, &other.root, &mut |difference| {
-            found.push(difference);
+        differences(
+            Window { lower: None, upper: None },
+            &self.root,
+            &other.root,
+            &mut |difference| {
+                found.push(difference);
 
-            true
-        });
+                true
+            },
+        );
 
         found
     }
@@ -809,10 +814,13 @@ impl<K> PersistentSet<K> {
 impl<K: Ord> PersistentSet<K> {
     /// Keys of this set that the other set lacks.
     pub fn difference<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a K> {
-        self.0.differences(&other.0).into_iter().filter_map(|difference| match difference {
-            Difference::Left(key, _) => Some(key),
-            Difference::Right(..) | Difference::Both(..) => None,
-        })
+        self.0
+            .differences(&other.0)
+            .into_iter()
+            .filter_map(|difference| match difference {
+                Difference::Left(key, _) => Some(key),
+                Difference::Right(..) | Difference::Both(..) => None,
+            })
     }
 }
 

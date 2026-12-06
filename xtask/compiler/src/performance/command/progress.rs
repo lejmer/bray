@@ -68,8 +68,14 @@ mod tests {
 
     #[test]
     fn progress_uses_developer_facing_counts_and_durations() {
-        assert_eq!(plan_message(1, 2, 1), "Measuring 1 workload with 2 warmups and 1 measured sample");
+        assert_eq!(
+            plan_message(1, 2, 1),
+            "Measuring 1 workload with 2 warmups and 1 measured sample"
+        );
 
-        assert_eq!(completion_message(Duration::from_millis(62_500)), "Completed performance run in 1m 2.5s");
+        assert_eq!(
+            completion_message(Duration::from_millis(62_500)),
+            "Completed performance run in 1m 2.5s"
+        );
     }
 }

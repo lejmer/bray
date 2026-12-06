@@ -73,7 +73,12 @@ pub(super) fn declaration_fields<'entry>(
         }
     }
 
-    require(result.surface.is_some(), CatalogField::Surface, declaration.key.anchor, diagnostics);
+    require(
+        result.surface.is_some(),
+        CatalogField::Surface,
+        declaration.key.anchor,
+        diagnostics,
+    );
 
     result
 }
@@ -108,7 +113,12 @@ pub(super) fn value_fields<'entry>(
 
     require(result.type_surface.is_some(), CatalogField::Type, value.key.anchor, diagnostics);
 
-    require(result.representation.is_some(), CatalogField::Representation, value.key.anchor, diagnostics);
+    require(
+        result.representation.is_some(),
+        CatalogField::Representation,
+        value.key.anchor,
+        diagnostics,
+    );
 
     result
 }
@@ -120,7 +130,10 @@ fn set_once<'entry, T>(
     diagnostics: &mut Vec<CatalogDiagnostic>,
 ) {
     if slot.is_some() {
-        diagnostics.push(CatalogDiagnostic::new(value.anchor, CatalogDiagnosticKind::DuplicateField { field }));
+        diagnostics.push(CatalogDiagnostic::new(
+            value.anchor,
+            CatalogDiagnosticKind::DuplicateField { field },
+        ));
 
         return;
     }

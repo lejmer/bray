@@ -26,7 +26,9 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        let syntax = syntax.cast::<PanicExpressionSyntax>().expect("panic binding retains its panic expression syntax");
+        let syntax = syntax
+            .cast::<PanicExpressionSyntax>()
+            .expect("panic binding retains its panic expression syntax");
 
         let list = syntax.argument_list();
         let mut arguments = list.arguments();

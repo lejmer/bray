@@ -112,7 +112,10 @@ impl Compilation {
             (false, []) => ImplementationSelection::Unavailable,
             (false, [candidate]) => ImplementationSelection::Selected(candidate.instance()),
             (false, _) => ImplementationSelection::ambiguous(applicable).unwrap_or_else(|cause| {
-                panic!("semantic ImplementationAmbiguity construction failed: requirement={:?}, cause={:?}", key, cause)
+                panic!(
+                    "semantic ImplementationAmbiguity construction failed: requirement={:?}, cause={:?}",
+                    key, cause
+                )
             }),
         };
 

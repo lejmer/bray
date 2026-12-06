@@ -38,7 +38,10 @@ fn async_analysis_follows_deferred_calls_through_local_future_bindings() {
     let callable = call.target().declaration().expect("the deferred body is declared");
 
     assert_eq!(
-        binding.member_name(callable.symbol()).expect("deferred declaration has a name").map(|name| name.as_str()),
+        binding
+            .member_name(callable.symbol())
+            .expect("deferred declaration has a name")
+            .map(|name| name.as_str()),
         Some("child")
     );
 
@@ -49,7 +52,12 @@ fn async_analysis_follows_deferred_calls_through_local_future_bindings() {
 
     let flow = compilation.storage_flow(key.clone()).expect("await cleanup publishes");
 
-    assert!(flow.value().exits().iter().all(|exit| exit.cancellation_broadcast() == exit.lifecycle_resolution()));
+    assert!(
+        flow.value()
+            .exits()
+            .iter()
+            .all(|exit| exit.cancellation_broadcast() == exit.lifecycle_resolution())
+    );
 
     // Await consumes the frame. The caller must not schedule it for cleanup again.
     assert!(flow.value().exits().iter().all(|exit| exit.cancellation_broadcast().is_empty()));
@@ -91,11 +99,17 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
 
         let key = crate::test_support::source_function_body_key(&application, "main");
 
-        let storage = application.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+        let storage = application
+            .storage_plan(key.clone())
+            .expect("fixture callable must have a storage plan");
 
-        let flow = application.storage_flow(key.clone()).expect("fixture callable must complete storage-flow analysis");
+        let flow = application
+            .storage_flow(key.clone())
+            .expect("fixture callable must complete storage-flow analysis");
 
-        let analysis = application.async_analysis(key).expect("fixture callable must complete async analysis");
+        let analysis = application
+            .async_analysis(key)
+            .expect("fixture callable must complete async analysis");
 
         assert!(!analysis.diagnostics().has_errors(), "{:?}", analysis.diagnostics());
 
@@ -131,7 +145,9 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
                     definition: bray_symbols::NamedTypeSymbolId::Struct(definition),
                     ..
                 } = values.type_data(ty)
-                    && symbols.member_name((*definition).into()).is_some_and(|name| name.as_str() == "Owner")
+                    && symbols
+                        .member_name((*definition).into())
+                        .is_some_and(|name| name.as_str() == "Owner")
                 {
                     assert!(owner.replace(id).is_none());
                     assert!(owner_type.replace(ty).is_none());
@@ -162,7 +178,9 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
             .iter()
             .find(|exit| {
                 [pending, owner].into_iter().all(|root| {
-                    exit.lifecycle_resolution().iter().any(|access| plan.root_identity(*access) == Some(root))
+                    exit.lifecycle_resolution()
+                        .iter()
+                        .any(|access| plan.root_identity(*access) == Some(root))
                 })
             })
             .expect("the lexical exit resolves the pending Task and the owner");
@@ -172,7 +190,12 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
             .find(|point| point.occurrence() == bray_bound_tree::BoundExecutionSite::Cleanup(task_exit.exit()))
             .expect("the task's lifecycle resolution may suspend");
 
-        assert!(task_point.cancellation_broadcast().iter().any(|access| plan.root_identity(*access) == Some(pending)));
+        assert!(
+            task_point
+                .cancellation_broadcast()
+                .iter()
+                .any(|access| plan.root_identity(*access) == Some(pending))
+        );
 
         assert_eq!(
             task_point
@@ -188,7 +211,10 @@ fn implicit_async_cleanup_retains_pending_owners_and_dependencies() {
 
             assert!(!point.is_recovered());
 
-            let state = flow.value().suspension(point.occurrence()).expect("fixture `suspension` call must succeed");
+            let state = flow
+                .value()
+                .suspension(point.occurrence())
+                .expect("fixture `suspension` call must succeed");
 
             assert!(!state.cleanup_retention().is_empty());
 

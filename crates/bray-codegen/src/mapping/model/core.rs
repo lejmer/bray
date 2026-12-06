@@ -181,7 +181,10 @@ impl CodegenMappings {
 
     /// Returns the demanded mapping for one semantic type.
     pub fn ty(&self, ty: TypeId) -> Option<&CodegenTypeMapping> {
-        self.types.binary_search_by_key(&ty, CodegenTypeMapping::ty).ok().map(|index| &self.types[index])
+        self.types
+            .binary_search_by_key(&ty, CodegenTypeMapping::ty)
+            .ok()
+            .map(|index| &self.types[index])
     }
 
     /// Returns the demanded mapping for a type as interpreted by one concrete MIR instance.
@@ -201,7 +204,10 @@ impl CodegenMappings {
 
     /// Returns the demanded mapping for one semantic symbol.
     pub fn symbol(&self, key: &CodegenSymbolKey) -> Option<&CodegenSymbolMapping> {
-        self.symbols.binary_search_by(|mapping| mapping.key().cmp(key)).ok().map(|index| &self.symbols[index])
+        self.symbols
+            .binary_search_by(|mapping| mapping.key().cmp(key))
+            .ok()
+            .map(|index| &self.symbols[index])
     }
 
     /// Returns the binary symbol for one concrete generated definition.
@@ -232,7 +238,10 @@ impl CodegenMappings {
     pub fn constant_data(&self, value: ConstantValueId) -> Option<&ConstantValueData> {
         let start = self.constants.partition_point(|mapping| mapping.value() < value);
 
-        self.constants.get(start).filter(|mapping| mapping.value() == value).map(CodegenConstantMapping::data)
+        self.constants
+            .get(start)
+            .filter(|mapping| mapping.value() == value)
+            .map(CodegenConstantMapping::data)
     }
 
     /// Returns the materialized mapping for one exact constant use representation.
@@ -503,8 +512,14 @@ mod tests {
             [],
         );
 
-        assert_eq!(mappings.instance_ty(&first_key, open).map(CodegenTypeMapping::ty), Some(first_type));
+        assert_eq!(
+            mappings.instance_ty(&first_key, open).map(CodegenTypeMapping::ty),
+            Some(first_type)
+        );
 
-        assert_eq!(mappings.instance_ty(&second_key, open).map(CodegenTypeMapping::ty), Some(second_type));
+        assert_eq!(
+            mappings.instance_ty(&second_key, open).map(CodegenTypeMapping::ty),
+            Some(second_type)
+        );
     }
 }

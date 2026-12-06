@@ -125,7 +125,10 @@ impl State {
                 }
                 None => {
                     // Each output retains independent bounds across later joins and retirement.
-                    opaque_bounds.as_ref().expect("opaque results prepare their input bounds").clone()
+                    opaque_bounds
+                        .as_ref()
+                        .expect("opaque results prepare their input bounds")
+                        .clone()
                 }
             };
 
@@ -225,7 +228,14 @@ impl State {
         // The route identifies the backing domain. There is no reached cell.
         backing.bound();
 
-        self.pending.entry(call).or_default().values.entry(destination).or_default().produced_address().merge(&backing);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_default()
+            .produced_address()
+            .merge(&backing);
     }
 
     pub(in crate::analysis::storage_flow) fn stage_reference_regions(
@@ -311,7 +321,10 @@ impl State {
         }
 
         if let Some(contents) = self.forwarded_reference_contents(&destination, None) {
-            *Arc::make_mut(&mut self.values).entry(destination).or_default().produced_address() = contents;
+            *Arc::make_mut(&mut self.values)
+                .entry(destination)
+                .or_default()
+                .produced_address() = contents;
 
             return;
         }
@@ -325,7 +338,10 @@ impl State {
 
         self.contents.entry(target.clone()).or_default().storage_type = Some(ty);
 
-        *Arc::make_mut(&mut self.values).entry(destination).or_default().produced_address() = AddressValue::one(target);
+        *Arc::make_mut(&mut self.values)
+            .entry(destination)
+            .or_default()
+            .produced_address() = AddressValue::one(target);
     }
 
     fn returned_reference(reference: Place, staged: bool) -> Target {
@@ -364,9 +380,21 @@ impl State {
     ) -> Target {
         let target = Self::returned_reference(reference.clone(), true);
 
-        self.pending.entry(call).or_default().returned_inputs.entry(reference).or_default().merge(&bounds);
+        self.pending
+            .entry(call)
+            .or_default()
+            .returned_inputs
+            .entry(reference)
+            .or_default()
+            .merge(&bounds);
 
-        self.pending.entry(call).or_default().payloads.entry(target.clone()).or_default().storage_type = Some(ty);
+        self.pending
+            .entry(call)
+            .or_default()
+            .payloads
+            .entry(target.clone())
+            .or_default()
+            .storage_type = Some(ty);
 
         target
     }
@@ -432,7 +460,13 @@ impl State {
     ) {
         // Unknown replacement carries no previous contents or reference bounds.
         // Incomplete generic layouts retain whole-value uncertainty separately.
-        let root = self.pending.entry(call).or_default().values.entry(destination.clone()).or_default();
+        let root = self
+            .pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination.clone())
+            .or_default();
 
         root.make_present();
 
@@ -454,7 +488,12 @@ impl State {
     ) {
         let pending = self.pending.entry(call).or_default();
 
-        pending.values.entry(destination.clone()).or_default().produced_address().forget_value();
+        pending
+            .values
+            .entry(destination.clone())
+            .or_default()
+            .produced_address()
+            .forget_value();
 
         for (_, contents) in pending
             .payloads
@@ -493,7 +532,10 @@ impl State {
         reference: &bray_bound_tree::BoundCallReference,
     ) {
         let relation = reference.relation();
-        let ty = reference.addressed_type().expect("address formation retains its checked target type");
+
+        let ty = reference
+            .addressed_type()
+            .expect("address formation retains its checked target type");
 
         if relation.kind() == bray_symbols::DependencyReferenceKind::Borrow
             && relation.provenance() == bray_symbols::DependencyReferenceProvenance::Alternatives
@@ -546,8 +588,10 @@ impl State {
                 let ty = borrow_target?;
                 let logical = destination.storage_path().filter(|path| path.is_inline())?;
 
-                let address =
-                    binding.address.as_ref().filter(|address| address.has_values() && !address.targets.is_empty())?;
+                let address = binding
+                    .address
+                    .as_ref()
+                    .filter(|address| address.has_values() && !address.targets.is_empty())?;
 
                 let choices = address.targets.iter().try_fold(Vec::new(), |mut choices, candidate| {
                     choices.extend(self.actual_borrow_choices(candidate, None)?);
@@ -592,9 +636,9 @@ impl State {
     ) {
         let reached = match source {
             super::Source::Value(slot) => self.reached_route_binding(&slot, None).map(|value| value.exposed_address()),
-            super::Source::Borrow(loan) => {
-                self.borrow_address(loan).map(|address| ValueBinding::from(address.clone()).exposed_address())
-            }
+            super::Source::Borrow(loan) => self
+                .borrow_address(loan)
+                .map(|address| ValueBinding::from(address.clone()).exposed_address()),
             super::Source::Captured(value) => value.binding().map(ValueBinding::exposed_address),
         };
 
@@ -609,7 +653,13 @@ impl State {
             }
         }
 
-        self.pending.entry(call).or_default().values.entry(destination).or_default().include_value(&reached);
+        self.pending
+            .entry(call)
+            .or_default()
+            .values
+            .entry(destination)
+            .or_default()
+            .include_value(&reached);
     }
 
     pub(in crate::analysis::storage_flow) fn capture_failure_effects(
@@ -637,8 +687,9 @@ impl State {
             return effects.remove(&outcome);
         }
 
-        let mut prefixes =
-            effects.into_iter().filter_map(|((kind, _), effects)| (kind == outcome.0).then_some(effects));
+        let mut prefixes = effects
+            .into_iter()
+            .filter_map(|((kind, _), effects)| (kind == outcome.0).then_some(effects));
 
         let mut possible = prefixes.next()?;
 
@@ -652,7 +703,10 @@ impl State {
     }
 
     pub(in crate::analysis::storage_flow) fn weaken_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
-        self.pending.get_mut(&call).expect("a weak assignment retains its captured transition").weak_outputs = true;
+        self.pending
+            .get_mut(&call)
+            .expect("a weak assignment retains its captured transition")
+            .weak_outputs = true;
     }
 
     pub(in crate::analysis::storage_flow) fn produce_transition(&mut self, call: bray_bound_tree::BoundExecutionSite) {
@@ -737,7 +791,10 @@ impl State {
             contents.observe_initialized(ty);
         }
 
-        Arc::make_mut(&mut self.values).entry(owner).or_default().attach_owned_backing(AddressValue::one(backing));
+        Arc::make_mut(&mut self.values)
+            .entry(owner)
+            .or_default()
+            .attach_owned_backing(AddressValue::one(backing));
     }
 
     pub(in crate::analysis::storage_flow) fn owned_backing(&self, owner: &Target) -> Option<&Target> {
@@ -781,7 +838,10 @@ impl State {
         value.attach_owned_backing(AddressValue::one(backing.clone()));
 
         if let Origin::Returned { reference, .. } = &backing.origin {
-            pending.returned_inputs.entry(reference.clone()).or_insert_with(AddressValue::unknown);
+            pending
+                .returned_inputs
+                .entry(reference.clone())
+                .or_insert_with(AddressValue::unknown);
         }
 
         let contents = pending.payloads.entry(backing.clone()).or_default();
@@ -837,7 +897,12 @@ impl State {
 
         let pending = self.pending.entry(call).or_default();
 
-        pending.payloads.entry(target.clone()).or_default().allocations.extend(call.expression());
+        pending
+            .payloads
+            .entry(target.clone())
+            .or_default()
+            .allocations
+            .extend(call.expression());
 
         let mut address = AddressValue::one(target.project(projections));
         let binding = pending.values.entry(destination).or_default();
@@ -883,7 +948,10 @@ impl State {
         pointer: Target,
         element: TypeId,
     ) {
-        if [&owner, &pointer].into_iter().any(|slot| self.values.get(slot).is_some_and(ValueBinding::is_no_payload)) {
+        if [&owner, &pointer]
+            .into_iter()
+            .any(|slot| self.values.get(slot).is_some_and(ValueBinding::is_no_payload))
+        {
             return;
         }
 
@@ -895,7 +963,12 @@ impl State {
         // Later moves retain this pointer record without deriving another origin.
         let backing = owner.project(&[bray_bound_tree::StorageProjection::OwnedTarget]);
 
-        let declared = self.contents.entry(backing.clone()).or_default().storage_type.get_or_insert(element);
+        let declared = self
+            .contents
+            .entry(backing.clone())
+            .or_default()
+            .storage_type
+            .get_or_insert(element);
 
         assert_eq!(*declared, element, "an owned buffer keeps its declared backing element type");
 
@@ -1030,12 +1103,19 @@ impl State {
                 return;
             };
 
-            self.retired_returned_inputs.entry(reference.clone()).or_default().merge(&bounds);
+            self.retired_returned_inputs
+                .entry(reference.clone())
+                .or_default()
+                .merge(&bounds);
 
             true
         } else {
             // Returned bounds are flattened to their original input regions at publication.
-            for bounds in self.returned_inputs.values_mut().chain(self.retired_returned_inputs.values_mut()) {
+            for bounds in self
+                .returned_inputs
+                .values_mut()
+                .chain(self.retired_returned_inputs.values_mut())
+            {
                 bounds.retire(current, retirement);
             }
 
@@ -1054,14 +1134,16 @@ impl State {
                 .range(current.clone()..)
                 .take_while(|(target, _)| current.contains(target))
                 .any(|(target, _)| retirement.contains(current, target))
-            && !self.values.range(current.clone()..).take_while(|(target, _)| current.contains(target)).any(
-                |(target, value)| {
+            && !self
+                .values
+                .range(current.clone()..)
+                .take_while(|(target, _)| current.contains(target))
+                .any(|(target, value)| {
                     retirement.contains(current, target)
                         && (value.whole_sources().is_some()
                             || value.report_dependencies().is_some()
                             || value.dependency_support().is_some())
-                },
-            )
+                })
         {
             return;
         }

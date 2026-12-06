@@ -214,7 +214,9 @@ impl BoundTreeBuilder {
             .enumerate()
             .find(|(_, expression)| expression.child_expressions().any(|candidate| candidate == child))?;
 
-        u32::try_from(slot).ok().map(|slot| BoundExpressionId::from_slot(self.unit, slot))
+        u32::try_from(slot)
+            .ok()
+            .map(|slot| BoundExpressionId::from_slot(self.unit, slot))
     }
 
     pub(crate) fn pattern(&self, id: BoundPatternId) -> Option<&BoundPattern> {
@@ -271,14 +273,22 @@ mod tests {
 
         let foreign = BoundBlock::new(
             origin,
-            [BoundBlockItem::Expression(BoundExpressionId::from_slot(BoundUnitId::new(2), 0))],
+            [BoundBlockItem::Expression(BoundExpressionId::from_slot(
+                BoundUnitId::new(2),
+                0,
+            ))],
             true,
         );
 
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(foreign))).is_err());
 
-        let missing =
-            BoundBlock::new(origin, [BoundBlockItem::Expression(BoundExpressionId::from_slot(unit, 0))], true);
+        let missing = BoundBlock::new(
+            origin,
+            [BoundBlockItem::Expression(BoundExpressionId::from_slot(
+                unit, 0,
+            ))],
+            true,
+        );
 
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| builder.push_block(missing))).is_err());
     }

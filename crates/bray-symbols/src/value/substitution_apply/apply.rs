@@ -231,14 +231,17 @@ mod tests {
         let owner = GenericOwnerId::try_new(AnySymbolId::from(FunctionSymbolId::from_symbol_id(SymbolId::new(1))))
             .expect("fixture generic owner id must be valid");
 
-        let ty = store.intern_type(TypeData::TypeParameter(ty_parameter)).expect("fixture type must be interned");
+        let ty = store
+            .intern_type(TypeData::TypeParameter(ty_parameter))
+            .expect("fixture type must be interned");
 
         let value = store
             .intern_constant_value(ConstantValueData::new(ty, ConstantValueKind::Error))
             .expect("fixture constant value must be interned");
 
-        let value =
-            store.intern_constant_term(ConstantTermData::Value(value)).expect("fixture constant term must be interned");
+        let value = store
+            .intern_constant_term(ConstantTermData::Value(value))
+            .expect("fixture constant term must be interned");
 
         let count_term = store
             .intern_constant_term(ConstantTermData::Parameter(count))
@@ -250,7 +253,10 @@ mod tests {
                 [DependencyRequirement::direct(
                     DependencySubject::new(
                         DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)),
-                        [DependencyProjection::Element(value), DependencyProjection::Element(count_term)],
+                        [
+                            DependencyProjection::Element(value),
+                            DependencyProjection::Element(count_term),
+                        ],
                     ),
                     DependencyRequirementKind::ValueDependencies,
                 )],
@@ -326,7 +332,11 @@ mod tests {
 
     fn open_type_and_constant_substitution(
         store: &SemanticValueStore,
-    ) -> (GenericSubstitutionData, (crate::TypeId, crate::ConstantTermId), (crate::TypeId, crate::ConstantTermId)) {
+    ) -> (
+        GenericSubstitutionData,
+        (crate::TypeId, crate::ConstantTermId),
+        (crate::TypeId, crate::ConstantTermId),
+    ) {
         let source_type_parameter = GenericTypeParameterSymbolId::from_symbol_id(SymbolId::new(2));
 
         let source_const_parameter = GenericConstParameterSymbolId::from_symbol_id(SymbolId::new(3));
@@ -362,7 +372,10 @@ mod tests {
                 GenericParameterSymbolId::Type(source_type_parameter),
                 GenericParameterSymbolId::Const(source_const_parameter),
             ],
-            [GenericArgument::Type(target_type), GenericArgument::Constant(target_const)],
+            [
+                GenericArgument::Type(target_type),
+                GenericArgument::Constant(target_const),
+            ],
         )
         .unwrap_or_else(|error| panic!("substitution construction failed: {error:?}"));
 
@@ -412,7 +425,10 @@ mod tests {
 
         let substituted = store.constant_term_data(substituted);
 
-        assert_eq!(substituted, &ConstantTermData::Conversion { operand: target_const, target: target_type });
+        assert_eq!(
+            substituted,
+            &ConstantTermData::Conversion { operand: target_const, target: target_type }
+        );
     }
 
     #[test]
@@ -535,8 +551,9 @@ mod tests {
         let contracts = callable.dependency_contracts();
         let invocation = store.dependency_contract_template_data(contracts.invocation());
 
-        let deferred =
-            contracts.deferred_execution().unwrap_or_else(|| panic!("substituted callable must remain asynchronous"));
+        let deferred = contracts
+            .deferred_execution()
+            .unwrap_or_else(|| panic!("substituted callable must remain asynchronous"));
 
         let deferred = store.dependency_contract_template_data(deferred);
 

@@ -132,14 +132,16 @@ impl ConstantDiagnostic {
 
         let note = match self {
             Self::Precondition { .. } => {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::expression_category(bray_diagnostics::DiagnosticExpressionCategory::Call));
+                diagnostic = diagnostic.with_arg(DiagnosticArg::expression_category(
+                    bray_diagnostics::DiagnosticExpressionCategory::Call,
+                ));
 
                 Some(DiagnosticNoteKind::ConstantCallArgumentsMustSatisfyRequirements)
             }
             Self::Postcondition { .. } => {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::expression_category(bray_diagnostics::DiagnosticExpressionCategory::Call));
+                diagnostic = diagnostic.with_arg(DiagnosticArg::expression_category(
+                    bray_diagnostics::DiagnosticExpressionCategory::Call,
+                ));
 
                 None
             }
@@ -159,8 +161,10 @@ impl ConstantDiagnostic {
             | Self::Operation {
                 error: ConstantOperationError::NotRepresentable, ..
             } => {
-                diagnostic = diagnostic
-                    .with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(context, result_type()?)?));
+                diagnostic = diagnostic.with_arg(DiagnosticArg::actual_type(crate::diagnostic::diagnostic_type(
+                    context,
+                    result_type()?,
+                )?));
 
                 None
             }
@@ -194,9 +198,9 @@ impl ConstantDiagnostic {
                 .with_arg(DiagnosticArg::maximum_count(maximum)),
             Self::Operation { operation, .. } => diagnostic.with_arg(DiagnosticArg::constant_operation(operation)),
             Self::Literal(ConstantLiteralError::SizeLimitExceeded { actual, maximum })
-            | Self::Limit { actual, maximum, .. } => {
-                diagnostic.with_arg(DiagnosticArg::actual_count(actual)).with_arg(DiagnosticArg::maximum_count(maximum))
-            }
+            | Self::Limit { actual, maximum, .. } => diagnostic
+                .with_arg(DiagnosticArg::actual_count(actual))
+                .with_arg(DiagnosticArg::maximum_count(maximum)),
             Self::Cycle { definition: Some(definition) } if diagnostic.primary_span() != Some(definition) => diagnostic
                 .with_related_location(DiagnosticRelatedLocation::new(
                     DiagnosticRelatedLocationKind::FirstDeclaration,
@@ -274,18 +278,23 @@ fn invalid_expression_diagnostic(
     span: Option<SourceSpan>,
     category: bray_diagnostics::DiagnosticExpressionCategory,
 ) -> Diagnostic {
-    let mut diagnostic =
-        Diagnostic::new(id, DiagnosticKind::CheckingInvalidConstantExpression, bray_diagnostics::SeverityKind::Error)
-            .with_arg(DiagnosticArg::expression_category(category))
-            .with_note(bray_diagnostics::DiagnosticNote::new(
-                bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
-            ));
+    let mut diagnostic = Diagnostic::new(
+        id,
+        DiagnosticKind::CheckingInvalidConstantExpression,
+        bray_diagnostics::SeverityKind::Error,
+    )
+    .with_arg(DiagnosticArg::expression_category(category))
+    .with_note(bray_diagnostics::DiagnosticNote::new(
+        bray_diagnostics::DiagnosticNoteKind::ConstantExpressionMustBeEvaluable,
+    ));
 
     if let Some(span) = span {
-        diagnostic = diagnostic.with_primary_span(span).with_label(bray_diagnostics::DiagnosticLabel::primary(
-            bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
-            span,
-        ));
+        diagnostic = diagnostic
+            .with_primary_span(span)
+            .with_label(bray_diagnostics::DiagnosticLabel::primary(
+                bray_diagnostics::DiagnosticLabelKind::InvalidConstantExpression,
+                span,
+            ));
     }
 
     diagnostic
@@ -323,7 +332,10 @@ pub fn constant_eligibility_diagnostic(
     let root = unit.key().source().syntax();
 
     let (span, category) = expression.map_or(
-        (SourceSpan::new(root.source_id(), root.range()), bray_diagnostics::DiagnosticExpressionCategory::Block),
+        (
+            SourceSpan::new(root.source_id(), root.range()),
+            bray_diagnostics::DiagnosticExpressionCategory::Block,
+        ),
         |(_, category)| (cause, category),
     );
 

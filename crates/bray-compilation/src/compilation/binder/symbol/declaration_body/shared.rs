@@ -26,7 +26,9 @@ pub(super) fn checked_bound_contract(
     let candidates = crate::compilation::unit::expression_candidates_in_syntax(context, bound, syntax)
         .map_err(super::super::binding::binder_error)?;
 
-    let checker = compilation.checker_context(context.cancellation).map_err(super::super::binding::binder_error)?;
+    let checker = compilation
+        .checker_context(context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
 
     let semantic = bray_checker::semantic_unit_context(context.symbols(), bound);
     let mut request = bray_checker::CheckerUnitView::new(bound, &semantic, &checker);
@@ -114,7 +116,10 @@ pub(in crate::compilation) fn checked_source_expression(
         .map_err(super::super::binding::binder_error)?;
 
     let BoundUnitRoot::Expression(root) = bound.result().value().root() else {
-        panic!("checked expression unit {key:?} has unexpected root {:?}", bound.result().value().root());
+        panic!(
+            "checked expression unit {key:?} has unexpected root {:?}",
+            bound.result().value().root()
+        );
     };
 
     let semantics = compilation
@@ -176,7 +181,10 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         .map_err(super::super::binding::binder_error)?;
 
     let (BoundUnitRoot::ExpressionSequence(_) | BoundUnitRoot::Expression(_)) = bound.result().value().root() else {
-        panic!("checked predicate unit {key:?} has unexpected root {:?}", bound.result().value().root());
+        panic!(
+            "checked predicate unit {key:?} has unexpected root {:?}",
+            bound.result().value().root()
+        );
     };
 
     let semantics = compilation
@@ -249,12 +257,19 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
     let mut execution_requirements = Vec::new();
 
     for entry in normalized {
-        let assertion =
-            contract_assertion(context, bound.result().value(), semantics.result().value(), &entry, &mut diagnostics)?;
+        let assertion = contract_assertion(
+            context,
+            bound.result().value(),
+            semantics.result().value(),
+            &entry,
+            &mut diagnostics,
+        )?;
 
         let bray_checker::PredicateEntry { expression, condition, domain, .. } = entry;
 
-        let contract = dependencies.expression(expression).and_then(|contract| dependencies.contract(contract));
+        let contract = dependencies
+            .expression(expression)
+            .and_then(|contract| dependencies.contract(contract));
 
         let Some(contract) = contract else {
             panic!("checked predicate {expression:?} in {key:?} retains its dependency contract");
@@ -301,8 +316,11 @@ pub(in crate::compilation::binder::symbol) fn contract_assertion(
     };
 
     let source = |expression| {
-        let origin =
-            bound.view().expression(expression).expect("checked contract entry retains its expressions").origin();
+        let origin = bound
+            .view()
+            .expression(expression)
+            .expect("checked contract entry retains its expressions")
+            .origin();
 
         super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
     };

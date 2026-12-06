@@ -16,13 +16,22 @@ fn earlier_operands_survive_later_short_circuit_and_conditional_blocks() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "probe");
 
-        let lowered = compilation.lowered_unit(key).unwrap_or_else(|error| panic!("{source}: {error:?}"));
+        let lowered = compilation
+            .lowered_unit(key)
+            .unwrap_or_else(|error| panic!("{source}: {error:?}"));
 
-        assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(), "{source}: {lowered:?}");
+        assert!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
+            "{source}: {lowered:?}"
+        );
     }
 }
 
@@ -76,7 +85,11 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "probe");
 
@@ -125,7 +138,10 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
             cleanup.value().exits().iter().any(|exit| {
                 exit.scope() == scope
                     && exit.lifecycle_resolution().iter().any(|access| {
-                        storage.value().root_identity(*access).and_then(|identity| storage.value().identity(identity))
+                        storage
+                            .value()
+                            .root_identity(*access)
+                            .and_then(|identity| storage.value().identity(identity))
                             == Some(StorageIdentity::InvocationResult(BoundExecutionSite::Iterate(iteration)))
                     })
             }),
@@ -136,7 +152,11 @@ fn iteration_cursors_use_expression_cleanup_scopes() {
         let lowered = compilation.lowered_unit(key).expect("iteration cleanup lowers");
 
         assert!(
-            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some_and(|mir| mir.is_valid()),
+            lowered
+                .value()
+                .as_ref()
+                .and_then(|unit| unit.mir())
+                .is_some_and(|mir| mir.is_valid()),
             "{body}: {lowered:?}"
         );
     }
@@ -151,13 +171,20 @@ fn partial_cleanup_ignores_repaired_moves_at_retained_inner_exits() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "probe");
 
         let lowered = compilation.lowered_unit(key).expect("fixture callable must lower successfully");
 
-        assert!(lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(), "{source}: {lowered:?}");
+        assert!(
+            lowered.value().as_ref().and_then(|unit| unit.mir()).is_some(),
+            "{source}: {lowered:?}"
+        );
     }
 }
 
@@ -183,10 +210,16 @@ fn scope_exits_destroy_plain_storage_with_declared_destructors() {
 
     let key = source_function_body_key(&compilation, "use_lock");
 
-    let analysis = compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+    let analysis = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
 
     assert!(
-        analysis.value().exits().iter().any(|exit| { !exit.lifecycle_resolution().is_empty() }),
+        analysis
+            .value()
+            .exits()
+            .iter()
+            .any(|exit| { !exit.lifecycle_resolution().is_empty() }),
         "plans={:#?}",
         analysis.value().exits()
     );
@@ -264,14 +297,21 @@ fn staged_call_inputs_are_destroyed_when_a_later_input_exits() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let storage =
-        compilation.storage_plan(key.clone()).unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
 
-    let flow = compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+    let flow = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
 
     // A panic in `flag` leaves both staged inputs to the caller's cleanup.
     let staged = flow
@@ -283,7 +323,10 @@ fn staged_call_inputs_are_destroyed_when_a_later_input_exits() {
                 .iter()
                 .filter_map(|access| storage.value().root_identity(*access))
                 .filter(|identity| {
-                    matches!(storage.value().identity(*identity), Some(StorageIdentity::InvocationInput { .. }))
+                    matches!(
+                        storage.value().identity(*identity),
+                        Some(StorageIdentity::InvocationInput { .. })
+                    )
                 })
                 .collect::<std::collections::BTreeSet<_>>()
                 .len()
@@ -298,10 +341,13 @@ fn assert_exit_destroys_locals(source: &str, function: &str, expected: usize) {
 
     let key = source_function_body_key(&compilation, function);
 
-    let storage =
-        compilation.storage_plan(key.clone()).unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
 
-    let analysis = compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+    let analysis = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
 
     let destroyed = analysis
         .value()
@@ -344,10 +390,13 @@ fn trust_boundaries_preserve_value_transfer_ownership() {
 
     let key = source_function_body_key(&compilation, "main");
 
-    let storage =
-        compilation.storage_plan(key.clone()).unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
+    let storage = compilation
+        .storage_plan(key.clone())
+        .unwrap_or_else(|error| panic!("storage plan must publish: {error:?}"));
 
-    let analysis = compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
+    let analysis = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage flow must publish: {error:?}"));
 
     let lifecycle_identities = analysis
         .value()
@@ -359,11 +408,18 @@ fn trust_boundaries_preserve_value_transfer_ownership() {
         .collect::<Vec<_>>();
 
     assert_eq!(
-        lifecycle_identities.iter().filter(|identity| matches!(identity, StorageIdentity::LocalOwned(_))).count(),
+        lifecycle_identities
+            .iter()
+            .filter(|identity| matches!(identity, StorageIdentity::LocalOwned(_)))
+            .count(),
         1
     );
 
-    assert!(lifecycle_identities.iter().all(|identity| !matches!(identity, StorageIdentity::Temporary(_))));
+    assert!(
+        lifecycle_identities
+            .iter()
+            .all(|identity| !matches!(identity, StorageIdentity::Temporary(_)))
+    );
 }
 
 #[test]
@@ -393,7 +449,11 @@ func reinitialized(pos flag: bool, pos mut guard: Guard) -> i32
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["conditional", "reinitialized"] {
         let key = source_function_body_key(&compilation, name);
@@ -436,12 +496,18 @@ func tupled(pos flag: bool, pos pair: (Guard, Guard)) -> i32
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["projected", "tupled"] {
         let key = source_function_body_key(&compilation, name);
 
-        let analysis = compilation.async_analysis(key.clone()).expect("fixture callable must complete async analysis");
+        let analysis = compilation
+            .async_analysis(key.clone())
+            .expect("fixture callable must complete async analysis");
 
         let partitions = analysis
             .value()
@@ -544,7 +610,12 @@ fn assert_moved_storage_cleanup(compilation: &Compilation, expected: usize) {
         })
         .expect("both value paths reach the same callable return");
 
-    assert!(exit.initialization().moves(Some(pair)).any(|(path, _)| !path.projections.is_empty()));
+    assert!(
+        exit.initialization()
+            .moves(Some(pair))
+            .any(|(path, _)| !path.projections.is_empty())
+    );
+
     assert!(!exit.initialization().is_fully_moved(pair));
 
     let scheduled = exit
@@ -626,11 +697,17 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let bound = compilation.bound_unit(key.clone()).expect("fixture callable must bind successfully");
+    let bound = compilation
+        .bound_unit(key.clone())
+        .expect("fixture callable must bind successfully");
 
-    let storage = compilation.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+    let storage = compilation
+        .storage_plan(key.clone())
+        .expect("fixture callable must have a storage plan");
 
-    let flow = compilation.storage_flow(key).expect("fixture callable must complete storage-flow analysis");
+    let flow = compilation
+        .storage_flow(key)
+        .expect("fixture callable must complete storage-flow analysis");
 
     let call = bound
         .value()
@@ -644,13 +721,23 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
         .access_plans()
         .iter()
         .find(|plan| storage.value().effective_purpose(**plan) == bray_bound_tree::StorageAccessPurpose::Move)
-        .map(|plan| storage.value().root_identity(plan.access()).expect("fixture `root_identity` call must succeed"));
+        .map(|plan| {
+            storage
+                .value()
+                .root_identity(plan.access())
+                .expect("fixture `root_identity` call must succeed")
+        });
 
     assert!(argument.is_some(), "{storage:?}");
 
     let argument = argument.expect("fixture `argument` call must succeed");
 
-    let failures = flow.value().exits().iter().filter(|exit| exit.exit() == call.into()).collect::<Vec<_>>();
+    let failures = flow
+        .value()
+        .exits()
+        .iter()
+        .filter(|exit| exit.exit() == call.into())
+        .collect::<Vec<_>>();
 
     assert!(!failures.is_empty(), "{flow:?}");
 
@@ -666,7 +753,11 @@ fn failing_calls_transfer_owned_inputs_without_initializing_results() {
         assert!(!failure.initialization().is_live(result), "{failure:?}");
     }
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]

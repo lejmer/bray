@@ -42,8 +42,10 @@ impl Compilation {
                         return None;
                     };
 
-                    let result =
-                        semantics.types().expression(*expression).expect("block expression has its final checked type");
+                    let result = semantics
+                        .types()
+                        .expression(*expression)
+                        .expect("block expression has its final checked type");
 
                     (!result.is_recovered()
                         && !matches!(
@@ -106,7 +108,10 @@ fn discard_suggestion(item: &BlockItemSyntax, expression: &ExpressionSyntax) -> 
     let source = expression.source().source_id();
     let range = expression.range();
 
-    let mut edits = vec![DiagnosticSourceEdit::new(SourceSpan::empty(source, range.start()), "_ = ")];
+    let mut edits = vec![DiagnosticSourceEdit::new(
+        SourceSpan::empty(source, range.start()),
+        "_ = ",
+    )];
 
     if item.sequenced_expression().is_none() {
         edits.push(DiagnosticSourceEdit::new(SourceSpan::empty(source, range.end()), ";"));
@@ -163,7 +168,10 @@ mod tests {
 
         let suggestion = &diagnostic.suggestions()[0];
 
-        assert_eq!(suggestion.applicability(), bray_diagnostics::DiagnosticSuggestionApplicability::MaybeApplicable);
+        assert_eq!(
+            suggestion.applicability(),
+            bray_diagnostics::DiagnosticSuggestionApplicability::MaybeApplicable
+        );
 
         assert_eq!(suggestion.edits().len(), 1);
 
@@ -175,18 +183,28 @@ mod tests {
             edit.replacement(),
         );
 
-        assert_eq!(fixed, text.replacen("\n                value();", "\n                _ = value();", 1));
+        assert_eq!(
+            fixed,
+            text.replacen("\n                value();", "\n                _ = value();", 1)
+        );
 
         let fixed_compilation = crate::test_support::compilation(&fixed);
 
-        assert!(fixed_compilation.check_diagnostics().is_empty(), "{:#?}", fixed_compilation.check_diagnostics());
+        assert!(
+            fixed_compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            fixed_compilation.check_diagnostics()
+        );
     }
 
     #[test]
     fn discard_edits_preserve_indentation_and_leading_comments() {
         for (body, corrected) in [
             ("    value();", "    _ = value();"),
-            ("    // acknowledgement\n    value();", "    // acknowledgement\n    _ = value();"),
+            (
+                "    // acknowledgement\n    value();",
+                "    // acknowledgement\n    _ = value();",
+            ),
             ("    /* acknowledgement */ value();", "    /* acknowledgement */ _ = value();"),
         ] {
             let prefix = "module app; func value() -> i32 { return 7; } func main() {\n";
@@ -228,7 +246,10 @@ mod tests {
             "loop { break 1; }",
         ] {
             let (module, contract) = if statement == "trusted value();" {
-                ("trusted module app; trusted predicate allowed();", "requires(trusted allowed())")
+                (
+                    "trusted module app; trusted predicate allowed();",
+                    "requires(trusted allowed())",
+                )
             } else {
                 ("module app;", "")
             };
@@ -249,7 +270,9 @@ mod tests {
 
             assert!(!diagnostics.has_errors(), "{statement}: {diagnostics:#?}");
 
-            let warnings = diagnostics.by_kind(DiagnosticKind::CheckingIgnoredExpressionResult).collect::<Vec<_>>();
+            let warnings = diagnostics
+                .by_kind(DiagnosticKind::CheckingIgnoredExpressionResult)
+                .collect::<Vec<_>>();
 
             assert_eq!(warnings.len(), 1, "{statement}: {diagnostics:#?}");
 
@@ -293,6 +316,10 @@ mod tests {
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
     }
 }

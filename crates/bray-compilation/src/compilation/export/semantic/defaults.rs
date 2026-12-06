@@ -25,7 +25,9 @@ pub(super) fn target_dependencies(
     selected: &BTreeSet<AnySymbolId>,
     export: &mut SemanticExporter<'_>,
 ) -> Result<Vec<InterfaceTargetPropertyDependency>, PackageInterfaceExportError> {
-    let source_graph = compilation.product_source_graph().map_err(super::super::fact_query_export_error)?;
+    let source_graph = compilation
+        .product_source_graph()
+        .map_err(super::super::fact_query_export_error)?;
 
     let module_parts = source_declaration_module_parts(source_graph.declarations());
     let mut dependencies = Vec::new();
@@ -48,7 +50,9 @@ pub(super) fn target_dependencies(
 
         let targets = match published {
             Some(targets) => targets,
-            None => compilation.result_target_inputs(owner).map_err(super::super::fact_query_export_error)?,
+            None => compilation
+                .result_target_inputs(owner)
+                .map_err(super::super::fact_query_export_error)?,
         };
 
         for input in targets.as_slice() {
@@ -67,8 +71,9 @@ pub(super) fn target_dependencies(
             continue;
         };
 
-        let template =
-            compilation.static_instance_template(declaration).map_err(super::super::fact_query_export_error)?;
+        let template = compilation
+            .static_instance_template(declaration)
+            .map_err(super::super::fact_query_export_error)?;
 
         if template.diagnostics().has_errors() || template.value().duration() != StaticStorageDuration::ExactThread {
             continue;
@@ -76,20 +81,26 @@ pub(super) fn target_dependencies(
 
         let property = TargetPropertyKind::PlatformNativeThreads;
 
-        let property_symbol =
-            compilation.available_compiler_known_symbols().provider().target_property_symbol(property).ok_or_else(
-                || {
-                    super::super::export_contract_error(
-                        super::super::PackageInterfaceExportContract::MissingCompilerKnownTargetProperty,
-                    )
-                },
-            )?;
+        let property_symbol = compilation
+            .available_compiler_known_symbols()
+            .provider()
+            .target_property_symbol(property)
+            .ok_or_else(|| {
+                super::super::export_contract_error(
+                    super::super::PackageInterfaceExportContract::MissingCompilerKnownTargetProperty,
+                )
+            })?;
 
-        let value = compilation.target_property_value(property).map_err(super::super::fact_query_export_error)?;
+        let value = compilation
+            .target_property_value(property)
+            .map_err(super::super::fact_query_export_error)?;
 
         dependencies.push(InterfaceTargetPropertyDependency::new(
             export.symbol_reference(owner)?,
-            export.value(&TargetDependency::Property(TargetPropertyDependency::new(property_symbol, value)))?,
+            export.value(&TargetDependency::Property(TargetPropertyDependency::new(
+                property_symbol,
+                value,
+            )))?,
         ));
     }
 

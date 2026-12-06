@@ -23,7 +23,10 @@ pub(super) fn run(
 ) -> Execution {
     let batches = batches(tests);
 
-    let workers = std::thread::available_parallelism().map_or(1, usize::from).min(4).min(batches.len());
+    let workers = std::thread::available_parallelism()
+        .map_or(1, usize::from)
+        .min(4)
+        .min(batches.len());
 
     let threads = std::thread::available_parallelism().map_or(1, usize::from) / workers.max(1);
     let next = AtomicUsize::new(0);
@@ -78,7 +81,12 @@ fn execute_batch(
     remaining: Duration,
 ) -> Execution {
     let command = Exec::cmd(&batch[0].executable)
-        .args(&["--include-ignored", "--exact", &format!("--test-threads={threads}"), "--color=never"])
+        .args(&[
+            "--include-ignored",
+            "--exact",
+            &format!("--test-threads={threads}"),
+            "--color=never",
+        ])
         .args(&batch.iter().map(|test| test.name.as_str()).collect::<Vec<_>>())
         .cwd(root.join("crates/bray-compilation"))
         .env("BRAY_TEST_PROFILE_OUTPUT", directory.join("phases"));

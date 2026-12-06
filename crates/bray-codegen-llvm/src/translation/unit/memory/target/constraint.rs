@@ -49,7 +49,10 @@ pub(super) fn assembly_constraints(
         }
     }
 
-    for _ in descriptors.iter().filter(|operand| operand.kind() == InlineAssemblyOperandKind::Label) {
+    for _ in descriptors
+        .iter()
+        .filter(|operand| operand.kind() == InlineAssemblyOperandKind::Label)
+    {
         append_constraint(&mut normalized, "!i");
     }
 
@@ -57,7 +60,11 @@ pub(super) fn assembly_constraints(
 }
 
 pub(super) fn output_descriptors(operands: &[InlineAssemblyOperand]) -> Vec<InlineAssemblyOperand> {
-    let mut outputs = operands.iter().copied().filter(|operand| operand.output().is_some()).collect::<Vec<_>>();
+    let mut outputs = operands
+        .iter()
+        .copied()
+        .filter(|operand| operand.output().is_some())
+        .collect::<Vec<_>>();
 
     outputs.sort_by_key(|operand| operand.output());
 

@@ -42,9 +42,10 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         let access = match &call {
-            BoundExpression::Call(call) => {
-                binder.unit_view().name_access(call.callee()).expect("bound call callee has lexical name access")
-            }
+            BoundExpression::Call(call) => binder
+                .unit_view()
+                .name_access(call.callee())
+                .expect("bound call callee has lexical name access"),
             _ => self.path_context.access(),
         };
 

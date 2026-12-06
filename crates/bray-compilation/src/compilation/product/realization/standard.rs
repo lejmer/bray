@@ -112,7 +112,10 @@ impl Compilation {
 
         let graph = self.symbol_graph()?;
 
-        let Some(package) = graph.packages().iter().find(|package| package.identity() == self.package_identity())
+        let Some(package) = graph
+            .packages()
+            .iter()
+            .find(|package| package.identity() == self.package_identity())
         else {
             return Ok(None);
         };
@@ -149,7 +152,11 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(imported.diagnostics().clone()));
         }
 
-        if !imported.value().as_ref().is_some_and(|imported| imported.package_by_identity(&package).is_some()) {
+        if !imported
+            .value()
+            .as_ref()
+            .is_some_and(|imported| imported.package_by_identity(&package).is_some())
+        {
             if self.dependency_interfaces().iter().any(|input| input.package() == &package) {
                 return Ok(None);
             }
@@ -215,7 +222,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("standard-library helper key must be valid"));
 
             assert!(
-                COMPILER_KNOWN_CATALOG.recognized_standard_library_declaration_by_key(&key).is_some(),
+                COMPILER_KNOWN_CATALOG
+                    .recognized_standard_library_declaration_by_key(&key)
+                    .is_some(),
                 "{helper:?} has no catalog declaration",
             );
         }
@@ -233,7 +242,11 @@ mod tests {
         let compilation =
             Compilation::load(request).unwrap_or_else(|error| panic!("test compilation must load: {error:?}"));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let target = compilation
             .selected_target()
@@ -241,7 +254,10 @@ mod tests {
             .codegen_target()
             .unwrap_or_else(|error| panic!("code generation target must resolve: {error:?}"));
 
-        for helper in [MirStandardLibraryHelper::MemoryAllocate, MirStandardLibraryHelper::MemoryDeallocate] {
+        for helper in [
+            MirStandardLibraryHelper::MemoryAllocate,
+            MirStandardLibraryHelper::MemoryDeallocate,
+        ] {
             compilation
                 .concrete_standard_library_helper(helper, &target, &CancellationToken::new())
                 .unwrap_or_else(|error| panic!("runtime memory helper must realize: {error:?}"));

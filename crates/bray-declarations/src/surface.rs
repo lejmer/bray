@@ -266,8 +266,13 @@ mod tests {
 
     #[test]
     fn syntax_anchors_resolve_typed_descendants_only_within_their_node() {
-        let sources =
-            test_source_store([concat!("module app;\n", "func first()\n", "{\n", "}\n", "extern func second();\n",)]);
+        let sources = test_source_store([concat!(
+            "module app;\n",
+            "func first()\n",
+            "{\n",
+            "}\n",
+            "extern func second();\n",
+        )]);
 
         let parsed = bray_parser::parse_source_unit(test_source_at(&sources, 0));
         let source_unit = parsed.source_unit().clone();
@@ -307,11 +312,16 @@ mod tests {
         let anchor = SyntaxAnchor::from_node(&function);
 
         let slice = |range: bray_source::TextRange| {
-            range.slice_str(text).unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
+            range
+                .slice_str(text)
+                .unwrap_or_else(|| panic!("anchor range {range:?} must slice the source"))
         };
 
         assert_eq!(slice(anchor.range()), "func main() {}");
 
-        assert_eq!(slice(anchor.full_range()), "\n// documents the function\nfunc main() {} // trailing note\n");
+        assert_eq!(
+            slice(anchor.full_range()),
+            "\n// documents the function\nfunc main() {} // trailing note\n"
+        );
     }
 }

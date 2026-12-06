@@ -23,7 +23,11 @@ impl Compilation {
         bray_checker::map_execution_condition_references(
             condition,
             &Ok,
-            &|place| Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone()))),
+            &|place| {
+                Ok(ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(
+                    place.clone(),
+                )))
+            },
             &|value| Ok(Arc::clone(value)),
             &mut |callable, dispatch, witnesses, operands, returned| {
                 let values = self.semantic_value_store()?;
@@ -36,8 +40,9 @@ impl Compilation {
 
                 let available = captured.iter().copied().chain(available.iter().copied()).collect::<Vec<_>>();
 
-                let context =
-                    self.checker_context(cancellation)?.with_implementation_witnesses(available.iter().copied());
+                let context = self
+                    .checker_context(cancellation)?
+                    .with_implementation_witnesses(available.iter().copied());
 
                 let mut normalizer = TypeNormalizer::new(&context, None);
 
@@ -67,7 +72,9 @@ impl Compilation {
                         .collect::<Vec<_>>()
                         .into(),
                     operands.into(),
-                    returned.map(|returned| returned.map(values, |ty| normalizer.normalize_type(ty))).transpose()?,
+                    returned
+                        .map(|returned| returned.map(values, |ty| normalizer.normalize_type(ty)))
+                        .transpose()?,
                 )))
             },
         )
@@ -94,7 +101,9 @@ impl Compilation {
 
         diagnostics.add_range(constraints.diagnostics().iter().cloned());
 
-        let context = self.checker_context(cancellation)?.with_implementation_witnesses(available.iter().copied());
+        let context = self
+            .checker_context(cancellation)?
+            .with_implementation_witnesses(available.iter().copied());
 
         let mut normalizer = TypeNormalizer::new(&context, Some(callable.substitution()));
 

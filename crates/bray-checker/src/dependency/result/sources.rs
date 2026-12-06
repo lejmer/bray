@@ -286,9 +286,11 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         {
             let operand = *operation.operands().first().expect("checked propagation retains its operand");
 
-            let projection = selection.success().map_or(DependencyProjection::NullableValue, |(variant, field)| {
-                DependencyProjection::UnionPayloadField { variant, field }
-            });
+            let projection = selection
+                .success()
+                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                    DependencyProjection::UnionPayloadField { variant, field }
+                });
 
             return self.projected_sources(operand, Some(projection));
         }
@@ -319,9 +321,14 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
                         .map(|source| project_source(source, path.iter().copied().map(Some)))
                 })
                 .collect(),
-            BoundExpression::PatternReference(reference) => {
-                self.state.local_sources.get(&reference.binding()).into_iter().flatten().cloned().collect()
-            }
+            BoundExpression::PatternReference(reference) => self
+                .state
+                .local_sources
+                .get(&reference.binding())
+                .into_iter()
+                .flatten()
+                .cloned()
+                .collect(),
             BoundExpression::TraitQualifiedMember(member) => self.project_sources(member.receiver(), id),
             BoundExpression::Structured(value) if value.kind() == BoundStructuredExpressionKind::ElementIndex => value
                 .operands()
@@ -422,7 +429,10 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
 }
 
 fn project_subjects(sources: &BTreeSet<SourcePath>, projection: DependencyProjection) -> BTreeSet<SourcePath> {
-    sources.iter().map(|source| project_source(source, [Some(projection)])).collect()
+    sources
+        .iter()
+        .map(|source| project_source(source, [Some(projection)]))
+        .collect()
 }
 
 pub(super) fn source_subject(
@@ -440,7 +450,10 @@ fn project_source(
         return source.clone();
     }
 
-    source_path(source.0.subject_root(), source.0.projections().iter().copied().map(Some).chain(projections))
+    source_path(
+        source.0.subject_root(),
+        source.0.projections().iter().copied().map(Some).chain(projections),
+    )
 }
 
 pub(in crate::dependency) fn normalized_subject(
@@ -465,8 +478,10 @@ fn source_path(
 
         // A recursive field traversal retains the first repeated field's complete value contract.
         // This includes its nested dependencies and gives inference a finite set of storage paths.
-        if matches!(projection, DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField { .. })
-            && let Some(index) = path.iter().position(|existing| *existing == projection)
+        if matches!(
+            projection,
+            DependencyProjection::ProductField(_) | DependencyProjection::UnionPayloadField { .. }
+        ) && let Some(index) = path.iter().position(|existing| *existing == projection)
         {
             path.truncate(index + 1);
             exact = false;

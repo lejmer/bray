@@ -54,18 +54,30 @@ impl Lowerer<'_> {
         occurrence: bray_bound_tree::BoundExecutionSite,
         accepts: impl Fn(bray_bound_tree::StorageAccessPlan) -> bool,
     ) -> Option<bray_bound_tree::StorageOperationDecision> {
-        let plan = self.input.storage_plan().occurrence_plans(occurrence).find(|plan| accepts(*plan))?;
+        let plan = self
+            .input
+            .storage_plan()
+            .occurrence_plans(occurrence)
+            .find(|plan| accepts(*plan))?;
 
         let decision = self.input.storage_flow().operation(plan).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingStorageAccess {value:?}", value = occurrence)
+            panic!(
+                "lowering contract violation: MissingStorageAccess {value:?}",
+                value = occurrence
+            )
         });
 
         // A planned access can follow a non-returning initializer. Its metadata is
         // needed to lower that initializer before deciding whether the access executes.
-        if !matches!(decision.status(), StorageOperationStatus::Valid | StorageOperationStatus::Unreachable) {
+        if !matches!(
+            decision.status(),
+            StorageOperationStatus::Valid | StorageOperationStatus::Unreachable
+        ) {
             panic!(
                 "lowering contract violation: storage decision {decision:?} for {occurrence:?}, node: {:?}",
-                occurrence.expression().and_then(|expression| self.input.unit().view().expression(expression))
+                occurrence
+                    .expression()
+                    .and_then(|expression| self.input.unit().view().expression(expression))
             );
         }
 
@@ -150,7 +162,9 @@ impl Lowerer<'_> {
             }
 
             let Some((continuation, kind)) = self.lower_projection(projection, current)? else {
-                return Ok(LoweredPlace::Terminated(LoweredExpression::terminated(self.expression_source(expression))));
+                return Ok(LoweredPlace::Terminated(LoweredExpression::terminated(
+                    self.expression_source(expression),
+                )));
             };
 
             current = continuation;
@@ -227,7 +241,10 @@ impl Lowerer<'_> {
         }
 
         let model = self.input.storage_plan().identity(identity).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+            panic!(
+                "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                value = identity
+            )
         });
 
         let existing = self.storages.get(&identity).copied().filter(|_| {
@@ -386,7 +403,10 @@ impl Lowerer<'_> {
 
     pub(in crate::lowering) fn storage_identity_type(&self, identity: StorageIdentityId) -> TypeId {
         self.input.storage_plan().storage_type(identity).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingStorageIdentityRecord {value:?}", value = identity)
+            panic!(
+                "lowering contract violation: MissingStorageIdentityRecord {value:?}",
+                value = identity
+            )
         })
     }
 }

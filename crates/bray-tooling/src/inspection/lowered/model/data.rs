@@ -517,7 +517,8 @@ impl OperationParts {
     }
 
     fn attribute(&mut self, name: impl Into<String>, value: impl Into<InspectionMirAttributeValue>) {
-        self.attributes.push(InspectionMirAttribute { name: name.into(), value: value.into() });
+        self.attributes
+            .push(InspectionMirAttribute { name: name.into(), value: value.into() });
     }
 
     fn operand(
@@ -583,7 +584,8 @@ impl OperationParts {
     }
 
     fn semantic_value(&mut self, role: impl Into<String>, value_kind: &'static str, id: u32, text: Option<String>) {
-        self.semantic_values.push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
+        self.semantic_values
+            .push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
     }
 }
 
@@ -723,7 +725,11 @@ fn operation_parts(
 
                 parts.attribute("input", format!("{}:{ordinal}", construction_input(input.input())));
 
-                parts.symbol(format!("input[{ordinal}]"), construction_input_symbol(input.input()), context.symbols);
+                parts.symbol(
+                    format!("input[{ordinal}]"),
+                    construction_input_symbol(input.input()),
+                    context.symbols,
+                );
 
                 parts.operand(format!("input[{ordinal}]"), input.value(), context)?;
             }
@@ -891,7 +897,12 @@ fn trait_view_entries(
         }
 
         for (ordinal, witness) in entry.callable().witnesses().iter().enumerate() {
-            parts.semantic_value(format!("{role}_witness[{ordinal}]"), "implementation_instance", witness.slot(), None);
+            parts.semantic_value(
+                format!("{role}_witness[{ordinal}]"),
+                "implementation_instance",
+                witness.slot(),
+                None,
+            );
         }
     }
 
@@ -1178,7 +1189,11 @@ fn call_parts(
                 }
             }
 
-            parts.symbol("default_provider", construction_default_provider_symbol(*provider), context.symbols);
+            parts.symbol(
+                "default_provider",
+                construction_default_provider_symbol(*provider),
+                context.symbols,
+            );
         }
         MirCallTarget::Runtime(reference) => {
             parts.attribute("dispatch", "runtime");
@@ -1249,7 +1264,10 @@ fn call_parts(
             bray_symbols::CallableContractTemplate::Resolved(contract) => {
                 parts.attribute("contract_kind", "resolved");
 
-                parts.attribute("contract_precondition_count", compact_id(contract.invocation_preconditions().len()));
+                parts.attribute(
+                    "contract_precondition_count",
+                    compact_id(contract.invocation_preconditions().len()),
+                );
 
                 parts.attribute(
                     "contract_postcondition_count",
@@ -1276,7 +1294,11 @@ fn call_parts(
             None,
         );
 
-        parts.r#type(format!("implementation_subject[{index}]"), witness.requirement().subject(), context)?;
+        parts.r#type(
+            format!("implementation_subject[{index}]"),
+            witness.requirement().subject(),
+            context,
+        )?;
 
         parts.semantic_value(
             format!("implementation_trait[{index}]"),
@@ -1301,7 +1323,12 @@ fn callable_reference(
 
     parts.attribute(format!("{role}_abi"), callable_abi(reference.abi()));
 
-    parts.semantic_value(format!("{role}_substitution"), "generic_substitution", instance.substitution().slot(), None);
+    parts.semantic_value(
+        format!("{role}_substitution"),
+        "generic_substitution",
+        instance.substitution().slot(),
+        None,
+    );
 }
 
 fn phase_behavior(
@@ -1326,12 +1353,19 @@ fn phase_behavior(
     }
 
     for (index, requirement) in behavior.execution_requirements().iter().enumerate() {
-        parts.symbol(format!("{role}_execution_requirement[{index}]"), requirement.declaration(), symbols);
+        parts.symbol(
+            format!("{role}_execution_requirement[{index}]"),
+            requirement.declaration(),
+            symbols,
+        );
     }
 
     parts.attribute(
         format!("{role}_may_cancel"),
-        matches!(behavior.current_run_cancellation(), bray_symbols::CurrentRunCancellation::MayEnter),
+        matches!(
+            behavior.current_run_cancellation(),
+            bray_symbols::CurrentRunCancellation::MayEnter
+        ),
     );
 }
 
@@ -1865,7 +1899,8 @@ impl TerminatorParts {
     }
 
     fn attribute(&mut self, name: impl Into<String>, value: impl Into<InspectionMirAttributeValue>) {
-        self.attributes.push(InspectionMirAttribute { name: name.into(), value: value.into() });
+        self.attributes
+            .push(InspectionMirAttribute { name: name.into(), value: value.into() });
     }
 
     fn symbol(&mut self, role: impl Into<String>, symbol: AnySymbolId, symbols: &SymbolGraph) {
@@ -1890,7 +1925,8 @@ impl TerminatorParts {
     }
 
     fn semantic_value(&mut self, role: impl Into<String>, value_kind: &'static str, id: u32, text: Option<String>) {
-        self.semantic_values.push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
+        self.semantic_values
+            .push(InspectionMirSemanticValue { role: role.into(), value_kind, id, text });
     }
 }
 
@@ -2133,7 +2169,14 @@ fn projection_kind(projection: &MirProjectionKind, symbols: &SymbolGraph) -> (&'
                 MirFieldReference::UnionPayload(field) => (*field).into(),
             };
 
-            ("field", Some(InspectionSymbolIdentity::from_symbol(symbols, symbol).display_name().into_owned()))
+            (
+                "field",
+                Some(
+                    InspectionSymbolIdentity::from_symbol(symbols, symbol)
+                        .display_name()
+                        .into_owned(),
+                ),
+            )
         }
         MirProjectionKind::TupleField(ordinal) => ("tuple_field", Some(ordinal.to_string())),
         MirProjectionKind::ElementFromStart(ordinal) => ("element_from_start", Some(ordinal.to_string())),
@@ -2142,11 +2185,19 @@ fn projection_kind(projection: &MirProjectionKind, symbols: &SymbolGraph) -> (&'
         MirProjectionKind::Slice { .. } => ("slice", None),
         MirProjectionKind::Variant(variant) => (
             "variant",
-            Some(InspectionSymbolIdentity::from_symbol(symbols, (*variant).into()).display_name().into_owned()),
+            Some(
+                InspectionSymbolIdentity::from_symbol(symbols, (*variant).into())
+                    .display_name()
+                    .into_owned(),
+            ),
         ),
         MirProjectionKind::ActiveUnionPayloadField { field, .. } => (
             "active_union_payload_field",
-            Some(InspectionSymbolIdentity::from_symbol(symbols, (*field).into()).display_name().into_owned()),
+            Some(
+                InspectionSymbolIdentity::from_symbol(symbols, (*field).into())
+                    .display_name()
+                    .into_owned(),
+            ),
         ),
         MirProjectionKind::ActiveUnionPayloadElement { ordinal, .. } => {
             ("active_union_payload_element", Some(ordinal.raw().to_string()))
@@ -2275,7 +2326,12 @@ fn callable_instance(
 ) {
     parts.symbol(role, callable.definition().symbol(), symbols);
 
-    parts.semantic_value(format!("{role}_substitution"), "generic_substitution", callable.substitution().slot(), None);
+    parts.semantic_value(
+        format!("{role}_substitution"),
+        "generic_substitution",
+        callable.substitution().slot(),
+        None,
+    );
 }
 
 fn implementation_requirement(

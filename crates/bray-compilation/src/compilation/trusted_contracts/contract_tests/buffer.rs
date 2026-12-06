@@ -273,7 +273,12 @@ fn nested_buffer_views_preserve_checked_storage_effects() {
         let flow = application.storage_flow(key).unwrap();
 
         assert!(!flow.value().is_recovered());
-        assert_eq!(flow.value().dependencies().preserves_storage_on_normal_return(), name != "inspect_replaced");
+
+        assert_eq!(
+            flow.value().dependencies().preserves_storage_on_normal_return(),
+            name != "inspect_replaced"
+        );
+
         assert!(flow.value().dependencies().normal_completion());
 
         let borrows = flow.value().dependencies().borrows();
@@ -294,7 +299,9 @@ fn nested_buffer_views_preserve_checked_storage_effects() {
                     .filter(|projection| **projection == bray_symbols::DependencyProjection::OwnedTarget)
                     .count()
                     == 2
-                && relation.target_projections().contains(&bray_symbols::DependencyProjection::AnyElement)
+                && relation
+                    .target_projections()
+                    .contains(&bray_symbols::DependencyProjection::AnyElement)
         });
 
         if closed != (name != "inspect_replaced") {

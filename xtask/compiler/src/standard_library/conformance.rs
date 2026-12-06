@@ -60,10 +60,13 @@ fn verify_unicode_metadata(bundle: &Path, manifest: &StandardLibraryBundleManife
     let expected = fs::read(&path).map_err(|error| BuildError::read(&path, error))?;
 
     for target in manifest.targets() {
-        let artifact =
-            target.artifacts().iter().find(|artifact| artifact.path().ends_with("/unicode-data.json")).ok_or_else(
-                || BuildError::conformance("Unicode metadata", "target is missing Unicode dependency metadata"),
-            )?;
+        let artifact = target
+            .artifacts()
+            .iter()
+            .find(|artifact| artifact.path().ends_with("/unicode-data.json"))
+            .ok_or_else(|| {
+                BuildError::conformance("Unicode metadata", "target is missing Unicode dependency metadata")
+            })?;
 
         let path = artifact.beneath(bundle);
         let actual = fs::read(&path).map_err(|error| BuildError::read(&path, error))?;
@@ -175,9 +178,10 @@ fn verify_native_indexes(
         let objects = read(NativeUnitKind::Object)?;
         let bitcode = read(NativeUnitKind::Bitcode)?;
 
-        for (name, index, kind) in
-            [("object", objects, NativeUnitKind::Object), ("bitcode", bitcode, NativeUnitKind::Bitcode)]
-        {
+        for (name, index, kind) in [
+            ("object", objects, NativeUnitKind::Object),
+            ("bitcode", bitcode, NativeUnitKind::Bitcode),
+        ] {
             let units = index.units();
 
             if !units
@@ -187,7 +191,10 @@ fn verify_native_indexes(
             {
                 return Err(BuildError::conformance(
                     "native-index",
-                    format!("{} {name} index has no exact units or fallback archive", target.target().as_str()),
+                    format!(
+                        "{} {name} index has no exact units or fallback archive",
+                        target.target().as_str()
+                    ),
                 ));
             }
         }
@@ -198,7 +205,10 @@ fn verify_native_indexes(
 
 fn write_file(path: &Path, contents: &str) -> Result<(), BuildError> {
     let Some(parent) = path.parent() else {
-        return Err(BuildError::conformance("production-build", format!("{} has no parent directory", path.display())));
+        return Err(BuildError::conformance(
+            "production-build",
+            format!("{} has no parent directory", path.display()),
+        ));
     };
 
     fs::create_dir_all(parent).map_err(|error| {
@@ -287,11 +297,17 @@ fn verify_target_selection(
             .map_err(|error| BuildError::conformance("target-selection", format!("{error:?}")))?;
 
         if resolved.len() != selected.artifacts().len()
-            || !resolved.iter().zip(selected.artifacts()).all(|(actual, expected)| actual.metadata() == expected)
+            || !resolved
+                .iter()
+                .zip(selected.artifacts())
+                .all(|(actual, expected)| actual.metadata() == expected)
         {
             return Err(BuildError::conformance(
                 "target-selection",
-                format!("the resolver selected the wrong artifact set for {}", selected.target().as_str()),
+                format!(
+                    "the resolver selected the wrong artifact set for {}",
+                    selected.target().as_str()
+                ),
             ));
         }
 
@@ -309,7 +325,10 @@ fn verify_target_selection(
         ) {
             return Err(BuildError::conformance(
                 "runtime-abi-selection",
-                format!("the resolver accepted an incompatible runtime ABI for {}", selected.target().as_str()),
+                format!(
+                    "the resolver accepted an incompatible runtime ABI for {}",
+                    selected.target().as_str()
+                ),
             ));
         }
     }
@@ -360,11 +379,17 @@ fn verify_artifact_integrity(
     manifest: &StandardLibraryBundleManifest,
 ) -> Result<(), BuildError> {
     let Some(selected) = manifest.targets().first() else {
-        return Err(BuildError::conformance("artifact-integrity", "the manifest contains no target artifact set"));
+        return Err(BuildError::conformance(
+            "artifact-integrity",
+            "the manifest contains no target artifact set",
+        ));
     };
 
     let Some(artifact) = selected.artifacts().first() else {
-        return Err(BuildError::conformance("artifact-integrity", "the selected target contains no artifact"));
+        return Err(BuildError::conformance(
+            "artifact-integrity",
+            "the selected target contains no artifact",
+        ));
     };
 
     let source = artifact.beneath(bundle);
@@ -408,8 +433,11 @@ fn compilation(bundle: &Path) -> Result<Compilation, BuildError> {
         "module conformance;",
     );
 
-    let options =
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::for_native(target));
+    let options = CompilationOptions::new(
+        WorkerBudget::default(),
+        ProductKind::Library,
+        SelectedTarget::for_native(target),
+    );
 
     let request = CompilationRequest::with_options(package, [source].into(), options)
         .with_standard_library_root(standard_library_root(bundle)?);

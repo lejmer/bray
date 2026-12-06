@@ -13,10 +13,16 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
     let (reason, context) = match error.cause() {
         Failure::UnsupportedConstantValue { value, kind } => (
             "product_query_unsupported_constant_value",
-            vec![identity_field("constant_value", value), key_field("constant_value_kind", constant_value_kind(kind))],
+            vec![
+                identity_field("constant_value", value),
+                key_field("constant_value_kind", constant_value_kind(kind)),
+            ],
         ),
         Failure::GenericSubstitution { substitution, cause } => {
-            let mut fields = vec![key_field("substitution_cause", crate::fact::generic_substitution_reason(cause))];
+            let mut fields = vec![key_field(
+                "substitution_cause",
+                crate::fact::generic_substitution_reason(cause),
+            )];
 
             crate::fact::push_generic_substitution_failure(&mut fields, cause);
 
@@ -26,7 +32,10 @@ pub(in crate::compilation::product_emission::diagnostics) fn diagnostic_product_
         }
         Failure::SourceIndex { source, cause } => (
             "product_query_source_index",
-            vec![count_field("source", u64::from(source.raw())), natural_field("source_byte_count", cause.bytes())],
+            vec![
+                count_field("source", u64::from(source.raw())),
+                natural_field("source_byte_count", cause.bytes()),
+            ],
         ),
         Failure::ExternalSymbolIdentity { symbol, cause } => {
             let mut fields = Vec::new();

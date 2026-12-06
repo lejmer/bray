@@ -50,7 +50,9 @@ where
         let value = match result.value() {
             ConstantReferenceResolution::Value(value) => *value,
             ConstantReferenceResolution::Evaluated(result) => {
-                self.budget.try_charge_usage(result.usage()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget
+                    .try_charge_usage(result.usage())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 result.value()
             }
@@ -176,8 +178,9 @@ where
         let mut implementation = implementation;
 
         if let Some(requirement) = requirement {
-            let abstract_callable =
-                values.intern_callable_instance(callable).expect("checked abstract invocation retains valid arguments");
+            let abstract_callable = values
+                .intern_callable_instance(callable)
+                .expect("checked abstract invocation retains valid arguments");
 
             let selected = self
                 .context
@@ -197,7 +200,9 @@ where
             limits,
         );
 
-        let request = request.with_implementation_witnesses(witnesses).with_observation(state_inputs.is_some());
+        let request = request
+            .with_implementation_witnesses(witnesses)
+            .with_observation(state_inputs.is_some());
 
         self.resolve_call_outputs(&request, result_type, Some((owner, state_inputs.unwrap_or(&[]))))
     }
@@ -216,7 +221,10 @@ where
             return Ok(None);
         };
 
-        let requirement = self.context.dispatch_requirement(route).map_err(|error| self.record_query_failure(error))?;
+        let requirement = self
+            .context
+            .dispatch_requirement(route)
+            .map_err(|error| self.record_query_failure(error))?;
 
         let subject = self.instantiate_type(requirement.subject())?;
         let values = self.context.semantic_values();
@@ -260,11 +268,16 @@ where
         result_type: TypeId,
         outputs: Option<(CheckedTemplateNodeId, &[u32])>,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        let resolution = self.resolver.resolve(request).map_err(|error| self.record_query_failure(error))?;
+        let resolution = self
+            .resolver
+            .resolve(request)
+            .map_err(|error| self.record_query_failure(error))?;
 
         match resolution {
             ConstantCallResolution::Evaluated(result) => {
-                self.budget.try_charge_usage(result.value().usage()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget
+                    .try_charge_usage(result.value().usage())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 self.diagnostics = self.diagnostics.merged(result.diagnostics());
 
@@ -287,9 +300,9 @@ where
 
                 Ok(result.value().value())
             }
-            ConstantCallResolution::Cycle => {
-                Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle { definition: None }))
-            }
+            ConstantCallResolution::Cycle => Err(TemplateEvaluationFailure::Diagnostic(ConstantDiagnostic::Cycle {
+                definition: None,
+            })),
             ConstantCallResolution::Ineligible(diagnostics) => {
                 if diagnostics.has_errors() {
                     self.diagnostics = self.diagnostics.merged(&diagnostics);
@@ -299,7 +312,9 @@ where
 
                 // A valid const callable can receive a static address whose contents are
                 // unavailable during evaluation. The declaration alone does not supply that data.
-                Err(TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Call))
+                Err(TemplateEvaluationFailure::invalid_expression(
+                    bray_diagnostics::DiagnosticExpressionCategory::Call,
+                ))
             }
         }
     }

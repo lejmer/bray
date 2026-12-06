@@ -83,8 +83,10 @@ impl Compilation {
         callable: CallableSymbolId,
         cancellation: &CancellationToken,
     ) -> Result<Option<Arc<DiagnosticResult<CallableContractSet>>>, FactQueryError> {
-        let Some(publication) =
-            self.state.semantic_diagnostics.get_if_published(&CompilationFactKey::SemanticDiagnostics)
+        let Some(publication) = self
+            .state
+            .semantic_diagnostics
+            .get_if_published(&CompilationFactKey::SemanticDiagnostics)
         else {
             return Ok(None);
         };
@@ -142,7 +144,10 @@ impl Compilation {
 
         let diagnostics = diagnostics.into_iter().collect::<Result<Vec<_>, _>>()?;
 
-        Ok(publish_diagnostics(self.state.fact_runtime.profile(), ordered_diagnostic_collections(diagnostics)))
+        Ok(publish_diagnostics(
+            self.state.fact_runtime.profile(),
+            ordered_diagnostic_collections(diagnostics),
+        ))
     }
 
     /// Reports whether the package sources can be bound and semantically analyzed.
@@ -203,7 +208,11 @@ impl Compilation {
         let mut sources = Vec::new();
         let binder = self.binding_context(cancellation)?;
 
-        for module in symbols.modules().iter().filter(|module| module.origin() == SymbolOrigin::Source) {
+        for module in symbols
+            .modules()
+            .iter()
+            .filter(|module| module.origin() == SymbolOrigin::Source)
+        {
             let surface = binder
                 .resolve_symbol_query(SymbolQueryRequest::<ModuleSurfaceQuery>::new(module.id()))
                 .map_err(crate::compilation::binder::binding_query_error)?;
@@ -303,7 +312,12 @@ impl Compilation {
         }
 
         // Scheduled diagnostics retain shared identities independently of the inventory.
-        let mut roots = self.declared_unit_keys()?.iter().cloned().map(unit_order_key).collect::<Vec<_>>();
+        let mut roots = self
+            .declared_unit_keys()?
+            .iter()
+            .cloned()
+            .map(unit_order_key)
+            .collect::<Vec<_>>();
 
         // Larger units usually take longer to check. Starting them first keeps
         // the longest work from trailing the batch. Publication restores
@@ -364,7 +378,13 @@ impl Compilation {
 
         let mut bags = std::iter::once(source_graph.diagnostics())
             .chain(sources.iter())
-            .chain([coherence, execution_guarantees, callable_overloads, foreign_callables, product.diagnostics()])
+            .chain([
+                coherence,
+                execution_guarantees,
+                callable_overloads,
+                foreign_callables,
+                product.diagnostics(),
+            ])
             .collect::<Vec<_>>();
 
         // Incomplete binding must not turn absent reference data into unused-import warnings.

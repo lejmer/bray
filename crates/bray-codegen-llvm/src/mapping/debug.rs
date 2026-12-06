@@ -98,8 +98,11 @@ pub(crate) fn create_debug_metadata<'context>(
         return None;
     }
 
-    let source_file =
-        mappings.debug_locations().first().map(|location| location.file().path()).unwrap_or("generated.bray");
+    let source_file = mappings
+        .debug_locations()
+        .first()
+        .map(|location| location.file().path())
+        .unwrap_or("generated.bray");
 
     let emission = match mode {
         DebugInformationMode::None => return None,
@@ -107,7 +110,11 @@ pub(crate) fn create_debug_metadata<'context>(
         DebugInformationMode::Full => DWARFEmissionKind::Full,
     };
 
-    module.add_basic_value_flag("Debug Info Version", FlagBehavior::Warning, context.i32_type().const_int(3, false));
+    module.add_basic_value_flag(
+        "Debug Info Version",
+        FlagBehavior::Warning,
+        context.i32_type().const_int(3, false),
+    );
 
     if object_format == ObjectFormat::Coff {
         module.add_basic_value_flag("CodeView", FlagBehavior::Warning, context.i32_type().const_int(1, false));
@@ -198,7 +205,9 @@ mod tests {
 
         debug.set_location(&builder, subprogram, source);
 
-        builder.build_return(None).unwrap_or_else(|error| panic!("debug test return must build: {error}"));
+        builder
+            .build_return(None)
+            .unwrap_or_else(|error| panic!("debug test return must build: {error}"));
 
         debug.finalize();
 

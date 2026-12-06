@@ -28,7 +28,13 @@ pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runt
 
     let mut build = Command::new(&bray);
 
-    build.current_dir(root).arg("--workspace").arg(&workspace).arg("--toolchain-root").arg(&toolchain).arg("build");
+    build
+        .current_dir(root)
+        .arg("--workspace")
+        .arg(&workspace)
+        .arg("--toolchain-root")
+        .arg(&toolchain)
+        .arg("build");
 
     xtask::command::require_success(build, "building standard-library hello world through Bray Tack")?;
 
@@ -43,11 +49,20 @@ pub(super) fn audit_standard_hello_world(root: &Path, target: NativeTarget, runt
 
     let result = product_output(&executable, "executing Bray Tack build output")?;
 
-    require_hello_world_output(&result, &format!("executing Bray Tack build output ({})", executable.display()), None)?;
+    require_hello_world_output(
+        &result,
+        &format!("executing Bray Tack build output ({})", executable.display()),
+        None,
+    )?;
 
     let mut run = Command::new(bray);
 
-    run.current_dir(root).arg("--workspace").arg(&workspace).arg("--toolchain-root").arg(&toolchain).arg("run");
+    run.current_dir(root)
+        .arg("--workspace")
+        .arg(&workspace)
+        .arg("--toolchain-root")
+        .arg(&toolchain)
+        .arg("run");
 
     let result = xtask::command::require_success(run, "running standard-library hello world through Bray Tack")?;
 
@@ -115,7 +130,10 @@ fn require_hello_world_output(
     }
 
     if output.stdout != HELLO_WORLD_OUTPUT {
-        return Err(format!("{operation} wrote unexpected stdout: {:?}", String::from_utf8_lossy(&output.stdout)));
+        return Err(format!(
+            "{operation} wrote unexpected stdout: {:?}",
+            String::from_utf8_lossy(&output.stdout)
+        ));
     }
 
     let progress = String::from_utf8_lossy(&output.stderr);

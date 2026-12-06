@@ -120,7 +120,8 @@ impl ArtifactSpoolWriter {
             return Err(ArtifactSpoolError::invalid_state());
         };
 
-        file.flush().map_err(|error| ArtifactSpoolError::from_io(ArtifactSpoolOperation::Flush, error))?;
+        file.flush()
+            .map_err(|error| ArtifactSpoolError::from_io(ArtifactSpoolOperation::Flush, error))?;
 
         let byte_len = file
             .metadata()
@@ -231,7 +232,10 @@ impl ArtifactSpool {
 
 impl fmt::Debug for ArtifactSpool {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("ArtifactSpool").field("byte_len", &self.byte_len()).finish_non_exhaustive()
+        formatter
+            .debug_struct("ArtifactSpool")
+            .field("byte_len", &self.byte_len())
+            .finish_non_exhaustive()
     }
 }
 

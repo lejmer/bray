@@ -204,7 +204,10 @@ impl GenericSubstitutionData {
 
     /// Returns the argument bound to an exact generic parameter.
     pub fn argument_for(&self, parameter: GenericParameterSymbolId) -> Option<GenericArgument> {
-        self.bindings.iter().find(|binding| binding.parameter == parameter).map(|binding| binding.argument)
+        self.bindings
+            .iter()
+            .find(|binding| binding.parameter == parameter)
+            .map(|binding| binding.argument)
     }
 
     pub(super) fn with_owner(&self, owner: GenericOwnerId) -> Self {

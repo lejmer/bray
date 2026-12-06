@@ -37,7 +37,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
 
         let mut results = BTreeSet::new();
 
-        let flow = self.domain.checked_body.expect("candidate retains its checked body").storage_flow();
+        let flow = self
+            .domain
+            .checked_body
+            .expect("candidate retains its checked body")
+            .storage_flow();
 
         for block in self.domain.graph.blocks() {
             for reached in self.output_states(block.id()) {
@@ -47,14 +51,24 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
 
         for exit in self.domain.graph.completion_exits() {
             results.extend(
-                self.output_states(exit.block()).map(|state| self.domain.returned_value(state).known_variant()),
+                self.output_states(exit.block())
+                    .map(|state| self.domain.returned_value(state).known_variant()),
             );
         }
 
-        for evidence in self.domain.candidate_evidence.lock().expect("candidate evidence lock is not poisoned").values()
+        for evidence in self
+            .domain
+            .candidate_evidence
+            .lock()
+            .expect("candidate evidence lock is not poisoned")
+            .values()
         {
             for (&operation, calls) in &evidence.calls {
-                let point = self.domain.graph.operation(operation).expect("call evidence belongs to its CFG operation");
+                let point = self
+                    .domain
+                    .graph
+                    .operation(operation)
+                    .expect("call evidence belongs to its CFG operation");
 
                 let occurrence = point.kind().occurrence();
 
@@ -65,15 +79,22 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
                         crate::ExecutionProperty::Pure,
                     );
 
-                    candidate.preservation.entry(dependency).or_default().extend(calls.iter().cloned());
+                    candidate
+                        .preservation
+                        .entry(dependency)
+                        .or_default()
+                        .extend(calls.iter().cloned());
                 }
 
                 candidate.calls.entry(occurrence).or_default().extend(calls.iter().cloned());
             }
 
             for (operation, cleanup) in &evidence.cleanup {
-                let operation =
-                    self.domain.graph.operation(*operation).expect("cleanup evidence belongs to a checked operation");
+                let operation = self
+                    .domain
+                    .graph
+                    .operation(*operation)
+                    .expect("cleanup evidence belongs to a checked operation");
 
                 let scope_property =
                     property.filter(|_| matches!(operation.kind(), AnalysisOperationKind::ScopeExit { .. }));
@@ -123,8 +144,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut arguments = BTreeMap::new();
         let mut transferred = BTreeSet::new();
 
-        let plan =
-            self.storage.implicit_input_plan(invocation).expect("implicit invocation retains its input transfer");
+        let plan = self
+            .storage
+            .implicit_input_plan(invocation)
+            .expect("implicit invocation retains its input transfer");
 
         let consumes = !matches!(plan.purpose(), bray_bound_tree::StorageAccessPurpose::Borrow(_));
 
@@ -211,7 +234,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         let occurrence = expression.into();
 
-        let contract = self.request.trusted_contracts().and_then(|inputs| inputs.calls.get(&occurrence));
+        let contract = self
+            .request
+            .trusted_contracts()
+            .and_then(|inputs| inputs.calls.get(&occurrence));
 
         let dependencies = self.dependencies.calls().get(&occurrence);
 
@@ -232,7 +258,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 continue;
             };
 
-            let value = input.site().map_or_else(ExecutionCondition::unknown, |site| self.current_input(state, site));
+            let value = input
+                .site()
+                .map_or_else(ExecutionCondition::unknown, |site| self.current_input(state, site));
 
             let value = match input {
                 OperationInput::Borrow(..) => value.borrowed(),
@@ -280,7 +308,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         invocation: bray_bound_tree::BoundExecutionSite,
         captures: &[bray_bound_tree::StorageValueCapture],
     ) -> Option<crate::ExecutionCallEvidence> {
-        let mut entry = self.awaited_entry(state, invocation).or_else(|| self.invocation_entry(state, invocation))?;
+        let mut entry = self
+            .awaited_entry(state, invocation)
+            .or_else(|| self.invocation_entry(state, invocation))?;
 
         self.bind_entry_values(state, invocation, &mut entry, captures);
         entry.borrow_owners = self.admitted_borrow_owners(invocation, &entry);
@@ -362,7 +392,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return Some(self.input_entry(state, invocation));
         }
 
-        let expression = invocation.expression().expect("selected invocation retains its actual expression owner");
+        let expression = invocation
+            .expression()
+            .expect("selected invocation retains its actual expression owner");
 
         let selection = self.semantics.selections().expression(expression)?;
 
@@ -459,9 +491,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 transferred.insert(BoundReferenceTarget::Surface((*parameter).into()).into());
 
                 let ordinal = call
-                    .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
-                        *ordinal,
-                    )))
+                    .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
+                        bray_symbols::SymbolOrdinal::new(*ordinal),
+                    ))
                     .expect("default has a formal ordinal");
 
                 transferred.insert(ValueName::argument(ordinal));

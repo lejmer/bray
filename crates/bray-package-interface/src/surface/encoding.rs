@@ -67,7 +67,11 @@ impl StringEncoder {
         let values: Vec<_> = values.into_iter().collect();
 
         // Encoding owns this short-lived index. Cloned strings avoid self-referential storage.
-        let ids = values.iter().enumerate().map(|(index, value)| (value.clone(), checked_u32(index))).collect();
+        let ids = values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| (value.clone(), checked_u32(index)))
+            .collect();
 
         Self { values, ids }
     }
@@ -155,7 +159,11 @@ fn encode_dependencies(surface: &PackageInterfaceSurface, strings: &StringEncode
         encoder.write_bytes(dependency.content_hash().as_bytes());
     }
 
-    encoded_section(InterfaceSectionTag::Dependencies, checked_u64(surface.dependencies().len()), encoder)
+    encoded_section(
+        InterfaceSectionTag::Dependencies,
+        checked_u64(surface.dependencies().len()),
+        encoder,
+    )
 }
 
 fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
@@ -168,7 +176,11 @@ fn encode_symbols(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         encode_local_key_component(&mut encoder, symbol.key(), strings);
     }
 
-    encoded_section(InterfaceSectionTag::SymbolIdentities, checked_u64(surface.symbols().symbols().len()), encoder)
+    encoded_section(
+        InterfaceSectionTag::SymbolIdentities,
+        checked_u64(surface.symbols().symbols().len()),
+        encoder,
+    )
 }
 
 fn encode_local_key_component(encoder: &mut WireEncoder, key: &ExternalSymbolKey, strings: &StringEncoder) {
@@ -226,7 +238,11 @@ fn encode_relationships(surface: &PackageInterfaceSurface) -> EncodedSurfaceSect
         encoder.write_u32(u32::from(relationship.allows_mutation()));
     }
 
-    encoded_section(InterfaceSectionTag::Relationships, checked_u64(surface.relationships().len()), encoder)
+    encoded_section(
+        InterfaceSectionTag::Relationships,
+        checked_u64(surface.relationships().len()),
+        encoder,
+    )
 }
 
 fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) -> EncodedSurfaceSection {
@@ -255,7 +271,11 @@ fn encode_exports(surface: &PackageInterfaceSurface, strings: &StringEncoder) ->
         }
     }
 
-    encoded_section(InterfaceSectionTag::ExportedLookup, checked_u64(surface.exports().len()), encoder)
+    encoded_section(
+        InterfaceSectionTag::ExportedLookup,
+        checked_u64(surface.exports().len()),
+        encoder,
+    )
 }
 
 fn collect_compiler_known_key_strings(key: &SymbolKey, values: &mut BTreeSet<String>) {
@@ -386,15 +406,18 @@ mod tests {
                 .ok()
                 .and_then(|surface| surface.exported_lookup(InterfaceSymbolId::new(1), "dep_run"))
                 .map(ExportedLookupEdge::target),
-            surface.exported_lookup(InterfaceSymbolId::new(1), "dep_run").map(ExportedLookupEdge::target)
+            surface
+                .exported_lookup(InterfaceSymbolId::new(1), "dep_run")
+                .map(ExportedLookupEdge::target)
         );
     }
 
     #[test]
     fn unknown_declaration_and_lookup_visibility_tags_are_rejected() {
-        for (tag, range) in
-            [(InterfaceSectionTag::SymbolIdentities, 4..8), (InterfaceSectionTag::ExportedLookup, 12..16)]
-        {
+        for (tag, range) in [
+            (InterfaceSectionTag::SymbolIdentities, 4..8),
+            (InterfaceSectionTag::ExportedLookup, 12..16),
+        ] {
             let mut sections = encode_surface(&surface(false));
 
             let section = sections
@@ -452,7 +475,9 @@ mod tests {
     fn malformed_export_references_and_string_limits_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
-        let Some(exports) = sections.iter_mut().find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
+        let Some(exports) = sections
+            .iter_mut()
+            .find(|section| section.tag == InterfaceSectionTag::ExportedLookup)
         else {
             panic!("export section must be encoded");
         };
@@ -489,7 +514,9 @@ mod tests {
     fn typed_relationship_endpoint_mismatches_are_rejected() {
         let mut sections = encode_surface(&surface(false));
 
-        let Some(relationships) = sections.iter_mut().find(|section| section.tag == InterfaceSectionTag::Relationships)
+        let Some(relationships) = sections
+            .iter_mut()
+            .find(|section| section.tag == InterfaceSectionTag::Relationships)
         else {
             panic!("relationship section must be encoded");
         };

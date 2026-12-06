@@ -97,7 +97,9 @@ impl RuntimeArchivePartitioner {
         let reachable = NativeUnitResolver::new([index])
             .select_seeded(
                 [],
-                owned.keys().map(|&digest| bray_native_artifact::NativeUnitLocation { artifact: 0, digest }),
+                owned
+                    .keys()
+                    .map(|&digest| bray_native_artifact::NativeUnitLocation { artifact: 0, digest }),
             )
             .map_err(CommandError::RuntimePartitionResolution)?;
 
@@ -111,8 +113,10 @@ impl RuntimeArchivePartitioner {
             } else if test_support {
                 self.test_support.entry(digest).or_insert(bytes);
             } else {
-                let support =
-                    self.support.entry(digest).or_insert_with(|| SupportMember { bytes, owners: BTreeSet::new() });
+                let support = self
+                    .support
+                    .entry(digest)
+                    .or_insert_with(|| SupportMember { bytes, owners: BTreeSet::new() });
 
                 support.owners.insert(kind);
             }
@@ -130,7 +134,10 @@ impl RuntimeArchivePartitioner {
             grouped.entry(member.owners).or_default().push(member.bytes);
         }
 
-        grouped.insert(BTreeSet::from([RuntimeArchiveKind::TestHost]), self.test_support.into_values().collect());
+        grouped.insert(
+            BTreeSet::from([RuntimeArchiveKind::TestHost]),
+            self.test_support.into_values().collect(),
+        );
 
         let mut support = Vec::with_capacity(grouped.len());
 
@@ -176,7 +183,11 @@ pub(super) struct ArchiveMember {
 }
 
 pub(super) fn extract_members(tool: &Path, archive: &Path) -> Result<Vec<ArchiveMember>, CommandError> {
-    let listing = Command::new(tool).arg("t").arg(archive).output().map_err(CommandError::RuntimePartitionTool)?;
+    let listing = Command::new(tool)
+        .arg("t")
+        .arg(archive)
+        .output()
+        .map_err(CommandError::RuntimePartitionTool)?;
 
     if !listing.status.success() {
         return Err(CommandError::RuntimePartitionFailed);

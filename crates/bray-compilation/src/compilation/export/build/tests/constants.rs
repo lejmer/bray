@@ -114,8 +114,9 @@ fn public_constant_callables_round_trip_as_implementation_bodies() {
         compilation.check_diagnostics()
     );
 
-    let request =
-        compilation.package_interface_export_request().unwrap_or_else(|| panic!("constant export request must exist"));
+    let request = compilation
+        .package_interface_export_request()
+        .unwrap_or_else(|| panic!("constant export request must exist"));
 
     let bundle = compilation
         .build_package_interface_export_bundle(request)
@@ -303,7 +304,10 @@ fn imported_constant_tuple_projections_retain_checked_ordinals() {
 
     assert!(!consumer.check_diagnostics().has_errors(), "{:?}", consumer.check_diagnostics());
 
-    assert_eq!(source_constant_value(&consumer, "VALUE").kind(), &ConstantValueKind::Boolean(false));
+    assert_eq!(
+        source_constant_value(&consumer, "VALUE").kind(),
+        &ConstantValueKind::Boolean(false)
+    );
 }
 
 #[test]
@@ -374,9 +378,13 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         panic!("the selected alternative has one field");
     };
 
-    let binding = consumer.binding_context(&consumer.state.cancellation).expect("consumer declarations bind");
+    let binding = consumer
+        .binding_context(&consumer.state.cancellation)
+        .expect("consumer declarations bind");
 
-    let variant_name = binding.member_name((*variant).into()).expect("consumer resolves the imported union variant");
+    let variant_name = binding
+        .member_name((*variant).into())
+        .expect("consumer resolves the imported union variant");
 
     assert_eq!(variant_name.map(|name| name.as_str()), Some("Some"));
     assert_eq!(values.constant_value_data(field.1), optional.as_ref());
@@ -385,8 +393,10 @@ fn construction_inputs_preserve_nullable_constant_values_across_imports() {
         panic!("the nullable argument must remain present: {optional:?}");
     };
 
-    assert!(matches!(values.constant_value_data(*payload).kind(), ConstantValueKind::Integer(integer)
-        if integer.to_u64() == Some(23)));
+    assert!(
+        matches!(values.constant_value_data(*payload).kind(), ConstantValueKind::Integer(integer)
+        if integer.to_u64() == Some(23))
+    );
 }
 
 #[test]
@@ -810,10 +820,16 @@ fn constant_invocations_keep_saved_provider_proofs_after_import() {
         const PROVIDER_METHOD: usize = example.package.api.selected_method(false);
         const PROVIDER_DEFAULT: usize = example.package.api.selected_method(true);
         "#,
-        [super::fixtures::implementation_dependency(export(&provider))],
+        [super::fixtures::implementation_dependency(export(
+            &provider,
+        ))],
     );
 
-    assert!(provider_only.check_diagnostics().is_empty(), "{:#?}", provider_only.check_diagnostics());
+    assert!(
+        provider_only.check_diagnostics().is_empty(),
+        "{:#?}",
+        provider_only.check_diagnostics()
+    );
 
     for checked in [&provider, &provider_only] {
         for (name, expected) in [("PROVIDER_METHOD", 3), ("PROVIDER_DEFAULT", 4)] {

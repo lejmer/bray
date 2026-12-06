@@ -83,7 +83,9 @@ mod tests {
             assert!(slot.is_none());
 
             *slot = Some(ProviderIncident(
-                INCIDENT_PROVIDER.get().expect("fixture lookup must contain its requested entry"),
+                INCIDENT_PROVIDER
+                    .get()
+                    .expect("fixture lookup must contain its requested entry"),
             ));
         });
 
@@ -184,7 +186,9 @@ mod tests {
 
     fn record_product_phase(phase: usize) {
         PRODUCT_PHASE_ORDER
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |order| order.checked_mul(10)?.checked_add(phase))
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |order| {
+                order.checked_mul(10)?.checked_add(phase)
+            })
             .unwrap_or_else(|order| panic!("cleanup phase order overflowed from {order}"));
     }
 
@@ -318,7 +322,9 @@ mod tests {
     extern "C" fn dependent_thread_access() -> usize {
         DEPENDENCY_ACCESSES.set(DEPENDENCY_ACCESSES.get() + 1);
 
-        let product = DEPENDENCY_PRODUCT.get().expect("dependency accessor must retain its product descriptor");
+        let product = DEPENDENCY_PRODUCT
+            .get()
+            .expect("dependency accessor must retain its product descriptor");
 
         let registration = NativeThreadStaticCleanupRegistration::new(
             product,
@@ -381,7 +387,11 @@ mod tests {
         ) -> NativeStaticFinalizerStatus {
             assert!(crate::bootstrap::current_runtime_thread().is_some());
 
-            assert!(crate::native::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+            assert!(
+                crate::native::retain_current_runtime()
+                    .expect("fixture runtime must remain retained")
+                    .is_none()
+            );
 
             NativeStaticFinalizerStatus::SUCCESS
         }
@@ -407,9 +417,16 @@ mod tests {
                 .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false),
         ));
 
-        assert!(crate::native::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+        assert!(
+            crate::native::retain_current_runtime()
+                .expect("fixture runtime must remain retained")
+                .is_none()
+        );
 
-        assert_eq!(control(descriptor, NativeProductHostOperation::FORM).status(), NativeProductHostStatus::SUCCESS);
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::FORM).status(),
+            NativeProductHostStatus::SUCCESS
+        );
 
         let closed = control(descriptor, NativeProductHostOperation::CLOSE);
 
@@ -418,7 +435,11 @@ mod tests {
         assert_eq!(closed.cleanup_incidents(), 0);
         assert!(crate::bootstrap::current_runtime_thread().is_none());
 
-        assert!(crate::native::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+        assert!(
+            crate::native::retain_current_runtime()
+                .expect("fixture runtime must remain retained")
+                .is_none()
+        );
     }
 
     #[test]
@@ -558,11 +579,17 @@ mod tests {
             detach_thread_static,
         );
 
-        assert_eq!(register_thread_static(&registration), bray_runtime_abi::NativeRuntimeStatus::INVALID_ARGUMENT);
+        assert_eq!(
+            register_thread_static(&registration),
+            bray_runtime_abi::NativeRuntimeStatus::INVALID_ARGUMENT
+        );
 
         assert_eq!(control(descriptor, NativeProductHostOperation::OBSERVE).thread_attachments(), 0);
 
-        assert_eq!(control(descriptor, NativeProductHostOperation::CLOSE).status(), NativeProductHostStatus::CLOSED);
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::CLOSE).status(),
+            NativeProductHostStatus::CLOSED
+        );
 
         assert_eq!(attachment.finish(), 0);
     }
@@ -725,19 +752,34 @@ mod tests {
 
         let address = std::ptr::from_ref(&descriptor);
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::FORM).status(), NativeProductHostStatus::SUCCESS);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::FORM).status(),
+            NativeProductHostStatus::SUCCESS
+        );
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSED);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSED
+        );
 
         descriptor = NativeProductHostDescriptor::new(NativeProductIdentity::new([95; 32]), delayed_entry, 0);
 
         assert_eq!(address, std::ptr::from_ref(&descriptor));
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::FORM).status(), NativeProductHostStatus::SUCCESS);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::FORM).status(),
+            NativeProductHostStatus::SUCCESS
+        );
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::ACQUIRE_ENTRY).active_entries(), 1);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::ACQUIRE_ENTRY).active_entries(),
+            1
+        );
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSING);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSING
+        );
 
         assert_eq!(
             control(&descriptor, NativeProductHostOperation::RELEASE_ENTRY).state(),
@@ -838,7 +880,9 @@ mod tests {
         assert_eq!(closing.status(), NativeProductHostStatus::PENDING);
 
         for worker in workers {
-            worker.join().unwrap_or_else(|error| panic!("entry worker must finish: {error:?}"));
+            worker
+                .join()
+                .unwrap_or_else(|error| panic!("entry worker must finish: {error:?}"));
         }
 
         let closed = control(descriptor, NativeProductHostOperation::RELEASE_EXTERNAL);
@@ -855,12 +899,36 @@ mod tests {
             .with_execution(crate::native::implementation::bray_runtime_product_execution_provider, false);
 
         for (operation, status, attachments) in [
-            (NativeProductHostOperation::ACQUIRE_WORKER_ATTACHMENT, NativeProductHostStatus::SUCCESS, 1),
-            (NativeProductHostOperation::RELEASE_ATTACHMENT, NativeProductHostStatus::INVALID_ARGUMENT, 1),
-            (NativeProductHostOperation::ACQUIRE_ATTACHMENT, NativeProductHostStatus::SUCCESS, 2),
-            (NativeProductHostOperation::RELEASE_WORKER_ATTACHMENT, NativeProductHostStatus::SUCCESS, 1),
-            (NativeProductHostOperation::RELEASE_WORKER_ATTACHMENT, NativeProductHostStatus::INVALID_ARGUMENT, 1),
-            (NativeProductHostOperation::RELEASE_ATTACHMENT, NativeProductHostStatus::SUCCESS, 0),
+            (
+                NativeProductHostOperation::ACQUIRE_WORKER_ATTACHMENT,
+                NativeProductHostStatus::SUCCESS,
+                1,
+            ),
+            (
+                NativeProductHostOperation::RELEASE_ATTACHMENT,
+                NativeProductHostStatus::INVALID_ARGUMENT,
+                1,
+            ),
+            (
+                NativeProductHostOperation::ACQUIRE_ATTACHMENT,
+                NativeProductHostStatus::SUCCESS,
+                2,
+            ),
+            (
+                NativeProductHostOperation::RELEASE_WORKER_ATTACHMENT,
+                NativeProductHostStatus::SUCCESS,
+                1,
+            ),
+            (
+                NativeProductHostOperation::RELEASE_WORKER_ATTACHMENT,
+                NativeProductHostStatus::INVALID_ARGUMENT,
+                1,
+            ),
+            (
+                NativeProductHostOperation::RELEASE_ATTACHMENT,
+                NativeProductHostStatus::SUCCESS,
+                0,
+            ),
         ] {
             let observed = control(&descriptor, operation);
 
@@ -868,7 +936,10 @@ mod tests {
             assert_eq!(observed.thread_attachments(), attachments);
         }
 
-        assert_eq!(control(&descriptor, NativeProductHostOperation::CLOSE).status(), NativeProductHostStatus::CLOSED);
+        assert_eq!(
+            control(&descriptor, NativeProductHostOperation::CLOSE).status(),
+            NativeProductHostStatus::CLOSED
+        );
     }
 
     #[test]
@@ -959,7 +1030,10 @@ mod tests {
 
         assert_eq!(THREAD_CLEANUP_ORDER.get(), 121);
 
-        assert_eq!(control(descriptor, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSED);
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSED
+        );
     }
 
     #[test]
@@ -1098,9 +1172,15 @@ mod tests {
             NativeProductHostStatus::SUCCESS
         );
 
-        assert_eq!(control(first_product, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSED);
+        assert_eq!(
+            control(first_product, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSED
+        );
 
-        assert_eq!(control(second_product, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSED);
+        assert_eq!(
+            control(second_product, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSED
+        );
     }
 
     #[test]
@@ -1125,7 +1205,10 @@ mod tests {
 
             assert_ne!(epoch, 0);
 
-            assert_eq!(control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).thread_attachments(), 1);
+            assert_eq!(
+                control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).thread_attachments(),
+                1
+            );
 
             assert_eq!(thread_attachment_identity(descriptor), epoch);
 
@@ -1140,19 +1223,28 @@ mod tests {
 
             assert!(register_thread_static(&registration).is_success());
 
-            assert_eq!(control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(), 1);
+            assert_eq!(
+                control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(),
+                1
+            );
 
             assert_eq!(THREAD_CLEANUP_ORDER.get(), 0);
             assert_eq!(thread_attachment_identity(descriptor), epoch);
 
-            assert_eq!(control(descriptor, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSING);
+            assert_eq!(
+                control(descriptor, NativeProductHostOperation::CLOSE).state(),
+                NativeProductHostState::CLOSING
+            );
 
             assert_ne!(
                 control(descriptor, NativeProductHostOperation::ATTACH_CURRENT_THREAD).status(),
                 NativeProductHostStatus::SUCCESS
             );
 
-            assert_eq!(control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(), 0);
+            assert_eq!(
+                control(descriptor, NativeProductHostOperation::DETACH_CURRENT_THREAD).thread_attachments(),
+                0
+            );
 
             assert_eq!(THREAD_CLEANUP_ORDER.get(), 1);
             assert_eq!(thread_attachment_identity(descriptor), 0);
@@ -1177,7 +1269,11 @@ mod tests {
             assert!(!crate::context::current_run_cancellation_observable());
             assert!(!crate::context::current_run_cancellation_requested());
 
-            assert!(crate::native::retain_current_runtime().expect("fixture runtime must remain retained").is_none());
+            assert!(
+                crate::native::retain_current_runtime()
+                    .expect("fixture runtime must remain retained")
+                    .is_none()
+            );
 
             #[cfg(feature = "test-output")]
             assert!(crate::context::current_task_output().is_none());
@@ -1203,7 +1299,11 @@ mod tests {
                     NativeProductHostStatus::SUCCESS
                 );
 
-                assert!(crate::native::retain_current_runtime().expect("fixture worker must start").is_none());
+                assert!(
+                    crate::native::retain_current_runtime()
+                        .expect("fixture worker must start")
+                        .is_none()
+                );
 
                 let registration = NativeThreadStaticCleanupRegistration::new(
                     descriptor,
@@ -1226,7 +1326,10 @@ mod tests {
 
         assert_eq!(OBSERVED.load(std::sync::atomic::Ordering::SeqCst), 2);
 
-        assert_eq!(control(descriptor, NativeProductHostOperation::CLOSE).state(), NativeProductHostState::CLOSED);
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::CLOSE).state(),
+            NativeProductHostState::CLOSED
+        );
     }
 
     #[test]
@@ -1329,7 +1432,10 @@ mod tests {
         assert_eq!(scope.finish(), 0);
         assert_eq!(THREAD_CLEANUP_ORDER.get(), 1);
 
-        assert_eq!(control(descriptor, NativeProductHostOperation::CLOSE).status(), NativeProductHostStatus::CLOSED);
+        assert_eq!(
+            control(descriptor, NativeProductHostOperation::CLOSE).status(),
+            NativeProductHostStatus::CLOSED
+        );
     }
 
     #[test]

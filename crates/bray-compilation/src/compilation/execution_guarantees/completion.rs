@@ -56,8 +56,10 @@ impl Compilation {
 
         diagnostics.add_range(candidates.result().diagnostics().iter().cloned());
 
-        let Some(candidate) =
-            candidates.result().value().get(&ExecutionObligation::Property(ExecutionProperty::Total, None))
+        let Some(candidate) = candidates
+            .result()
+            .value()
+            .get(&ExecutionObligation::Property(ExecutionProperty::Total, None))
         else {
             return Ok(bray_diagnostics::DiagnosticResult::new(completed, diagnostics));
         };
@@ -86,7 +88,10 @@ impl Compilation {
                 continue;
             }
 
-            assert!(!cleanup.evidence.is_empty(), "a reached finalizer retains its receiver evidence");
+            assert!(
+                !cleanup.evidence.is_empty(),
+                "a reached finalizer retains its receiver evidence"
+            );
 
             let admissions = cleanup.evidence.iter().filter(|_| dependencies_verified);
             let fallback = (!dependencies_verified).then_some(None);
@@ -121,7 +126,10 @@ impl Compilation {
             outcomes.push((node, access, normal, slot, cleanup, completion));
 
             if cleanup.whole {
-                whole.entry((node, access)).and_modify(|previous| *previous &= complete).or_insert(complete);
+                whole
+                    .entry((node, access))
+                    .and_modify(|previous| *previous &= complete)
+                    .or_insert(complete);
             }
         }
 
@@ -364,7 +372,11 @@ impl Compilation {
             }
         }
 
-        Ok(bray_checker::execution_condition_is_implied(&expected, &postconditions, &std::collections::BTreeMap::new()))
+        Ok(bray_checker::execution_condition_is_implied(
+            &expected,
+            &postconditions,
+            &std::collections::BTreeMap::new(),
+        ))
     }
 
     fn finalizer_returns_success(
@@ -470,7 +482,11 @@ impl Compilation {
 
         let candidates = self.execution_candidates_with_cancellation(body, cancellation)?;
 
-        let variant = candidates.result().value().get(&total).and_then(|candidate| candidate.result_variant());
+        let variant = candidates
+            .result()
+            .value()
+            .get(&total)
+            .and_then(|candidate| candidate.result_variant());
 
         Ok(variant.is_some_and(|variant| {
             self.available_compiler_known_symbols()
@@ -690,7 +706,11 @@ mod tests {
 
     #[test]
     fn async_execution_certification_keeps_body_cancellation_and_suspension() {
-        for (body, valid) in [("", true), ("await child();", false), ("panic(\"failure\");", false)] {
+        for (body, valid) in [
+            ("", true),
+            ("await child();", false),
+            ("panic(\"failure\");", false),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -792,7 +812,10 @@ mod tests {
 
     #[test]
     fn replacement_uses_old_value_after_rhs_evaluation() {
-        for (replacement, completed) in [("Value { ready = false }", true), ("value.replace()", false)] {
+        for (replacement, completed) in [
+            ("Value { ready = false }", true),
+            ("value.replace()", false),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -926,7 +949,10 @@ mod tests {
 
     #[test]
     fn returned_errors_preserve_receiver_completion_and_retry_obligations() {
-        for (postcondition, state, completed) in [("self.ready", "true", true), ("!self.ready", "false", false)] {
+        for (postcondition, state, completed) in [
+            ("self.ready", "true", true),
+            ("!self.ready", "false", false),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -957,7 +983,11 @@ mod tests {
 
             let mir = assert_cleanup_selection(&source, completed);
 
-            assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Call(_))));
+            assert!(
+                mir.operations()
+                    .iter()
+                    .any(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+            );
 
             assert!(mir.blocks().iter().any(|block| matches!(
                 block.terminator().kind(),
@@ -975,7 +1005,12 @@ mod tests {
                 "return Error(true);",
                 bray_diagnostics::DiagnosticKind::CheckingUnresolvedFinalization,
             ),
-            ("async ", "", "", bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable),
+            (
+                "async ",
+                "",
+                "",
+                bray_diagnostics::DiagnosticKind::CheckingAsyncFinalizationOutsideAsyncCallable,
+            ),
         ] {
             let source = format!(
                 r#"
@@ -1009,7 +1044,13 @@ mod tests {
 
             assert!(std::sync::Arc::ptr_eq(&first, &second));
 
-            assert!(compilation.lowered_unit(key).expect("fixture callable must lower successfully").value().is_none());
+            assert!(
+                compilation
+                    .lowered_unit(key)
+                    .expect("fixture callable must lower successfully")
+                    .value()
+                    .is_none()
+            );
 
             let diagnostic = diagnostics
                 .iter()
@@ -1185,7 +1226,11 @@ mod tests {
 
     #[test]
     fn normal_cleanup_uses_verified_postconditions_without_total() {
-        for (guarded, mutation, valid) in [(false, "", true), (true, "", true), (true, "value.ready = false;", false)] {
+        for (guarded, mutation, valid) in [
+            (false, "", true),
+            (true, "", true),
+            (true, "value.ready = false;", false),
+        ] {
             let contract = if guarded {
                 "when(self.ready) { ensures(result matches Ok(_)) }"
             } else {
@@ -1343,7 +1388,11 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
         }
     }
 
@@ -1426,7 +1475,11 @@ mod tests {
     fn assert_cleanup_selection(source: &str, completed: bool) -> bray_ir::MirUnit {
         let compilation = compilation(source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "root");
         let cancellation = CancellationToken::new();
@@ -1443,10 +1496,16 @@ mod tests {
             !selected.result().value().is_empty(),
             completed,
             "{source}: {selected:?}; invalidations: {:?}",
-            body.result().value().storage_flow().operation_invalidations().collect::<Vec<_>>(),
+            body.result()
+                .value()
+                .storage_flow()
+                .operation_invalidations()
+                .collect::<Vec<_>>(),
         );
 
-        let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let symbols = compilation
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
         let definition = symbols
             .structures()
@@ -1455,7 +1514,9 @@ mod tests {
             .expect("fixture lookup must find its expected value");
 
         let ty = crate::compilation::substitution::named_type(
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store"),
+            compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store"),
             bray_symbols::NamedTypeSymbolId::Struct(definition.id()),
         )
         .expect("fixture `crate::compilation::substitution::named_type` call must succeed");
@@ -1469,7 +1530,10 @@ mod tests {
             .iter()
             .any(|operation| matches!(operation.kind(), MirOperationKind::Destroy { place, .. } if place.ty() == ty));
 
-        assert!(destroys_owner, "resolved or abandoned finalization must still destroy its owner: {source}");
+        assert!(
+            destroys_owner,
+            "resolved or abandoned finalization must still destroy its owner: {source}"
+        );
 
         mir.clone()
     }

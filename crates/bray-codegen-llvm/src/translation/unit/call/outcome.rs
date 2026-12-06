@@ -23,7 +23,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
     /// Returns the incoming outcome context when abnormal completion returns through it.
     fn forwarded_outcome_context(&self) -> Option<PointerValue<'context>> {
-        self.panic_report_context.filter(|_| !self.frame_broadcast && !self.resident_report_may_be_live())
+        self.panic_report_context
+            .filter(|_| !self.frame_broadcast && !self.resident_report_may_be_live())
     }
 
     pub(super) fn checked_panic_report_context(
@@ -87,9 +88,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
 
-        let state =
-            llvm(self.builder.build_load(self.types.context().i32_type(), state_pointer, "call.outcome.state"))?
-                .into_int_value();
+        let state = llvm(self.builder.build_load(
+            self.types.context().i32_type(),
+            state_pointer,
+            "call.outcome.state",
+        ))?
+        .into_int_value();
 
         let completed = super::super::native_run_state_is(
             &self.builder,
@@ -133,9 +137,12 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let state_pointer = llvm(self.builder.build_struct_gep(ty, context, 0, "call.outcome.state"))?;
 
-        let state =
-            llvm(self.builder.build_load(self.types.context().i32_type(), state_pointer, "call.outcome.state"))?
-                .into_int_value();
+        let state = llvm(self.builder.build_load(
+            self.types.context().i32_type(),
+            state_pointer,
+            "call.outcome.state",
+        ))?
+        .into_int_value();
 
         let completed = super::super::native_run_state_is(
             &self.builder,
@@ -208,7 +215,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         arguments: &[BasicValueEnum<'context>],
         context: PointerValue<'context>,
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let key = helper.symbol().expect("checked MIR call translation requires an established mapping or value");
+        let key = helper
+            .symbol()
+            .expect("checked MIR call translation requires an established mapping or value");
 
         let symbol = self
             .request
@@ -274,7 +283,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match allocation.get_next_instruction() {
             Some(next) => builder.position_before(&next),
             None => builder.position_at_end(
-                allocation.get_parent().expect("a local outcome allocation belongs to the entry block"),
+                allocation
+                    .get_parent()
+                    .expect("a local outcome allocation belongs to the entry block"),
             ),
         }
 

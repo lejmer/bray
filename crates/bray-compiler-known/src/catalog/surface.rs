@@ -310,9 +310,11 @@ fn declaration_signature(elements: &[CatalogSurfaceElement]) -> CatalogDeclarati
 
                 if token.is_identifier()
                     && let Some((kind, _)) = implementation_parameter_kind
-                    && !implementation_parameter_candidates.iter().any(|candidate: &CatalogGenericParameter| {
-                        candidate.kind == kind && candidate.name == token.spelling()
-                    })
+                    && !implementation_parameter_candidates
+                        .iter()
+                        .any(|candidate: &CatalogGenericParameter| {
+                            candidate.kind == kind && candidate.name == token.spelling()
+                        })
                 {
                     implementation_parameter_candidates
                         .push(CatalogGenericParameter { kind, name: token.spelling().to_owned() });

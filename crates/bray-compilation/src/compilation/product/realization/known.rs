@@ -41,7 +41,9 @@ impl Compilation {
         }
 
         if role == RepresentationRole::Atomic {
-            return self.codegen_atomic_type(ty, substitution, target, cancellation, mappings, pending).map(Some);
+            return self
+                .codegen_atomic_type(ty, substitution, target, cancellation, mappings, pending)
+                .map(Some);
         }
 
         if let Some(scalar) = super::super::super::representation::target_scalar(role) {

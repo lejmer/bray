@@ -8,7 +8,11 @@ use bray_diagnostics::DiagnosticInterfaceSymbolIdentity;
 pub(crate) fn format_english_selection_candidates(
     candidates: &bray_diagnostics::DiagnosticSelectionCandidates,
 ) -> String {
-    let mut rendered = candidates.candidates().iter().map(format_english_selection_candidate).collect::<Vec<_>>();
+    let mut rendered = candidates
+        .candidates()
+        .iter()
+        .map(format_english_selection_candidate)
+        .collect::<Vec<_>>();
 
     if candidates.omitted_count() != 0 {
         rendered.push(format!(
@@ -138,7 +142,8 @@ fn format_english_callable_argument_rejection(
         Reason::Duplicate { name, ordinal } => format!(
             "argument {} supplies {} more than once",
             ordinal.saturating_add(1),
-            name.as_ref().map_or("the same parameter", bray_diagnostics::DiagnosticName::as_str)
+            name.as_ref()
+                .map_or("the same parameter", bray_diagnostics::DiagnosticName::as_str)
         ),
         Reason::Type { name, ordinal, expected, actual } => format!(
             "argument {}{} has type {} but requires {}",
@@ -172,7 +177,8 @@ fn format_english_construction_input_rejection(
         Reason::Duplicate { name, ordinal } => format!(
             "input {} supplies {} more than once",
             ordinal.saturating_add(1),
-            name.as_ref().map_or("the same construction input", bray_diagnostics::DiagnosticName::as_str)
+            name.as_ref()
+                .map_or("the same construction input", bray_diagnostics::DiagnosticName::as_str)
         ),
         Reason::Type { name, ordinal, expected, actual } => format!(
             "input {}{} has type {} but requires {}",
@@ -245,7 +251,11 @@ fn format_selection_declaration_identity(identity: &DiagnosticInterfaceSymbolIde
 
     match identity {
         Identity::SourceDeclaration { owner, kind, .. } => {
-            format!("{} in {}", format_english_interface_symbol_kind(*kind), interface_symbol_identity_text(owner))
+            format!(
+                "{} in {}",
+                format_english_interface_symbol_kind(*kind),
+                interface_symbol_identity_text(owner)
+            )
         }
         _ => format_english_interface_symbol_identity(identity),
     }

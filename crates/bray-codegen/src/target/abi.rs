@@ -74,7 +74,10 @@ impl TargetAbi {
 
     /// Returns the exact convention selected for one callable ABI.
     pub fn convention(&self, abi: CallableAbi) -> Option<&TargetCallingConvention> {
-        self.0.binary_search_by_key(&abi, CallableAbiMapping::abi).ok().map(|index| self.0[index].convention())
+        self.0
+            .binary_search_by_key(&abi, CallableAbiMapping::abi)
+            .ok()
+            .map(|index| self.0[index].convention())
     }
 }
 

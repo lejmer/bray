@@ -198,12 +198,15 @@ impl StorageCleanupPart {
     /// Moving one array element does not remove its whole element family.
     pub fn is_fully_moved_by(&self, path: &[StorageProjection]) -> bool {
         path.len() <= self.projections.len()
-            && path.iter().zip(self.projections.iter()).all(|(moved, part)| match part.projection() {
-                StorageCleanupProjectionKind::Component(component) => *moved == component,
-                StorageCleanupProjectionKind::OwnedTarget(_) => *moved == StorageProjection::OwnedTarget,
-                StorageCleanupProjectionKind::ArrayElements(_)
-                | StorageCleanupProjectionKind::UnionPayloadElement { .. } => false,
-            })
+            && path
+                .iter()
+                .zip(self.projections.iter())
+                .all(|(moved, part)| match part.projection() {
+                    StorageCleanupProjectionKind::Component(component) => *moved == component,
+                    StorageCleanupProjectionKind::OwnedTarget(_) => *moved == StorageProjection::OwnedTarget,
+                    StorageCleanupProjectionKind::ArrayElements(_)
+                    | StorageCleanupProjectionKind::UnionPayloadElement { .. } => false,
+                })
     }
 
     pub(crate) fn is_valid_for(&self, unit: crate::BoundUnitId) -> bool {
@@ -237,7 +240,11 @@ mod tests {
             .expect("fixture constant term must be interned");
 
         let array = StorageCleanupPart::new(
-            [StorageCleanupProjection::new(StorageCleanupProjectionKind::ArrayElements(length), ty, ty)],
+            [StorageCleanupProjection::new(
+                StorageCleanupProjectionKind::ArrayElements(length),
+                ty,
+                ty,
+            )],
             AsyncCleanupPhases::Lifecycle,
         );
 

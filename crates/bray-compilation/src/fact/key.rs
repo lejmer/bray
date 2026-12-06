@@ -628,8 +628,12 @@ pub(crate) enum CompilationFactKey {
 
 impl CompilationFactKey {
     /// Snapshot-frozen roots that use compact ready-path dependency tracking.
-    pub(super) const FROZEN: [Self; 4] =
-        [Self::SyntaxTree, Self::ProductSourceGraph, Self::DiscoverySymbolGraph, Self::SymbolGraph];
+    pub(super) const FROZEN: [Self; 4] = [
+        Self::SyntaxTree,
+        Self::ProductSourceGraph,
+        Self::DiscoverySymbolGraph,
+        Self::SymbolGraph,
+    ];
 
     pub(super) const fn frozen_bit(&self) -> Option<u8> {
         let index = match self {
@@ -772,7 +776,10 @@ mod tests {
 
     #[test]
     fn compilation_dependency_keys_remain_compact() {
-        assert!(size_of::<CompilationFactKey>() <= 64, "large query payloads must not enlarge every dependency key");
+        assert!(
+            size_of::<CompilationFactKey>() <= 64,
+            "large query payloads must not enlarge every dependency key"
+        );
     }
 
     #[test]

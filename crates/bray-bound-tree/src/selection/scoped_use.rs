@@ -34,13 +34,21 @@ impl SelectedScopedUse {
         enter_result: BoundCallResult,
         exit_result: BoundCallResult,
     ) -> Self {
-        assert_eq!(expression.unit(), initializer.unit(), "scoped-use initializer belongs to its expression unit");
+        assert_eq!(
+            expression.unit(),
+            initializer.unit(),
+            "scoped-use initializer belongs to its expression unit"
+        );
 
         assert!(enter.1.receiver().is_some(), "selected scope enter retains its receiver");
 
         assert!(exit.1.receiver().is_none(), "selected scope exit has no receiver");
 
-        assert_eq!(exit.1.parameters().len(), 1, "selected scope exit retains its sole capability parameter");
+        assert_eq!(
+            exit.1.parameters().len(),
+            1,
+            "selected scope exit retains its sole capability parameter"
+        );
 
         Self {
             expression,

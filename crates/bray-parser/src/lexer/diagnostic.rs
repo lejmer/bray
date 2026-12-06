@@ -10,8 +10,13 @@ use bray_source::{SourceSnapshot, SourceSpan, TextRange};
 use crate::diagnostic::diagnostic_id;
 
 pub(super) fn misplaced_bom(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    lexical_diagnostic(snapshot, DiagnosticKind::LexicalMisplacedBom, DiagnosticLabelKind::MisplacedBom, range)
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::BomOnlyAllowedAtStart))
+    lexical_diagnostic(
+        snapshot,
+        DiagnosticKind::LexicalMisplacedBom,
+        DiagnosticLabelKind::MisplacedBom,
+        range,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::BomOnlyAllowedAtStart))
 }
 
 pub(super) fn lone_carriage_return(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
@@ -70,8 +75,13 @@ fn character_diagnostic(
 }
 
 pub(super) fn invalid_identifier(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
-    token_diagnostic(snapshot, DiagnosticKind::LexicalInvalidIdentifier, DiagnosticLabelKind::InvalidIdentifier, range)
-        .with_note(DiagnosticNote::new(DiagnosticNoteKind::IdentifierSpellingMustBeValid))
+    token_diagnostic(
+        snapshot,
+        DiagnosticKind::LexicalInvalidIdentifier,
+        DiagnosticLabelKind::InvalidIdentifier,
+        range,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::IdentifierSpellingMustBeValid))
 }
 
 pub(super) fn invalid_operator_or_punctuation(snapshot: &SourceSnapshot, range: TextRange) -> Diagnostic {
@@ -145,9 +155,13 @@ pub(super) fn unterminated_string_literal(snapshot: &SourceSnapshot, range: Text
 }
 
 pub(super) fn unknown_escape(snapshot: &SourceSnapshot, range: TextRange, escaped: Option<char>) -> Diagnostic {
-    let mut diagnostic =
-        lexical_diagnostic(snapshot, DiagnosticKind::LexicalUnknownEscape, DiagnosticLabelKind::UnknownEscape, range)
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapeMustBeKnown));
+    let mut diagnostic = lexical_diagnostic(
+        snapshot,
+        DiagnosticKind::LexicalUnknownEscape,
+        DiagnosticLabelKind::UnknownEscape,
+        range,
+    )
+    .with_note(DiagnosticNote::new(DiagnosticNoteKind::EscapeMustBeKnown));
 
     if let Some(character) = escaped {
         diagnostic = diagnostic.with_arg(character_arg(character));
@@ -212,8 +226,9 @@ fn token_diagnostic(
     label_kind: DiagnosticLabelKind,
     range: TextRange,
 ) -> Diagnostic {
-    lexical_diagnostic(snapshot, kind, label_kind, range)
-        .with_arg(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range)))
+    lexical_diagnostic(snapshot, kind, label_kind, range).with_arg(DiagnosticArg::token_text(
+        bray_diagnostics::DiagnosticSnippet::from_source(snapshot, range),
+    ))
 }
 
 fn span(snapshot: &SourceSnapshot, range: TextRange) -> SourceSpan {

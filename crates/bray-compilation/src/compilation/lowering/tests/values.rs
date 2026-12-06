@@ -58,9 +58,15 @@ fn negative_integer_literals_publish_representable_mir_constants() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-    let values = compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+    let values = compilation
+        .semantic_value_store()
+        .expect("fixture compilation must provide its semantic value store");
 
     for (name, sign, magnitude) in [
         ("minimum", bray_symbols::IntegerSign::Negative, vec![128]),
@@ -88,7 +94,11 @@ fn negative_integer_literals_publish_representable_mir_constants() {
             &ConstantValueKind::Integer(bray_symbols::IntegerConstant::new(sign, magnitude))
         );
 
-        assert!(!mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Unary { .. })));
+        assert!(
+            !mir.operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::Unary { .. }))
+        );
     }
 }
 
@@ -121,8 +131,9 @@ fn runtime_default_expression_roots_lower_to_mir() {
     let compilation = compilation(UNIT_ROOT_LOWERING_SOURCE);
     let key = declared_unit_key(&compilation, BoundUnitKind::RuntimeDefault);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
 
     assert!(matches!(
         lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
@@ -138,8 +149,9 @@ fn constant_references_lower_to_closed_mir_operands() {
     let compilation = compilation(CONSTANT_REFERENCE_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("constant reference MIR must publish: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("constant reference MIR must publish: {error:?}"));
 
     assert!(matches!(
         lowered_mir(&result).blocks().last().map(|block| block.terminator().kind()),
@@ -167,8 +179,9 @@ fn anonymous_callable_values_and_nested_bodies_lower_independently() {
         })
         .unwrap_or_else(|| panic!("test source must contain one nested anonymous callable"));
 
-    let outer_result =
-        compilation.lowered_unit(outer).unwrap_or_else(|error| panic!("outer callable MIR must publish: {error:?}"));
+    let outer_result = compilation
+        .lowered_unit(outer)
+        .unwrap_or_else(|error| panic!("outer callable MIR must publish: {error:?}"));
 
     assert!(lowered_mir(&outer_result).operations().iter().any(|operation| matches!(
         operation.kind(),
@@ -199,7 +212,11 @@ fn construction_inputs_lower_nullable_values_before_aggregate_transfer() {
     "#,
     );
 
-    assert!(application.check_diagnostics().is_empty(), "{:?}", application.check_diagnostics());
+    assert!(
+        application.check_diagnostics().is_empty(),
+        "{:?}",
+        application.check_diagnostics()
+    );
 
     for name in ["structure", "variant"] {
         let lowered = crate::test_support::source_function_lowering(&application, name);
@@ -246,7 +263,11 @@ fn returned_temporary_is_borrowable_after_call_completion() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = crate::test_support::source_function_lowering(&compilation, "main");
 
@@ -291,7 +312,11 @@ fn trust_boundary_preserves_a_completed_call_result() {
     "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     for name in ["main", "forward"] {
         let lowered = crate::test_support::source_function_lowering(&compilation, name);

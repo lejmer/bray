@@ -120,9 +120,12 @@ fn conditional_trusted_guarantees_require_the_selected_entry_guard() {
 
 #[test]
 fn scoped_guarantees_and_requirements_use_the_actual_capability() {
-    for (enter_mode, exit_mode, caller_mode) in
-        [("", "", ""), ("async ", "", "async "), ("", "async ", "async "), ("async ", "async ", "async ")]
-    {
+    for (enter_mode, exit_mode, caller_mode) in [
+        ("", "", ""),
+        ("async ", "", "async "),
+        ("", "async ", "async "),
+        ("async ", "async ", "async "),
+    ] {
         for (enter_contract, exit_contract, body, valid) in [
             ("ensures(trusted live(&result))", "", "observe(&lease);", true),
             ("", "", "observe(&lease);", false),
@@ -217,7 +220,10 @@ fn mixed_boolean_requirements_preserve_trusted_occurrences_and_ordinary_guards()
 
 #[test]
 fn selecting_an_ordinary_disjunct_does_not_grant_its_trusted_qualification() {
-    for requirement in ["live(value) || trusted ready(value)", "(trusted ready(value)) || live(value)"] {
+    for requirement in [
+        "live(value) || trusted ready(value)",
+        "(trusted ready(value)) || live(value)",
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -246,7 +252,10 @@ fn selecting_an_ordinary_disjunct_does_not_grant_its_trusted_qualification() {
 
 #[test]
 fn trusted_disjunctions_retain_evidence_on_either_side() {
-    for requirement in ["(trusted live(value)) || flag", "flag || trusted live(value)"] {
+    for requirement in [
+        "(trusted live(value)) || flag",
+        "flag || trusted live(value)",
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -265,7 +274,11 @@ fn trusted_disjunctions_retain_evidence_on_either_side() {
 
         let compilation = compilation(&source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -443,7 +456,11 @@ fn unknown_observations_do_not_merge_unrelated_value_authority() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -505,7 +522,11 @@ fn runtime_checked_ordinary_requirements_establish_completion_guards() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -523,7 +544,11 @@ fn ordinary_equalities_match_existing_trusted_conditions() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]

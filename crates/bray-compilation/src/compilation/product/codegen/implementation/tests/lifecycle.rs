@@ -163,13 +163,34 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
         package.clone(),
         [
             include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/std.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/pointer.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/storage.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/allocation.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/numeric/policy.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/numeric/limits.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/buffer.bray")),
-            include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../standard-library/std/src/memory/function.bray")),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/memory/pointer.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/memory/storage.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/memory/allocation.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/numeric/policy.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/numeric/limits.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/memory/buffer.bray"
+            )),
+            include_str!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../standard-library/std/src/memory/function.bray"
+            )),
             crate::test_support::RUNTIME_MEMORY_SOURCE,
             crate::test_support::RUNTIME_TEXT_SOURCE,
             source,
@@ -190,7 +211,11 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .expect("fixture compilation must load for code generation");
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let archive = bray_testing::TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
     let runtime = super::support::runtime::runtime_artifact(&compilation, archive.path());
@@ -207,8 +232,10 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
     for mir in plan.units().iter().flat_map(bray_codegen::CodegenUnit::mir_units) {
         if let Some(frame) = mir.frame_descriptor() {
-            retained_array_prefix |=
-                frame.states().iter().any(|state| broadcast_retains_nested_prefix(mir, state.retention().broadcast()));
+            retained_array_prefix |= frame
+                .states()
+                .iter()
+                .any(|state| broadcast_retains_nested_prefix(mir, state.retention().broadcast()));
         }
 
         for operation in mir.operations() {
@@ -222,7 +249,9 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
             assert_eq!(
                 operation.kind().helper_references(),
-                [bray_ir::MirHelperReference::StandardLibrary(bray_ir::MirStandardLibraryHelper::MemoryDeallocate,),]
+                [bray_ir::MirHelperReference::StandardLibrary(
+                    bray_ir::MirStandardLibraryHelper::MemoryDeallocate,
+                ),]
             );
 
             assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
@@ -235,7 +264,10 @@ fn buffer_destruction_emits_ordinary_and_abandoned_element_paths() {
 
     assert_eq!(observed.len(), 7);
 
-    assert!(retained_array_prefix, "waiting for a nested finalizer keeps the unconsumed array prefix broadcastable");
+    assert!(
+        retained_array_prefix,
+        "waiting for a nested finalizer keeps the unconsumed array prefix broadcastable"
+    );
 
     assert!(!generated_artifacts(&backend, &plan).is_empty());
 }
@@ -251,8 +283,10 @@ fn broadcast_retains_nested_prefix(mir: &bray_ir::MirUnit, entry: bray_ir::MirBl
 
         let block = mir.block(id).expect("fixture MIR block must exist");
 
-        for operation in
-            block.operations().iter().map(|id| mir.operation(*id).expect("fixture MIR operation must exist"))
+        for operation in block
+            .operations()
+            .iter()
+            .map(|id| mir.operation(*id).expect("fixture MIR operation must exist"))
         {
             if let MirOperationKind::Cleanup {
                 phase: bray_ir::MirCleanupPhase::TaskCancellation,
@@ -366,7 +400,10 @@ fn synchronous_finalizer_can_propagate_run_result_cancellation() {
             }
         "#;
 
-    for configuration in [crate::BuildConfiguration::Development, crate::BuildConfiguration::Release] {
+    for configuration in [
+        crate::BuildConfiguration::Development,
+        crate::BuildConfiguration::Release,
+    ] {
         let (backend, plan) = runtime_native_plan_for_sources_target_with_platform_overrides(
             &[source],
             ProductKind::Executable,
@@ -520,7 +557,10 @@ fn retained_finalizer_errors_with_inactive_futures_emit_native_artifacts() {
 #[test]
 #[ignore = "tier:native"]
 fn source_destructor_parts_reuse_the_owner_cleanup_continuation() {
-    for (execution, finalizer) in [("", "finalize() {}"), ("async ", "async finalize() { await pause(); }")] {
+    for (execution, finalizer) in [
+        ("", "finalize() {}"),
+        ("async ", "async finalize() { await pause(); }"),
+    ] {
         let source = format!(
             r#"
             module app;
@@ -614,9 +654,10 @@ fn awaited_owners_retain_cleanup_before_the_enclosing_expression_accepts_them() 
 fn scoped_exit_errors_with_inactive_captures_plan_native_cleanup() {
     for execution in ["", "async "] {
         for entry_execution in ["", "async "] {
-            for (entry_type, entry_value) in
-                [("Capability", "capability"), ("Result<Capability, Failure>", "Ok(capability)")]
-            {
+            for (entry_type, entry_value) in [
+                ("Capability", "capability"),
+                ("Result<Capability, Failure>", "Ok(capability)"),
+            ] {
                 for body in ["panic(\"\");", "yield unit;"] {
                     let entry_await = if entry_execution.is_empty() {
                         ""
@@ -938,8 +979,15 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
         .expect("fixture compilation must load for code generation");
 
     for (backend, compilation) in [source, (backend, consumer)] {
-        for configuration in [crate::BuildConfiguration::Development, crate::BuildConfiguration::Release] {
-            assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        for configuration in [
+            crate::BuildConfiguration::Development,
+            crate::BuildConfiguration::Release,
+        ] {
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{:?}",
+                compilation.check_diagnostics()
+            );
 
             let plan = compilation
                 .native_product_plan(
@@ -980,13 +1028,10 @@ fn inactive_generic_captures_retain_synchronous_disposal_in_source_and_imports()
                 }
             }
 
-            assert!(
-                plan.mappings()
-                    .iter()
-                    .flat_map(|mapping| mapping.symbols())
-                    .all(|symbol| !matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
-                    if runtime.role().service_class() == Some(bray_runtime_interface::RuntimeServiceClass::Execution)))
-            );
+            assert!(plan.mappings().iter().flat_map(|mapping| mapping.symbols()).all(
+                |symbol| !matches!(symbol.key(), bray_codegen::CodegenSymbolKey::Runtime(runtime)
+                    if runtime.role().service_class() == Some(bray_runtime_interface::RuntimeServiceClass::Execution))
+            ));
 
             assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
         }

@@ -8,8 +8,13 @@ use bray_syntax::{SyntaxKind, SyntaxToken};
 pub(crate) fn expected_token(snapshot: &SourceSnapshot, expected: SyntaxKind, actual: &SyntaxToken) -> Diagnostic {
     let span = SourceSpan::empty(snapshot.source_id(), actual.start());
 
-    let mut diagnostic =
-        expected_token_at(snapshot, expected, actual, span, DiagnosticLabelKind::ExpectedTokenInsertionPoint);
+    let mut diagnostic = expected_token_at(
+        snapshot,
+        expected,
+        actual,
+        span,
+        DiagnosticLabelKind::ExpectedTokenInsertionPoint,
+    );
 
     if let Some(suggestion) = insertion_suggestion(expected, span) {
         diagnostic = diagnostic.with_suggestion(suggestion);
@@ -120,7 +125,10 @@ fn token_text_arg(snapshot: &SourceSnapshot, token: &SyntaxToken) -> Option<Diag
         return None;
     }
 
-    Some(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(snapshot, token.range())))
+    Some(DiagnosticArg::token_text(bray_diagnostics::DiagnosticSnippet::from_source(
+        snapshot,
+        token.range(),
+    )))
 }
 
 fn insertion_suggestion(expected: SyntaxKind, span: SourceSpan) -> Option<DiagnosticSuggestion> {
@@ -156,13 +164,24 @@ mod tests {
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxExpectedToken);
 
-        assert_eq!(diagnostic.primary_span(), Some(bray_source::SourceSpan::new(snapshot.source_id(), token.range())));
+        assert_eq!(
+            diagnostic.primary_span(),
+            Some(bray_source::SourceSpan::new(snapshot.source_id(), token.range()))
+        );
 
         assert!(diagnostic.suggestions().is_empty());
 
-        assert!(diagnostic.args().contains(&DiagnosticArg::expected_syntax_kind(SyntaxKind::AmpersandAmpersandToken)));
+        assert!(
+            diagnostic
+                .args()
+                .contains(&DiagnosticArg::expected_syntax_kind(SyntaxKind::AmpersandAmpersandToken))
+        );
 
-        assert!(diagnostic.args().contains(&DiagnosticArg::actual_syntax_kind(SyntaxKind::PipePipeToken)));
+        assert!(
+            diagnostic
+                .args()
+                .contains(&DiagnosticArg::actual_syntax_kind(SyntaxKind::PipePipeToken))
+        );
     }
 
     #[test]
@@ -256,7 +275,10 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(5))))
+            Some(bray_source::SourceSpan::new(
+                snapshot.source_id(),
+                TextRange::new(TextSize::ZERO, TextSize::new(5))
+            ))
         );
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxInvalidDirectiveTarget);
@@ -276,7 +298,10 @@ mod tests {
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(1))))
+            Some(bray_source::SourceSpan::new(
+                snapshot.source_id(),
+                TextRange::new(TextSize::ZERO, TextSize::new(1))
+            ))
         );
 
         assert_eq!(
@@ -304,12 +329,18 @@ mod tests {
 
         assert_eq!(
             diagnostic.args(),
-            &[DiagnosticArg::new(DiagnosticArgName::MaximumCount, DiagnosticArgValue::Count(128))]
+            &[DiagnosticArg::new(
+                DiagnosticArgName::MaximumCount,
+                DiagnosticArgValue::Count(128)
+            )]
         );
 
         assert_eq!(
             diagnostic.primary_span(),
-            Some(bray_source::SourceSpan::new(snapshot.source_id(), TextRange::new(TextSize::ZERO, TextSize::new(1))))
+            Some(bray_source::SourceSpan::new(
+                snapshot.source_id(),
+                TextRange::new(TextSize::ZERO, TextSize::new(1))
+            ))
         );
     }
 }

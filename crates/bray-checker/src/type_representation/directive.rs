@@ -30,8 +30,11 @@ where
         members: &MemberRepresentation,
         recovered: &mut bool,
     ) -> RepresentationQueryResult<C, RequestedLayout> {
-        let Some(directive) =
-            definition.directives().directives().iter().find(|directive| directive.kind() == DirectiveKind::Layout)
+        let Some(directive) = definition
+            .directives()
+            .directives()
+            .iter()
+            .find(|directive| directive.kind() == DirectiveKind::Layout)
         else {
             return Ok(RequestedLayout::default());
         };
@@ -127,12 +130,14 @@ where
                             DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Packing),
                             &mut packing_spans,
                         ),
-                        "size" => {
-                            (DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Size), &mut size_spans)
-                        }
-                        "tag" => {
-                            (DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Tag), &mut tag_spans)
-                        }
+                        "size" => (
+                            DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Size),
+                            &mut size_spans,
+                        ),
+                        "tag" => (
+                            DiagnosticLayoutProblem::DuplicateOption(DiagnosticLayoutOption::Tag),
+                            &mut tag_spans,
+                        ),
                         _ => {
                             self.add_layout_diagnostic(
                                 DiagnosticLayoutProblem::UnknownOption(bray_diagnostics::DiagnosticName::of(&name)),
@@ -260,8 +265,11 @@ where
 
         if tagless {
             for variant in definition.variants() {
-                if let Some(directive) =
-                    variant.directives().directives().iter().find(|directive| directive.kind() == DirectiveKind::Tag)
+                if let Some(directive) = variant
+                    .directives()
+                    .directives()
+                    .iter()
+                    .find(|directive| directive.kind() == DirectiveKind::Tag)
                 {
                     self.add_union_tag_diagnostic(
                         DiagnosticUnionTagProblem::TaglessUnionHasVariantTag,
@@ -283,8 +291,11 @@ where
         let mut values: BTreeMap<IntegerConstant, Vec<SourceSpan>> = BTreeMap::new();
 
         for (ordinal, variant) in definition.variants().iter().enumerate() {
-            let declared =
-                variant.directives().directives().iter().find(|directive| directive.kind() == DirectiveKind::Tag);
+            let declared = variant
+                .directives()
+                .directives()
+                .iter()
+                .find(|directive| directive.kind() == DirectiveKind::Tag);
 
             if !explicitly_laid_out && let Some(directive) = declared {
                 self.add_union_tag_diagnostic(
@@ -428,8 +439,11 @@ where
         members: &MemberRepresentation,
         recovered: &mut bool,
     ) -> DeclaredCopyContract {
-        let Some(directive) =
-            definition.directives().directives().iter().find(|directive| directive.kind() == DirectiveKind::Copy)
+        let Some(directive) = definition
+            .directives()
+            .directives()
+            .iter()
+            .find(|directive| directive.kind() == DirectiveKind::Copy)
         else {
             return DeclaredCopyContract::Absent;
         };
@@ -530,8 +544,10 @@ where
         span: SourceSpan,
         previous: &[SourceSpan],
     ) -> Diagnostic {
-        let mut diagnostic =
-            self.representation_diagnostic(kind, span).with_arg(argument).with_note(DiagnosticNote::new(note));
+        let mut diagnostic = self
+            .representation_diagnostic(kind, span)
+            .with_arg(argument)
+            .with_note(DiagnosticNote::new(note));
 
         for previous in previous.iter().copied().filter(|previous| *previous != span) {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(
@@ -554,7 +570,10 @@ where
 
         Diagnostic::new(DiagnosticId::new(id), kind, SeverityKind::Error)
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::InvalidTypeRepresentationContract, span))
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::InvalidTypeRepresentationContract,
+                span,
+            ))
     }
 
     fn argument_text(&self, expression: DeclarationExpressionTemplate) -> RepresentationQueryResult<C, &str> {

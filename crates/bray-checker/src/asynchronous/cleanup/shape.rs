@@ -145,7 +145,9 @@ where
         let cleanup = cleanup_requirement(self.resolve(ty)?);
 
         if !self.storage_cleanup_types.contains_key(&ty) {
-            self.cleanup_types.entry(ty).or_insert_with(|| StorageCleanupType::new(ty, cleanup));
+            self.cleanup_types
+                .entry(ty)
+                .or_insert_with(|| StorageCleanupType::new(ty, cleanup));
         }
 
         Ok(cleanup)
@@ -177,7 +179,10 @@ where
                 continue;
             };
 
-            let template = self.request.callable_result_dependencies(target.definition().callable_symbol())?;
+            let template = self
+                .request
+                .callable_result_dependencies(target.definition().callable_symbol())?;
+
             let data = self.request.semantic_values().dependency_contract_template_data(template);
 
             if data.completion_reports().is_some_and(|reports| !reports.is_empty())
@@ -199,7 +204,9 @@ where
         // Lowering materializes every staged input in its own temporary.
         for (identity, provenance) in storage.identity_entries() {
             if matches!(provenance, bray_bound_tree::StorageIdentity::InvocationInput { .. }) {
-                let ty = storage.identity_type(identity).expect("planned invocation input retains its type");
+                let ty = storage
+                    .identity_type(identity)
+                    .expect("planned invocation input retains its type");
 
                 self.requirement(ty)?;
             }
@@ -439,7 +446,11 @@ where
         let shape = match data {
             TypeData::Error => CleanupShape::RECOVERED,
             TypeData::TypeParameter(_) | TypeData::ContextualSelf(_) | TypeData::TypeValuedMemberProjection { .. } => {
-                if self.request.context().statically_establishes_copyability(self.request.semantic_context(), ty)? {
+                if self
+                    .request
+                    .context()
+                    .statically_establishes_copyability(self.request.semantic_context(), ty)?
+                {
                     CleanupShape::default()
                 } else {
                     CleanupShape::BOTH
@@ -481,7 +492,10 @@ where
 
         self.limit_exceeded = true;
 
-        let owner = self.request.symbols().symbol_for_key(self.request.unit().key().declared_owner());
+        let owner = self
+            .request
+            .symbols()
+            .symbol_for_key(self.request.unit().key().declared_owner());
 
         crate::diagnostic::report_cleanup_recursion_limit(
             self.request,
@@ -586,8 +600,10 @@ where
         }
 
         if *lifecycle.value() == bray_symbols::TypeLifecycle::Graceful {
-            let selected =
-                self.request.context().lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
+            let selected = self
+                .request
+                .context()
+                .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
 
             self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
@@ -678,10 +694,14 @@ mod tests {
     fn nested_type(depth: usize) -> TypeId {
         let values = semantic_values();
 
-        let mut ty = values.intern_type(TypeData::Tuple(Arc::from([]))).expect("empty structural type must intern");
+        let mut ty = values
+            .intern_type(TypeData::Tuple(Arc::from([])))
+            .expect("empty structural type must intern");
 
         for _ in 0..depth {
-            ty = values.intern_type(TypeData::Nullable(ty)).expect("nested structural type must intern");
+            ty = values
+                .intern_type(TypeData::Nullable(ty))
+                .expect("nested structural type must intern");
         }
 
         ty
@@ -696,7 +716,9 @@ mod tests {
         let request = CheckerUnitView::new(&unit, &semantic_context, &context);
         let mut resolver = CleanupShapeResolver::new(request);
 
-        let shape = resolver.resolve(nested_type(1_024)).expect("bounded shape analysis must finish");
+        let shape = resolver
+            .resolve(nested_type(1_024))
+            .expect("bounded shape analysis must finish");
 
         assert!(shape.recovered);
         assert!(resolver.completed.is_empty());

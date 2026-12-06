@@ -120,8 +120,10 @@ mod tests {
     fn control_flow_results_keep_unit_category_completion_and_recovery_together() {
         let unit = BoundUnitId::new(4);
 
-        let completion =
-            ControlCompletion::from_kinds([ControlCompletionKind::Return, ControlCompletionKind::Recovered]);
+        let completion = ControlCompletion::from_kinds([
+            ControlCompletionKind::Return,
+            ControlCompletionKind::Recovered,
+        ]);
 
         let result = ControlFlowCheckResult::new(unit, BoundUnitKind::CallableBody, completion);
 
@@ -133,8 +135,11 @@ mod tests {
 
     #[test]
     fn completed_outcomes_keep_typed_values_with_owned_diagnostics() {
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(3), DiagnosticKind::DeclarationDuplicateName, SeverityKind::Error);
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(3),
+            DiagnosticKind::DeclarationDuplicateName,
+            SeverityKind::Error,
+        );
 
         let result =
             ControlFlowCheckResult::new(BoundUnitId::new(4), BoundUnitKind::CallableBody, ControlCompletion::default());

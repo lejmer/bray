@@ -55,20 +55,35 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let retained = self.inserted.len();
 
-        let header = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let header = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let entered = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let entered = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let exhausted = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let exhausted = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let finished = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let finished = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         let result = self.parameter(finished, ty)?;
 
         self.terminate(block, MirTerminatorKind::Goto(MirEdge::new(header, [])))?;
 
         for (binding, home) in bindings.iter().zip(&homes) {
-            assert!(self.values.insert(*binding, home.clone()).is_none(), "kernel owns its value binding");
+            assert!(
+                self.values.insert(*binding, home.clone()).is_none(),
+                "kernel owns its value binding"
+            );
 
             self.inserted.push(*binding);
         }
@@ -170,7 +185,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                 panic!("changing loop state retains private mutable storage");
             };
 
-            assert!(self.private_homes.contains(&destination.storage()), "loop writes remain invocation-private");
+            assert!(
+                self.private_homes.contains(&destination.storage()),
+                "loop writes remain invocation-private"
+            );
 
             let value = self.convert(block, value, destination.ty())?;
 

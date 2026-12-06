@@ -34,8 +34,11 @@ pub(super) fn semantic_tokens(
             return Err(QueryError::Cancelled);
         }
 
-        for trivia in
-            token.leading_trivia().iter().chain(token.trailing_trivia()).filter(|trivia| is_comment(trivia.kind()))
+        for trivia in token
+            .leading_trivia()
+            .iter()
+            .chain(token.trailing_trivia())
+            .filter(|trivia| is_comment(trivia.kind()))
         {
             push_semantic_token(&mut absolute, source, trivia.range(), Some(15), multiline_support);
         }
@@ -91,7 +94,11 @@ fn suggestion_actions(
     requested_range: Range,
     context: &CodeActionContext,
 ) -> Vec<CodeAction> {
-    if context.only.as_ref().is_some_and(|only| !only.iter().any(|kind| kind == "quickfix")) {
+    if context
+        .only
+        .as_ref()
+        .is_some_and(|only| !only.iter().any(|kind| kind == "quickfix"))
+    {
         return Vec::new();
     }
 
@@ -559,7 +566,9 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test LSP source should load: {error:?}"));
 
-        let source = sources.get(SourceId::new(0)).unwrap_or_else(|| panic!("test source should exist"));
+        let source = sources
+            .get(SourceId::new(0))
+            .unwrap_or_else(|| panic!("test source should exist"));
 
         let parsed = bray_parser::parse_source_unit(source);
         let published = lsp_diagnostics(source, &sources, parsed.diagnostics());
@@ -633,7 +642,9 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test LSP source should load: {error:?}"));
 
-        let source = sources.get(SourceId::new(0)).unwrap_or_else(|| panic!("test source should exist"));
+        let source = sources
+            .get(SourceId::new(0))
+            .unwrap_or_else(|| panic!("test source should exist"));
 
         let parsed = bray_parser::parse_source_unit(source);
         let discovered = bray_declarations::discover_source_unit_declarations(parsed.source_unit());
@@ -664,7 +675,10 @@ mod tests {
 
         assert_eq!(diagnostic.related_information.len(), 1);
 
-        assert_eq!(diagnostic.related_information[0].message, rendered.related_locations()[0].message());
+        assert_eq!(
+            diagnostic.related_information[0].message,
+            rendered.related_locations()[0].message()
+        );
 
         assert_eq!(
             diagnostic.related_information[0].location.range,
@@ -686,7 +700,9 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test LSP source should load: {error:?}"));
 
-        let source = sources.get(SourceId::new(0)).unwrap_or_else(|| panic!("test source should exist"));
+        let source = sources
+            .get(SourceId::new(0))
+            .unwrap_or_else(|| panic!("test source should exist"));
 
         let parsed = bray_parser::parse_source_unit(source);
         let published = lsp_diagnostics(source, &sources, parsed.diagnostics());
@@ -723,7 +739,9 @@ mod tests {
             )
             .unwrap_or_else(|error| panic!("test LSP source should load: {error:?}"));
 
-        let source = sources.get(SourceId::new(0)).unwrap_or_else(|| panic!("test source should exist"));
+        let source = sources
+            .get(SourceId::new(0))
+            .unwrap_or_else(|| panic!("test source should exist"));
 
         let primary = bray_source::SourceSpan::new(
             SourceId::new(0),
@@ -746,7 +764,9 @@ mod tests {
             bray_diagnostics::SeverityKind::Error,
         )
         .with_primary_span(primary)
-        .with_arg(bray_diagnostics::DiagnosticArg::expected_syntax_kind(bray_syntax::SyntaxKind::Expression))
+        .with_arg(bray_diagnostics::DiagnosticArg::expected_syntax_kind(
+            bray_syntax::SyntaxKind::Expression,
+        ))
         .with_label(label.clone())
         .with_label(label);
 

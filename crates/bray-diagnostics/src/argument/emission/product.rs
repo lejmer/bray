@@ -3,22 +3,34 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, Diagnos
 impl DiagnosticArg {
     /// Creates an exact unsupported native-emission reason argument.
     pub fn unsupported_emission_reason(reason: crate::DiagnosticUnsupportedEmissionReason) -> Self {
-        Self::new(DiagnosticArgName::UnsupportedEmissionReason, DiagnosticArgValue::UnsupportedEmissionReason(reason))
+        Self::new(
+            DiagnosticArgName::UnsupportedEmissionReason,
+            DiagnosticArgValue::UnsupportedEmissionReason(reason),
+        )
     }
 
     /// Creates an actual package-identity argument.
     pub const fn actual_package_identity(identity: DiagnosticName) -> Self {
-        Self::new(DiagnosticArgName::ActualPackageIdentity, DiagnosticArgValue::PackageIdentity(identity))
+        Self::new(
+            DiagnosticArgName::ActualPackageIdentity,
+            DiagnosticArgValue::PackageIdentity(identity),
+        )
     }
 
     /// Creates an actual package-product identity argument.
     pub const fn actual_product_identity(identity: DiagnosticName) -> Self {
-        Self::new(DiagnosticArgName::ActualProductIdentity, DiagnosticArgValue::ProductIdentity(identity))
+        Self::new(
+            DiagnosticArgName::ActualProductIdentity,
+            DiagnosticArgValue::ProductIdentity(identity),
+        )
     }
 
     /// Creates an exact native-product preparation failure category.
     pub const fn native_product_failure_kind(kind: DiagnosticNativeProductFailureKind) -> Self {
-        Self::new(DiagnosticArgName::NativeProductFailureKind, DiagnosticArgValue::NativeProductFailureKind(kind))
+        Self::new(
+            DiagnosticArgName::NativeProductFailureKind,
+            DiagnosticArgValue::NativeProductFailureKind(kind),
+        )
     }
 
     /// Creates an exact terminal emission failure category.

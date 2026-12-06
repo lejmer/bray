@@ -97,7 +97,10 @@ fn profile_metric(report: &CompilationProfileReport, name: &str) -> u64 {
         .metrics
         .iter()
         .find_map(|metric| {
-            report.metric_descriptor(metric.id).filter(|descriptor| descriptor.name == name).map(|_| metric.value)
+            report
+                .metric_descriptor(metric.id)
+                .filter(|descriptor| descriptor.name == name)
+                .map(|_| metric.value)
         })
         .unwrap_or(0)
 }
@@ -111,7 +114,11 @@ fn audit_target_modules(root: &Path) -> Result<(), BuildError> {
     let product = super::command::standard_library_product(&graph)?;
     let version = super::command::standard_library_version(&graph)?;
 
-    let source_paths = product.sources().iter().map(|source| source.beneath(&standard_library)).collect::<Vec<_>>();
+    let source_paths = product
+        .sources()
+        .iter()
+        .map(|source| source.beneath(&standard_library))
+        .collect::<Vec<_>>();
 
     super::target::try_for_each_native_target_compilation(
         product,
@@ -183,8 +190,10 @@ fn audit_target_module(
 
     let diagnostics = compilation.check_diagnostics();
 
-    let unresolved =
-        diagnostics.iter().filter(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnresolvedName).count();
+    let unresolved = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == DiagnosticKind::BindingUnresolvedName)
+        .count();
 
     if diagnostics.len() != 2 || unresolved != 2 {
         return Err(BuildError::conformance(
@@ -309,7 +318,10 @@ fn emit_fixture(
         .with_profile(CompilationProfileConfiguration::new(CompilationProfileMode::Summary));
 
     let compilation = load_llvm_compilation(request).map_err(|error| {
-        BuildError::conformance("foreign interoperability", format!("LLVM compiler backend is unavailable: {error}"))
+        BuildError::conformance(
+            "foreign interoperability",
+            format!("LLVM compiler backend is unavailable: {error}"),
+        )
     })?;
 
     let product_kind = compilation
@@ -350,7 +362,10 @@ fn emit_fixture(
     let executable = super::artifact::resolve_executable(destination, &product, "foreign interoperability")?;
 
     let profile = compilation.profile_report().ok_or_else(|| {
-        BuildError::conformance("foreign interoperability", "the native compiler did not publish its requested profile")
+        BuildError::conformance(
+            "foreign interoperability",
+            "the native compiler did not publish its requested profile",
+        )
     })?;
 
     Ok(EmittedFixture { executable, profile })

@@ -64,7 +64,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 Some(bray_symbols::CapturedReportPayload {
                     destination: DependencySubject::new(DependencySubjectRoot::Result, path),
-                    requirements: state.result_dependencies.closed_requirements(report.requirements.clone()).into(),
+                    requirements: state
+                        .result_dependencies
+                        .closed_requirements(report.requirements.clone())
+                        .into(),
                     complete,
                 })
             });
@@ -73,8 +76,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let (written_values, written_references) = self.written_storage(&physical, &state.written_inputs)?;
 
-            let exit_references =
-                self.borrow_relations(&physical)?.into_iter().chain(embedded).chain(written_references);
+            let exit_references = self
+                .borrow_relations(&physical)?
+                .into_iter()
+                .chain(embedded)
+                .chain(written_references);
 
             let stored_values = stored_values.into_iter().chain(written_values);
 
@@ -88,7 +94,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     Some(DependencySubject::new(root, path))
                 })
-                .chain(result_slots.iter().filter_map(|slot| self.inactive_result_payload(slot, &value)))
+                .chain(
+                    result_slots
+                        .iter()
+                        .filter_map(|slot| self.inactive_result_payload(slot, &value)),
+                )
                 .collect::<Vec<_>>();
 
             let Some(crate::analysis::guarantee::NormalReturn { captured: outcome, carriers, transfers: ownership }) =
@@ -155,7 +165,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let support = carrier.support().and_then(|support| {
                     support
-                        .try_map(&mut (), |_, place| self.witness_owner_subject(place).ok_or(()), |_, term| Ok(*term))
+                        .try_map(
+                            &mut (),
+                            |_, place| self.witness_owner_subject(place).ok_or(()),
+                            |_, term| Ok(*term),
+                        )
                         .ok()
                 });
 
@@ -244,7 +258,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             .map(|(state, kind)| {
                 let execution = state.execution.as_ref().expect("reachable failure retains its execution facts");
 
-                let mut outcome = self.trusted.failure_outcome(self.execution, execution, *kind, &state.written_inputs);
+                let mut outcome = self
+                    .trusted
+                    .failure_outcome(self.execution, execution, *kind, &state.written_inputs);
 
                 outcome.effects = Some(state.effect_prefix.iter().cloned().collect());
                 outcome.cell_changes = self.outcome_cell_changes(state);
@@ -288,9 +304,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 (DependencySubjectRoot::StaticInstance(reference, duration), Vec::new())
             }
             PlaceRoot::Pointee { target, .. } if target.is_exact() && !target.previous => match &target.origin {
-                Origin::Storage(path) => {
-                    (self.formal_root(path.root)?, dependency_projections(self.request, &path.projections)?)
-                }
+                Origin::Storage(path) => (
+                    self.formal_root(path.root)?,
+                    dependency_projections(self.request, &path.projections)?,
+                ),
                 Origin::Entry {
                     reference,
                     kind: bray_symbols::DependencyReferenceKind::Address,
@@ -367,7 +384,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 && self.reference_kind(slot, ty)? == Some(bray_symbols::DependencyReferenceKind::Address)
                 && let Some(exit) = dependency_projections(self.request, &slot.projections)
             {
-                allocations.entry((allocation, target.previous)).or_insert_with(|| DependencySubject::new(root, exit));
+                allocations
+                    .entry((allocation, target.previous))
+                    .or_insert_with(|| DependencySubject::new(root, exit));
             }
         }
 
@@ -426,7 +445,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                     let relation = if bounds == ReferenceBounds::InputRegions
                         || relation.allocation().is_some() && (target.previous || bounds == ReferenceBounds::Displaced)
-                        || relation.target_projections().contains(&bray_symbols::DependencyProjection::AnyElement)
+                        || relation
+                            .target_projections()
+                            .contains(&bray_symbols::DependencyProjection::AnyElement)
                     {
                         relation.with_provenance(bray_symbols::DependencyReferenceProvenance::InputRegions)
                     } else {
@@ -450,7 +471,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             };
 
-            let ty = self.storage.identity_type(slot.root).expect("published reference has its storage type");
+            let ty = self
+                .storage
+                .identity_type(slot.root)
+                .expect("published reference has its storage type");
 
             let Some(kind) = self.reference_kind(slot, ty)? else {
                 continue;
@@ -518,7 +542,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let (physical_values, references) = self.physical_storage(exit, &anchors, |destination| {
             matches!(&destination.origin, Origin::Allocation { .. } | Origin::Returned { .. })
-                || destination.projections().contains(&bray_bound_tree::StorageProjection::OwnedTarget)
+                || destination
+                    .projections()
+                    .contains(&bray_bound_tree::StorageProjection::OwnedTarget)
         })?;
 
         values.extend(physical_values);
@@ -581,7 +607,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             let ReferenceExitValue::Address { targets, nullable, bounds } = value else {
                 if precise {
-                    entry.0.insert(DependencyBorrowRelation::new_no_payload(endpoint.subject().clone(), kind));
+                    entry
+                        .0
+                        .insert(DependencyBorrowRelation::new_no_payload(endpoint.subject().clone(), kind));
                 }
 
                 continue;
@@ -591,7 +619,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             if nullable {
                 if destination.is_exact() {
-                    entry.0.insert(DependencyBorrowRelation::new_empty(endpoint.subject().clone(), kind));
+                    entry
+                        .0
+                        .insert(DependencyBorrowRelation::new_empty(endpoint.subject().clone(), kind));
                 } else {
                     entry.1 = false;
                 }
@@ -604,7 +634,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let precise_source = match &target.origin {
                     Origin::Entry { reference, projections, .. } => {
-                        self.stored_projections(&reference.projections).is_some_and(|(_, precise)| precise)
+                        self.stored_projections(&reference.projections)
+                            .is_some_and(|(_, precise)| precise)
                             && self.stored_projections(projections).is_some_and(|(_, precise)| precise)
                     }
                     Origin::Storage(place) => {
@@ -625,7 +656,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if relation.is_backing_region() {
                     entry.0.insert(relation);
                 } else if relation.entry().is_some() {
-                    entry.0.insert(relation.with_provenance(DependencyReferenceProvenance::InputRegions));
+                    entry
+                        .0
+                        .insert(relation.with_provenance(DependencyReferenceProvenance::InputRegions));
                 } else {
                     entry.1 = false;
                 }
@@ -704,8 +737,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         return Ok(None);
                     };
 
-                    let implied =
-                        prepared.reads().filter(|(_, index, _, _)| *index == reference.projections.len()).count();
+                    let implied = prepared
+                        .reads()
+                        .filter(|(_, index, _, _)| *index == reference.projections.len())
+                        .count();
 
                     let expected = if *kind == bray_symbols::DependencyReferenceKind::Address {
                         *layer
@@ -920,7 +955,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 return Ok(None);
             };
 
-            let exit_root = self.formal_root(slot.root).expect("static borrow exits through a formal subject");
+            let exit_root = self
+                .formal_root(slot.root)
+                .expect("static borrow exits through a formal subject");
 
             return Ok(Some(DependencyBorrowRelation::new(
                 Some(DependencySubject::new(root, entry)),

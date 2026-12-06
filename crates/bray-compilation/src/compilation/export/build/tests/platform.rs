@@ -4,9 +4,23 @@ use super::fixtures::{execution_consumer, standard_library_compilation_with_opti
 
 const PLATFORM_STATE_CALLS: [(&str, &str, &str, &str, &str, &str); 6] = [
     ("std.os.linux", "pthread_self", "pthread_self", "", "u64", ""),
-    ("std.os.linux", "pthread_getspecific", "pthread_getspecific", "pos key: u32", "DataPointer<u8>", "0"),
+    (
+        "std.os.linux",
+        "pthread_getspecific",
+        "pthread_getspecific",
+        "pos key: u32",
+        "DataPointer<u8>",
+        "0",
+    ),
     ("std.os.windows", "get_current_thread_id", "GetCurrentThreadId", "", "u32", ""),
-    ("std.os.windows", "fls_get_value", "FlsGetValue", "pos key: u32", "DataPointer<u8>", "0"),
+    (
+        "std.os.windows",
+        "fls_get_value",
+        "FlsGetValue",
+        "pos key: u32",
+        "DataPointer<u8>",
+        "0",
+    ),
     ("std.os.windows", "get_last_error", "GetLastError", "", "u32", ""),
     ("std.os.windows", "set_last_error", "SetLastError", "pos code: u32", "unit", "0"),
 ];
@@ -63,11 +77,18 @@ fn platform_local_state_preserves_storage_in_source_and_imported_contracts() {
         let source = platform_state_source(module, name, symbol, parameters, result, arguments);
         let provider = platform_state_compilation([&source]);
 
-        assert!(!provider.check_diagnostics().has_errors(), "{:#?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{:#?}",
+            provider.check_diagnostics()
+        );
 
         let summary = crate::compilation::result_dependencies::source_function_dependencies(&provider, "call_platform");
 
-        assert!(summary.effects().is_empty(), "native local state access leaves Bray storage unchanged: {summary:#?}");
+        assert!(
+            summary.effects().is_empty(),
+            "native local state access leaves Bray storage unchanged: {summary:#?}"
+        );
 
         let caller = format!(
             r#"
@@ -112,7 +133,11 @@ fn platform_local_state_contracts_grant_neither_purity_nor_name_based_authority(
             arguments,
         )]);
 
-        assert!(!ordinary.check_diagnostics().has_errors(), "{name}: {:#?}", ordinary.check_diagnostics());
+        assert!(
+            !ordinary.check_diagnostics().has_errors(),
+            "{name}: {:#?}",
+            ordinary.check_diagnostics()
+        );
 
         let source = platform_state_source(module, name, symbol, parameters, result, arguments);
         let provider = platform_state_compilation([&source]);

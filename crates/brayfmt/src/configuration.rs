@@ -72,9 +72,12 @@ pub(crate) fn load_configuration(path: &Path) -> Result<FormatterConfiguration, 
     let mut configuration = FormatterConfiguration::default();
 
     if let Some(maximum_line_width) = file.maximum_line_width {
-        let maximum_line_width =
-            FormatterParameter::MaximumLineWidth.schema().validate(maximum_line_width).ok_or_else(|| {
-                ConfigurationError::InvalidMaximumLineWidth { path: path.to_path_buf(), maximum_line_width }
+        let maximum_line_width = FormatterParameter::MaximumLineWidth
+            .schema()
+            .validate(maximum_line_width)
+            .ok_or_else(|| ConfigurationError::InvalidMaximumLineWidth {
+                path: path.to_path_buf(),
+                maximum_line_width,
             })?;
 
         configuration = configuration.with_maximum_line_width(maximum_line_width);
@@ -149,6 +152,9 @@ mod tests {
             ConfigurationError::UnknownRule { rule_name, .. } if rule_name.as_str() == "unknown-rule"
         ));
 
-        assert!(matches!(invalid_width, ConfigurationError::InvalidMaximumLineWidth { maximum_line_width: 0, .. }));
+        assert!(matches!(
+            invalid_width,
+            ConfigurationError::InvalidMaximumLineWidth { maximum_line_width: 0, .. }
+        ));
     }
 }

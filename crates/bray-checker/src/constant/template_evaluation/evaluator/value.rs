@@ -33,7 +33,11 @@ where
         {
             self.evaluate_static_address(kind, operand, ty)
         } else {
-            assert_eq!(kind, bray_symbols::BorrowKind::Shared, "const observation has shared capability");
+            assert_eq!(
+                kind,
+                bray_symbols::BorrowKind::Shared,
+                "const observation has shared capability"
+            );
 
             let value = self.evaluate_node(operand)?;
 
@@ -77,7 +81,9 @@ where
             TemplateEvaluationFailure::invalid_expression(bray_diagnostics::DiagnosticExpressionCategory::Indexing)
         })?;
 
-        self.budget.try_charge_elements(elements.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_elements(elements.len())
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         Ok(self.intern_value(ty, ConstantValueKind::array(elements.iter().copied())))
     }
@@ -131,7 +137,9 @@ where
             values.push((id, self.evaluate_node(field.1)?));
         }
 
-        self.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_elements(values.len())
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         Ok(values)
     }
@@ -191,9 +199,10 @@ where
 
                 Ok(value)
             }
-            CheckedTemplateInputKind::Receiver => {
-                Ok(*self.arguments.first().expect("checked constant method application supplies its receiver"))
-            }
+            CheckedTemplateInputKind::Receiver => Ok(*self
+                .arguments
+                .first()
+                .expect("checked constant method application supplies its receiver")),
             CheckedTemplateInputKind::GenericType(_) | CheckedTemplateInputKind::PostconditionResult => {
                 panic!("constant template input kind must be evaluable at compile time, actual: {input:?}")
             }
@@ -328,9 +337,13 @@ where
             return Err(operation_failure(diagnostic_operation(binary_operator(operation)), cause));
         }
 
-        let kind =
-            fold_binary(binary_operator(operation), left_data.kind(), right_data.kind(), self.limits.integer_bits())
-                .map_err(|error| operation_failure(diagnostic_operation(binary_operator(operation)), error))?;
+        let kind = fold_binary(
+            binary_operator(operation),
+            left_data.kind(),
+            right_data.kind(),
+            self.limits.integer_bits(),
+        )
+        .map_err(|error| operation_failure(diagnostic_operation(binary_operator(operation)), error))?;
 
         Ok(self.intern_value(ty, kind))
     }
@@ -423,9 +436,9 @@ where
             (ConstantValueKind::NullableAbsent, bray_symbols::TypeData::Nullable(_)) => {
                 Some(ConstantValueKind::NullableAbsent)
             }
-            (ConstantValueKind::NullablePresent(value), bray_symbols::TypeData::Nullable(contained)) => {
-                Some(ConstantValueKind::NullablePresent(self.evaluate_conversion(*value, *contained)?))
-            }
+            (ConstantValueKind::NullablePresent(value), bray_symbols::TypeData::Nullable(contained)) => Some(
+                ConstantValueKind::NullablePresent(self.evaluate_conversion(*value, *contained)?),
+            ),
             _ => None,
         };
 

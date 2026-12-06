@@ -162,7 +162,10 @@ impl ImplementationHeaderIndex {
         let positions = buckets
             .iter()
             .flat_map(|(bucket, headers)| {
-                headers.iter().enumerate().map(|(index, header)| (header.implementation(), (*bucket, index)))
+                headers
+                    .iter()
+                    .enumerate()
+                    .map(|(index, header)| (header.implementation(), (*bucket, index)))
             })
             .collect();
 
@@ -194,7 +197,10 @@ impl ImplementationHeaderIndex {
     }
 
     fn bucket(&self, trait_definition: TraitSymbolId, subject: SubjectBucket) -> &[ImplementationHeader] {
-        self.buckets.get(&HeaderBucket { trait_definition, subject }).map(Arc::as_ref).unwrap_or(&[])
+        self.buckets
+            .get(&HeaderBucket { trait_definition, subject })
+            .map(Arc::as_ref)
+            .unwrap_or(&[])
     }
 }
 

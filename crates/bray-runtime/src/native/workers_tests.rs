@@ -98,7 +98,10 @@ fn closed_worker_admission_preserves_suspended_cleanup_on_its_source_root() {
     }
 
     extern "C-unwind" fn resume(progress: &mut NativeFrameProgress, _: usize) {
-        let state = crate::current_task_execution_context().expect("the callback retains its state").state().raw();
+        let state = crate::current_task_execution_context()
+            .expect("the callback retains its state")
+            .state()
+            .raw();
 
         if state == 2 {
             // A yielded finalizer resumes through the frame's resume callback.
@@ -124,7 +127,9 @@ fn closed_worker_admission_preserves_suspended_cleanup_on_its_source_root() {
 
     fn cleanup_step(progress: &mut NativeFrameProgress) {
         assert_eq!(
-            crate::context::current_task_execution_lane().expect("cleanup retains its actual lane").workload(),
+            crate::context::current_task_execution_lane()
+                .expect("cleanup retains its actual lane")
+                .workload(),
             crate::ExecutionWorkload::Blocking
         );
 
@@ -230,8 +235,10 @@ fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
     }
 
     extern "C-unwind" fn resume(progress: &mut NativeFrameProgress, mode: usize) {
-        let current =
-            crate::current_task_execution_context().expect("the callback retains its continuation").state().raw();
+        let current = crate::current_task_execution_context()
+            .expect("the callback retains its continuation")
+            .state()
+            .raw();
 
         if mode == 6 {
             *progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 17);
@@ -354,7 +361,10 @@ fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
     }
 
     extern "C-unwind" fn child_resume(progress: &mut NativeFrameProgress, _: usize) {
-        let current = crate::current_task_execution_context().expect("child continuation is live").state().raw();
+        let current = crate::current_task_execution_context()
+            .expect("child continuation is live")
+            .state()
+            .raw();
 
         *progress = if current == 0 {
             close_workers();
@@ -434,7 +444,10 @@ fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
     fn drive_cleanup() {
         let status = export::bray_runtime_main_thread_lane_drive();
 
-        assert!(status.is_success() || status == NativeRuntimeStatus::PENDING, "cleanup drive: {status:?}");
+        assert!(
+            status.is_success() || status == NativeRuntimeStatus::PENDING,
+            "cleanup drive: {status:?}"
+        );
     }
 
     fn wait_for_failure(task: bray_runtime_abi::NativeTaskHandle) {
@@ -545,7 +558,11 @@ fn late_worker_failure_preserves_cleanup_waits_results_and_original_panics() {
             "mode {mode}"
         );
 
-        assert_eq!(ABANDONED.load(Ordering::Relaxed), usize::from(matches!(mode, 0 | 3 | 4 | 8)), "mode {mode}");
+        assert_eq!(
+            ABANDONED.load(Ordering::Relaxed),
+            usize::from(matches!(mode, 0 | 3 | 4 | 8)),
+            "mode {mode}"
+        );
 
         assert_eq!(MOVED.load(Ordering::Relaxed), 0);
 
@@ -600,10 +617,12 @@ fn concurrent_first_demands_share_one_worker_owner() {
     }
 
     extern "C-unwind" fn resume(progress: &mut NativeFrameProgress, _: usize) {
-        THREADS
-            .lock()
-            .expect("fixture thread set is available")
-            .insert(crate::bootstrap::current_runtime_thread().expect("worker retains its attachment").id().raw());
+        THREADS.lock().expect("fixture thread set is available").insert(
+            crate::bootstrap::current_runtime_thread()
+                .expect("worker retains its attachment")
+                .id()
+                .raw(),
+        );
 
         *progress = NativeFrameProgress::new(NativeFrameProgressKind::COMPLETED, 0, 0);
     }
@@ -614,7 +633,9 @@ fn concurrent_first_demands_share_one_worker_owner() {
 
     assert!(fixtures::startup(NativeRuntimeConfiguration::new(8, 1)).is_success());
 
-    let owner = state::retain_current_runtime().expect("owner query succeeds").expect("Main owns its execution");
+    let owner = state::retain_current_runtime()
+        .expect("owner query succeeds")
+        .expect("Main owns its execution");
 
     let barrier = Barrier::new(8);
 
@@ -629,8 +650,9 @@ fn concurrent_first_demands_share_one_worker_owner() {
                 barrier.wait();
 
                 let ((), status) = state::with_cleanup_runtime(owner, || {
-                    let task =
-                        export::bray_runtime_task_allocation().task().expect("concurrent task admission succeeds");
+                    let task = export::bray_runtime_task_allocation()
+                        .task()
+                        .expect("concurrent task admission succeeds");
 
                     let token = frame(requirements, resume);
                     let mut outcome = NativeRunOutcome::new(NativeRunState::PENDING, 0);
@@ -684,7 +706,10 @@ fn exact_thread_tasks_keep_their_worker_until_resolution() {
     }
 
     extern "C-unwind" fn child(progress: &mut NativeFrameProgress, _: usize) {
-        let thread = crate::bootstrap::current_runtime_thread().expect("the worker remains attached").id().raw();
+        let thread = crate::bootstrap::current_runtime_thread()
+            .expect("the worker remains attached")
+            .id()
+            .raw();
 
         assert_eq!(thread, ORIGIN.load(Ordering::Acquire));
 
@@ -697,12 +722,16 @@ fn exact_thread_tasks_keep_their_worker_until_resolution() {
 
     extern "C-unwind" fn parent(progress: &mut NativeFrameProgress, _: usize) {
         ORIGIN.store(
-            crate::bootstrap::current_runtime_thread().expect("parent retains its worker attachment").id().raw(),
+            crate::bootstrap::current_runtime_thread()
+                .expect("parent retains its worker attachment")
+                .id()
+                .raw(),
             Ordering::Release,
         );
 
-        let task =
-            export::bray_runtime_task_allocation().task().expect("the independent exact-thread task is admitted");
+        let task = export::bray_runtime_task_allocation()
+            .task()
+            .expect("the independent exact-thread task is admitted");
 
         let token = frame(requirements, child);
         let mut outcome = NativeRunOutcome::new(NativeRunState::PENDING, 0);
@@ -744,7 +773,10 @@ fn exact_thread_tasks_keep_their_worker_until_resolution() {
             }
         }
 
-        assert!(std::time::Instant::now() < deadline, "the exact-thread child must resume on its original worker");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the exact-thread child must resume on its original worker"
+        );
 
         std::thread::yield_now();
     };
@@ -834,7 +866,10 @@ fn blocked_work_keeps_other_lanes_and_blocking_children_running() {
 
     extern "C-unwind" fn main_work(progress: &mut NativeFrameProgress, _: usize) {
         assert_eq!(
-            crate::bootstrap::current_runtime_thread().expect("main work retains its attachment").id().raw(),
+            crate::bootstrap::current_runtime_thread()
+                .expect("main work retains its attachment")
+                .id()
+                .raw(),
             MAIN.load(Ordering::Acquire)
         );
 
@@ -851,19 +886,30 @@ fn blocked_work_keeps_other_lanes_and_blocking_children_running() {
 
     assert!(fixtures::startup(NativeRuntimeConfiguration::new(4, 1)).is_success());
 
-    MAIN.store(crate::bootstrap::current_runtime_thread().expect("the host is active").id().raw(), Ordering::Release);
+    MAIN.store(
+        crate::bootstrap::current_runtime_thread()
+            .expect("the host is active")
+            .id()
+            .raw(),
+        Ordering::Release,
+    );
 
     let _release = ReleaseBlockedWorker;
     let started = Instant::now();
     let mut tasks = Vec::new();
 
     for (requirements, resume) in [
-        (blocking as bray_runtime_abi::NativeFrameStateCallback, held as bray_runtime_abi::NativeFrameResumeCallback),
+        (
+            blocking as bray_runtime_abi::NativeFrameStateCallback,
+            held as bray_runtime_abi::NativeFrameResumeCallback,
+        ),
         (blocking, child),
         (compute, compute_work),
         (main, main_work),
     ] {
-        let task = export::bray_runtime_task_allocation().task().expect("the lane task is admitted");
+        let task = export::bray_runtime_task_allocation()
+            .task()
+            .expect("the lane task is admitted");
 
         let mut admitted = NativeRunOutcome::new(NativeRunState::PENDING, 0);
 
@@ -905,7 +951,10 @@ fn blocked_work_keeps_other_lanes_and_blocking_children_running() {
 
     RELEASE.store(true, Ordering::Release);
 
-    assert_eq!(finished_while_blocked, 7, "independent lanes and a blocking child must progress");
+    assert_eq!(
+        finished_while_blocked, 7,
+        "independent lanes and a blocking child must progress"
+    );
 
     println!("compute_resumes={COMPUTE_RESUMES} elapsed_ns={}", started.elapsed().as_nanos());
 

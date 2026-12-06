@@ -6,7 +6,12 @@ use super::workspace::{
     RustWorkspace, require_executable_source_contracts, require_ordered_names, require_unique_names,
 };
 
-const REQUIRED_CONTRACTS: &[&str] = &["mir-validation", "lazy-publication", "worker-determinism", "recovery"];
+const REQUIRED_CONTRACTS: &[&str] = &[
+    "mir-validation",
+    "lazy-publication",
+    "worker-determinism",
+    "recovery",
+];
 
 const REQUIRED_SEMANTIC_INPUTS: &[&str] = &[
     "CheckerPublication",
@@ -52,7 +57,11 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
 }
 
 fn require_contract_names(rows: &[CoverageRow]) -> Result<(), String> {
-    require_ordered_names(rows.iter().map(|row| row.name.as_str()), REQUIRED_CONTRACTS, "lowering readiness contracts")
+    require_ordered_names(
+        rows.iter().map(|row| row.name.as_str()),
+        REQUIRED_CONTRACTS,
+        "lowering readiness contracts",
+    )
 }
 
 fn require_semantic_input_coverage(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
@@ -81,7 +90,8 @@ fn require_enum_coverage(rows: &[CoverageRow], workspace: &RustWorkspace, enum_n
 
 fn require_executable_rows(rows: &[CoverageRow], workspace: &RustWorkspace) -> Result<(), String> {
     require_executable_source_contracts(
-        rows.iter().map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
+        rows.iter()
+            .map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
         workspace,
         "lowering",
     )

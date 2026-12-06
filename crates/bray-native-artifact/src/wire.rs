@@ -124,10 +124,20 @@ impl UnitWire {
     fn into_unit(self) -> Result<NativeUnit, NativeIndexError> {
         let digest = digest(&self.digest)?;
 
-        let links = self.native_links.into_iter().map(LinkWire::into_link).collect::<Result<Vec<_>, _>>()?;
+        let links = self
+            .native_links
+            .into_iter()
+            .map(LinkWire::into_link)
+            .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(NativeUnit::new(digest, self.kind.into_kind(), self.summary.into_summary()?, links)
-            .with_statics(self.statics.into_iter().map(StaticWire::into_static).collect::<Result<Vec<_>, _>>()?))
+        Ok(
+            NativeUnit::new(digest, self.kind.into_kind(), self.summary.into_summary()?, links).with_statics(
+                self.statics
+                    .into_iter()
+                    .map(StaticWire::into_static)
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
+        )
     }
 }
 
@@ -150,7 +160,11 @@ impl StaticWire {
             identity: NativeContentDigest::new(value.identity()).to_hex(),
             order_key: value.order_key().to_vec(),
             exact_thread: value.duration() == bray_symbols::StaticStorageDuration::ExactThread,
-            dependencies: value.dependencies().iter().map(|id| NativeContentDigest::new(*id).to_hex()).collect(),
+            dependencies: value
+                .dependencies()
+                .iter()
+                .map(|id| NativeContentDigest::new(*id).to_hex())
+                .collect(),
             cleanup_execution: value.cleanup_execution().map(ExecutionWire::from_execution),
             cleanup_lanes: value.cleanup_lanes().iter().map(|lane| LaneWire::from_lane(*lane)).collect(),
         }
@@ -314,12 +328,24 @@ impl SummaryWire {
                     .map(DefinitionWire::into_definition)
                     .collect::<Result<Vec<_>, _>>()?
                     .into(),
-                references: references.into_iter().map(SymbolWire::into_symbol).collect::<Result<Vec<_>, _>>()?.into(),
+                references: references
+                    .into_iter()
+                    .map(SymbolWire::into_symbol)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
                 roots: roots.into_iter().map(RootWire::into_root).collect::<Vec<_>>().into(),
             }),
             Self::Opaque { provided, references } => Ok(NativeUnitSummary::Opaque {
-                provided: provided.into_iter().map(IdentityWire::into_identity).collect::<Result<Vec<_>, _>>()?.into(),
-                references: references.into_iter().map(SymbolWire::into_symbol).collect::<Result<Vec<_>, _>>()?.into(),
+                provided: provided
+                    .into_iter()
+                    .map(IdentityWire::into_identity)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
+                references: references
+                    .into_iter()
+                    .map(SymbolWire::into_symbol)
+                    .collect::<Result<Vec<_>, _>>()?
+                    .into(),
             }),
             Self::LazyArchive { members, imports } => Ok(NativeUnitSummary::lazy_archive(
                 members
@@ -339,7 +365,10 @@ impl SummaryWire {
                         ))
                     })
                     .collect::<Result<Vec<_>, NativeIndexError>>()?,
-                imports.into_iter().map(IdentityWire::into_identity).collect::<Result<Vec<_>, NativeIndexError>>()?,
+                imports
+                    .into_iter()
+                    .map(IdentityWire::into_identity)
+                    .collect::<Result<Vec<_>, NativeIndexError>>()?,
             )),
         }
     }
@@ -384,7 +413,10 @@ impl DefinitionWire {
     }
 
     fn into_definition(self) -> Result<NativeDefinition, NativeIndexError> {
-        Ok(NativeDefinition::new(self.symbol.into_symbol()?, self.selection.into_selection()?))
+        Ok(NativeDefinition::new(
+            self.symbol.into_symbol()?,
+            self.selection.into_selection()?,
+        ))
     }
 }
 

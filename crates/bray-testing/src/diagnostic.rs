@@ -5,12 +5,21 @@ use bray_messages::DiagnosticRenderer;
 
 /// Selects diagnostics with one exact kind while preserving their source order.
 pub fn diagnostics_of_kind(diagnostics: &DiagnosticBag, kind: DiagnosticKind) -> DiagnosticBag {
-    DiagnosticBag::from(diagnostics.iter().filter(|diagnostic| diagnostic.kind() == kind).cloned().collect::<Vec<_>>())
+    DiagnosticBag::from(
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.kind() == kind)
+            .cloned()
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// Returns the diagnostic at one expected test position.
 pub fn diagnostic_at(diagnostics: &DiagnosticBag, index: usize) -> &Diagnostic {
-    diagnostics.iter().nth(index).unwrap_or_else(|| panic!("expected diagnostic at index {index}"))
+    diagnostics
+        .iter()
+        .nth(index)
+        .unwrap_or_else(|| panic!("expected diagnostic at index {index}"))
 }
 
 /// Returns the only diagnostic in a test result.
@@ -114,9 +123,15 @@ pub fn assert_goal_state_diagnostics(diagnostics: &DiagnosticBag) {
 /// Asserts that a producer bag contains one exact diagnostic kind and that every matching
 /// diagnostic satisfies its goal-state contract.
 pub fn assert_goal_state_diagnostic_kind(diagnostics: &DiagnosticBag, kind: DiagnosticKind) {
-    let matching = diagnostics.iter().filter(|diagnostic| diagnostic.kind() == kind).collect::<Vec<_>>();
+    let matching = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.kind() == kind)
+        .collect::<Vec<_>>();
 
-    assert!(!matching.is_empty(), "producer bag does not contain the expected {kind:?} diagnostic: {diagnostics:#?}",);
+    assert!(
+        !matching.is_empty(),
+        "producer bag does not contain the expected {kind:?} diagnostic: {diagnostics:#?}",
+    );
 
     for diagnostic in matching {
         assert_goal_state_diagnostic(diagnostic);

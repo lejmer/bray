@@ -16,8 +16,10 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
     where
         F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
     {
-        let selected =
-            self.request.context().lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
+        let selected = self
+            .request
+            .context()
+            .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Destructor)?;
 
         self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
@@ -36,9 +38,12 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
         &mut self,
         target: CallableInstanceData,
     ) -> Result<Vec<(TypeId, bool)>, CheckerQueryError<C::UpstreamError>> {
-        let contract = self.request.context().resolve_symbol_query(
-            SymbolQueryRequest::<CallableContractsQuery>::new(target.definition().callable_symbol()),
-        )?;
+        let contract =
+            self.request
+                .context()
+                .resolve_symbol_query(SymbolQueryRequest::<CallableContractsQuery>::new(
+                    target.definition().callable_symbol(),
+                ))?;
 
         self.diagnostics.add_range(contract.diagnostics().iter().cloned());
 
@@ -120,7 +125,10 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
             if let TypeData::TypeValuedMemberProjection { subject, application, member } =
                 self.request.semantic_values().type_data(*ty)
             {
-                let selected = self.request.context().selected_type_valued_member(*subject, *application, *member)?;
+                let selected = self
+                    .request
+                    .context()
+                    .selected_type_valued_member(*subject, *application, *member)?;
 
                 self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 
@@ -202,7 +210,9 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
 
                 // A nested tail's incidents also need this owner's report collection.
                 pending.extend(
-                    self.receiver_cleanup(*target)?.into_iter().map(|(child, concrete)| (child, resolved && concrete)),
+                    self.receiver_cleanup(*target)?
+                        .into_iter()
+                        .map(|(child, concrete)| (child, resolved && concrete)),
                 );
             }
         }
@@ -218,8 +228,10 @@ impl<C: CheckerRequestContext + CheckerSemanticQueryProvider<CallableContractsQu
     where
         F: FnMut(bray_bound_tree::LifecycleCallable) -> Result<bool, CheckerQueryError<C::UpstreamError>>,
     {
-        let selected =
-            self.request.context().lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
+        let selected = self
+            .request
+            .context()
+            .lifecycle_callable(ty, bray_symbols::TypeAssociatedLifecycleSlot::Finalizer)?;
 
         self.diagnostics.add_range(selected.diagnostics().iter().cloned());
 

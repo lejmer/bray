@@ -25,7 +25,9 @@ where
         member: AnySymbolId,
     ) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
         let checked =
-            self.request.context().check_member_access(self.request.view(), reference.into(), owner, member)?;
+            self.request
+                .context()
+                .check_member_access(self.request.view(), reference.into(), owner, member)?;
 
         let (accessible, diagnostics) = checked.into_parts();
 
@@ -103,8 +105,10 @@ where
                     let subject = self.subject(*element, parent.is_recovered);
 
                     let projection = if remaining.is_some_and(|remaining| position > remaining) {
-                        let from_end =
-                            pattern.entries()[position + 1..].iter().filter(|entry| !entry.is_remaining()).count();
+                        let from_end = pattern.entries()[position + 1..]
+                            .iter()
+                            .filter(|entry| !entry.is_remaining())
+                            .count();
 
                         PatternProjection::ElementFromEnd(symbol_ordinal(from_end))
                     } else {

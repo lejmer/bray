@@ -164,7 +164,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                     ExecutionCondition::owned_value(source.owner_identity().clone(), actual)
                 };
 
-            fields.insert(transfer.clone(), ReturnedValue { path, value, source, extracted: is_extraction });
+            fields.insert(
+                transfer.clone(),
+                ReturnedValue { path, value, source, extracted: is_extraction },
+            );
         }
 
         fields
@@ -185,7 +188,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let mut guards = BTreeMap::new();
 
         for (transfer, guard) in self.feasible_owned_transfers(entry, &state.assumptions, result, None, ownership) {
-            for value in returned.get(transfer).into_iter().flat_map(|returned| state.owned_values(&returned.value)) {
+            for value in returned
+                .get(transfer)
+                .into_iter()
+                .flat_map(|returned| state.owned_values(&returned.value))
+            {
                 let owner = value.owner_identity().clone();
 
                 guards
@@ -430,7 +437,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 let mut ordered = values.iter().enumerate().collect::<Vec<_>>();
 
                 ordered.sort_by_key(|(_, value)| {
-                    value.transfers().map(|transfer| transfer.output().len()).min().unwrap_or(usize::MAX)
+                    value
+                        .transfers()
+                        .map(|transfer| transfer.output().len())
+                        .min()
+                        .unwrap_or(usize::MAX)
                 });
 
                 for (index, value) in ordered {

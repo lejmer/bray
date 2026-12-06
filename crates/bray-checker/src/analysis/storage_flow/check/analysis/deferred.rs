@@ -18,7 +18,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         state: &StorageFlowState,
         operation: crate::analysis::AnalysisOperationKind,
-    ) -> (Vec<BoundDependencySubject>, Vec<(BoundDependencySubject, BoundDependencyRequirementKind)>) {
+    ) -> (
+        Vec<BoundDependencySubject>,
+        Vec<(BoundDependencySubject, BoundDependencyRequirementKind)>,
+    ) {
         if !self.publish {
             return Default::default();
         }
@@ -37,7 +40,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Default::default();
         };
 
-        let mut inputs = self.storage.value_consumptions(expression.into(), StorageValueConsumptionPhase::Admission);
+        let mut inputs = self
+            .storage
+            .value_consumptions(expression.into(), StorageValueConsumptionPhase::Admission);
 
         let Some(input) = inputs.next() else {
             assert!(
@@ -88,7 +93,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                         let targets = if formal.subject_root().is_static() {
                             self.static_location(&DependencySubject::root(formal.subject_root()))
                                 .and_then(|start| {
-                                    state.memory.reference_locations(self.request.semantic_values(), start, path, None)
+                                    state
+                                        .memory
+                                        .reference_locations(self.request.semantic_values(), start, path, None)
                                 })
                                 .map(|targets| (targets, None))
                         } else {
@@ -213,7 +220,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         };
 
-        let execution = state.execution.as_ref().expect("a completed value has its paired execution state");
+        let execution = state
+            .execution
+            .as_ref()
+            .expect("a completed value has its paired execution state");
+
         let value = self.execution.value(execution, expression);
         let frames = value.deferred_values();
 
@@ -279,8 +290,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             self.stage_invocation_outputs(state, occurrence, invocation, &mut references, outcomes, None);
 
-            let prepared =
-                state.memory.take_transition(occurrence).expect("a selected frame has a prepared output transition");
+            let prepared = state
+                .memory
+                .take_transition(occurrence)
+                .expect("a selected frame has a prepared output transition");
 
             if let Some(previous) = &mut completed {
                 previous.merge(&prepared);
@@ -302,7 +315,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         use crate::execution_guarantees::{FrameReportOwner, deferred_possible};
 
-        let producers = frame.producers.iter().filter(|(_, producer)| deferred_possible(&producer.selection, proof));
+        let producers = frame
+            .producers
+            .iter()
+            .filter(|(_, producer)| deferred_possible(&producer.selection, proof));
 
         let mut payloads = BTreeMap::<_, (Target, Arc<ReportDependencies>)>::new();
         let root = Target::storage(result);
@@ -391,7 +407,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 };
 
             if self.publish
-                && let Some(call) = self.execution.deferred_behavior(source, candidate, operation.occurrence(), phase)
+                && let Some(call) = self
+                    .execution
+                    .deferred_behavior(source, candidate, operation.occurrence(), phase)
             {
                 self.deferred_calls.entry(operation.occurrence()).or_default().insert(call);
             }
@@ -418,14 +436,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             {
                 None
             } else {
-                self.frame_cleanup_contract(source, candidate).map(|(storage, count, [captures, result])| {
-                    [
-                        self.resolve_frame_cleanup(memory, candidate, storage, captures, Some(count))
-                            .into_iter()
-                            .collect(),
-                        self.resolve_frame_cleanup(memory, candidate, storage, result, None).into_iter().collect(),
-                    ]
-                })
+                self.frame_cleanup_contract(source, candidate)
+                    .map(|(storage, count, [captures, result])| {
+                        [
+                            self.resolve_frame_cleanup(memory, candidate, storage, captures, Some(count))
+                                .into_iter()
+                                .collect(),
+                            self.resolve_frame_cleanup(memory, candidate, storage, result, None)
+                                .into_iter()
+                                .collect(),
+                        ]
+                    })
             };
 
             if cleanup.is_none()
@@ -435,8 +456,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 continue;
             }
 
-            let candidate =
-                Arc::make_mut(&mut started).producers.get_mut(source).expect("execution starts the selected frame");
+            let candidate = Arc::make_mut(&mut started)
+                .producers
+                .get_mut(source)
+                .expect("execution starts the selected frame");
 
             let transition = candidate
                 .transition
@@ -608,12 +631,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             Some((
                 call.storage(),
                 call.input_count(),
-                [call.deferred_capture_cleanup()?, call.deferred_result_cleanup()?],
+                [
+                    call.deferred_capture_cleanup()?,
+                    call.deferred_result_cleanup()?,
+                ],
             ))
         } else {
             let body = self.dependencies.frame_callees().get(candidate.callee.as_deref()?)?;
 
-            Some((&body.storage, body.capture_types.len(), [&body.capture_cleanup, &body.result_cleanup]))
+            Some((
+                &body.storage,
+                body.capture_types.len(),
+                [&body.capture_cleanup, &body.result_cleanup],
+            ))
         }
     }
 
@@ -637,7 +667,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .common_value(&bray_bound_tree::StorageValueDestination::Result)
                     .and_then(crate::ExecutionCondition::captured_input_regions)
                     .map(|(raw, borrowed)| {
-                        (bray_base::sorted_unique_shared_slice(raw), bray_base::sorted_unique_shared_slice(borrowed))
+                        (
+                            bray_base::sorted_unique_shared_slice(raw),
+                            bray_base::sorted_unique_shared_slice(borrowed),
+                        )
                     }),
             },
             |subject, path, indirect| {

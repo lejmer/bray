@@ -98,7 +98,10 @@ impl EmittedArtifactSet {
 
     /// Returns one emitted artifact by logical identity.
     pub fn artifact(&self, id: &ArtifactId) -> Option<&EmittedArtifact> {
-        self.artifacts.binary_search_by(|artifact| artifact.id().cmp(id)).ok().map(|index| &self.artifacts[index])
+        self.artifacts
+            .binary_search_by(|artifact| artifact.id().cmp(id))
+            .ok()
+            .map(|index| &self.artifacts[index])
     }
 }
 

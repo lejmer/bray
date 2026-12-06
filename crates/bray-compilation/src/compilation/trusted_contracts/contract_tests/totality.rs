@@ -10,14 +10,22 @@ fn total_indexing_requires_a_live_bound_on_the_selected_sequence() {
         ("if index <= values.length() { return values[index]; } return 0;", false),
         ("if index < other.length() { return values[index]; } return 0;", false),
         ("return values[index];", false),
-        ("if index < values.length() { index = values.length(); return values[index]; } return 0;", false),
-        ("if index < values.length() { values = other; return values[index]; } return 0;", false),
+        (
+            "if index < values.length() { index = values.length(); return values[index]; } return 0;",
+            false,
+        ),
+        (
+            "if index < values.length() { values = other; return values[index]; } return 0;",
+            false,
+        ),
         (
             "let length: usize = values.length(); values = other; if index < length { return values[index]; } return 0;",
             false,
         ),
     ] {
-        let body = body.replace("values", "selected").replace("selected = other;", "selected = &other[..];");
+        let body = body
+            .replace("values", "selected")
+            .replace("selected = other;", "selected = &other[..];");
 
         let caller = format!(
             r#"

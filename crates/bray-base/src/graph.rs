@@ -92,8 +92,14 @@ mod tests {
 
     #[test]
     fn components_include_cycles_leaves_and_disconnected_vertices() {
-        let edges =
-            BTreeMap::from([(0, vec![1]), (1, vec![0, 2]), (2, vec![3]), (3, vec![2]), (4, vec![4]), (5, vec![6])]);
+        let edges = BTreeMap::from([
+            (0, vec![1]),
+            (1, vec![0, 2]),
+            (2, vec![3]),
+            (3, vec![2]),
+            (4, vec![4]),
+            (5, vec![6]),
+        ]);
 
         let mut components = strongly_connected_components(edges.keys().copied(), |node| {
             edges.get(&node).into_iter().flatten().copied()

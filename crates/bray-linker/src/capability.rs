@@ -303,7 +303,8 @@ impl LinkerDriverCapabilities {
 
     /// Returns whether the record supports one target and product pair.
     pub fn supports_target_product(&self, target: &crate::LinkTarget, product: LinkedProductKind) -> bool {
-        self.target(target).is_some_and(|capabilities| capabilities.supports(LinkPlanCapability::Product(product)))
+        self.target(target)
+            .is_some_and(|capabilities| capabilities.supports(LinkPlanCapability::Product(product)))
     }
 
     /// Returns whether one target contract declares a typed plan capability.
@@ -324,7 +325,11 @@ impl LinkerDriverCapabilities {
         )?;
 
         for input in plan.inputs() {
-            require(target, LinkPlanCapability::Input(input.kind()), UnsupportedLinkRequirement::Input(input.kind()))?;
+            require(
+                target,
+                LinkPlanCapability::Input(input.kind()),
+                UnsupportedLinkRequirement::Input(input.kind()),
+            )?;
 
             require(
                 target,
@@ -396,9 +401,14 @@ impl LinkerDriverCapabilities {
     }
 
     fn target(&self, target: &crate::LinkTarget) -> Option<&LinkerTargetCapabilities> {
-        self.targets.iter().find(|candidate| candidate.exact_target.is_some() && candidate.matches(target)).or_else(
-            || self.targets.iter().find(|candidate| candidate.exact_target.is_none() && candidate.matches(target)),
-        )
+        self.targets
+            .iter()
+            .find(|candidate| candidate.exact_target.is_some() && candidate.matches(target))
+            .or_else(|| {
+                self.targets
+                    .iter()
+                    .find(|candidate| candidate.exact_target.is_none() && candidate.matches(target))
+            })
     }
 }
 
@@ -681,7 +691,11 @@ fn require_symbol(
     target: &LinkerTargetCapabilities,
     requirement: LinkSymbolRequirement,
 ) -> Result<(), UnsupportedLinkRequirement> {
-    require(target, LinkPlanCapability::Symbol(requirement), UnsupportedLinkRequirement::Symbol(requirement))
+    require(
+        target,
+        LinkPlanCapability::Symbol(requirement),
+        UnsupportedLinkRequirement::Symbol(requirement),
+    )
 }
 
 fn validate_startup_requirement(
@@ -690,7 +704,11 @@ fn validate_startup_requirement(
 ) -> Result<(), UnsupportedLinkRequirement> {
     let mode = plan.startup_mode();
 
-    require(target, LinkPlanCapability::Startup(mode), UnsupportedLinkRequirement::Startup(mode))
+    require(
+        target,
+        LinkPlanCapability::Startup(mode),
+        UnsupportedLinkRequirement::Startup(mode),
+    )
 }
 
 fn validate_runtime_requirement(

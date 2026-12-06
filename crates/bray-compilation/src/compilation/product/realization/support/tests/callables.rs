@@ -18,13 +18,23 @@ fn codegen_receiver_types_preserve_receiver_authority() {
 
     let receiver = values.intern_type(TypeData::tuple([])).expect("receiver type must intern");
 
-    let shared = ReceiverMode::Shared.input_type(values, receiver).expect("shared receiver must resolve");
+    let shared = ReceiverMode::Shared
+        .input_type(values, receiver)
+        .expect("shared receiver must resolve");
 
-    let mutable = ReceiverMode::Mutable.input_type(values, receiver).expect("mutable receiver must resolve");
+    let mutable = ReceiverMode::Mutable
+        .input_type(values, receiver)
+        .expect("mutable receiver must resolve");
 
-    assert_eq!(values.type_data(shared), &TypeData::Borrow { kind: BorrowKind::Shared, target: receiver });
+    assert_eq!(
+        values.type_data(shared),
+        &TypeData::Borrow { kind: BorrowKind::Shared, target: receiver }
+    );
 
-    assert_eq!(values.type_data(mutable), &TypeData::Borrow { kind: BorrowKind::Mutable, target: receiver });
+    assert_eq!(
+        values.type_data(mutable),
+        &TypeData::Borrow { kind: BorrowKind::Mutable, target: receiver }
+    );
 
     assert_eq!(ReceiverMode::Consuming.input_type(values, receiver), Ok(receiver));
 
@@ -58,13 +68,18 @@ fn real_product_callable_roots_retain_signatures() {
 
     let compilation = compilation_with_product(source, ProductKind::Executable);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
     let target = codegen_target(&compilation);
 
-    let semantic =
-        compilation.product_semantics().unwrap_or_else(|error| panic!("product semantics must resolve: {error:?}"));
+    let semantic = compilation
+        .product_semantics()
+        .unwrap_or_else(|error| panic!("product semantics must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
@@ -91,8 +106,9 @@ fn callable_indirection_closes_recursive_value_layouts_before_abi_classification
 
     let target = baseline_codegen_target();
 
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let node = symbols
         .structures()
@@ -109,7 +125,10 @@ fn callable_indirection_closes_recursive_value_layouts_before_abi_classification
 
     let mappings = realized_types(&compilation, &target, [ty]);
 
-    assert_eq!(mappings[&ty].layout().map(TargetValueLayout::size), Some(pointer_layout(&target).size()));
+    assert_eq!(
+        mappings[&ty].layout().map(TargetValueLayout::size),
+        Some(pointer_layout(&target).size())
+    );
 }
 
 #[test]
@@ -119,8 +138,9 @@ fn raw_pointer_indirection_closes_recursive_value_layouts() {
 
         let target = baseline_codegen_target();
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let node = symbols
             .structures()
@@ -137,6 +157,9 @@ fn raw_pointer_indirection_closes_recursive_value_layouts() {
 
         let mappings = realized_types(&compilation, &target, [ty]);
 
-        assert_eq!(mappings[&ty].layout().map(TargetValueLayout::size), Some(pointer_layout(&target).size()));
+        assert_eq!(
+            mappings[&ty].layout().map(TargetValueLayout::size),
+            Some(pointer_layout(&target).size())
+        );
     }
 }

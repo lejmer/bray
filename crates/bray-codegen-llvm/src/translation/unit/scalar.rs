@@ -11,8 +11,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         subject: BasicValueEnum<'context>,
         subject_type: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        let mapping =
-            self.type_mapping(subject_type).expect("checked MIR translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(subject_type)
+            .expect("checked MIR translation requires an established mapping or value");
 
         match (mapping.kind(), subject) {
             (CodegenTypeKind::Pointer { .. }, BasicValueEnum::PointerValue(pointer)) => {
@@ -34,12 +35,16 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         subject: PointerValue<'context>,
         subject_type: bray_symbols::TypeId,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        let mapping =
-            self.type_mapping(subject_type).expect("checked MIR translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(subject_type)
+            .expect("checked MIR translation requires an established mapping or value");
 
         match mapping.kind() {
             CodegenTypeKind::Pointer { .. } => {
-                let value = llvm(self.builder.build_load(self.types.map(subject_type)?, subject, "nullable.state"))?;
+                let value = llvm(
+                    self.builder
+                        .build_load(self.types.map(subject_type)?, subject, "nullable.state"),
+                )?;
 
                 let pointer =
                     pointer_value(value).expect("checked MIR translation requires an established mapping or value");
@@ -47,7 +52,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 llvm(self.builder.build_is_not_null(pointer, "nullable.present"))
             }
             CodegenTypeKind::Aggregate(fields) if fields.len() > 1 => {
-                let state = fields.first().expect("checked MIR translation requires an established mapping or value");
+                let state = fields
+                    .first()
+                    .expect("checked MIR translation requires an established mapping or value");
 
                 let state_pointer = llvm(self.builder.build_struct_gep(
                     self.types.map(subject_type)?,
@@ -56,8 +63,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "nullable.state.address",
                 ))?;
 
-                let state =
-                    llvm(self.builder.build_load(self.types.map(state.ty())?, state_pointer, "nullable.state"))?;
+                let state = llvm(self.builder.build_load(
+                    self.types.map(state.ty())?,
+                    state_pointer,
+                    "nullable.state",
+                ))?;
 
                 let state = int_value(state).expect("checked MIR translation requires an established mapping or value");
 
@@ -143,8 +153,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             unexpected => panic!("checked MIR translation violated an established compiler contract: {unexpected:?}"),
         };
 
-        let mapping =
-            self.type_mapping(result_type).expect("checked MIR translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(result_type)
+            .expect("checked MIR translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
             panic!("checked MIR translation violated an established compiler contract");
@@ -182,7 +193,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         value: BasicValueEnum<'context>,
     ) -> Result<(bray_symbols::TypeId, BasicValueEnum<'context>), CodegenFailure> {
-        let mapping = self.type_mapping(ty).expect("checked MIR translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(ty)
+            .expect("checked MIR translation requires an established mapping or value");
 
         let CodegenTypeKind::Pointer { target, .. } = mapping.kind() else {
             return Ok((ty, value));
@@ -217,7 +230,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         operand_type: bray_symbols::TypeId,
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         if self.is_complex_operand(operand_type) {
-            assert_eq!(operator, MirUnaryOperator::Negate, "checked complex unary operation is negation");
+            assert_eq!(
+                operator,
+                MirUnaryOperator::Negate,
+                "checked complex unary operation is negation"
+            );
 
             return self.complex_negate(value, operand_type);
         }
@@ -321,8 +338,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | Operator::LessThanOrEqual
             | Operator::GreaterThan
             | Operator::GreaterThanOrEqual => {
-                llvm(self.builder.build_int_compare(integer_predicate(operator, signed), left, right, "compare"))?
-                    .into()
+                llvm(
+                    self.builder
+                        .build_int_compare(integer_predicate(operator, signed), left, right, "compare"),
+                )?
+                .into()
             }
         };
 
@@ -409,7 +429,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let selected_value = selected.as_basic_value().into_int_value();
 
         let next_count =
-            llvm(self.builder.build_right_shift(count, count_type.const_int(1, false), false, "power.next_count"))?;
+            llvm(
+                self.builder
+                    .build_right_shift(count, count_type.const_int(1, false), false, "power.next_count"),
+            )?;
 
         let active = llvm(self.builder.build_int_compare(
             inkwell::IntPredicate::NE,
@@ -464,7 +487,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             | Operator::LessThanOrEqual
             | Operator::GreaterThan
             | Operator::GreaterThanOrEqual => {
-                llvm(self.builder.build_float_compare(float_predicate(operator), left, right, "compare"))?.into()
+                llvm(
+                    self.builder
+                        .build_float_compare(float_predicate(operator), left, right, "compare"),
+                )?
+                .into()
             }
             Operator::ComplexMultiply
             | Operator::ComplexDivide

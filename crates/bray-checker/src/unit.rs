@@ -89,7 +89,11 @@ where
             "checker context category must match the requested bound unit"
         );
 
-        assert_eq!(semantic_context.key(), unit.key(), "checker context must describe the requested bound unit");
+        assert_eq!(
+            semantic_context.key(),
+            unit.key(),
+            "checker context must describe the requested bound unit"
+        );
 
         Self {
             unit,
@@ -150,7 +154,8 @@ where
     pub(crate) fn static_dependencies(
         self,
     ) -> &'view BTreeMap<bray_symbols::StaticSymbolId, bray_symbols::DependencySubjectRoot> {
-        self.static_dependencies.expect("selected static reference has prepared storage identities")
+        self.static_dependencies
+            .expect("selected static reference has prepared storage identities")
     }
 
     pub(crate) fn is_recursive_result(self, callable: CallableSymbolId) -> bool {
@@ -163,7 +168,9 @@ where
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
         self.result_dependencies
             .and_then(|dependencies| {
-                dependencies.get(&ResultDependencyOwner::Declaration(callable.into_any())).copied()
+                dependencies
+                    .get(&ResultDependencyOwner::Declaration(callable.into_any()))
+                    .copied()
             })
             .map_or_else(|| self.context.callable_result_dependencies(callable), Ok)
     }
@@ -182,7 +189,11 @@ where
         declaration: bray_symbols::StaticSymbolId,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
         self.result_dependencies
-            .and_then(|dependencies| dependencies.get(&ResultDependencyOwner::Declaration(declaration.into())).copied())
+            .and_then(|dependencies| {
+                dependencies
+                    .get(&ResultDependencyOwner::Declaration(declaration.into()))
+                    .copied()
+            })
             .map_or_else(|| self.context.static_result_dependencies(declaration), Ok)
     }
 
@@ -191,7 +202,11 @@ where
         provider: bray_symbols::DefaultValueProvider,
     ) -> CheckerQueryResult<bray_symbols::DependencyContractTemplateId, C::UpstreamError> {
         self.result_dependencies
-            .and_then(|dependencies| dependencies.get(&ResultDependencyOwner::Declaration(provider.symbol())).copied())
+            .and_then(|dependencies| {
+                dependencies
+                    .get(&ResultDependencyOwner::Declaration(provider.symbol()))
+                    .copied()
+            })
             .map_or_else(|| self.context.default_result_dependencies(provider), Ok)
     }
 
@@ -346,9 +361,10 @@ where
         member: bray_symbols::AnySymbolId,
     ) -> CheckerQueryResult<bool, C::UpstreamError> {
         Ok(match member {
-            bray_symbols::AnySymbolId::StructField(field) => {
-                self.context.struct_field(field)?.is_some_and(bray_symbols::StructFieldSymbol::allows_mutation)
-            }
+            bray_symbols::AnySymbolId::StructField(field) => self
+                .context
+                .struct_field(field)?
+                .is_some_and(bray_symbols::StructFieldSymbol::allows_mutation),
             bray_symbols::AnySymbolId::UnionPayloadField(field) => self
                 .context
                 .union_payload_field(field)?
@@ -397,7 +413,8 @@ where
         evidence: &[(bray_symbols::TypeId, bray_symbols::TraitApplicationId)],
     ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<bray_symbols::ImplementationSelection>, C::UpstreamError>
     {
-        self.context.implementation_selection_with_constraint_evidence(requirement, evidence)
+        self.context
+            .implementation_selection_with_constraint_evidence(requirement, evidence)
     }
 
     /// Returns the checked representation contract for one declared type.
@@ -453,7 +470,11 @@ where
         if let Some(source) = self.source_snapshot {
             let syntax = anchor.syntax();
 
-            assert_eq!(source.source_id(), syntax.source_id(), "fragment expression source must match its unit");
+            assert_eq!(
+                source.source_id(),
+                syntax.source_id(),
+                "fragment expression source must match its unit"
+            );
 
             return CheckerSource::new(source, syntax.range());
         }
@@ -464,7 +485,11 @@ where
     /// Resolves one declaration syntax anchor from the current compilation snapshot.
     pub fn source_syntax(self, anchor: bray_declarations::SyntaxAnchor) -> CheckerSource<'view> {
         if let Some(source) = self.source_snapshot {
-            assert_eq!(source.source_id(), anchor.source_id(), "fragment syntax source must match its unit");
+            assert_eq!(
+                source.source_id(),
+                anchor.source_id(),
+                "fragment syntax source must match its unit"
+            );
 
             return CheckerSource::new(source, anchor.range());
         }

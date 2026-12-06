@@ -254,8 +254,11 @@ fn callable_is_compatible(
         }));
     }
 
-    for (ordinal, (requirement, fulfillment)) in
-        requirement_type.parameters().iter().zip(fulfillment_type.parameters()).enumerate()
+    for (ordinal, (requirement, fulfillment)) in requirement_type
+        .parameters()
+        .iter()
+        .zip(fulfillment_type.parameters())
+        .enumerate()
     {
         if requirement.name() != fulfillment.name() {
             return Ok(Some(TraitFulfillmentMismatch::CallableParameterName {
@@ -319,14 +322,16 @@ fn callable_is_compatible(
         symbols,
         imported,
         requirement_signature.value().parameters(),
-        fulfillment_signature.value().parameters().get(..requirement_signature.value().parameters().len()).ok_or_else(
-            || {
+        fulfillment_signature
+            .value()
+            .parameters()
+            .get(..requirement_signature.value().parameters().len())
+            .ok_or_else(|| {
                 callable_signature_error(
                     fulfillment.into_any(),
                     bray_symbols::CallableSignatureTemplateError::InvalidCallableType,
                 )
-            },
-        )?,
+            })?,
     )? {
         return Ok(Some(mismatch));
     }
@@ -381,7 +386,10 @@ fn callable_type_template(
             .with_variadic(callable_data.is_variadic())
             .with_phase_behaviors(callable_data.phase_behaviors().clone()))
         }
-        _ => Err(callable_signature_error(callable, bray_symbols::CallableSignatureTemplateError::InvalidCallableType)),
+        _ => Err(callable_signature_error(
+            callable,
+            bray_symbols::CallableSignatureTemplateError::InvalidCallableType,
+        )),
     }
 }
 
@@ -389,7 +397,11 @@ fn callable_signature_error(
     callable: bray_symbols::AnySymbolId,
     cause: bray_symbols::CallableSignatureTemplateError,
 ) -> FactQueryError {
-    panic!("semantic CallableSignature construction failed: callable={:?}, cause={:?}", Some(callable), cause)
+    panic!(
+        "semantic CallableSignature construction failed: callable={:?}, cause={:?}",
+        Some(callable),
+        cause
+    )
 }
 
 #[expect(
@@ -432,8 +444,12 @@ fn generic_surfaces_are_compatible(
 
     let mut arguments = Vec::with_capacity(fulfillment.value().parameters().len());
 
-    for (ordinal, (requirement_parameter, fulfillment_parameter)) in
-        requirement.value().parameters().iter().zip(fulfillment.value().parameters()).enumerate()
+    for (ordinal, (requirement_parameter, fulfillment_parameter)) in requirement
+        .value()
+        .parameters()
+        .iter()
+        .zip(fulfillment.value().parameters())
+        .enumerate()
     {
         match (requirement_parameter, fulfillment_parameter) {
             (GenericParameterSymbolId::Type(_), GenericParameterSymbolId::Type(fulfillment)) => {
@@ -478,10 +494,16 @@ fn generic_surfaces_are_compatible(
         cause,
     })?;
 
-    let substitution = values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)?;
+    let substitution = values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)?;
 
-    for (ordinal, (requirement, fulfillment)) in
-        requirement.value().parameters().iter().zip(fulfillment.value().parameters()).enumerate()
+    for (ordinal, (requirement, fulfillment)) in requirement
+        .value()
+        .parameters()
+        .iter()
+        .zip(fulfillment.value().parameters())
+        .enumerate()
     {
         let (GenericParameterSymbolId::Const(requirement), GenericParameterSymbolId::Const(fulfillment)) =
             (requirement, fulfillment)
@@ -489,11 +511,19 @@ fn generic_surfaces_are_compatible(
             continue;
         };
 
-        let requirement_type =
-            resolve_query!(binding_context, diagnostics, GenericConstParameterDeclaredTypeQuery, *requirement);
+        let requirement_type = resolve_query!(
+            binding_context,
+            diagnostics,
+            GenericConstParameterDeclaredTypeQuery,
+            *requirement
+        );
 
-        let fulfillment_type =
-            resolve_query!(binding_context, diagnostics, GenericConstParameterDeclaredTypeQuery, *fulfillment);
+        let fulfillment_type = resolve_query!(
+            binding_context,
+            diagnostics,
+            GenericConstParameterDeclaredTypeQuery,
+            *fulfillment
+        );
 
         if !type_templates_are_compatible(
             values,
@@ -575,7 +605,11 @@ fn parameter_default_mismatch(
         let provided = matches!(fulfillment.default_presence(), RuntimeDefaultPresence::Present);
 
         if required != provided {
-            return Ok(Some(TraitFulfillmentMismatch::CallableParameterDefault { ordinal, required, provided }));
+            return Ok(Some(TraitFulfillmentMismatch::CallableParameterDefault {
+                ordinal,
+                required,
+                provided,
+            }));
         }
     }
 
@@ -676,14 +710,18 @@ fn contract_set_mismatch(
         }));
     }
 
-    match (requirement.deferred_execution_behavior(), fulfillment.deferred_execution_behavior()) {
+    match (
+        requirement.deferred_execution_behavior(),
+        fulfillment.deferred_execution_behavior(),
+    ) {
         (Some(requirement), Some(fulfillment)) => {
-            Ok(phase_behavior_mismatch(values, trait_application, generic_substitution, requirement, fulfillment)?.map(
-                |component| CallableContractMismatch::Behavior {
-                    phase: CallableBehaviorPhase::DeferredExecution,
-                    component,
-                },
-            ))
+            Ok(
+                phase_behavior_mismatch(values, trait_application, generic_substitution, requirement, fulfillment)?
+                    .map(|component| CallableContractMismatch::Behavior {
+                        phase: CallableBehaviorPhase::DeferredExecution,
+                        component,
+                    }),
+            )
         }
         (None, None) => Ok(None),
         _ => Ok(Some(CallableContractMismatch::DeferredExecutionPresence)),
@@ -821,26 +859,32 @@ fn trusted_predicates_are_compatible(
                 subject,
             )
         },
-        &|place| Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(place.clone()))),
+        &|place| {
+            Ok(bray_checker::ExecutionCondition::new(
+                bray_checker::ExecutionConditionKind::Input(place.clone()),
+            ))
+        },
         &|value| Ok(std::sync::Arc::clone(value)),
         &mut |callable, implementation, witnesses, operands, returned| {
-            Ok(bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Call(
-                callable,
-                implementation,
-                witnesses.into(),
-                operands.into(),
-                returned
-                    .map(|returned| {
-                        returned.map(values, |ty| {
-                            values.substitute_contextual_self(
-                                ty,
-                                bray_symbols::SelfTypeContext::Trait(application.definition()),
-                                subject,
-                            )
+            Ok(bray_checker::ExecutionCondition::new(
+                bray_checker::ExecutionConditionKind::Call(
+                    callable,
+                    implementation,
+                    witnesses.into(),
+                    operands.into(),
+                    returned
+                        .map(|returned| {
+                            returned.map(values, |ty| {
+                                values.substitute_contextual_self(
+                                    ty,
+                                    bray_symbols::SelfTypeContext::Trait(application.definition()),
+                                    subject,
+                                )
+                            })
                         })
-                    })
-                    .transpose()?,
-            )))
+                        .transpose()?,
+                ),
+            ))
         },
     )?;
 
@@ -865,7 +909,10 @@ fn phase_behavior_mismatch(
     }
 
     if fulfillment.trusted_capabilities().iter().any(|provided| {
-        !requirement.trusted_capabilities().iter().any(|required| required.capability() == provided.capability())
+        !requirement
+            .trusted_capabilities()
+            .iter()
+            .any(|required| required.capability() == provided.capability())
     }) {
         return Ok(Some(CallableBehaviorComponent::TrustedCapabilities));
     }
@@ -947,8 +994,12 @@ fn predicate_is_compatible(
         }));
     }
 
-    for (ordinal, (requirement, fulfillment)) in
-        requirement_signature.value().parameters().iter().zip(fulfillment_signature.value().parameters()).enumerate()
+    for (ordinal, (requirement, fulfillment)) in requirement_signature
+        .value()
+        .parameters()
+        .iter()
+        .zip(fulfillment_signature.value().parameters())
+        .enumerate()
     {
         let requirement_name = symbols
             .member_name(requirement.parameter().into())

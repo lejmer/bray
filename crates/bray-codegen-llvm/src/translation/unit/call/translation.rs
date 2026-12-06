@@ -79,8 +79,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     return Ok(Some(result));
                 }
 
-                let instance =
-                    mapping.instance().expect("checked MIR call translation requires an established mapping or value");
+                let instance = mapping
+                    .instance()
+                    .expect("checked MIR call translation requires an established mapping or value");
 
                 let symbol = self
                     .request
@@ -168,8 +169,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.invoke_function(function, signature, arguments, "call")
         } else if call.has_non_unwinding_invocation() {
-            let context =
-                signature.has_panic_report_context().then(|| self.checked_call_panic_report_context()).transpose()?;
+            let context = signature
+                .has_panic_report_context()
+                .then(|| self.checked_call_panic_report_context())
+                .transpose()?;
 
             self.invoke_function_with_panic_report_context(function, signature, arguments, "call", context)
         } else {
@@ -217,8 +220,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
             self.invoke_indirect(function_type, pointer, &signature, semantic_arguments, "call.indirect")
         } else if call.has_non_unwinding_invocation() {
-            let context =
-                signature.has_panic_report_context().then(|| self.checked_call_panic_report_context()).transpose()?;
+            let context = signature
+                .has_panic_report_context()
+                .then(|| self.checked_call_panic_report_context())
+                .transpose()?;
 
             self.invoke_indirect_with_panic_report_context(
                 function_type,

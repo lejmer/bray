@@ -79,7 +79,10 @@ where
         );
     };
 
-    let Some(selection) = iteration_sources.iter().find(|selection| selection.expression() == iteration_id) else {
+    let Some(selection) = iteration_sources
+        .iter()
+        .find(|selection| selection.expression() == iteration_id)
+    else {
         panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in array_generator_problem"
         );
@@ -144,7 +147,9 @@ where
 {
     let exact = request.semantic_values().constant_term_integer(term);
 
-    exact.and_then(|value| value.to_u64()).map_or(DiagnosticArrayLength::Symbolic, DiagnosticArrayLength::Exact)
+    exact
+        .and_then(|value| value.to_u64())
+        .map_or(DiagnosticArrayLength::Symbolic, DiagnosticArrayLength::Exact)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -333,7 +338,9 @@ where
             let source = expression_summary(request, expression.source(), target);
 
             if block_contains_target(request, expression.body(), target)
-                || expression.else_body().is_some_and(|block| block_contains_target(request, block, target))
+                || expression
+                    .else_body()
+                    .is_some_and(|block| block_contains_target(request, block, target))
             {
                 source.then(YieldSummary::unknown())
             } else {
@@ -353,8 +360,9 @@ where
             let subject = expression_summary(request, expression.subject(), target);
 
             let arms = expression.arms().iter().fold(None, |summary, arm| {
-                let guard =
-                    arm.guard().map_or_else(YieldSummary::normal, |guard| expression_summary(request, guard, target));
+                let guard = arm
+                    .guard()
+                    .map_or_else(YieldSummary::normal, |guard| expression_summary(request, guard, target));
 
                 let arm = guard.then(block_summary(request, arm.body(), target));
 
@@ -384,7 +392,10 @@ where
             if matches!(
                 expression.kind(),
                 BoundStructuredExpressionKind::While | BoundStructuredExpressionKind::Loop
-            ) && expression.blocks().iter().any(|block| block_contains_target(request, *block, target)) =>
+            ) && expression
+                .blocks()
+                .iter()
+                .any(|block| block_contains_target(request, *block, target)) =>
         {
             sequential_expressions(request, expression.operands().iter().copied(), target).then(YieldSummary::unknown())
         }
@@ -446,8 +457,14 @@ where
         return true;
     }
 
-    expression.child_expressions().into_iter().any(|child| expression_contains_target(request, child, target))
-        || expression.child_blocks().into_iter().any(|block| block_contains_target(request, block, target))
+    expression
+        .child_expressions()
+        .into_iter()
+        .any(|child| expression_contains_target(request, child, target))
+        || expression
+            .child_blocks()
+            .into_iter()
+            .any(|block| block_contains_target(request, block, target))
 }
 
 const fn index_count(index: usize) -> YieldCount {
@@ -479,7 +496,11 @@ fn add_one(counts: [bool; 3]) -> [bool; 3] {
 }
 
 const fn merge_counts(left: [bool; 3], right: [bool; 3]) -> [bool; 3] {
-    [left[0] || right[0], left[1] || right[1], left[2] || right[2]]
+    [
+        left[0] || right[0],
+        left[1] || right[1],
+        left[2] || right[2],
+    ]
 }
 
 #[cfg(test)]

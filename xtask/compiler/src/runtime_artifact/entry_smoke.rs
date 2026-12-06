@@ -17,14 +17,27 @@ const DRIVER_SOURCE: &str = include_str!("../../../fixtures/runtime-entry-smoke.
 pub(super) fn smoke_test(package: &Package, target: NativeTarget, directory: &Path) -> Result<(), CommandError> {
     let product = emit_product(package, target, directory)?;
 
-    let mut archives = component_archives(package, &[RuntimeArchiveKind::Bootstrap, RuntimeArchiveKind::Observation])?;
+    let mut archives = component_archives(
+        package,
+        &[
+            RuntimeArchiveKind::Bootstrap,
+            RuntimeArchiveKind::Observation,
+        ],
+    )?;
 
     archives.insert(0, &product);
 
     let native_links = native_links(package).map_err(CommandError::EntrySmoke)?;
 
-    let (executable, map) =
-        compile_c_smoke(DRIVER_SOURCE, "runtime-entry-smoke", &archives, target, directory, &native_links, &[])?;
+    let (executable, map) = compile_c_smoke(
+        DRIVER_SOURCE,
+        "runtime-entry-smoke",
+        &archives,
+        target,
+        directory,
+        &native_links,
+        &[],
+    )?;
 
     let output = command_output(Exec::cmd(&executable), "generated entry")?;
 
@@ -61,7 +74,9 @@ fn report_measurement(output: &[u8]) -> Result<(), CommandError> {
         .and_then(|seconds| seconds.parse::<f64>().ok());
 
     if !seconds.is_some_and(|seconds| seconds.is_finite() && seconds >= 0.0) {
-        return Err(CommandError::EntrySmoke(format!("unexpected entry measurement output: {text:?}")));
+        return Err(CommandError::EntrySmoke(format!(
+            "unexpected entry measurement output: {text:?}"
+        )));
     }
 
     println!("{}", line.expect("validated measurement has exactly one line"));
@@ -84,11 +99,15 @@ fn emit_product(runtime: &Package, target: NativeTarget, directory: &Path) -> Re
     let request = CompilationRequest::with_options(
         package,
         vec![source],
-        CompilationOptions::new(WorkerBudget::default(), ProductKind::Library, SelectedTarget::for_native(target))
-            .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
-                bray_base::NonEmptySharedStr::try_new("entry_driver").expect("fixture link name is valid"),
-                bray_symbols::NativeLinkKind::Static,
-            )]),
+        CompilationOptions::new(
+            WorkerBudget::default(),
+            ProductKind::Library,
+            SelectedTarget::for_native(target),
+        )
+        .with_native_link_inputs([bray_symbols::NativeLinkRequirement::new(
+            bray_base::NonEmptySharedStr::try_new("entry_driver").expect("fixture link name is valid"),
+            bray_symbols::NativeLinkKind::Static,
+        )]),
     )
     .with_standard_library_root(standard_library(target)?);
 

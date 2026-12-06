@@ -29,8 +29,12 @@ const FUNCTION_DIRECTIVE_ARGUMENT_RECOVERY_KINDS: [SyntaxKind; 8] = [
     SyntaxKind::FuncKeyword,
 ];
 
-const FUNCTION_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const FUNCTION_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_function_declaration(&mut self) -> FunctionDeclarationSyntax {
@@ -221,7 +225,10 @@ mod tests {
             let sources = source_store([source]);
             let parsed = parse_compilation_unit(&sources);
 
-            assert_eq!(parse_diagnostic_kinds(&parsed), vec![DiagnosticKind::SyntaxInvalidDirectiveTarget]);
+            assert_eq!(
+                parse_diagnostic_kinds(&parsed),
+                vec![DiagnosticKind::SyntaxInvalidDirectiveTarget]
+            );
         }
     }
 
@@ -269,7 +276,10 @@ mod tests {
         assert_eq!(directives.test_directives().count(), 1);
         assert_eq!(directives.abi_directives().count(), 1);
 
-        let test_directive = directives.test_directives().next().unwrap_or_else(|| panic!("expected test directive"));
+        let test_directive = directives
+            .test_directives()
+            .next()
+            .unwrap_or_else(|| panic!("expected test directive"));
 
         assert_eq!(
             test_directive.directive_argument_list().map(|arguments| arguments.full_text()),
@@ -283,22 +293,37 @@ mod tests {
 
         assert_eq!(abi_directive.directive_argument_list().directive_arguments().count(), 1);
 
-        assert_eq!(modifiers.visibility_token().map(|token| token.kind()), Some(SyntaxKind::PublicKeyword));
+        assert_eq!(
+            modifiers.visibility_token().map(|token| token.kind()),
+            Some(SyntaxKind::PublicKeyword)
+        );
 
-        assert_eq!(modifiers.async_token().map(|token| token.kind()), Some(SyntaxKind::AsyncKeyword));
+        assert_eq!(
+            modifiers.async_token().map(|token| token.kind()),
+            Some(SyntaxKind::AsyncKeyword)
+        );
 
         assert_eq!(generic_parameter_list.full_text(), "<T, const N: Int>");
         assert_eq!(generic_parameter_list.generic_type_parameters().count(), 1);
         assert_eq!(generic_parameter_list.generic_const_parameters().count(), 1);
         assert_eq!(parameter_list.separator_tokens().count(), 2);
 
-        assert_eq!(first.parameter_modifiers().pos_token().map(|token| token.kind()), Some(SyntaxKind::PosKeyword));
+        assert_eq!(
+            first.parameter_modifiers().pos_token().map(|token| token.kind()),
+            Some(SyntaxKind::PosKeyword)
+        );
 
         assert!(first.equals_token().is_some());
 
-        assert_eq!(first.expression().map(|expression| expression.full_text()), Some(String::from("1")));
+        assert_eq!(
+            first.expression().map(|expression| expression.full_text()),
+            Some(String::from("1"))
+        );
 
-        assert_eq!(second.parameter_modifiers().mut_token().map(|token| token.kind()), Some(SyntaxKind::MutKeyword));
+        assert_eq!(
+            second.parameter_modifiers().mut_token().map(|token| token.kind()),
+            Some(SyntaxKind::MutKeyword)
+        );
 
         assert!(declaration.callable_result_clause().is_some());
         assert!(declaration.callable_body_block_expression().is_some());

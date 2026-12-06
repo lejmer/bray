@@ -58,7 +58,10 @@ impl Set {
     }
 
     fn clear_preserved(&mut self) {
-        self.preserved.get_mut().expect("retained observation memo lock is not poisoned").clear();
+        self.preserved
+            .get_mut()
+            .expect("retained observation memo lock is not poisoned")
+            .clear();
     }
 
     fn preserves_uncached(&self, value: &ExecutionCondition) -> bool {
@@ -71,7 +74,10 @@ impl Set {
 
         let subject = match value.kind() {
             crate::ExecutionConditionKind::VariantTest(_, subject) => Some(subject.as_ref()),
-            _ => value.nullable_absence(true).or_else(|| value.nullable_absence(false)).map(|(subject, _)| subject),
+            _ => value
+                .nullable_absence(true)
+                .or_else(|| value.nullable_absence(false))
+                .map(|(subject, _)| subject),
         };
 
         subject.is_some_and(|subject| self.discriminants.contains(&subject.discriminant()))
@@ -82,7 +88,12 @@ impl Set {
 
         if self.values.insert(value) {
             self.paths.take();
-            self.contained.get_mut().expect("observation membership memo lock is not poisoned").clear();
+
+            self.contained
+                .get_mut()
+                .expect("observation membership memo lock is not poisoned")
+                .clear();
+
             self.clear_preserved();
         }
     }
@@ -142,7 +153,10 @@ impl Set {
         };
 
         self.paths().get(&root).is_some_and(|paths| {
-            paths.range(path.clone()..).next().is_some_and(|candidate| candidate.starts_with(&path))
+            paths
+                .range(path.clone()..)
+                .next()
+                .is_some_and(|candidate| candidate.starts_with(&path))
         })
     }
 

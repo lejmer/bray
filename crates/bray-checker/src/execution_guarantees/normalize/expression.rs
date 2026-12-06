@@ -97,7 +97,10 @@ pub(crate) fn expression_condition(
         return condition;
     }
 
-    if matches!(semantics.selections().expression(expression), Some(SemanticSelection::CallableReference(_))) {
+    if matches!(
+        semantics.selections().expression(expression),
+        Some(SemanticSelection::CallableReference(_))
+    ) {
         return ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expression));
     }
 
@@ -127,7 +130,9 @@ pub(crate) fn expression_condition(
                     member.receiver(),
                     predicates,
                 )
-                .project(bray_bound_tree::StorageProjection::TupleElement(bray_symbols::SymbolOrdinal::new(*index)));
+                .project(bray_bound_tree::StorageProjection::TupleElement(
+                    bray_symbols::SymbolOrdinal::new(*index),
+                ));
             }
 
             let Some(SemanticSelection::Operation(SelectedOperation::Member(target))) =
@@ -198,7 +203,9 @@ pub(crate) fn expression_condition(
             }
 
             let floating = operator.equality_complement().is_some()
-                && operands.first().is_some_and(|operand| is_floating_point(semantics, values, known, *operand));
+                && operands
+                    .first()
+                    .is_some_and(|operand| is_floating_point(semantics, values, known, *operand));
 
             let operands = operands
                 .iter()
@@ -318,7 +325,11 @@ pub(crate) fn expression_place(
                     return None;
                 };
 
-                let literal = semantics.literals().entries().iter().find(|literal| literal.expression() == *index)?;
+                let literal = semantics
+                    .literals()
+                    .entries()
+                    .iter()
+                    .find(|literal| literal.expression() == *index)?;
 
                 let value = values.constant_value_data(literal.value());
 

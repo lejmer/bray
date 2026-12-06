@@ -18,7 +18,11 @@ impl DiagnosticPatternCoverageJson {
     ) -> Self {
         Self {
             subject_type: DiagnosticTypeJson::from_type(coverage.subject_type()),
-            missing_cases: coverage.missing().iter().map(DiagnosticPatternMissingCaseJson::from_case).collect(),
+            missing_cases: coverage
+                .missing()
+                .iter()
+                .map(DiagnosticPatternMissingCaseJson::from_case)
+                .collect(),
             omitted_count: coverage.omitted_count(),
         }
     }
@@ -80,7 +84,10 @@ fn storage_projection_json(projection: &bray_diagnostics::DiagnosticStorageProje
         | Projection::ElementFromStart(ordinal)
         | Projection::ElementFromEnd(ordinal) => vec![problem_count_u64("ordinal", *ordinal)],
         Projection::ActiveUnionPayloadField { variant, field } => {
-            vec![problem_text("variant", variant), problem_text("field", field)]
+            vec![
+                problem_text("variant", variant),
+                problem_text("field", field),
+            ]
         }
         Projection::SliceRange { has_start, has_end } => vec![
             problem_text(
@@ -122,13 +129,19 @@ pub(in crate::output::diagnostic::json) fn layout_problem_json(
         }
         Problem::UnknownOption(option) => vec![problem_text("option", option)],
         Problem::OptionNotPowerOfTwo { option, value } => {
-            vec![problem_text("option", option.as_str()), problem_count_u64("value", *value)]
+            vec![
+                problem_text("option", option.as_str()),
+                problem_count_u64("value", *value),
+            ]
         }
         Problem::TransparentFieldCount { actual } => {
             vec![problem_count_u64("actual", *actual)]
         }
         Problem::OpaqueSizeNotAligned { size, alignment } => {
-            vec![problem_count_u64("size", *size), problem_count_u64("alignment", *alignment)]
+            vec![
+                problem_count_u64("size", *size),
+                problem_count_u64("alignment", *alignment),
+            ]
         }
         Problem::MissingMode
         | Problem::UnexpectedPositionalArgument
@@ -155,10 +168,16 @@ pub(in crate::output::diagnostic::json) fn union_tag_problem_json(
         Problem::UnsupportedType(ty) => vec![problem_text("type", ty.structured_output_source())],
         Problem::ArgumentCount { actual } => vec![problem_count_u64("actual", *actual)],
         Problem::PartialExplicitTags { explicit, total } => {
-            vec![problem_count_u64("explicit", *explicit), problem_count_u64("total", *total)]
+            vec![
+                problem_count_u64("explicit", *explicit),
+                problem_count_u64("total", *total),
+            ]
         }
         Problem::InferredValueTooWide { actual_bits, maximum_bits } => {
-            vec![problem_count_u64("actual_bits", *actual_bits), problem_count_u64("maximum_bits", *maximum_bits)]
+            vec![
+                problem_count_u64("actual_bits", *actual_bits),
+                problem_count_u64("maximum_bits", *maximum_bits),
+            ]
         }
         Problem::ValueOutsideSelectedType { signed, width_bits, value_negative, value_bits } => vec![
             problem_text(
@@ -212,10 +231,16 @@ pub(in crate::output::diagnostic::json) fn propagation_problem_json(
 
     let context = match problem {
         Problem::NullableBoundaryUnavailable { operand, available_boundaries } => {
-            vec![problem_type("operand", operand), problem_types("available_boundaries", available_boundaries)]
+            vec![
+                problem_type("operand", operand),
+                problem_types("available_boundaries", available_boundaries),
+            ]
         }
         Problem::ResultBoundaryUnavailable { source_error, available_errors } => {
-            vec![problem_type("source_error", source_error), problem_types("available_errors", available_errors)]
+            vec![
+                problem_type("source_error", source_error),
+                problem_types("available_errors", available_errors),
+            ]
         }
     };
 

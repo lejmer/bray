@@ -148,7 +148,11 @@ impl SemanticSelection {
                 _ => return Vec::new(),
             };
 
-            return vec![(SymbolOrdinal::new(0), DependencySubjectRoot::Receiver, values.unborrowed_type(ty))];
+            return vec![(
+                SymbolOrdinal::new(0),
+                DependencySubjectRoot::Receiver,
+                values.unborrowed_type(ty),
+            )];
         }
 
         if !matches!(site, BoundExecutionSite::Node(_)) {
@@ -246,7 +250,9 @@ impl SemanticSelection {
             let input = self.input(evaluated).expect("input occurrence retains its selected input");
 
             return if matches!(input.default_provider(), Some(DefaultValueProvider::CallableParameter(_))) {
-                (ordinal < evaluated).then(|| self.input(ordinal).map(SelectedInput::root)).flatten()
+                (ordinal < evaluated)
+                    .then(|| self.input(ordinal).map(SelectedInput::root))
+                    .flatten()
             } else {
                 (ordinal.raw() == 0 && input.expression().is_some()).then_some(DependencySubjectRoot::Receiver)
             };

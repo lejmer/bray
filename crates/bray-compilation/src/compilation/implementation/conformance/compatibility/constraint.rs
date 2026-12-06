@@ -117,9 +117,9 @@ pub(super) fn substitute_requirement_trait_application(
         .map_err(FactQueryError::SemanticValueStore)?;
 
     match generic_substitution {
-        Some(substitution) => {
-            values.substitute_trait_application(requirement, substitution).map_err(FactQueryError::SemanticValueStore)
-        }
+        Some(substitution) => values
+            .substitute_trait_application(requirement, substitution)
+            .map_err(FactQueryError::SemanticValueStore),
         None => Ok(requirement),
     }
 }

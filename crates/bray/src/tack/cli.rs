@@ -107,10 +107,14 @@ fn clap_error_uses_stdout(error: &clap::Error) -> bool {
 
 fn invalid_worker_count() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(
-                bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
-            )),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(
+            bray_diagnostics::DiagnosticProjectSelectionProblem::WorkerCountZero,
+        )),
     )
 }
 
@@ -199,7 +203,8 @@ impl Cli {
             worker_count,
             output_format,
             self.verbose,
-            self.profile.map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
+            self.profile
+                .map(|mode| TackProfileConfiguration::new(mode.into(), self.profile_output)),
             command,
         ))
     }
@@ -207,10 +212,14 @@ impl Cli {
 
 fn invalid_profile_command() -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(
-                bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
-            )),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(
+            bray_diagnostics::DiagnosticProjectSelectionProblem::ProfileRequiresCompilation,
+        )),
     )
 }
 
@@ -674,7 +683,15 @@ mod tests {
             (vec!["inspect", "project"], TackCommandKind::Inspect),
             (vec!["profile", "show", "profile.json"], TackCommandKind::Profile),
             (vec!["lsp"], TackCommandKind::LanguageServer),
-            (vec!["vendor", "install", "math", "https://example.invalid/math.git"], TackCommandKind::VendorInstall),
+            (
+                vec![
+                    "vendor",
+                    "install",
+                    "math",
+                    "https://example.invalid/math.git",
+                ],
+                TackCommandKind::VendorInstall,
+            ),
         ];
 
         for (arguments, expected) in cases {
@@ -842,7 +859,10 @@ mod tests {
 
         assert_eq!(options.maximum_concurrency, 3);
 
-        assert_eq!(options.timeout, TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(250_000_000)));
+        assert_eq!(
+            options.timeout,
+            TestTimeoutPolicy::Limit(TestDuration::from_nanoseconds(250_000_000))
+        );
 
         assert_eq!(options.capture, TestCapturePolicy::Captured(TestCaptureLimits::new(2048, 4096)));
 
@@ -882,9 +902,15 @@ mod tests {
 
     #[test]
     fn hidden_test_batch_request_is_retained_and_rejects_individual_plan_options() {
-        let invocation =
-            TackInvocation::try_from_arguments(["bray", "test", "--product", "api", "--batch-request", "batch.json"])
-                .unwrap_or_else(|error| panic!("batch request should parse: {error:?}"));
+        let invocation = TackInvocation::try_from_arguments([
+            "bray",
+            "test",
+            "--product",
+            "api",
+            "--batch-request",
+            "batch.json",
+        ])
+        .unwrap_or_else(|error| panic!("batch request should parse: {error:?}"));
 
         let (_, _, _, _, _, _, command) = invocation.into_parts();
 
@@ -915,7 +941,10 @@ mod tests {
 
     #[test]
     fn accepts_formatter_file_and_standard_input_forms() {
-        for arguments in [vec!["bray", "fmt", "--check", "src/main.bray"], vec!["bray", "fmt", "-"]] {
+        for arguments in [
+            vec!["bray", "fmt", "--check", "src/main.bray"],
+            vec!["bray", "fmt", "-"],
+        ] {
             let invocation = TackInvocation::try_from_arguments(arguments)
                 .unwrap_or_else(|error| panic!("format input should parse: {error:?}"));
 
@@ -945,9 +974,14 @@ mod tests {
 
     #[test]
     fn profile_selection_is_forwarded_with_a_distinct_report_directory() {
-        let invocation =
-            TackInvocation::try_from_arguments(["bray", "--profile=trace", "--profile-output", "profiles", "build"])
-                .unwrap_or_else(|error| panic!("profile selection should parse: {error:?}"));
+        let invocation = TackInvocation::try_from_arguments([
+            "bray",
+            "--profile=trace",
+            "--profile-output",
+            "profiles",
+            "build",
+        ])
+        .unwrap_or_else(|error| panic!("profile selection should parse: {error:?}"));
 
         let (_, _, _, _, _, profile, _) = invocation.into_parts();
 

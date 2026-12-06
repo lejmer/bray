@@ -18,7 +18,10 @@ where
         source: &SourceSnapshot,
         tokens: impl IntoIterator<Item = SyntaxToken>,
     ) -> BindingQueryResult<Option<(PathLookup, usize, NameAccess)>, C::UpstreamError> {
-        let references = tokens.into_iter().map(|token| token_reference(source, token)).collect::<Option<Vec<_>>>();
+        let references = tokens
+            .into_iter()
+            .map(|token| token_reference(source, token))
+            .collect::<Option<Vec<_>>>();
 
         let Some(references) = references else {
             return Ok(None);

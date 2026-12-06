@@ -48,7 +48,10 @@ impl ValueInputs {
                         Some(SemanticSelection::Operation(SelectedOperation::Construction(_)))
                     ) =>
                 {
-                    call.arguments().iter().map(bray_bound_tree::BoundArgument::expression).collect()
+                    call.arguments()
+                        .iter()
+                        .map(bray_bound_tree::BoundArgument::expression)
+                        .collect()
                 }
                 BoundExpression::Call(_)
                 | BoundExpression::Unary(_)
@@ -82,8 +85,10 @@ impl ValueInputs {
                 continue;
             };
 
-            if matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break)
-                && let Some(owner) = transfer.target().and_then(|target| targets.get(&target))
+            if matches!(
+                transfer.kind(),
+                BoundControlTransferKind::Yield | BoundControlTransferKind::Break
+            ) && let Some(owner) = transfer.target().and_then(|target| targets.get(&target))
                 && let Some(operand) = transfer.operand()
             {
                 expressions.entry(*owner).or_default().push(operand);
@@ -103,7 +108,10 @@ impl ValueInputs {
                 .map(|(pattern, source)| {
                     (
                         pattern,
-                        unit.view().expression(source).expect("pattern source is bound").pattern_subject_site(source),
+                        unit.view()
+                            .expression(source)
+                            .expect("pattern source is bound")
+                            .pattern_subject_site(source),
                     )
                 })
                 .collect(),
@@ -182,12 +190,12 @@ impl ValueInputs {
         for entry in selections.entries() {
             match entry.selection() {
                 SemanticSelection::Operation(operation) => pending.extend(
-                    super::call::operation_inputs(unit.view(), entry.expression(), operation).into_iter().filter_map(
-                        |(_, input)| match input {
+                    super::call::operation_inputs(unit.view(), entry.expression(), operation)
+                        .into_iter()
+                        .filter_map(|(_, input)| match input {
                             super::call::OperationInput::Borrow(expression, _) => Some(expression),
                             super::call::OperationInput::Value(_) | super::call::OperationInput::Nullable(_) => None,
-                        },
-                    ),
+                        }),
                 ),
                 SemanticSelection::Call(call) => {
                     pending.extend(
@@ -271,7 +279,11 @@ impl ValueInputs {
         &self,
         expression: BoundExpressionId,
     ) -> impl Iterator<
-        Item = (bray_symbols::DependencyProjection, BoundExpressionId, &[bray_symbols::DependencyProjection]),
+        Item = (
+            bray_symbols::DependencyProjection,
+            BoundExpressionId,
+            &[bray_symbols::DependencyProjection],
+        ),
     > + '_ {
         self.projections
             .get(&expression)
@@ -284,24 +296,29 @@ impl ValueInputs {
         &self,
         expression: BoundExpressionId,
     ) -> impl Iterator<Item = (BoundExpressionId, std::borrow::Cow<'_, [bray_symbols::DependencyProjection]>)> {
-        (!self.is_independent(expression)).then_some(expression).into_iter().flat_map(move |expression| {
-            self.projected
-                .get(&expression)
-                .into_iter()
-                .flatten()
-                .map(|(value, path)| (*value, std::borrow::Cow::Borrowed(path.as_slice())))
-                .chain(
-                    self.writes
-                        .values(expression)
-                        .map(|write| (write.value, std::borrow::Cow::Owned(write.source().collect()))),
-                )
-        })
+        (!self.is_independent(expression))
+            .then_some(expression)
+            .into_iter()
+            .flat_map(move |expression| {
+                self.projected
+                    .get(&expression)
+                    .into_iter()
+                    .flatten()
+                    .map(|(value, path)| (*value, std::borrow::Cow::Borrowed(path.as_slice())))
+                    .chain(
+                        self.writes
+                            .values(expression)
+                            .map(|write| (write.value, std::borrow::Cow::Owned(write.source().collect()))),
+                    )
+            })
     }
 
     pub(crate) fn propagated_errors(
         &self,
     ) -> impl Iterator<Item = (BoundExpressionId, BoundExpressionId, bray_symbols::DependencyProjection)> {
-        self.error_exits.iter().map(|(exit, (value, projection, _))| (*exit, *value, *projection))
+        self.error_exits
+            .iter()
+            .map(|(exit, (value, projection, _))| (*exit, *value, *projection))
     }
 
     pub(crate) fn filter_independent<C: CheckerRequestContext + ?Sized>(
@@ -316,17 +333,23 @@ impl ValueInputs {
             Some((BoundExecutionSite::from(expression), types.expression(expression)?.ty()))
         });
 
-        let inputs = selections.entries().iter().filter(|entry| entry.selection().stages_inputs()).flat_map(|entry| {
-            entry.selection().inputs().map(move |input| {
-                let ordinal =
-                    entry.selection().input_ordinal(input.root()).expect("normalized input has its declared ordinal");
+        let inputs = selections
+            .entries()
+            .iter()
+            .filter(|entry| entry.selection().stages_inputs())
+            .flat_map(|entry| {
+                entry.selection().inputs().map(move |input| {
+                    let ordinal = entry
+                        .selection()
+                        .input_ordinal(input.root())
+                        .expect("normalized input has its declared ordinal");
 
-                (
-                    BoundExecutionSite::CallInput { expression: entry.expression(), ordinal },
-                    input.ty(request.semantic_values()),
-                )
-            })
-        });
+                    (
+                        BoundExecutionSite::CallInput { expression: entry.expression(), ordinal },
+                        input.ty(request.semantic_values()),
+                    )
+                })
+            });
 
         let mut classified = BTreeMap::new();
 

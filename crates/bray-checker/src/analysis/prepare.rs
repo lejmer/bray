@@ -31,8 +31,10 @@ pub struct PreparedBodyAnalysis {
     /// The target facts that the proofs in this body can read.
     targets: bray_symbols::TargetInputs,
     /// The compiler-known function that returns the length of a slice.
-    pub(crate) sequence_length:
-        Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)>,
+    pub(crate) sequence_length: Option<(
+        bray_symbols::CallableInstanceData,
+        crate::execution_guarantees::ExecutionCallResult,
+    )>,
     pub(in crate::analysis) absent_at_entry: Arc<BTreeSet<crate::ExecutionPlace>>,
     pub(crate) borrowed_inputs: BTreeSet<bray_bound_tree::BoundReferenceTarget>,
     pub(crate) input_invariants: Vec<crate::ExecutionCondition>,
@@ -51,7 +53,10 @@ pub struct PreparedBodyAnalysis {
 impl PreparedBodyAnalysis {
     /// Returns whether code in this body can run after a caught panic.
     pub fn catches_panics(&self) -> bool {
-        self.graph.edges().iter().any(|edge| edge.kind() == super::model::AnalysisEdgeKind::Catch)
+        self.graph
+            .edges()
+            .iter()
+            .any(|edge| edge.kind() == super::model::AnalysisEdgeKind::Catch)
     }
 
     /// Returns the target facts that the proofs in this body can read.
@@ -183,7 +188,11 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
         &cleanup.asynchronous_scopes(storage),
         &cleanup.asynchronous_replacements(storage),
         &cleanup.expression_cleanup_calls,
-        |value| storage.root_access(value).is_some_and(|access| cleanup.requires_suspension(access)),
+        |value| {
+            storage
+                .root_access(value)
+                .is_some_and(|access| cleanup.requires_suspension(access))
+        },
     );
 
     let Some(values) = super::liveness::ValueRetention::prepare(&graph, request.unit(), storage, expressions, &request)
@@ -254,11 +263,19 @@ pub fn prepare_body_analysis<C: CheckerRequestContext + ?Sized>(
 
 fn sequence_length<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
-) -> Option<(bray_symbols::CallableInstanceData, crate::execution_guarantees::ExecutionCallResult)> {
+) -> Option<(
+    bray_symbols::CallableInstanceData,
+    crate::execution_guarantees::ExecutionCallResult,
+)> {
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new("SequenceLength")
         .expect("closed sequence length key must be valid");
 
-    let symbol = *request.context().available_compiler_known_symbols().provider().declaration_symbols().get(&key)?;
+    let symbol = *request
+        .context()
+        .available_compiler_known_symbols()
+        .provider()
+        .declaration_symbols()
+        .get(&key)?;
 
     let definition =
         bray_symbols::CallableDefinitionId::try_new(symbol).expect("the sequence length declaration is callable");
@@ -335,13 +352,24 @@ impl PreparedBodyAnalysis {
                 types.result = Some(ty);
             }
 
-            types.names.entry(crate::ValueName::initial(&crate::PlaceRoot::Storage(identity).into())).or_insert(ty);
+            types
+                .names
+                .entry(crate::ValueName::initial(&crate::PlaceRoot::Storage(identity).into()))
+                .or_insert(ty);
         }
 
-        let mut components =
-            storage.accesses().iter().flat_map(|access| access.projections()).copied().collect::<BTreeSet<_>>();
+        let mut components = storage
+            .accesses()
+            .iter()
+            .flat_map(|access| access.projections())
+            .copied()
+            .collect::<BTreeSet<_>>();
 
-        let mut known = self.sequence_length.iter().map(|(_, returned)| returned.ty).collect::<BTreeSet<_>>();
+        let mut known = self
+            .sequence_length
+            .iter()
+            .map(|(_, returned)| returned.ty)
+            .collect::<BTreeSet<_>>();
 
         for (expression, _) in request.unit().tree().expressions() {
             match expressions.selections().expression(expression) {
@@ -403,7 +431,10 @@ impl PreparedBodyAnalysis {
             );
 
             if let BoundExpression::ControlTransfer(transfer) = node
-                && matches!(transfer.kind(), BoundControlTransferKind::Yield | BoundControlTransferKind::Break)
+                && matches!(
+                    transfer.kind(),
+                    BoundControlTransferKind::Yield | BoundControlTransferKind::Break
+                )
                 && let Some(target) = transfer.target()
             {
                 yields.push((expression, target));
@@ -456,7 +487,10 @@ impl PreparedBodyAnalysis {
         self.yield_targets = yields
             .into_iter()
             .filter_map(|(id, target)| {
-                self.graph.generator_yield(id).or_else(|| targets.get(&target).copied()).map(|target| (id, target))
+                self.graph
+                    .generator_yield(id)
+                    .or_else(|| targets.get(&target).copied())
+                    .map(|target| (id, target))
             })
             .collect();
     }
@@ -518,7 +552,10 @@ impl PreparedBodyAnalysis {
                 // of which patterns this body happens to test.
                 self.input_invariants.push(crate::ExecutionCondition::operation(
                     bray_bound_tree::BoundOperator::LogicalOr,
-                    variants.iter().map(|variant| subject.clone().matches_variant(*variant)).collect(),
+                    variants
+                        .iter()
+                        .map(|variant| subject.clone().matches_variant(*variant))
+                        .collect(),
                 ));
             }
 
@@ -548,8 +585,10 @@ impl PreparedBodyAnalysis {
             );
 
             for field in [capacity, initialized] {
-                scalar_fields
-                    .push((place.clone().component(bray_bound_tree::StorageProjection::ProductField(field)), scalar));
+                scalar_fields.push((
+                    place.clone().component(bray_bound_tree::StorageProjection::ProductField(field)),
+                    scalar,
+                ));
             }
 
             let field = |field| {
@@ -680,14 +719,16 @@ impl PreparedBodyAnalysis {
 fn input_invariant_subject(place: &crate::ExecutionPlace) -> Option<crate::ExecutionCondition> {
     if place.is_callable_input() {
         // Each invariant shares its immutable formal input and projection path.
-        return Some(crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(
-            place,
-        ))));
+        return Some(crate::ExecutionCondition::new(crate::ExecutionConditionKind::Input(
+            crate::ValueName::initial(place),
+        )));
     }
 
     if matches!(
         place.reference(),
-        Some(bray_bound_tree::BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::PostconditionResult(_)))
+        Some(bray_bound_tree::BoundReferenceTarget::Local(
+            bray_symbols::AnyLocalSymbolId::PostconditionResult(_)
+        ))
     ) {
         return Some(
             place

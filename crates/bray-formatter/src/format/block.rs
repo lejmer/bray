@@ -42,9 +42,10 @@ impl BlockParagraphs {
             && nodes.iter().copied().any(is_block_expression)
             && !(nodes.last() == Some(&SyntaxKind::MatchBody)
                 && configuration.is_enabled(FormatterRule::MatchCaseSpacing)
-                && FormatterRule::MatchCaseSpacing
-                    .preferred_for(FormatterRule::BlockParagraphSpacing, FormatterDecision::BlockParagraphSeparation)
-                    == FormatterRule::MatchCaseSpacing)
+                && FormatterRule::MatchCaseSpacing.preferred_for(
+                    FormatterRule::BlockParagraphSpacing,
+                    FormatterDecision::BlockParagraphSeparation,
+                ) == FormatterRule::MatchCaseSpacing)
     }
 
     pub(super) fn enter_node(
@@ -128,12 +129,16 @@ fn block_item_category(node: SyntaxNodeView<'_>) -> BlockItemCategory {
 
     if item.local_binding_declaration().is_some() || item.constant_declaration().is_some() {
         BlockItemCategory::Declaration
-    } else if item.expression().and_then(|expression| expression.primary_expression()).is_some_and(|primary| {
-        primary.return_expressions().next().is_some()
-            || primary.break_expressions().next().is_some()
-            || primary.continue_expressions().next().is_some()
-            || primary.yield_expressions().next().is_some()
-    }) {
+    } else if item
+        .expression()
+        .and_then(|expression| expression.primary_expression())
+        .is_some_and(|primary| {
+            primary.return_expressions().next().is_some()
+                || primary.break_expressions().next().is_some()
+                || primary.continue_expressions().next().is_some()
+                || primary.yield_expressions().next().is_some()
+        })
+    {
         BlockItemCategory::Jump
     } else {
         BlockItemCategory::Expression

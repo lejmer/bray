@@ -112,7 +112,9 @@ impl TargetProfile {
             return Err(TargetProfileBuildError::ComplexScalarMissingComponent);
         }
 
-        if TargetScalarKind::ALL.into_iter().any(|kind| scalars.alignment(kind).get() > alignments.max_storage().get())
+        if TargetScalarKind::ALL
+            .into_iter()
+            .any(|kind| scalars.alignment(kind).get() > alignments.max_storage().get())
         {
             return Err(TargetProfileBuildError::ScalarAlignmentAboveStorageMaximum);
         }
@@ -193,7 +195,10 @@ mod tests {
         assert_eq!(profile.identity().as_str(), "x86_64-unknown-linux-gnu");
         assert_eq!(profile.machine().pointer_width_bits().get(), 64);
 
-        assert_eq!(profile.property(crate::TargetPropertyKind::PointerBytes), crate::TargetPropertyValue::Usize(8));
+        assert_eq!(
+            profile.property(crate::TargetPropertyKind::PointerBytes),
+            crate::TargetPropertyValue::Usize(8)
+        );
     }
 
     #[test]
@@ -297,8 +302,11 @@ mod tests {
 
         let abi = TargetForeignAbiContract::new(TargetAbiScalars::all(), true, true, true, true, true, maximum);
 
-        let properties =
-            properties_with(TargetScalarSupport::default(), Some(TargetAbiSupport::new(Some(abi), None)), alignments);
+        let properties = properties_with(
+            TargetScalarSupport::default(),
+            Some(TargetAbiSupport::new(Some(abi), None)),
+            alignments,
+        );
 
         assert_eq!(
             TargetProfile::try_new(test_identity(), test_target_machine(), properties),
@@ -317,8 +325,11 @@ mod tests {
         let abi =
             TargetForeignAbiContract::new(TargetAbiScalars::required(), true, true, true, true, true, abi_maximum);
 
-        let properties =
-            properties_with(TargetScalarSupport::default(), Some(TargetAbiSupport::new(Some(abi), None)), alignments);
+        let properties = properties_with(
+            TargetScalarSupport::default(),
+            Some(TargetAbiSupport::new(Some(abi), None)),
+            alignments,
+        );
 
         assert_eq!(
             TargetProfile::try_new(test_identity(), test_target_machine(), properties),

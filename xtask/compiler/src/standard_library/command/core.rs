@@ -117,7 +117,11 @@ pub(in crate::standard_library) fn compare_bundles(first: &Path, second: &Path) 
 
     let first_manifest = decode_manifest(&first_manifest_bytes)?;
 
-    for artifact in first_manifest.targets().iter().flat_map(StandardLibraryTargetArtifacts::artifacts) {
+    for artifact in first_manifest
+        .targets()
+        .iter()
+        .flat_map(StandardLibraryTargetArtifacts::artifacts)
+    {
         compare_artifact(first, second, artifact)?;
     }
 
@@ -207,8 +211,15 @@ fn build_product_bundle(
 
     let publication = DirectoryPublication::begin(output, "bray-standard-library-").map_err(BuildError::Publication)?;
 
-    let (manifest, profiles) =
-        build_bundle(product, version, source, targets, publication.work(), publication.contents(), profile)?;
+    let (manifest, profiles) = build_bundle(
+        product,
+        version,
+        source,
+        targets,
+        publication.work(),
+        publication.contents(),
+        profile,
+    )?;
 
     let bundle = publication.contents();
     let manifest_path = bundle.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME);
@@ -359,8 +370,9 @@ fn build_bundle(
             .expect("compiler-produced bitcode companion must authenticate")
             .expect("requested bitcode companion must contain its native representation");
 
-        let toolchain =
-            published_index.bitcode_toolchain().expect("compiler bitcode publication must identify its LLVM revision");
+        let toolchain = published_index
+            .bitcode_toolchain()
+            .expect("compiler bitcode publication must identify its LLVM revision");
 
         let foreign_package = |name: &str, archive: &[u8], bitcode: Option<&[u8]>, links: &[NativeLinkRequirement]| {
             let bytes = crate::native_package::publish(
@@ -401,8 +413,14 @@ fn build_bundle(
         )
         .map_err(|error| BuildError::Manifest(format!("{error:?}")))?;
 
-        let mut artifacts =
-            vec![interface, implementation, native_implementation, archive, compiler_support, support_package];
+        let mut artifacts = vec![
+            interface,
+            implementation,
+            native_implementation,
+            archive,
+            compiler_support,
+            support_package,
+        ];
 
         for platform in platform_archives {
             artifacts.push(foreign_package(
@@ -484,7 +502,9 @@ fn build_target(
 
     let selected = SelectedTarget::for_identity(target).ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
 
-    let native = selected.native_target().ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
+    let native = selected
+        .native_target()
+        .ok_or_else(|| BuildError::UnsupportedTarget(target.clone()))?;
 
     let native_links = crate::standard_library::os_bindings::native_links(selected.profile().identity())
         .map_err(BuildError::OsBindings)?;
@@ -512,7 +532,9 @@ fn build_target(
     )?;
 
     let request = match profile {
-        Some(profile) => request.with_profile(profile.configuration).with_profile_product(product.identity().clone()),
+        Some(profile) => request
+            .with_profile(profile.configuration)
+            .with_profile_product(product.identity().clone()),
         None => request,
     };
 
@@ -540,7 +562,9 @@ fn build_target(
         BuildError::compilation_failed(
             target.clone(),
             format!("{error:?}"),
-            [Some(compilation.check_diagnostics()), error.diagnostics()].into_iter().flatten(),
+            [Some(compilation.check_diagnostics()), error.diagnostics()]
+                .into_iter()
+                .flatten(),
             compilation.sources(),
         )
     })?;
@@ -594,11 +618,19 @@ fn build_target(
     }
 
     let compiler_profile = profile
-        .map(|_| compilation.profile_report().ok_or_else(|| BuildError::MissingCompilerProfile(target.clone())))
+        .map(|_| {
+            compilation
+                .profile_report()
+                .ok_or_else(|| BuildError::MissingCompilerProfile(target.clone()))
+        })
         .transpose()?;
 
-    let required_path =
-        |kind| emitted_paths(&outcome, kind).into_iter().next().ok_or(BuildError::MissingEmittedArtifact(kind));
+    let required_path = |kind| {
+        emitted_paths(&outcome, kind)
+            .into_iter()
+            .next()
+            .ok_or(BuildError::MissingEmittedArtifact(kind))
+    };
 
     let interface_path = required_path(ArtifactKind::PackageInterface)?;
     let implementation_path = required_path(ArtifactKind::PackageImplementation)?;
@@ -635,9 +667,9 @@ fn emitted_paths(outcome: &bray_emitter::EmissionOutcome, kind: ArtifactKind) ->
         .iter()
         .filter(|artifact| artifact.id().kind() == kind)
         .filter_map(|artifact| match artifact.sink() {
-            OutputSink::ManagedFilesystem { .. } => {
-                outcome.generation().and_then(|generation| generation.artifact_path(artifact.id()))
-            }
+            OutputSink::ManagedFilesystem { .. } => outcome
+                .generation()
+                .and_then(|generation| generation.artifact_path(artifact.id())),
             OutputSink::Filesystem(path) => Some(path.clone()),
             OutputSink::Memory { .. } | OutputSink::Stream(_) => None,
         })
@@ -650,7 +682,10 @@ pub(in crate::standard_library) fn standard_library_version(
     let package =
         PackageIdentity::try_new(PUBLIC_STANDARD_LIBRARY_PACKAGE_IDENTITY).ok_or(BuildError::InvalidIdentity)?;
 
-    graph.package(&package).map(bray_project::ProjectPackage::version).ok_or(BuildError::MissingProduct)
+    graph
+        .package(&package)
+        .map(bray_project::ProjectPackage::version)
+        .ok_or(BuildError::MissingProduct)
 }
 
 pub(in crate::standard_library) fn standard_library_product(
@@ -687,9 +722,13 @@ pub(in crate::standard_library) fn write_bundle_artifact(
     path: &str,
     bytes: &[u8],
 ) -> Result<(), BuildError> {
-    let destination = path.split('/').fold(bundle.to_path_buf(), |path, component| path.join(component));
+    let destination = path
+        .split('/')
+        .fold(bundle.to_path_buf(), |path, component| path.join(component));
 
-    let parent = destination.parent().ok_or_else(|| BuildError::InvalidArtifactPath(destination.clone()))?;
+    let parent = destination
+        .parent()
+        .ok_or_else(|| BuildError::InvalidArtifactPath(destination.clone()))?;
 
     fs::create_dir_all(parent).map_err(|error| BuildError::write(parent, error))?;
 
@@ -727,7 +766,10 @@ mod tests {
 
         assert_eq!(
             parts,
-            [super::super::super::native::TestPart::Api, super::super::super::native::TestPart::Outcomes,]
+            [
+                super::super::super::native::TestPart::Api,
+                super::super::super::native::TestPart::Outcomes,
+            ]
         );
 
         assert!(output.is_absolute());
@@ -797,7 +839,10 @@ mod tests {
         fs::write(second.join(STANDARD_LIBRARY_MANIFEST_FILE_NAME), [1])
             .unwrap_or_else(|error| panic!("second manifest must exist: {error}"));
 
-        assert!(matches!(compare_bundles(&first, &second), Err(BuildError::NonReproducibleManifest)));
+        assert!(matches!(
+            compare_bundles(&first, &second),
+            Err(BuildError::NonReproducibleManifest)
+        ));
     }
 
     #[test]
@@ -817,8 +862,10 @@ mod tests {
 
         assert!(!manifest.targets().is_empty());
 
-        for artifact in
-            manifest.targets().iter().flat_map(bray_standard_library::StandardLibraryTargetArtifacts::artifacts)
+        for artifact in manifest
+            .targets()
+            .iter()
+            .flat_map(bray_standard_library::StandardLibraryTargetArtifacts::artifacts)
         {
             assert!(artifact.beneath(&output).is_file());
         }

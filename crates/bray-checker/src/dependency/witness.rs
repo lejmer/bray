@@ -32,7 +32,10 @@ pub(super) fn deferred_result<C: CheckerRequestContext + ?Sized>(
 
     let roots = input_roots(call);
 
-    let body = call.phase_behaviors().deferred_execution().unwrap_or(call.phase_behaviors().invocation());
+    let body = call
+        .phase_behaviors()
+        .deferred_execution()
+        .unwrap_or(call.phase_behaviors().invocation());
 
     let pending = requirement.map(|requirement| pending_invocation(request, call, instance, requirement));
 
@@ -102,7 +105,10 @@ pub(super) fn selected_callable<C: CheckerRequestContext + ?Sized>(
     Option<(bray_symbols::CallableInstanceData, bray_symbols::SelfTypeContext)>,
     CheckerQueryError<C::UpstreamError>,
 > {
-    let instance = call.resolution().declaration_source().expect("a trait-dispatched call retains its declared member");
+    let instance = call
+        .resolution()
+        .declaration_source()
+        .expect("a trait-dispatched call retains its declared member");
 
     let callable = request
         .semantic_values()
@@ -153,7 +159,10 @@ pub(in crate::dependency) fn deferred_outputs<C: CheckerRequestContext + ?Sized>
                     DependencySubject::root(root),
                     DependencyRequirementKind::ValueDependencies,
                 )],
-                [DependencyRequirement::direct(DependencySubject::root(root), DependencyRequirementKind::StorageAlive)],
+                [DependencyRequirement::direct(
+                    DependencySubject::root(root),
+                    DependencyRequirementKind::StorageAlive,
+                )],
             )
         })
         .collect::<Vec<_>>();
@@ -386,7 +395,11 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
 
         if !self.equations[scope].active.insert(ordinal.raw()) {
             return Ok(super::equations::shift_variables(
-                self.equations[scope].values.get(&ordinal.raw()).map(Vec::as_slice).unwrap_or_default(),
+                self.equations[scope]
+                    .values
+                    .get(&ordinal.raw())
+                    .map(Vec::as_slice)
+                    .unwrap_or_default(),
                 i64::from(depth),
             )
             .unwrap_or_else(|error| panic!("variable must satisfy its checked construction contract: {error:?}")));
@@ -447,7 +460,10 @@ impl<C: CheckerRequestContext + ?Sized> ResultResolver<'_, C> {
                     if values.type_is_concrete(*ty) {
                         result.extend(self.requirements(requirements)?);
                     } else {
-                        result.push(DependencyRequirement::cleanup_dependencies(*ty, self.requirements(requirements)?));
+                        result.push(DependencyRequirement::cleanup_dependencies(
+                            *ty,
+                            self.requirements(requirements)?,
+                        ));
                     }
                 }
                 DependencyRequirement::FixedPoint { definitions, result: roots } => {
@@ -596,9 +612,14 @@ fn map_requirements_at_depth<E>(
                 })
                 .collect::<Result<Vec<_>, E>>();
 
-            return Some(
-                mapped.map(|inputs| vec![DependencyRequirement::result_call(*callable, *requirement, inputs, *output)]),
-            );
+            return Some(mapped.map(|inputs| {
+                vec![DependencyRequirement::result_call(
+                    *callable,
+                    *requirement,
+                    inputs,
+                    *output,
+                )]
+            }));
         }
 
         let DependencyRequirement::Direct { subject, kind } = requirement else {
@@ -642,7 +663,10 @@ mod tests {
 
         let equation = DependencyRequirement::fixed_point(
             [vec![input.clone()]],
-            [DependencyRequirement::guarded(DependencyGuard::NullablePresent(receiver), [input])],
+            [DependencyRequirement::guarded(
+                DependencyGuard::NullablePresent(receiver),
+                [input],
+            )],
         );
 
         let mapped = map_requirements(&[equation], &mut |_, _, _| {
@@ -652,6 +676,12 @@ mod tests {
 
         let outer = DependencyRequirement::variable(1, SymbolOrdinal::new(0));
 
-        assert_eq!(mapped, vec![DependencyRequirement::fixed_point([vec![outer.clone()]], [outer])]);
+        assert_eq!(
+            mapped,
+            vec![DependencyRequirement::fixed_point(
+                [vec![outer.clone()]],
+                [outer]
+            )]
+        );
     }
 }

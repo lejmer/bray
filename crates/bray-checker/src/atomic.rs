@@ -135,19 +135,27 @@ where
 
     let kind = match (hook, parsed.as_slice()) {
         (Hook::AtomicInitialize, [AtomicGenericArgument::Type(value)]) => Kind::AtomicInitialize { value: *value },
-        (Hook::AtomicLoad, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
-            if order.valid_for_load() =>
-        {
-            Kind::AtomicLoad { value: *value, order: *order }
-        }
-        (Hook::AtomicStore, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
-            if order.valid_for_store() =>
-        {
-            Kind::AtomicStore { value: *value, order: *order }
-        }
-        (Hook::AtomicExchange, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)]) => {
-            Kind::AtomicExchange { value: *value, order: *order }
-        }
+        (
+            Hook::AtomicLoad,
+            [
+                AtomicGenericArgument::Type(value),
+                AtomicGenericArgument::Order(order),
+            ],
+        ) if order.valid_for_load() => Kind::AtomicLoad { value: *value, order: *order },
+        (
+            Hook::AtomicStore,
+            [
+                AtomicGenericArgument::Type(value),
+                AtomicGenericArgument::Order(order),
+            ],
+        ) if order.valid_for_store() => Kind::AtomicStore { value: *value, order: *order },
+        (
+            Hook::AtomicExchange,
+            [
+                AtomicGenericArgument::Type(value),
+                AtomicGenericArgument::Order(order),
+            ],
+        ) => Kind::AtomicExchange { value: *value, order: *order },
         (
             Hook::AtomicCompareExchange | Hook::AtomicCompareExchangeWeak,
             [
@@ -167,7 +175,10 @@ where
             | Hook::AtomicFetchAnd
             | Hook::AtomicFetchOr
             | Hook::AtomicFetchXor,
-            [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)],
+            [
+                AtomicGenericArgument::Type(value),
+                AtomicGenericArgument::Order(order),
+            ],
         ) => Kind::AtomicFetch {
             value: *value,
             kind: fetch_kind(hook),
@@ -181,11 +192,13 @@ where
                 order: *order,
             }
         }
-        (Hook::AtomicWait, [AtomicGenericArgument::Type(value), AtomicGenericArgument::Order(order)])
-            if order.valid_for_load() =>
-        {
-            Kind::AtomicWait { value: *value, order: *order }
-        }
+        (
+            Hook::AtomicWait,
+            [
+                AtomicGenericArgument::Type(value),
+                AtomicGenericArgument::Order(order),
+            ],
+        ) if order.valid_for_load() => Kind::AtomicWait { value: *value, order: *order },
         (Hook::AtomicNotifyOne | Hook::AtomicNotifyAll, [AtomicGenericArgument::Type(value)]) => {
             Kind::AtomicNotify { value: *value, all: hook == Hook::AtomicNotifyAll }
         }
@@ -278,7 +291,10 @@ where
             GenericArgument::Constant(term) => {
                 let value = request.semantic_values().constant_term_integer(*term);
 
-                value.and_then(|value| value.to_u64()).and_then(MemoryOrder::from_u64).map(AtomicGenericArgument::Order)
+                value
+                    .and_then(|value| value.to_u64())
+                    .and_then(MemoryOrder::from_u64)
+                    .map(AtomicGenericArgument::Order)
             }
         })
         .collect()
@@ -320,13 +336,16 @@ where
     if let Some(role) = role {
         pending.remove(&value);
 
-        return Ok(atomic_target_representation(role, request.selected_target().machine().pointer_width_bits().get())
-            .map(|target| {
-                AtomicRepresentationResolution::Known(AtomicValueRepresentation {
-                    target,
-                    integer: role.integer_representation().is_some(),
-                })
-            }));
+        return Ok(
+            atomic_target_representation(role, request.selected_target().machine().pointer_width_bits().get()).map(
+                |target| {
+                    AtomicRepresentationResolution::Known(AtomicValueRepresentation {
+                        target,
+                        integer: role.integer_representation().is_some(),
+                    })
+                },
+            ),
+        );
     }
 
     let data = request.semantic_values().type_data(value);
@@ -343,7 +362,9 @@ where
         return Ok(None);
     };
 
-    let representation = request.declared_type_representation(*definition).map_err(CheckerOutcome::from_query_error)?;
+    let representation = request
+        .declared_type_representation(*definition)
+        .map_err(CheckerOutcome::from_query_error)?;
 
     // The support remains available to other consumers, so retain its diagnostics here.
     diagnostics.add_range(representation.diagnostics().clone());

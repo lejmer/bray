@@ -157,8 +157,12 @@ pub(super) fn join_current(
     join: ExecutionJoin,
     facts: &mut Vec<(ExecutionCondition, bool)>,
 ) -> JoinedCurrent {
-    let observed =
-        target.current.keys().chain(incoming.current.keys()).chain(join.published()).collect::<BTreeSet<_>>();
+    let observed = target
+        .current
+        .keys()
+        .chain(incoming.current.keys())
+        .chain(join.published())
+        .collect::<BTreeSet<_>>();
 
     let contents = std::cell::OnceCell::new();
     let mut names = BTreeMap::new();
@@ -221,7 +225,9 @@ pub(super) fn join_current(
         if left_available != right_available
             && let ValueAvailability::Guarded(guard) = &available
         {
-            current.availability_facts.push((guard.clone(), left_available, right_available));
+            current
+                .availability_facts
+                .push((guard.clone(), left_available, right_available));
 
             if let Some((_, owner)) = joined.ownership_identity() {
                 current.availability_guards.insert((owner.clone(), guard.clone()));
@@ -245,7 +251,11 @@ pub(super) fn join_current(
     current
 }
 
-type PredecessorSlot<'a> = (&'a crate::ExecutionPlace, [Option<ExecutionCondition>; 2], [ValueAvailability; 2]);
+type PredecessorSlot<'a> = (
+    &'a crate::ExecutionPlace,
+    [Option<ExecutionCondition>; 2],
+    [ValueAvailability; 2],
+);
 
 /// Each observed place's value and resolved availability in both predecessors.
 fn predecessor_slots<'a>(
@@ -262,17 +272,25 @@ fn predecessor_slots<'a>(
                 let availability = target.current.availability(place);
 
                 let available = match availability {
-                    ValueAvailability::Guarded(_) => {
-                        [resolve_availability(target, &availability), resolve_availability(incoming, &availability)]
-                    }
+                    ValueAvailability::Guarded(_) => [
+                        resolve_availability(target, &availability),
+                        resolve_availability(incoming, &availability),
+                    ],
                     _ => [availability.clone(), availability],
                 };
 
                 return (place, [value.clone(), value], available);
             }
 
-            let values = [place.value_in(&target.current), place.value_in(&incoming.current)];
-            let available = [resolved_availability(target, place), resolved_availability(incoming, place)];
+            let values = [
+                place.value_in(&target.current),
+                place.value_in(&incoming.current),
+            ];
+
+            let available = [
+                resolved_availability(target, place),
+                resolved_availability(incoming, place),
+            ];
 
             (place, values, available)
         })
@@ -413,7 +431,11 @@ fn join_current_value<'contents>(
     let value = match (join, site) {
         (ExecutionJoin::LoopHeader(_), Some(site)) => {
             let sources = [left, right].map(|(state, value, availability)| {
-                (state, value.clone(), *availability == ValueAvailability::Absent || inactive_place(state, place))
+                (
+                    state,
+                    value.clone(),
+                    *availability == ValueAvailability::Absent || inactive_place(state, place),
+                )
             });
 
             name_retained_data(value, sources, joined_observation(site, place))

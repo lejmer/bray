@@ -33,7 +33,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let allocate = self.types.context().append_basic_block(self.function, "memory.buffer.allocate");
 
-        let done = self.types.context().append_basic_block(self.function, "memory.buffer.allocated");
+        let done = self
+            .types
+            .context()
+            .append_basic_block(self.function, "memory.buffer.allocated");
 
         let present = llvm(self.builder.build_int_compare(
             IntPredicate::NE,
@@ -61,8 +64,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
+        );
 
         let arguments = [bytes.into(), alignment.into()];
 
@@ -77,10 +82,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let value = self.construct_positional_product(
             result,
-            &[pointer.into(), capacity.into(), self.pointer_integer_type().const_zero().into()],
+            &[
+                pointer.into(),
+                capacity.into(),
+                self.pointer_integer_type().const_zero().into(),
+            ],
         )?;
 
-        let allocated = self.builder.get_insert_block().expect("checked allocator retains its normal continuation");
+        let allocated = self
+            .builder
+            .get_insert_block()
+            .expect("checked allocator retains its normal continuation");
 
         llvm(self.builder.build_unconditional_branch(done))?;
         self.builder.position_at_end(done);
@@ -113,8 +125,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
+        );
 
         let pointer = self
             .invoke_operation_helper(operation_id, helper, &[bytes.into(), alignment.into()])?
@@ -141,8 +155,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
+        );
 
         if self
             .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
@@ -187,8 +203,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryAllocate),
+        );
 
         let pointer = self
             .invoke_operation_helper(operation_id, helper, &[bytes.into(), alignment.into()])?
@@ -221,8 +239,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
+        );
 
         if self
             .invoke_operation_helper(operation_id, helper, &[pointer.into(), bytes.into(), alignment.into()])?
@@ -242,7 +262,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<(BasicValueEnum<'context>, Arc<[CodegenFieldLayout]>), CodegenFailure> {
         let fields = self.aggregate_fields(ty);
 
-        assert_eq!(fields.len(), field_count, "memory aggregate type {ty:?} has the wrong field count");
+        assert_eq!(
+            fields.len(),
+            field_count,
+            "memory aggregate type {ty:?} has the wrong field count"
+        );
 
         let value = self.operand(operand)?;
 
@@ -298,7 +322,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             })
             .unwrap_or_else(|| panic!("owned-memory pointee type {value_type:?} must map to an aggregate"));
 
-        assert_eq!(fields.len(), field_count, "owned-memory pointee type {value_type:?} has the wrong field count");
+        assert_eq!(
+            fields.len(),
+            field_count,
+            "owned-memory pointee type {value_type:?} has the wrong field count"
+        );
 
         let llvm_type = self.types.map(value_type)?;
         let value = llvm(self.builder.build_load(llvm_type, owner, name))?;
@@ -376,7 +404,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let integer = self.pointer_integer_type();
 
         let function = self.module.get_function(symbol).unwrap_or_else(|| {
-            self.module.add_function(symbol, self.types.context().void_type().fn_type(&[integer.into()], false), None)
+            self.module
+                .add_function(symbol, self.types.context().void_type().fn_type(&[integer.into()], false), None)
         });
 
         llvm(self.builder.build_call(function, &[value.into()], name))?;
@@ -406,7 +435,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &self,
         pointer: PointerValue<'context>,
     ) -> Result<IntValue<'context>, CodegenFailure> {
-        llvm(self.builder.build_ptr_to_int(pointer, self.pointer_integer_type(), "memory.address"))
+        llvm(
+            self.builder
+                .build_ptr_to_int(pointer, self.pointer_integer_type(), "memory.address"),
+        )
     }
 
     pub(in crate::translation::unit) fn pointer_integer_type(&self) -> inkwell::types::IntType<'context> {

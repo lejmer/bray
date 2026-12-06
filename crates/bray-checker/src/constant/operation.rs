@@ -348,7 +348,12 @@ mod tests {
     fn unsigned_bitwise_complement_uses_the_selected_width() {
         let zero = integer([]);
 
-        let result = fold_unary(BoundOperator::BitwiseNot, &zero, Some(RepresentationRole::ScalarU8), NonZeroU16::MIN);
+        let result = fold_unary(
+            BoundOperator::BitwiseNot,
+            &zero,
+            Some(RepresentationRole::ScalarU8),
+            NonZeroU16::MIN,
+        );
 
         assert_eq!(result, Ok(integer([0xff])));
     }

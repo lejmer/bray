@@ -77,13 +77,18 @@ fn data_layout(profile: &bray_target::TargetProfile) -> TargetDataLayout {
 }
 
 fn target_abi() -> TargetAbi {
-    let mappings =
-        [(CallableAbi::Bray, "c"), (CallableAbi::C, "c"), (CallableAbi::System, "c")].into_iter().map(|(abi, name)| {
-            let convention = TargetCallingConvention::try_new(name)
-                .unwrap_or_else(|| panic!("native calling convention must be valid"));
+    let mappings = [
+        (CallableAbi::Bray, "c"),
+        (CallableAbi::C, "c"),
+        (CallableAbi::System, "c"),
+    ]
+    .into_iter()
+    .map(|(abi, name)| {
+        let convention =
+            TargetCallingConvention::try_new(name).unwrap_or_else(|| panic!("native calling convention must be valid"));
 
-            CallableAbiMapping::new(abi, convention)
-        });
+        CallableAbiMapping::new(abi, convention)
+    });
 
     TargetAbi::try_new(mappings).unwrap_or_else(|error| panic!("native target ABI must be valid: {error:?}"))
 }
@@ -171,11 +176,23 @@ mod tests {
             assert_eq!(target.machine().object_format(), native.object_format());
             assert_eq!(target.cpu(), native.cpu());
 
-            assert_eq!(target.abi().convention(CallableAbi::Bray).map(|convention| convention.as_str()), Some("c"));
+            assert_eq!(
+                target.abi().convention(CallableAbi::Bray).map(|convention| convention.as_str()),
+                Some("c")
+            );
 
-            assert_eq!(target.abi().convention(CallableAbi::C).map(|convention| convention.as_str()), Some("c"));
+            assert_eq!(
+                target.abi().convention(CallableAbi::C).map(|convention| convention.as_str()),
+                Some("c")
+            );
 
-            assert_eq!(target.abi().convention(CallableAbi::System).map(|convention| convention.as_str()), Some("c"));
+            assert_eq!(
+                target
+                    .abi()
+                    .convention(CallableAbi::System)
+                    .map(|convention| convention.as_str()),
+                Some("c")
+            );
         }
     }
 

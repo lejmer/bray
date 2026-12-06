@@ -55,7 +55,13 @@ mod tests {
             assert!(!super::is_static_library(library), "{library}");
         }
 
-        for library in ["libcmt.lib", "C:/toolchain/libucrt.lib", "libconcrt.lib", "libvcruntime.lib", "libcpmt.lib"] {
+        for library in [
+            "libcmt.lib",
+            "C:/toolchain/libucrt.lib",
+            "libconcrt.lib",
+            "libvcruntime.lib",
+            "libcpmt.lib",
+        ] {
             assert!(super::is_static_library(library), "{library}");
             assert!(!super::is_dynamic_library(library), "{library}");
         }

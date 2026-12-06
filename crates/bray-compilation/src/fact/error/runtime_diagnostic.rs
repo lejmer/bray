@@ -16,12 +16,16 @@ pub(crate) fn diagnostic_fact_runtime_failure(error: &FactRuntimeError) -> Diagn
 
             ("capacity_exhausted", context)
         }
-        Failure::UnitSourceCapacityExhausted { source_count } => {
-            ("unit_source_capacity_exhausted", vec![natural_field("source_count", *source_count)])
-        }
+        Failure::UnitSourceCapacityExhausted { source_count } => (
+            "unit_source_capacity_exhausted",
+            vec![natural_field("source_count", *source_count)],
+        ),
         Failure::UnitIdentityCapacityExhausted { unit, source_ordinal } => (
             "unit_identity_capacity_exhausted",
-            vec![identity_field("unit", unit), count_field("source_ordinal", u64::from(*source_ordinal))],
+            vec![
+                identity_field("unit", unit),
+                count_field("source_ordinal", u64::from(*source_ordinal)),
+            ],
         ),
     };
 

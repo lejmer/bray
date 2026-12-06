@@ -146,7 +146,9 @@ impl Compilation {
             || !inputs.declared_guarantees.is_empty()
             || !inputs.calls.is_empty();
 
-        inputs.constants.extend(self.execution_constant_inputs(bound, semantics, cancellation, &mut diagnostics)?);
+        inputs
+            .constants
+            .extend(self.execution_constant_inputs(bound, semantics, cancellation, &mut diagnostics)?);
 
         if needs_predicate_flow {
             inputs.statics.extend(semantics.selections().entries().iter().filter_map(
@@ -157,7 +159,11 @@ impl Compilation {
             ));
         }
 
-        let guarantees = inputs.declared_guarantees.iter().map(|(condition, _)| condition.clone()).collect::<Vec<_>>();
+        let guarantees = inputs
+            .declared_guarantees
+            .iter()
+            .map(|(condition, _)| condition.clone())
+            .collect::<Vec<_>>();
 
         let (subjects, _) = self.trusted_predicate_subjects(&guarantees, cancellation, &mut diagnostics)?;
 
@@ -188,31 +194,39 @@ impl Compilation {
             diagnostics.add_range(guards.diagnostics().iter().cloned());
             diagnostics.add_range(guarantees.diagnostics().iter().cloned());
 
-            declared.extend(guarantees.into_parts().0.into_iter().filter_map(|(mut condition, domain, span)| {
-                if domain != bray_symbols::PredicateDomain::Trusted {
-                    return None;
-                }
+            declared.extend(
+                guarantees
+                    .into_parts()
+                    .0
+                    .into_iter()
+                    .filter_map(|(mut condition, domain, span)| {
+                        if domain != bray_symbols::PredicateDomain::Trusted {
+                            return None;
+                        }
 
-                for (guard, _, _) in guards.value() {
-                    condition = ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
-                        bray_bound_tree::BoundOperator::LogicalOr,
-                        vec![
-                            ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
-                                bray_bound_tree::BoundOperator::LogicalNot,
-                                vec![ExecutionCondition::new(bray_checker::ExecutionConditionKind::Entry {
-                                    condition: std::sync::Arc::new(guard.clone()),
-                                    captured: false,
-                                })]
+                        for (guard, _, _) in guards.value() {
+                            condition = ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
+                                bray_bound_tree::BoundOperator::LogicalOr,
+                                vec![
+                                    ExecutionCondition::new(bray_checker::ExecutionConditionKind::Operation(
+                                        bray_bound_tree::BoundOperator::LogicalNot,
+                                        vec![ExecutionCondition::new(
+                                            bray_checker::ExecutionConditionKind::Entry {
+                                                condition: std::sync::Arc::new(guard.clone()),
+                                                captured: false,
+                                            },
+                                        )]
+                                        .into(),
+                                    )),
+                                    condition,
+                                ]
                                 .into(),
-                            )),
-                            condition,
-                        ]
-                        .into(),
-                    ));
-                }
+                            ));
+                        }
 
-                Some((condition, span))
-            }));
+                        Some((condition, span))
+                    }),
+            );
         }
 
         Ok(declared)
@@ -227,7 +241,8 @@ impl Compilation {
     ) -> Result<Option<usize>, FactQueryError> {
         let count = match target {
             BoundCallableTarget::Declaration(callable) | BoundCallableTarget::TraitView { member: callable, .. } => {
-                self.execution_callable_inputs(callable.definition().symbol(), cancellation)?.len()
+                self.execution_callable_inputs(callable.definition().symbol(), cancellation)?
+                    .len()
             }
             BoundCallableTarget::Indirect(ty) => {
                 let data = self.semantic_value_store()?.type_data(ty);
@@ -282,7 +297,9 @@ impl Compilation {
                     | bray_syntax::SyntaxKind::SyncLifecycleMemberModifiers
                     | bray_syntax::SyntaxKind::ScopeEnterMemberModifiers
             ) {
-                trusted |= node.tokens().any(|token| token.kind() == bray_syntax::SyntaxKind::TrustedKeyword);
+                trusted |= node
+                    .tokens()
+                    .any(|token| token.kind() == bray_syntax::SyntaxKind::TrustedKeyword);
             }
 
             bray_syntax::SyntaxWalkControl::SkipChildren

@@ -440,7 +440,10 @@ fn prepare_request(
         "textDocument/codeAction" => {
             let params = parameters::<crate::model::CodeActionParams>(params)?;
 
-            (params.text_document.uri, Query::CodeActions { range: params.range, context: params.context })
+            (
+                params.text_document.uri,
+                Query::CodeActions { range: params.range, context: params.context },
+            )
         }
         "textDocument/signatureHelp" => {
             let params = parameters::<TextDocumentPositionParams>(params)?;
@@ -455,7 +458,10 @@ fn prepare_request(
         "textDocument/semanticTokens/full" => {
             let params = parameters::<DocumentParams>(params)?;
 
-            (params.text_document.uri, Query::SemanticTokens { multiline_support: multiline_semantic_tokens })
+            (
+                params.text_document.uri,
+                Query::SemanticTokens { multiline_support: multiline_semantic_tokens },
+            )
         }
         "textDocument/diagnostic" => {
             let params = parameters::<DocumentParams>(params)?;
@@ -465,8 +471,9 @@ fn prepare_request(
         _ => return Err(RequestPreparationError::MethodNotFound),
     };
 
-    let document =
-        workspace.document(&uri).ok_or(RequestPreparationError::Workspace(WorkspaceError::DocumentNotFound))?;
+    let document = workspace
+        .document(&uri)
+        .ok_or(RequestPreparationError::Workspace(WorkspaceError::DocumentNotFound))?;
 
     Ok(PendingTask {
         id: Some(id),
@@ -541,11 +548,16 @@ fn cancel_stale_work(
     requests: &BTreeMap<String, InFlightRequest>,
     diagnostics: &BTreeMap<String, InFlightDiagnostics>,
 ) {
-    for request in requests.values().filter(|request| !workspace.is_current(&request.compilation_revision)) {
+    for request in requests
+        .values()
+        .filter(|request| !workspace.is_current(&request.compilation_revision))
+    {
         request.cancellation.cancel();
     }
 
-    for diagnostic in diagnostics.values().filter(|diagnostic| !workspace.is_current(&diagnostic.compilation_revision))
+    for diagnostic in diagnostics
+        .values()
+        .filter(|diagnostic| !workspace.is_current(&diagnostic.compilation_revision))
     {
         diagnostic.cancellation.cancel();
     }
@@ -740,7 +752,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));
@@ -818,13 +835,22 @@ mod tests {
             client.write_all(&framed(requests)).expect("client sends editor requests");
             receive(9);
 
-            client.write_all(&framed([request(10, "shutdown", Value::Null)])).expect("client requests shutdown");
+            client
+                .write_all(&framed([request(10, "shutdown", Value::Null)]))
+                .expect("client requests shutdown");
 
             receive(10);
 
-            client.write_all(&framed([notification("exit", Value::Null)])).expect("client exits");
+            client
+                .write_all(&framed([notification("exit", Value::Null)]))
+                .expect("client exits");
+
             drop(client);
-            running.join().expect("server thread returns").expect("server completes the protocol");
+
+            running
+                .join()
+                .expect("server thread returns")
+                .expect("server completes the protocol");
 
             responses
         });
@@ -833,12 +859,21 @@ mod tests {
 
         let capabilities = &responses[&1]["capabilities"];
 
-        for provider in ["hoverProvider", "definitionProvider", "referencesProvider", "documentSymbolProvider"] {
+        for provider in [
+            "hoverProvider",
+            "definitionProvider",
+            "referencesProvider",
+            "documentSymbolProvider",
+        ] {
             assert_eq!(capabilities[provider], true, "{provider}");
         }
 
-        for provider in ["completionProvider", "signatureHelpProvider", "semanticTokensProvider", "diagnosticProvider"]
-        {
+        for provider in [
+            "completionProvider",
+            "signatureHelpProvider",
+            "semanticTokensProvider",
+            "diagnosticProvider",
+        ] {
             assert!(capabilities[provider].is_object(), "{provider}");
         }
 
@@ -846,7 +881,13 @@ mod tests {
         assert!(responses[&3]["uri"].is_string());
         assert!(responses[&4].as_array().is_some_and(|locations| locations.len() == 2));
         assert!(responses[&5].is_array() || responses[&5]["items"].is_array());
-        assert!(responses[&6]["signatures"].as_array().is_some_and(|signatures| !signatures.is_empty()));
+
+        assert!(
+            responses[&6]["signatures"]
+                .as_array()
+                .is_some_and(|signatures| !signatures.is_empty())
+        );
+
         assert!(responses[&7].as_array().is_some_and(|symbols| !symbols.is_empty()));
         assert!(responses[&8]["data"].as_array().is_some_and(|tokens| !tokens.is_empty()));
         assert_eq!(responses[&9]["items"], json!([]));
@@ -860,7 +901,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let input = framed([
             request(1, "initialize", json!({"capabilities": {}})),
@@ -913,7 +959,12 @@ mod tests {
         let graph =
             load_project_graph(fixture.path()).unwrap_or_else(|error| panic!("test project should load: {error:?}"));
 
-        let target = graph.targets().first().unwrap_or_else(|| panic!("test target should exist")).identity().clone();
+        let target = graph
+            .targets()
+            .first()
+            .unwrap_or_else(|| panic!("test target should exist"))
+            .identity()
+            .clone();
 
         let uri = bray_source::SourceOrigin::file_uri_from_path(&fixture.source)
             .unwrap_or_else(|error| panic!("test source URI should form: {error:?}"));

@@ -52,7 +52,10 @@ fn abstract_trait_results_reject_local_storage_escape() {
 
 #[test]
 fn abstract_trait_results_resolve_local_inputs_with_the_selected_witness() {
-    for (result, implementation, valid) in [("bool", "return self.value;", true), ("&bool", "return input;", false)] {
+    for (result, implementation, valid) in [
+        ("bool", "return self.value;", true),
+        ("&bool", "return input;", false),
+    ] {
         for call in ["value.project(&local)", "value.via_default()"] {
             let source = format!(
                 r#"

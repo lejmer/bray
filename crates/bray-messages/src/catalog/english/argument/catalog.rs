@@ -21,7 +21,10 @@ pub(crate) const USER_FACING_SOURCES: &[(&str, &str)] = &[
     ("argument/native/foreign_query.rs", include_str!("native/foreign_query.rs")),
     ("argument/native/linking.rs", include_str!("native/linking.rs")),
     ("argument/native/product_query.rs", include_str!("native/product_query.rs")),
-    ("argument/native/standard_library.rs", include_str!("native/standard_library.rs")),
+    (
+        "argument/native/standard_library.rs",
+        include_str!("native/standard_library.rs"),
+    ),
     ("argument/native/toolchain.rs", include_str!("native/toolchain.rs")),
     ("argument/project.rs", include_str!("project.rs")),
     ("argument/project/command.rs", include_str!("project/command.rs")),

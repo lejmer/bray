@@ -224,7 +224,10 @@ fn extracted_owned_fields_outlive_their_replaced_storage() {
 #[test]
 fn transparent_predicate_getters_preserve_the_contained_owner() {
     for (body, valid) in [
-        ("match consume owner { case ?value { release_owner(value); } case none {} }", true),
+        (
+            "match consume owner { case ?value { release_owner(value); } case none {} }",
+            true,
+        ),
         ("release_owner(Owner { acquisition = Marker {} });", false),
     ] {
         let source = format!(
@@ -437,7 +440,10 @@ fn consuming_copyable_receivers_move_authority_and_retire_the_source() {
             "let choice: u32? = none; trusted ticket.redeem(choice); observe(&ticket);",
             Some(DiagnosticKind::CheckingUseOfMovedStorage),
         ),
-        ("copy_ticket(ticket);", Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
+        (
+            "copy_ticket(ticket);",
+            Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven),
+        ),
         ("let choice: u32 = 1; accept(choice);", None),
         (
             "let nested: Holder<u32> = { value = 1 }; require_nested(nested);",
@@ -735,7 +741,11 @@ fn structural_storage_preserves_whole_moved_and_fresh_owner_guarantees() {
         "#
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
     }
 }
 
@@ -788,6 +798,10 @@ fn destructured_storage_preserves_whole_owner_guarantees() {
         "#
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
     }
 }

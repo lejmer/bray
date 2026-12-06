@@ -275,7 +275,12 @@ mod tests {
             ]
         );
 
-        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceFileMustBeReadable)]);
+        assert_eq!(
+            diagnostic.notes(),
+            &[DiagnosticNote::new(
+                DiagnosticNoteKind::SourceFileMustBeReadable
+            )]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(&diagnostics, DiagnosticKind::SourceFileReadFailed);
     }
@@ -294,7 +299,12 @@ mod tests {
 
         assert_eq!(diagnostic.kind(), DiagnosticKind::RequestInvalidSourceInput);
 
-        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceInputNeedsStableIdentity)]);
+        assert_eq!(
+            diagnostic.notes(),
+            &[DiagnosticNote::new(
+                DiagnosticNoteKind::SourceInputNeedsStableIdentity
+            )]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &bray_diagnostics::DiagnosticBag::single(diagnostic),

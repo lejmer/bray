@@ -30,13 +30,17 @@ mod tests {
 
     #[test]
     fn parser_parses_type_form_construction_expressions() {
-        let cases = [("box(value);", "box(value)", false), ("box[Heap, 1](value);", "box[Heap, 1](value)", true)];
+        let cases = [
+            ("box(value);", "box(value)", false),
+            ("box[Heap, 1](value);", "box[Heap, 1](value)", true),
+        ];
 
         for (source_text, expected_text, has_type_arguments) in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
-            let construction =
-                expression.primary_expression().and_then(|primary| primary.type_form_construction_expressions().next());
+            let construction = expression
+                .primary_expression()
+                .and_then(|primary| primary.type_form_construction_expressions().next());
 
             let construction = match construction {
                 Some(construction) => construction,
@@ -45,7 +49,11 @@ mod tests {
 
             assert_eq!(expression.full_text(), expected_text, "{source_text}");
 
-            assert_eq!(construction.type_form_argument_list().is_some(), has_type_arguments, "{source_text}");
+            assert_eq!(
+                construction.type_form_argument_list().is_some(),
+                has_type_arguments,
+                "{source_text}"
+            );
 
             assert_has_argument_list(&construction, source_text);
 
@@ -54,6 +62,10 @@ mod tests {
     }
 
     fn assert_has_argument_list(construction: &TypeFormConstructionExpressionSyntax, source_text: &str) {
-        assert_eq!(construction.argument_list().open_paren_token().kind(), SyntaxKind::OpenParenToken, "{source_text}");
+        assert_eq!(
+            construction.argument_list().open_paren_token().kind(),
+            SyntaxKind::OpenParenToken,
+            "{source_text}"
+        );
     }
 }

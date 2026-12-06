@@ -72,7 +72,10 @@ impl DecodeBudget {
     }
 
     pub(crate) fn include(&mut self, other: &Self) -> Result<(), InterfaceValidationError> {
-        assert_eq!(self.limits, other.limits, "shared semantic addressing must use the input's limits");
+        assert_eq!(
+            self.limits, other.limits,
+            "shared semantic addressing must use the input's limits"
+        );
 
         let allocated = self.allocated.saturating_add(other.allocated);
 
@@ -153,6 +156,7 @@ impl DecodeBudget {
 
         self.external_references = self.external_references.saturating_add(count);
 
-        self.limits.check(InterfaceLimit::ExternalReferenceCount, self.external_references)
+        self.limits
+            .check(InterfaceLimit::ExternalReferenceCount, self.external_references)
     }
 }

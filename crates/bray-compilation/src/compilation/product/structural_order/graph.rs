@@ -4,11 +4,17 @@ pub(in crate::compilation::product) fn dependency_order<K: Clone + Ord>(
     dependencies: &BTreeMap<K, Vec<K>>,
     order_keys: &BTreeMap<K, &[u8]>,
 ) -> Result<Vec<K>, Vec<K>> {
-    let mut incoming = dependencies.keys().cloned().map(|key| (key, 0_usize)).collect::<BTreeMap<_, _>>();
+    let mut incoming = dependencies
+        .keys()
+        .cloned()
+        .map(|key| (key, 0_usize))
+        .collect::<BTreeMap<_, _>>();
 
     for providers in dependencies.values() {
         for provider in providers {
-            let count = incoming.get_mut(provider).expect("retained static must retain its lifecycle providers");
+            let count = incoming
+                .get_mut(provider)
+                .expect("retained static must retain its lifecycle providers");
 
             *count = count.checked_add(1).expect("static dependency count must fit usize");
         }
@@ -38,7 +44,10 @@ pub(in crate::compilation::product) fn dependency_order<K: Clone + Ord>(
     if ordered.len() == dependencies.len() {
         Ok(ordered)
     } else {
-        Err(incoming.into_iter().filter_map(|(key, count)| (count != 0).then_some(key)).collect())
+        Err(incoming
+            .into_iter()
+            .filter_map(|(key, count)| (count != 0).then_some(key))
+            .collect())
     }
 }
 
@@ -51,7 +60,11 @@ mod tests {
     fn dependencies_precede_structural_tie_breaks_and_identity_allocation() {
         let edges = BTreeMap::from([(3, vec![1]), (2, vec![]), (1, vec![])]);
 
-        let keys = BTreeMap::from([(3, b"z".as_slice()), (2, b"b".as_slice()), (1, b"a".as_slice())]);
+        let keys = BTreeMap::from([
+            (3, b"z".as_slice()),
+            (2, b"b".as_slice()),
+            (1, b"a".as_slice()),
+        ]);
 
         assert_eq!(dependency_order(&edges, &keys), Ok(vec![2, 3, 1]));
 

@@ -78,7 +78,10 @@ where
         }
     }
 
-    parameters.iter().map(|parameter| inference.arguments.get(parameter).copied()).collect::<Option<Vec<_>>>()
+    parameters
+        .iter()
+        .map(|parameter| inference.arguments.get(parameter).copied())
+        .collect::<Option<Vec<_>>>()
 }
 
 pub(crate) fn infer_generic_arguments_from_type<C>(
@@ -97,7 +100,10 @@ where
         return None;
     }
 
-    parameters.iter().map(|parameter| inference.arguments.get(parameter).copied()).collect()
+    parameters
+        .iter()
+        .map(|parameter| inference.arguments.get(parameter).copied())
+        .collect()
 }
 
 struct GenericArgumentInference<'request, C>

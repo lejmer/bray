@@ -59,7 +59,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let (true_excluded, false_excluded) = (excluded(when_true), excluded(when_false));
 
         if true_excluded || false_excluded {
-            assert!(!(true_excluded && false_excluded), "admitted predicate conditional retains a normal result path");
+            assert!(
+                !(true_excluded && false_excluded),
+                "admitted predicate conditional retains a normal result path"
+            );
 
             let (success, failure) = self.branch_blocks(block, condition)?;
 
@@ -151,7 +154,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
                     panic!("changed owner retains its private storage: {state:?}");
                 };
 
-                assert!(self.private_homes.contains(&place.storage()), "owner state uses invocation-private storage");
+                assert!(
+                    self.private_homes.contains(&place.storage()),
+                    "owner state uses invocation-private storage"
+                );
 
                 Some(state)
             } else {
@@ -214,7 +220,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let (success, failure) = self.branch_blocks(block, condition)?;
 
-        let join = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let join = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         let retained = self.inserted.len();
 
@@ -243,9 +252,15 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         block: MirBlockId,
         condition: MirOperand,
     ) -> Result<(MirBlockId, MirBlockId), C::Error> {
-        let success = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let success = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let failure = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let failure = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         self.terminate(
             block,
@@ -265,7 +280,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
             self.outputs.remove(&id);
 
-            self.values.remove(&id).expect("branch-local value is retained until its branch ends");
+            self.values
+                .remove(&id)
+                .expect("branch-local value is retained until its branch ends");
         }
     }
 
@@ -284,7 +301,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         subject: MirOperand,
         variant: bray_symbols::UnionVariantSymbolId,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let join = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let join = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         let result = self.parameter(join, self.boolean)?;
 
@@ -324,7 +344,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         let mut parameters = parameters.into_iter();
 
         let call = call.try_map_inputs(|value| {
-            self.convert(block, value.clone(), parameters.next().expect("checked argument has its formal parameter"))
+            self.convert(
+                block,
+                value.clone(),
+                parameters.next().expect("checked argument has its formal parameter"),
+            )
         })?;
 
         let fallible = call.may_propagate_panic();
@@ -336,14 +360,22 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let report_type = self.context.representation_type(RepresentationRole::PanicReport)?;
 
-        let storage =
-            self.builder.push_storage(self.source.clone(), MirStorageKind::Temporary, report_type).map_err(capacity)?;
+        let storage = self
+            .builder
+            .push_storage(self.source.clone(), MirStorageKind::Temporary, report_type)
+            .map_err(capacity)?;
 
         let report = MirPlace::new(storage, [], report_type);
 
-        let panicked = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let panicked = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
-        let cancelled = self.builder.push_block(self.source.clone(), MirBlockKind::Ordinary).map_err(capacity)?;
+        let cancelled = self
+            .builder
+            .push_block(self.source.clone(), MirBlockKind::Ordinary)
+            .map_err(capacity)?;
 
         let runtime = MirRuntimeReference::new(RuntimeAbiRole::PanicPropagation, self.builder.target().runtime_abi());
 

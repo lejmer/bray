@@ -174,9 +174,10 @@ mod tests {
                 RepresentationRole::ScalarR64,
                 RepresentationRole::ScalarR128,
             ] {
-                for (target, fixed) in
-                    [(RepresentationRole::ScalarIsize, signed), (RepresentationRole::ScalarUsize, unsigned)]
-                {
+                for (target, fixed) in [
+                    (RepresentationRole::ScalarIsize, signed),
+                    (RepresentationRole::ScalarUsize, unsigned),
+                ] {
                     let NumericTruncation::RealToInteger { minimum, minimum_inclusive, maximum, .. } =
                         NumericTruncation::for_roles(source, target, width)
                             .expect("fixture `NumericTruncation::for_roles` call must succeed")
@@ -195,7 +196,10 @@ mod tests {
                         unreachable!()
                     };
 
-                    assert_eq!((minimum, minimum_inclusive, maximum), (fixed_minimum, fixed_inclusive, fixed_maximum));
+                    assert_eq!(
+                        (minimum, minimum_inclusive, maximum),
+                        (fixed_minimum, fixed_inclusive, fixed_maximum)
+                    );
                 }
             }
         }

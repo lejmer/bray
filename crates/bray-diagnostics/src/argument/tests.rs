@@ -54,18 +54,33 @@ fn declaration_args_keep_names_and_module_surface_values_typed() {
     assert_eq!(name.name(), DiagnosticArgName::DeclarationName);
     assert_eq!(name.name().as_str(), "declaration_name");
 
-    assert_eq!(name.value(), &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("Point")));
+    assert_eq!(
+        name.value(),
+        &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("Point"))
+    );
 
     assert_eq!(named_member.name(), DiagnosticArgName::TraitMemberName);
     assert_eq!(named_member.name().as_str(), "trait_member_name");
 
-    assert_eq!(named_member.value(), &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("get")));
+    assert_eq!(
+        named_member.value(),
+        &DiagnosticArgValue::DeclarationName(crate::DiagnosticName::new("get"))
+    );
 
-    assert_eq!(lifecycle_member.value(), &DiagnosticArgValue::SyntaxKind(SyntaxKind::EnterKeyword));
+    assert_eq!(
+        lifecycle_member.value(),
+        &DiagnosticArgValue::SyntaxKind(SyntaxKind::EnterKeyword)
+    );
 
-    assert_eq!(visibility.value(), &DiagnosticArgValue::Visibility(super::DiagnosticVisibility::Public));
+    assert_eq!(
+        visibility.value(),
+        &DiagnosticArgValue::Visibility(super::DiagnosticVisibility::Public)
+    );
 
-    assert_eq!(trust.value(), &DiagnosticArgValue::ModuleTrust(super::DiagnosticModuleTrust::Ordinary));
+    assert_eq!(
+        trust.value(),
+        &DiagnosticArgValue::ModuleTrust(super::DiagnosticModuleTrust::Ordinary)
+    );
 
     assert_eq!(super::DiagnosticVisibility::Internal.as_str(), "internal");
     assert_eq!(super::DiagnosticModuleTrust::Trusted.as_str(), "trusted");
@@ -79,7 +94,10 @@ fn binding_args_keep_reference_names_and_expected_categories_typed() {
     assert_eq!(name.name(), DiagnosticArgName::ReferencedName);
     assert_eq!(name.name().as_str(), "referenced_name");
 
-    assert_eq!(name.value(), &DiagnosticArgValue::ReferencedName(crate::DiagnosticName::new("Point")));
+    assert_eq!(
+        name.value(),
+        &DiagnosticArgValue::ReferencedName(crate::DiagnosticName::new("Point"))
+    );
 
     assert_eq!(kind.name(), DiagnosticArgName::ExpectedNameKind);
     assert_eq!(kind.name().as_str(), "expected_name_kind");
@@ -91,9 +109,15 @@ fn binding_args_keep_reference_names_and_expected_categories_typed() {
 
 #[test]
 fn diagnostic_io_error_kinds_keep_stable_categories() {
-    assert_eq!(DiagnosticIoErrorKind::from(ErrorKind::NotFound), DiagnosticIoErrorKind::NotFound);
+    assert_eq!(
+        DiagnosticIoErrorKind::from(ErrorKind::NotFound),
+        DiagnosticIoErrorKind::NotFound
+    );
 
-    assert_eq!(DiagnosticIoErrorKind::from(ErrorKind::ConnectionReset), DiagnosticIoErrorKind::Other);
+    assert_eq!(
+        DiagnosticIoErrorKind::from(ErrorKind::ConnectionReset),
+        DiagnosticIoErrorKind::Other
+    );
 
     assert_eq!(DiagnosticIoErrorKind::NotFound.as_str(), "not_found");
 }

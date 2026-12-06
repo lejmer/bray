@@ -154,7 +154,11 @@ fn binary_operation(operation: &InspectionMirOperation) -> String {
 fn aggregate_operation(operation: &InspectionMirOperation) -> String {
     let kind = attribute_text(operation, "aggregate_kind").unwrap_or_else(|| "aggregate".into());
 
-    let operands = operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>();
+    let operands = operation
+        .operands
+        .iter()
+        .map(|operand| operand_text(&operand.operand))
+        .collect::<Vec<_>>();
 
     match kind.as_str() {
         "range" if operands.len() == 2 => format!("{}..{}", operands[0], operands[1]),
@@ -174,7 +178,12 @@ fn construct_operation(operation: &InspectionMirOperation) -> String {
         .map(|symbol| format!("@{}", symbol.symbol.display_name()))
         .unwrap_or_else(|| String::from("<target>"));
 
-    let inputs = operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
+    let inputs = operation
+        .operands
+        .iter()
+        .map(|operand| operand_text(&operand.operand))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     format!("construct {target}({inputs})")
 }
@@ -274,8 +283,12 @@ fn memory_operation(operation: &InspectionMirOperation) -> String {
         other => other,
     };
 
-    let operands =
-        operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
+    let operands = operation
+        .operands
+        .iter()
+        .map(|operand| operand_text(&operand.operand))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     let order = if let Some(order) = attribute_text(operation, "memory_order") {
         format!(", order = {order}")
@@ -295,8 +308,12 @@ fn memory_operation(operation: &InspectionMirOperation) -> String {
 fn text_operation(operation: &InspectionMirOperation) -> String {
     let name = attribute_text(operation, "operation").unwrap_or_else(|| "operation".into());
 
-    let operands =
-        operation.operands.iter().map(|operand| operand_text(&operand.operand)).collect::<Vec<_>>().join(", ");
+    let operands = operation
+        .operands
+        .iter()
+        .map(|operand| operand_text(&operand.operand))
+        .collect::<Vec<_>>()
+        .join(", ");
 
     format!("text.{name}({operands})")
 }
@@ -347,7 +364,11 @@ fn async_operation(operation: &InspectionMirOperation) -> String {
             }
         }
         "move_inactive_frame" => {
-            format!("async move_frame {} -> {}", place_for(operation, "source"), place_for(operation, "destination"))
+            format!(
+                "async move_frame {} -> {}",
+                place_for(operation, "source"),
+                place_for(operation, "destination")
+            )
         }
         "resume_frame" => format!(
             "async resume_frame state {}",
@@ -419,15 +440,32 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
     let mut details = Vec::new();
 
     details.extend(
-        operation.operands.iter().map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
+        operation
+            .operands
+            .iter()
+            .map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
     );
 
-    details.extend(operation.places.iter().map(|place| format!("{}: {}", place.role, place_text(&place.place))));
+    details.extend(
+        operation
+            .places
+            .iter()
+            .map(|place| format!("{}: {}", place.role, place_text(&place.place))),
+    );
 
-    details
-        .extend(operation.symbols.iter().map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())));
+    details.extend(
+        operation
+            .symbols
+            .iter()
+            .map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())),
+    );
 
-    details.extend(operation.types.iter().map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())));
+    details.extend(
+        operation
+            .types
+            .iter()
+            .map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())),
+    );
 
     details.extend(
         operation
@@ -436,8 +474,12 @@ fn detail_items(operation: &InspectionMirOperation) -> Vec<String> {
             .map(|value| format!("{}: {}", value.role, super::support::semantic_text(value))),
     );
 
-    details
-        .extend(operation.attributes.iter().map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())));
+    details.extend(
+        operation
+            .attributes
+            .iter()
+            .map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())),
+    );
 
     details
 }
@@ -530,8 +572,11 @@ mod tests {
 
     #[test]
     fn task_observation_frames_show_the_observed_task() {
-        let operation =
-            operation("create_frame", vec![attribute("initializer", "task_observation")], vec![value("task", 4)]);
+        let operation = operation(
+            "create_frame",
+            vec![attribute("initializer", "task_observation")],
+            vec![value("task", 4)],
+        );
 
         assert_eq!(
             operation_text(&operation),

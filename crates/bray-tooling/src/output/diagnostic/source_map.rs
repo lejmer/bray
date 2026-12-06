@@ -34,7 +34,9 @@ impl<'source> DiagnosticSourceMap<'source> {
     }
 
     pub(crate) fn source_origin(&self, span: SourceSpan) -> Option<SourceOriginOutput> {
-        self.sources?.get(span.source_id()).map(|snapshot| SourceOriginOutput::from_origin(snapshot.origin()))
+        self.sources?
+            .get(span.source_id())
+            .map(|snapshot| SourceOriginOutput::from_origin(snapshot.origin()))
     }
 }
 

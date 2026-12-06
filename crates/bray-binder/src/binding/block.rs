@@ -100,9 +100,17 @@ where
             self.check_cancellation()?;
 
             if let Some(declaration) = item.local_binding_declaration() {
-                items.push(BoundBlockItem::LocalBinding(self.bind_local_binding(scope, &declaration, operations)?));
+                items.push(BoundBlockItem::LocalBinding(self.bind_local_binding(
+                    scope,
+                    &declaration,
+                    operations,
+                )?));
             } else if let Some(declaration) = item.constant_declaration() {
-                items.push(BoundBlockItem::LocalConstant(self.bind_local_constant(scope, &declaration, operations)?));
+                items.push(BoundBlockItem::LocalConstant(self.bind_local_constant(
+                    scope,
+                    &declaration,
+                    operations,
+                )?));
             } else if let Some(expression) = item.expression() {
                 let expression = operations.bind_expression(self, scope, Some(&expression))?;
 
@@ -144,9 +152,10 @@ where
         });
 
         let declared_type = match syntax.type_annotation() {
-            Some(annotation) if inferred_bytes => {
-                Some(BoundTypeReference::new(SyntaxAnchor::from_node(&annotation.type_expression()), None))
-            }
+            Some(annotation) if inferred_bytes => Some(BoundTypeReference::new(
+                SyntaxAnchor::from_node(&annotation.type_expression()),
+                None,
+            )),
             Some(annotation) => operations.bind_type_expression(self, scope, Some(&annotation.type_expression()))?,
             None => None,
         };
@@ -300,8 +309,12 @@ mod tests {
 
         assert_eq!(operations.control_targets, vec![ControlTargetKind::Block; 3]);
 
-        let Some(scope) =
-            result.unit().local_symbols().scopes().iter().find(|scope| scope.boundary() == LocalScopeBoundary::Block)
+        let Some(scope) = result
+            .unit()
+            .local_symbols()
+            .scopes()
+            .iter()
+            .find(|scope| scope.boundary() == LocalScopeBoundary::Block)
         else {
             panic!("bound block must publish its lexical scope");
         };
@@ -323,7 +336,10 @@ mod tests {
             panic!("second item must remain a local constant");
         };
 
-        assert_eq!(constant.declared_type().syntax().syntax_kind(), bray_syntax::SyntaxKind::TypeExpression);
+        assert_eq!(
+            constant.declared_type().syntax().syntax_kind(),
+            bray_syntax::SyntaxKind::TypeExpression
+        );
 
         let Some(pattern) = result.unit().tree().pattern(binding.pattern()) else {
             panic!("local binding must retain its pattern");
@@ -450,7 +466,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(bray_diagnostics::Diagnostic::kind)
+                .collect::<Vec<_>>(),
             [
                 bray_diagnostics::DiagnosticKind::BindingNameAlreadyDefined,
                 bray_diagnostics::DiagnosticKind::BindingNameAlreadyDefined,
@@ -577,7 +597,10 @@ mod tests {
             binder: &Binder<'_, C>,
             scope: bray_symbols::LocalScopeId,
         ) -> BindingResult<crate::lookup::PathBindingContext, C::UpstreamError> {
-            Ok(crate::binding::test_support::internal_path_context(binder.binding_context(), scope))
+            Ok(crate::binding::test_support::internal_path_context(
+                binder.binding_context(),
+                scope,
+            ))
         }
     }
 }

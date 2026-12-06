@@ -380,12 +380,18 @@ mod tests {
         });
 
         assert_eq!(
-            first.captured_stream(RunOutputStream::StandardError).as_ref().map(CapturedRunStream::bytes),
+            first
+                .captured_stream(RunOutputStream::StandardError)
+                .as_ref()
+                .map(CapturedRunStream::bytes),
             Some(&b"first"[..])
         );
 
         assert_eq!(
-            second.captured_stream(RunOutputStream::StandardError).as_ref().map(CapturedRunStream::bytes),
+            second
+                .captured_stream(RunOutputStream::StandardError)
+                .as_ref()
+                .map(CapturedRunStream::bytes),
             Some(&b"second"[..])
         );
     }

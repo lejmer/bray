@@ -12,7 +12,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             ConstantValueKind::Integer(bray_symbols::IntegerConstant::from_u64(value)),
         ))?;
 
-        let term = self.context.semantic_values().intern_constant_term(ConstantTermData::Value(value))?;
+        let term = self
+            .context
+            .semantic_values()
+            .intern_constant_term(ConstantTermData::Value(value))?;
 
         Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }
@@ -37,8 +40,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 index: self.expression(index)?,
             },
             projection @ (StorageProjection::ElementFromStart(index) | StorageProjection::ElementFromEnd(index)) => {
-                let ty =
-                    self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarUsize)?;
+                let ty = self
+                    .context
+                    .compilation()
+                    .target_property_type(bray_target::TargetPropertyKind::ScalarUsize)?;
 
                 let mut index = self.integer_node(ty, u64::from(index.raw()))?;
 
@@ -53,8 +58,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                         panic!("checked finite array projection retains its length");
                     };
 
-                    let length = self
-                        .push_node(CheckedTemplateOperation::Constant { term: *length, usage: Default::default() }, ty);
+                    let length = self.push_node(
+                        CheckedTemplateOperation::Constant { term: *length, usage: Default::default() },
+                        ty,
+                    );
 
                     let remaining = self.push_node(
                         CheckedTemplateOperation::Binary {

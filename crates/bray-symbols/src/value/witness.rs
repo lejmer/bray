@@ -43,7 +43,9 @@ impl<Subject: Ord, Condition: Ord> DependencyWitnessSupport<Subject, Condition> 
 
     /// Every storage owner required to instantiate this support.
     pub fn owner_subjects(&self) -> impl Iterator<Item = &Subject> {
-        self.owners.iter().chain(self.addresses.values().flat_map(|owners| owners.iter()))
+        self.owners
+            .iter()
+            .chain(self.addresses.values().flat_map(|owners| owners.iter()))
     }
 
     /// Whether this carrier has no external supports.
@@ -58,7 +60,11 @@ impl<Subject: Ord, Condition: Ord> DependencyWitnessSupport<Subject, Condition> 
         mut owner: impl FnMut(&mut C, &Subject) -> Result<S, E>,
         mut address: impl FnMut(&mut C, &Condition) -> Result<T, E>,
     ) -> Result<DependencyWitnessSupport<S, T>, E> {
-        let owners = self.owners.iter().map(|source| owner(context, source)).collect::<Result<Vec<_>, _>>()?;
+        let owners = self
+            .owners
+            .iter()
+            .map(|source| owner(context, source))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let addresses = self
             .addresses
@@ -92,13 +98,21 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
     type Mapped<J: SemanticIds> = SemanticSupport<J>;
 
     fn map_ids<J: SemanticIds, M: IdMap<I, J> + ?Sized>(&self, map: &mut M) -> Result<Self::Mapped<J>, M::Error> {
-        let owners = self.owners.iter().map(|owner| owner.map_ids(map)).collect::<Result<Vec<_>, _>>()?;
+        let owners = self
+            .owners
+            .iter()
+            .map(|owner| owner.map_ids(map))
+            .collect::<Result<Vec<_>, _>>()?;
+
         let mut addresses = Vec::with_capacity(self.addresses.len());
 
         for (condition, owners) in &self.addresses {
             let condition = map.constant_term(condition)?;
 
-            addresses.push((condition, owners.iter().map(|owner| owner.map_ids(map)).collect::<Result<_, _>>()?));
+            addresses.push((
+                condition,
+                owners.iter().map(|owner| owner.map_ids(map)).collect::<Result<_, _>>()?,
+            ));
         }
 
         Ok(DependencyWitnessSupport::new(owners, addresses))
@@ -126,7 +140,9 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
 
         let canonical = owners.windows(2).all(|pair| pair[0] < pair[1])
             && addresses.windows(2).all(|pair| pair[0].condition < pair[1].condition)
-            && addresses.iter().all(|address| address.owners.windows(2).all(|pair| pair[0] < pair[1]));
+            && addresses
+                .iter()
+                .all(|address| address.owners.windows(2).all(|pair| pair[0] < pair[1]));
 
         if !canonical {
             return Err(decoder.invalid());
@@ -134,7 +150,9 @@ impl<I: SemanticIds> SemanticValue<I> for SemanticSupport<I> {
 
         Ok(Self::new(
             owners,
-            addresses.into_iter().map(|address| (address.condition, address.owners.iter().cloned().collect())),
+            addresses
+                .into_iter()
+                .map(|address| (address.condition, address.owners.iter().cloned().collect())),
         ))
     }
 }
@@ -224,8 +242,10 @@ impl<Projection: Ord + Clone, Condition: Ord + Copy, Subject: Ord + Clone>
                     .iter()
                     .filter(|candidate| candidate.guarantee == carrier.guarantee && candidate.path == carrier.path);
 
-                let supported =
-                    matching.clone().filter_map(Self::support).min_by_key(|support| !support.is_independent());
+                let supported = matching
+                    .clone()
+                    .filter_map(Self::support)
+                    .min_by_key(|support| !support.is_independent());
 
                 match supported {
                     Some(support) => supports.push(support),

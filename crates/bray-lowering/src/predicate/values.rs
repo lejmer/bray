@@ -161,8 +161,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
 
         let ty = self.builder.operand_type(&value);
 
-        let storage =
-            self.builder.push_storage(self.source.clone(), MirStorageKind::Temporary, ty).map_err(capacity)?;
+        let storage = self
+            .builder
+            .push_storage(self.source.clone(), MirStorageKind::Temporary, ty)
+            .map_err(capacity)?;
 
         self.private_homes.insert(storage);
 

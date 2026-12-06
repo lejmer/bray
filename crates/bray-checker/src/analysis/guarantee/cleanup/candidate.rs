@@ -131,7 +131,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 node,
             );
 
-            reached_cleanup.entry(operation.id()).or_default().calls.insert((access, part, slot), dependency);
+            reached_cleanup
+                .entry(operation.id())
+                .or_default()
+                .calls
+                .insert((access, part, slot), dependency);
         }
 
         let collect_disposal =
@@ -170,7 +174,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // constructing its future. Invocation certification still distinguishes
         // synchronous execution from deferred execution.
         if collect_disposal {
-            candidate.disposal.entry((node.into(), callable)).or_default().insert(Arc::clone(evidence));
+            candidate
+                .disposal
+                .entry((node.into(), callable))
+                .or_default()
+                .insert(Arc::clone(evidence));
         }
     }
 
@@ -179,7 +187,11 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         state: &ExecutionState,
         access: StorageAccessId,
     ) -> bool {
-        let ty = self.storage.access(access).expect("cleanup retains its checked storage access").reached_type();
+        let ty = self
+            .storage
+            .access(access)
+            .expect("cleanup retains its checked storage access")
+            .reached_type();
 
         let place = ExecutionPlace::storage(self.storage, access);
 
@@ -192,7 +204,8 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         match crate::representation::type_representation(self.request, ty) {
             Some(bray_compiler_known::RepresentationRole::Future) => {
                 self.storage.logical_path(access).is_some_and(|path| {
-                    self.inactive_future_captures(state, ty, path).is_some_and(|captures| captures.is_empty())
+                    self.inactive_future_captures(state, ty, path)
+                        .is_some_and(|captures| captures.is_empty())
                 })
             }
             Some(bray_compiler_known::RepresentationRole::String) => {

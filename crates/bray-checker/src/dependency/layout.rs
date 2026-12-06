@@ -138,9 +138,11 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
     fn guard(&self, original: Option<ConstantTermId>, guard: Guard) -> Option<Option<ConstantTermId>> {
         match guard {
             Guard::Unchanged => Some(original),
-            Guard::Open(open) => {
-                Some(self.request.semantic_values().intern_conjunction(open.union(&self.facts).copied()))
-            }
+            Guard::Open(open) => Some(
+                self.request
+                    .semantic_values()
+                    .intern_conjunction(open.union(&self.facts).copied()),
+            ),
             Guard::Impossible => None,
         }
     }
@@ -219,7 +221,11 @@ impl<C: CheckerRequestContext + ?Sized> Layouts<'_, C> {
             return Ok(None);
         };
 
-        let [binding] = self.request.semantic_values().generic_substitution_data(callable.substitution()).bindings()
+        let [binding] = self
+            .request
+            .semantic_values()
+            .generic_substitution_data(callable.substitution())
+            .bindings()
         else {
             panic!("a layout query has one type argument: {callable:?}");
         };
@@ -314,6 +320,8 @@ mod tests {
     }
 
     fn term(data: ConstantTermData) -> ConstantTermId {
-        semantic_values().intern_constant_term(data).expect("test term belongs to the test store")
+        semantic_values()
+            .intern_constant_term(data)
+            .expect("test term belongs to the test store")
     }
 }

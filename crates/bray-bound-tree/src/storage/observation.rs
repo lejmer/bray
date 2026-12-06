@@ -101,7 +101,10 @@ impl StorageObservationKind {
         if self.is_ordinary_inline() {
             for target in targets {
                 if target.is_exact() && target.value_observation_path().is_none() {
-                    observations.entry((target.clone(), ty)).or_default().insert((projections.into(), self));
+                    observations
+                        .entry((target.clone(), ty))
+                        .or_default()
+                        .insert((projections.into(), self));
                 }
             }
         }
@@ -291,7 +294,10 @@ pub enum StorageFailureWrites {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 enum CompletionEntry {
-    Cleanup(std::sync::Arc<crate::StorageCapturedValue>, std::sync::Arc<crate::StorageValueTransition>),
+    Cleanup(
+        std::sync::Arc<crate::StorageCapturedValue>,
+        std::sync::Arc<crate::StorageValueTransition>,
+    ),
     Failure(std::sync::Arc<[StorageFailureWrites]>),
 }
 
@@ -420,7 +426,8 @@ impl StorageCompletion {
             true
         });
 
-        self.references.retain(|path, target| incoming.references.get(path) == Some(target));
+        self.references
+            .retain(|path, target| incoming.references.get(path) == Some(target));
     }
 }
 
@@ -433,7 +440,10 @@ mod tests {
     fn completion_merge_joins_publications_and_intersects_exact_aliases() {
         let unit = crate::BoundUnitId::new(3);
         let values = bray_symbols::SemanticValueStore::try_new().expect("fixture value store");
-        let pointee = values.intern_type(bray_symbols::TypeData::tuple([])).expect("fixture pointee type");
+
+        let pointee = values
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("fixture pointee type");
 
         let path = |slot| crate::StoragePath::root(crate::StorageIdentityId::from_storage_slot(unit, slot));
 
@@ -466,14 +476,24 @@ mod tests {
 
         let snapshot = &left.publications()[&crate::StorageValueDestination::Result];
 
-        assert!(snapshot.known_address().is_none(), "alternative addresses do not establish one current actual target");
+        assert!(
+            snapshot.known_address().is_none(),
+            "alternative addresses do not establish one current actual target"
+        );
 
         assert_eq!(
             snapshot.address_regions(),
-            Some(vec![StorageTarget::storage(path(1)), StorageTarget::storage(path(2))])
+            Some(vec![
+                StorageTarget::storage(path(1)),
+                StorageTarget::storage(path(2))
+            ])
         );
 
         left.merge(&StorageCompletion::default());
-        assert!(left.publications().is_empty(), "a missing outcome cannot preserve a guaranteed publication");
+
+        assert!(
+            left.publications().is_empty(),
+            "a missing outcome cannot preserve a guaranteed publication"
+        );
     }
 }

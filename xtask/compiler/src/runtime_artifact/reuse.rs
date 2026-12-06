@@ -9,7 +9,10 @@ pub(super) fn content_identity(input: &str, paths: &[PathBuf]) -> Result<Option<
     identity.update(input);
 
     for path in paths {
-        let name = path.file_name().expect("published runtime artifacts have file names").to_string_lossy();
+        let name = path
+            .file_name()
+            .expect("published runtime artifacts have file names")
+            .to_string_lossy();
 
         identity.update(name.len().to_le_bytes());
         identity.update(name.as_bytes());
@@ -92,7 +95,10 @@ mod tests {
             fs::write(path, bytes).expect("restore");
         }
 
-        assert_ne!(Some(identity), content_identity("changed inputs", &paths).expect("changed identity"));
+        assert_ne!(
+            Some(identity),
+            content_identity("changed inputs", &paths).expect("changed identity")
+        );
     }
 
     #[test]

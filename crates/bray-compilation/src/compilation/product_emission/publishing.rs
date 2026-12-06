@@ -14,15 +14,18 @@ pub(super) fn package_implementation_contribution(
     artifact: bray_package_interface::PackageImplementationArtifact,
     kind: ArtifactKind,
 ) -> Result<ArtifactContribution, ProductEmissionErrorKind> {
-    let planned = plan.published_artifacts().find(|artifact| artifact.id().kind() == kind).ok_or_else(|| {
-        ProductEmissionErrorKind::Query(
-            ProductQueryFailure::missing(
-                ProductQueryContext::Product(plan.request().product_kind()),
-                ProductDataKind::PackageImplementationArtifact,
+    let planned = plan
+        .published_artifacts()
+        .find(|artifact| artifact.id().kind() == kind)
+        .ok_or_else(|| {
+            ProductEmissionErrorKind::Query(
+                ProductQueryFailure::missing(
+                    ProductQueryContext::Product(plan.request().product_kind()),
+                    ProductDataKind::PackageImplementationArtifact,
+                )
+                .into(),
             )
-            .into(),
-        )
-    })?;
+        })?;
 
     artifact.verify_all().map_err(|cause| match cause {
         bray_package_interface::PackageNativeArtifactError::Validation(cause) => {
@@ -47,7 +50,12 @@ pub(super) fn package_implementation_contribution(
     })?)
     .map_err(ProductEmissionErrorKind::PackageImplementationContent)?;
 
-    Ok(ArtifactContribution::new(planned.id().clone(), ArtifactProducer::PackageImplementation, content, None))
+    Ok(ArtifactContribution::new(
+        planned.id().clone(),
+        ArtifactProducer::PackageImplementation,
+        content,
+        None,
+    ))
 }
 
 impl From<PackageImplementationArtifactBuildError> for ProductEmissionErrorKind {
@@ -92,7 +100,12 @@ pub(super) fn test_catalog_contribution(
 
     let content = ArtifactContent::try_memory(catalog).map_err(ProductEmissionErrorKind::TestCatalogContent)?;
 
-    Ok(ArtifactContribution::new(planned.id().clone(), ArtifactProducer::TestCatalog, content, None))
+    Ok(ArtifactContribution::new(
+        planned.id().clone(),
+        ArtifactProducer::TestCatalog,
+        content,
+        None,
+    ))
 }
 
 pub(super) fn publisher<'operation>(

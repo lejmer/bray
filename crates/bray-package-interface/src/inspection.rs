@@ -358,12 +358,14 @@ fn decode_strings_index<'strings>(
     budget: &mut DecodeBudget,
 ) -> Result<&'strings [Arc<str>], InterfaceValidationError> {
     if strings.is_none() {
-        let section = interface.section(InterfaceSectionTag::Strings)?.ok_or(InterfaceValidationError::Malformed {
-            context: crate::InterfaceValidationContext::Section(InterfaceSectionTag::Strings),
-            cause: crate::InterfaceMalformedCause::Missing {
-                field: crate::InterfaceValidationField::RecordPayload,
-            },
-        })?;
+        let section = interface
+            .section(InterfaceSectionTag::Strings)?
+            .ok_or(InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::Section(InterfaceSectionTag::Strings),
+                cause: crate::InterfaceMalformedCause::Missing {
+                    field: crate::InterfaceValidationField::RecordPayload,
+                },
+            })?;
 
         *strings = Some(crate::surface::decode_strings(section, budget)?);
     }
@@ -411,7 +413,11 @@ mod tests {
             .inspect(&InterfaceSectionTag::ALL)
             .unwrap_or_else(|error| panic!("test interface must inspect: {error:?}"));
 
-        let sections = inspection.sections().iter().map(|section| section.section()).collect::<Vec<_>>();
+        let sections = inspection
+            .sections()
+            .iter()
+            .map(|section| section.section())
+            .collect::<Vec<_>>();
 
         assert_eq!(sections, InterfaceSectionTag::ALL);
 
@@ -424,7 +430,10 @@ mod tests {
     fn selected_section_order_and_duplicates_do_not_change_inspection() {
         let interface = validated_test_interface();
 
-        let forward = interface.inspect(&[InterfaceSectionTag::Strings, InterfaceSectionTag::TargetDependencies]);
+        let forward = interface.inspect(&[
+            InterfaceSectionTag::Strings,
+            InterfaceSectionTag::TargetDependencies,
+        ]);
 
         let reordered = interface.inspect(&[
             InterfaceSectionTag::TargetDependencies,
@@ -444,7 +453,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("declaration semantics must inspect: {error:?}"));
 
         assert_eq!(
-            inspection.sections()[0].records().iter().map(|record| record.kind()).collect::<Vec<_>>(),
+            inspection.sections()[0]
+                .records()
+                .iter()
+                .map(|record| record.kind())
+                .collect::<Vec<_>>(),
             [
                 InterfaceInspectionRecordKind::CallableSignatures,
                 InterfaceInspectionRecordKind::GenericDeclarations,
@@ -475,7 +488,10 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test interface envelope must validate: {error:?}"));
 
-        let error = match interface.inspect(&[InterfaceSectionTag::SemanticTypes, InterfaceSectionTag::Constants]) {
+        let error = match interface.inspect(&[
+            InterfaceSectionTag::SemanticTypes,
+            InterfaceSectionTag::Constants,
+        ]) {
             Ok(_) => panic!("aggregate semantic allocation must be rejected"),
             Err(error) => error,
         };
@@ -518,7 +534,11 @@ mod tests {
         assert_eq!(inspection.sections().len(), 1);
 
         assert_eq!(
-            inspection.sections()[0].records().iter().map(|record| record.kind()).collect::<Vec<_>>(),
+            inspection.sections()[0]
+                .records()
+                .iter()
+                .map(|record| record.kind())
+                .collect::<Vec<_>>(),
             [
                 InterfaceInspectionRecordKind::TargetProperties,
                 InterfaceInspectionRecordKind::AbiDependencies,

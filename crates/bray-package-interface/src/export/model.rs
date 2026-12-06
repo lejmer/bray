@@ -355,7 +355,10 @@ fn validate_semantic_coverage(
             )?;
         }
 
-        if !surface.relationships_for(symbol.id(), SymbolRelationshipKind::GenericParameter).is_empty() {
+        if !surface
+            .relationships_for(symbol.id(), SymbolRelationshipKind::GenericParameter)
+            .is_empty()
+        {
             require_owned_semantic_record(
                 &semantic_directory,
                 symbol.id(),
@@ -400,7 +403,10 @@ fn validate_semantic_coverage(
 
         let owner = InterfaceSymbolReference::Local(symbol.id());
 
-        if semantic_directory.binary_search_by(|record| record.owner().cmp(&owner)).is_err() {
+        if semantic_directory
+            .binary_search_by(|record| record.owner().cmp(&owner))
+            .is_err()
+        {
             // External keys are Arc-backed and make the failure independent of local table IDs.
             return Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()));
         }
@@ -417,8 +423,9 @@ fn require_owned_semantic_record(
 ) -> Result<(), PackageInterfaceExportBuildError> {
     let owner = InterfaceSymbolReference::Local(owner);
 
-    let present =
-        semantic_directory.binary_search_by(|record| (record.owner(), record.kind()).cmp(&(&owner, kind))).is_ok();
+    let present = semantic_directory
+        .binary_search_by(|record| (record.owner(), record.kind()).cmp(&(&owner, kind)))
+        .is_ok();
 
     if present {
         Ok(())
@@ -505,7 +512,10 @@ mod tests {
                     Err(PackageInterfaceExportBuildError::MissingSemantics(symbol.key().clone()))
                 };
 
-                assert_eq!(super::require_owned_semantic_record(&records, symbol.id(), symbol.key(), kind), expected,);
+                assert_eq!(
+                    super::require_owned_semantic_record(&records, symbol.id(), symbol.key(), kind),
+                    expected,
+                );
             }
         }
     }

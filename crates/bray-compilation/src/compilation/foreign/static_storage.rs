@@ -34,8 +34,10 @@ impl Compilation {
     ) -> Result<Arc<DiagnosticResult<Option<ForeignStaticContract>>>, FactQueryError> {
         let key = CompilationFactKey::ForeignStaticContract(declaration);
 
-        if let Some(validation) =
-            self.state.foreign_callable_validation.get_if_published(&CompilationFactKey::ForeignCallableValidation)
+        if let Some(validation) = self
+            .state
+            .foreign_callable_validation
+            .get_if_published(&CompilationFactKey::ForeignCallableValidation)
             && let Some(result) = validation.statics.get(&declaration)
         {
             return self.reuse_validated_foreign_contract(key, result, cancellation);
@@ -43,7 +45,11 @@ impl Compilation {
 
         let binder = self.binding_context(cancellation)?;
 
-        if binder.imported_semantic_address(declaration.into()).map_err(binding_query_error)?.is_some() {
+        if binder
+            .imported_semantic_address(declaration.into())
+            .map_err(binding_query_error)?
+            .is_some()
+        {
             return Ok(Arc::new(DiagnosticResult::without_diagnostics(None)));
         }
 
@@ -73,12 +79,14 @@ impl Compilation {
             ForeignQueryFailure::missing(ForeignQueryContext::Static(declaration), ForeignDataKind::SourceAnchor)
         })?;
 
-        let syntax = anchor.find_descendant::<StaticDeclarationSyntax>(self.syntax_tree()).ok_or_else(|| {
-            ForeignQueryFailure::missing(
-                ForeignQueryContext::Static(declaration),
-                ForeignDataKind::StaticDeclarationSyntax,
-            )
-        })?;
+        let syntax = anchor
+            .find_descendant::<StaticDeclarationSyntax>(self.syntax_tree())
+            .ok_or_else(|| {
+                ForeignQueryFailure::missing(
+                    ForeignQueryContext::Static(declaration),
+                    ForeignDataKind::StaticDeclarationSyntax,
+                )
+            })?;
 
         let directives = self.declaration_directives(declaration.into())?;
         let mut diagnostics = directives.diagnostics().clone();
@@ -249,8 +257,9 @@ mod tests {
     fn foreign_static_diagnostics(source: &str) -> DiagnosticBag {
         let compilation = compilation(source);
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()
@@ -298,9 +307,10 @@ mod tests {
         let compilation = compilation("module app;\n");
         let declaration = StaticSymbolId::from_symbol_id(SymbolId::new(37));
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.foreign_static_contract(declaration)))
-                .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            compilation.foreign_static_contract(declaration)
+        }))
+        .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -318,8 +328,9 @@ mod tests {
             "static EXPORTED_VALUE: i32 = 41;\n",
         ));
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()
@@ -346,8 +357,9 @@ mod tests {
             "extern trusted static FOREIGN_COUNTER: i32;\n",
         ));
 
-        let symbols =
-            compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+        let symbols = compilation
+            .symbol_graph()
+            .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
         let declaration = symbols
             .statics()

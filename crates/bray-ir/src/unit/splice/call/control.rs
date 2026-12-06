@@ -45,7 +45,10 @@ pub(super) fn copy_inline_body(
                         .iter()
                         .cloned()
                         .chain(
-                            values.parameter_order.iter().map(|parameter| MirOperand::Value(ids.parameters[parameter])),
+                            values
+                                .parameter_order
+                                .iter()
+                                .map(|parameter| MirOperand::Value(ids.parameters[parameter])),
                         )
                         .chain(retained.iter().copied().map(MirOperand::Value)),
                 );
@@ -86,7 +89,10 @@ fn bridge_failure(
         return Ok(());
     }
 
-    assert!(values.parameter_order.is_empty(), "scalar callees have no report-only failure edges");
+    assert!(
+        values.parameter_order.is_empty(),
+        "scalar callees have no report-only failure edges"
+    );
 
     let bridge = builder.push_block(source.clone(), MirBlockKind::Ordinary)?;
 
@@ -95,7 +101,10 @@ fn bridge_failure(
         source.clone(),
         MirTerminatorKind::Goto(MirEdge::new(
             edge.target(),
-            values.continuation.keys().map(|value| MirOperand::Move(values.spills[value].clone())),
+            values
+                .continuation
+                .keys()
+                .map(|value| MirOperand::Move(values.spills[value].clone())),
         )),
     );
 
@@ -116,7 +125,9 @@ pub(super) fn copy_operation(
 
     remap_operation(&mut kind, ids);
 
-    let ty = operation.result().map(|value| ids.ty(unit.value(value).expect("operation result").ty()));
+    let ty = operation
+        .result()
+        .map(|value| ids.ty(unit.value(value).expect("operation result").ty()));
 
     let actual = builder.push_operation(destination, operation.source().clone(), kind, ty)?;
 

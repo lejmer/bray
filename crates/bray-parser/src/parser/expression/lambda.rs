@@ -10,8 +10,12 @@ const LAMBDA_EXPRESSION_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::LambdaKeyword,
 ];
 
-const LAMBDA_CONTRACT_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const LAMBDA_CONTRACT_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(in crate::parser::expression) fn parse_lambda_expression(&mut self) -> LambdaExpressionSyntax {
@@ -94,14 +98,21 @@ mod tests {
         assert_eq!(lambda.requires_clauses().count(), 1);
         assert_eq!(lambda.uses_clauses().count(), 1);
 
-        assert_eq!(lambda.callable_body_block_expression().block_expression().block_items().count(), 1);
+        assert_eq!(
+            lambda.callable_body_block_expression().block_expression().block_items().count(),
+            1
+        );
 
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]
     fn parser_parses_modifier_start_lambda_expressions() {
-        let cases = ["async lambda() {};", "trusted lambda() {};", "const lambda() {};"];
+        let cases = [
+            "async lambda() {};",
+            "trusted lambda() {};",
+            "const lambda() {};",
+        ];
 
         for source_text in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
@@ -123,16 +134,28 @@ mod tests {
 
         assert_eq!(expression.full_text(), "lambda() -> Bool");
 
-        assert!(lambda.callable_body_block_expression().block_expression().open_brace_token().is_missing());
+        assert!(
+            lambda
+                .callable_body_block_expression()
+                .block_expression()
+                .open_brace_token()
+                .is_missing()
+        );
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxExpectedToken, DiagnosticKind::SyntaxExpectedToken]
+            [
+                DiagnosticKind::SyntaxExpectedToken,
+                DiagnosticKind::SyntaxExpectedToken
+            ]
         );
     }
 
     fn first_lambda_expression(expression: &ExpressionSyntax) -> Option<bray_syntax::LambdaExpressionSyntax> {
-        if let Some(lambda) = expression.primary_expression().and_then(|primary| primary.lambda_expressions().next()) {
+        if let Some(lambda) = expression
+            .primary_expression()
+            .and_then(|primary| primary.lambda_expressions().next())
+        {
             return Some(lambda);
         }
 

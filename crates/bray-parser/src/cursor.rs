@@ -368,7 +368,10 @@ mod tests {
             None => panic!("expected syntax diagnostic should be present"),
         };
 
-        assert_eq!(diagnostic.primary_span().map(|span| span.range()), Some(TextRange::empty(TextSize::ZERO)));
+        assert_eq!(
+            diagnostic.primary_span().map(|span| span.range()),
+            Some(TextRange::empty(TextSize::ZERO))
+        );
 
         let [suggestion] = diagnostic.suggestions() else {
             panic!("fixed expected syntax should provide one plausible edit");
@@ -395,7 +398,10 @@ mod tests {
             None => panic!("unexpected EOF diagnostic should be present"),
         };
 
-        assert_eq!(diagnostic.primary_span().map(|span| span.range()), Some(TextRange::empty(TextSize::ZERO)));
+        assert_eq!(
+            diagnostic.primary_span().map(|span| span.range()),
+            Some(TextRange::empty(TextSize::ZERO))
+        );
 
         assert_eq!(
             diagnostic.args(),
@@ -493,7 +499,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedToken]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedToken
+            ]
         );
     }
 
@@ -671,7 +680,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::SyntaxUnexpectedToken, DiagnosticKind::SyntaxUnexpectedToken]
+            [
+                DiagnosticKind::SyntaxUnexpectedToken,
+                DiagnosticKind::SyntaxUnexpectedToken
+            ]
         );
     }
 

@@ -53,7 +53,10 @@ mod tests {
 
         let literal = |value| MirOperand::Immediate { value: MirImmediateValue::Boolean(value), ty };
 
-        assert_eq!(MirDestructionDisposition::from_argument(None), MirDestructionDisposition::Ordinary);
+        assert_eq!(
+            MirDestructionDisposition::from_argument(None),
+            MirDestructionDisposition::Ordinary
+        );
 
         assert_eq!(
             MirDestructionDisposition::from_argument(Some(&literal(false))),
@@ -65,7 +68,10 @@ mod tests {
             MirDestructionDisposition::Abandoned
         );
 
-        assert_eq!(MirDestructionDisposition::from_argument(Some(&dynamic)), MirDestructionDisposition::Dynamic);
+        assert_eq!(
+            MirDestructionDisposition::from_argument(Some(&dynamic)),
+            MirDestructionDisposition::Dynamic
+        );
 
         let keys = [
             MirDestructionDisposition::Dynamic,
@@ -232,7 +238,11 @@ impl MirOperationKind {
             }
             Self::TraitView { entries, .. } => {
                 helpers.extend(
-                    entries.iter().flatten().cloned().map(|entry| MirHelperReference::TraitViewEntry(Arc::new(entry))),
+                    entries
+                        .iter()
+                        .flatten()
+                        .cloned()
+                        .map(|entry| MirHelperReference::TraitViewEntry(Arc::new(entry))),
                 );
             }
             Self::TraitViewMethod { .. } => {}

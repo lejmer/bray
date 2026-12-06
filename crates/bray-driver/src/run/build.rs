@@ -275,7 +275,12 @@ fn front_end_errors(
         None => diagnostics.clone(),
     };
 
-    Err(driver_result_from_compilation(compilation, diagnostics, output_format, ExitCode::FAILURE))
+    Err(driver_result_from_compilation(
+        compilation,
+        diagnostics,
+        output_format,
+        ExitCode::FAILURE,
+    ))
 }
 
 fn emission_result(
@@ -341,7 +346,9 @@ fn test_discovery_failure(
     target: &TargetIdentity,
 ) -> Diagnostic {
     Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &product,
+        )))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
         .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::Evaluation(
             error.diagnostic_evaluation_failure(),
@@ -359,9 +366,13 @@ fn test_catalog_failure(
     };
 
     Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &product,
+        )))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(target)))
-        .with_arg(DiagnosticArg::emission_failure(DiagnosticEmissionFailure::TestCatalogCapacityExceeded))
+        .with_arg(DiagnosticArg::emission_failure(
+            DiagnosticEmissionFailure::TestCatalogCapacityExceeded,
+        ))
 }
 
 fn required_artifacts(
@@ -431,7 +442,10 @@ fn target_outputs(
     artifacts: &[TargetOutputKind],
     configuration: &DriverProductConfiguration,
 ) -> TargetOutputDescription {
-    let inspections = configuration.inspections().iter().map(|inspection| inspection.target_output_kind());
+    let inspections = configuration
+        .inspections()
+        .iter()
+        .map(|inspection| inspection.target_output_kind());
 
     TargetOutputDescription::for_native(target, artifacts.iter().copied().chain(inspections))
 }
@@ -487,13 +501,20 @@ fn verify_reusable_build_environment(
     let compiler = bray_emitter::path_digest(&compiler_path).map_err(reusable_identity_digest_diagnostics)?;
 
     if compiler != expected.compiler() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::Compiler));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::Compiler,
+        ));
     }
 
-    let Some(standard_library_root) =
-        options.standard_library_root().map(bray_standard_library::StandardLibraryRoot::path)
+    let Some(standard_library_root) = options
+        .standard_library_root()
+        .map(bray_standard_library::StandardLibraryRoot::path)
     else {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::StandardLibrary));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::StandardLibrary,
+        ));
     };
 
     let standard_library =
@@ -513,15 +534,24 @@ fn verify_reusable_build_environment(
         bray_emitter::toolchain_path_digest(toolchain_root).map_err(reusable_identity_digest_diagnostics)?;
 
     if toolchain != expected.toolchain() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::Toolchain));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::Toolchain,
+        ));
     }
 
     if standard_library != expected.standard_library() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::StandardLibrary));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::StandardLibrary,
+        ));
     }
 
     let Some(DriverRuntimeSelection::Artifact(runtime_metadata)) = configuration.runtime() else {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::Runtime));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::Runtime,
+        ));
     };
 
     let runtime_root = runtime_metadata.parent().unwrap_or(runtime_metadata);
@@ -529,17 +559,26 @@ fn verify_reusable_build_environment(
     let runtime = bray_emitter::build_input_path_digest(runtime_root).map_err(reusable_identity_digest_diagnostics)?;
 
     if runtime != expected.runtime() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::Runtime));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::Runtime,
+        ));
     }
 
     let protocol = bray_test_protocol::protocol_version();
 
     if protocol != expected.catalog_protocol() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::CatalogProtocol));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::CatalogProtocol,
+        ));
     }
 
     if protocol != expected.runner_protocol() {
-        return Err(reusable_identity_mismatch_diagnostics(options, ProductBuildIdentityPart::RunnerProtocol));
+        return Err(reusable_identity_mismatch_diagnostics(
+            options,
+            ProductBuildIdentityPart::RunnerProtocol,
+        ));
     }
 
     Ok(())
@@ -651,13 +690,18 @@ mod tests {
             product,
             ProductKind::Library,
             &target,
-            &[bray_target::TargetOutputKind::PackageInterface, bray_target::TargetOutputKind::StaticLibrary],
+            &[
+                bray_target::TargetOutputKind::PackageInterface,
+                bray_target::TargetOutputKind::StaticLibrary,
+            ],
             &configuration,
             None,
         );
 
         assert_eq!(
-            request.artifact(ArtifactKind::PackageInterface).map(|artifact| artifact.requirement()),
+            request
+                .artifact(ArtifactKind::PackageInterface)
+                .map(|artifact| artifact.requirement()),
             Some(ArtifactRequirement::Required)
         );
 
@@ -680,12 +724,18 @@ mod tests {
             vec![],
         );
 
-        let artifacts =
-            required_artifacts(ProductKind::Executable, bray_target::NativeTarget::X86_64WindowsMsvc, &configuration);
+        let artifacts = required_artifacts(
+            ProductKind::Executable,
+            bray_target::NativeTarget::X86_64WindowsMsvc,
+            &configuration,
+        );
 
         assert_eq!(
             artifacts,
-            [bray_target::TargetOutputKind::Executable, bray_target::TargetOutputKind::LinkedCompanion,]
+            [
+                bray_target::TargetOutputKind::Executable,
+                bray_target::TargetOutputKind::LinkedCompanion,
+            ]
         );
 
         let artifacts =
@@ -693,7 +743,10 @@ mod tests {
 
         assert_eq!(
             artifacts,
-            [bray_target::TargetOutputKind::Executable, bray_target::TargetOutputKind::LinkedCompanion,]
+            [
+                bray_target::TargetOutputKind::Executable,
+                bray_target::TargetOutputKind::LinkedCompanion,
+            ]
         );
     }
 
@@ -721,8 +774,11 @@ mod tests {
     fn library_build_emits_interface_and_static_library() {
         let source = TemporaryFile::write("library.bray", b"module app;");
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         std::fs::create_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be created: {error:?}"));
@@ -741,7 +797,11 @@ mod tests {
 
         let product = command_product("library");
 
-        for kind in [ArtifactKind::PackageInterface, ArtifactKind::PackageImplementation, ArtifactKind::StaticLibrary] {
+        for kind in [
+            ArtifactKind::PackageInterface,
+            ArtifactKind::PackageImplementation,
+            ArtifactKind::StaticLibrary,
+        ] {
             let path = bray_emitter::resolve_published_artifact(&output, &product, kind, 0)
                 .unwrap_or_else(|error| panic!("published artifact must resolve: {error:?}"));
 
@@ -756,8 +816,11 @@ mod tests {
     fn explicit_interface_only_build_does_not_require_native_linking() {
         let source = TemporaryFile::write("library.bray", b"module app;");
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         std::fs::create_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be created: {error:?}"));
@@ -796,11 +859,22 @@ mod tests {
     fn release_relocatable_object_build_uses_standalone_native_optimization() {
         let source = TemporaryFile::write(
             "library.bray",
-            concat!("module app;\n", "\n", "func answer() -> i32\n", "{\n", "    return 42;\n", "}\n",).as_bytes(),
+            concat!(
+                "module app;\n",
+                "\n",
+                "func answer() -> i32\n",
+                "{\n",
+                "    return 42;\n",
+                "}\n",
+            )
+            .as_bytes(),
         );
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         std::fs::create_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be created: {error:?}"));
@@ -837,8 +911,11 @@ mod tests {
     fn library_build_returns_merged_source_diagnostics() {
         let source = TemporaryFile::write("library.bray", b"$");
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         std::fs::create_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be created: {error:?}"));
@@ -885,8 +962,11 @@ mod tests {
             .as_bytes(),
         );
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         std::fs::create_dir(&output)
             .unwrap_or_else(|error| panic!("build output directory must be created: {error:?}"));
@@ -906,7 +986,10 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
         assert_eq!(
-            result.diagnostics().by_kind(DiagnosticKind::NativeProductPreparationFailed).count(),
+            result
+                .diagnostics()
+                .by_kind(DiagnosticKind::NativeProductPreparationFailed)
+                .count(),
             1,
             "{:#?}",
             result.diagnostics()
@@ -919,8 +1002,11 @@ mod tests {
     fn unavailable_runtime_profile_reports_unsupported_product_emission() {
         let source = TemporaryFile::write("application.bray", b"module app;");
 
-        let output =
-            source.path().parent().unwrap_or_else(|| panic!("temporary source must have a parent")).join("out");
+        let output = source
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("temporary source must have a parent"))
+            .join("out");
 
         let result = run_result([
             OsString::from("brayc"),
@@ -937,7 +1023,10 @@ mod tests {
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
         assert_eq!(
-            result.diagnostics().by_kind(DiagnosticKind::RequestUnsupportedProductEmission).count(),
+            result
+                .diagnostics()
+                .by_kind(DiagnosticKind::RequestUnsupportedProductEmission)
+                .count(),
             1,
             "{:#?}",
             result.diagnostics()

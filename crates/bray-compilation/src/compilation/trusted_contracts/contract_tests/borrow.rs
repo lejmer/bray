@@ -13,11 +13,17 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
         ("OtherPayload", "OtherPayload { marker = OtherMarker {}, value = 1 }"),
         ("[u32; 2]", "[1, 2]"),
         ("Uninit<[u32; 2]>", "core.memory.uninit_from<[u32; 2]>([1, 2])"),
-        ("Uninit<Payload>", "core.memory.uninit_from<Payload>(Payload { marker = Marker {}, value = 1 })"),
+        (
+            "Uninit<Payload>",
+            "core.memory.uninit_from<Payload>(Payload { marker = Marker {}, value = 1 })",
+        ),
         ("Payload", "Payload { marker = Marker {}, value = 1 }"),
     ] {
         for (operation, capabilities) in [
-            (format!("trusted core.memory.write<{pointee}>(destination, {value});"), "raw_memory, unchecked_init"),
+            (
+                format!("trusted core.memory.write<{pointee}>(destination, {value});"),
+                "raw_memory, unchecked_init",
+            ),
             (format!("_ = trusted core.memory.read<{pointee}>(destination);"), "raw_memory"),
         ] {
             for (borrowed, mutable, expose, call) in [
@@ -177,9 +183,10 @@ fn typed_data_transfers_preserve_borrowed_ownership_markers() {
 
 #[test]
 fn borrowed_payload_writes_preserve_marker_evidence_without_retiring_the_carrier() {
-    for (ty, result, argument, valid) in
-        [("Marker", "&result.marker", "&guard.marker", true), ("Guard", "&result", "guard", false)]
-    {
+    for (ty, result, argument, valid) in [
+        ("Marker", "&result.marker", "&guard.marker", true),
+        ("Guard", "&result", "guard", false),
+    ] {
         for mutation in [
             "guard.payload.value = true;",
             "if flag { guard.payload.value = true; } else { guard.payload.value = false; }",

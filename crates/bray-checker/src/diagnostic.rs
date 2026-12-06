@@ -193,9 +193,11 @@ where
         AnyBoundNodeId::Expression(expression) => request.view().expression(expression).map(BoundExpression::origin),
         AnyBoundNodeId::Pattern(pattern) => request.view().pattern(pattern).map(bray_bound_tree::BoundPattern::origin),
         AnyBoundNodeId::Block(block) => request.view().block(block).map(bray_bound_tree::BoundBlock::origin),
-        AnyBoundNodeId::CallableBody(body) => {
-            request.view().callable_body(body).copied().map(bray_bound_tree::BoundCallableBody::origin)
-        }
+        AnyBoundNodeId::CallableBody(body) => request
+            .view()
+            .callable_body(body)
+            .copied()
+            .map(bray_bound_tree::BoundCallableBody::origin),
     }
 }
 
@@ -314,7 +316,9 @@ pub fn declaration_path<C: CheckerRequestContext + ?Sized>(
         .member_name(symbol)?
         .unwrap_or_else(|| panic!("checked named condition symbol {symbol:?} retains its name"));
 
-    let key = context.symbol_key(symbol)?.expect("checked named condition symbol retains its key");
+    let key = context
+        .symbol_key(symbol)?
+        .expect("checked named condition symbol retains its key");
 
     Ok(diagnostic_symbol_path(key, name))
 }
@@ -426,7 +430,10 @@ pub(crate) fn escaping_storage_dependency_diagnostic(
 ) -> Diagnostic {
     Diagnostic::new(id, DiagnosticKind::CheckingEscapingStorageDependency, SeverityKind::Error)
         .with_primary_span(primary)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::EscapingStorageDependency, primary))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::EscapingStorageDependency,
+            primary,
+        ))
         .with_related_location(DiagnosticRelatedLocation::new(
             DiagnosticRelatedLocationKind::DependencyStorageOrigin,
             dependency,
@@ -476,7 +483,12 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
     let span = SourceSpan::new(source.source_id(), source.range());
 
     let name = owner.and_then(|owner| request.symbols().member_name(owner)).map_or_else(
-        || DiagnosticArg::new(DiagnosticArgName::DeclarationName, DiagnosticArgValue::SyntaxKind(source.syntax_kind())),
+        || {
+            DiagnosticArg::new(
+                DiagnosticArgName::DeclarationName,
+                DiagnosticArgValue::SyntaxKind(source.syntax_kind()),
+            )
+        },
         |name| DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(&name)),
     );
 
@@ -487,9 +499,14 @@ pub(crate) fn report_cleanup_recursion_limit<C: crate::CheckerRequestContext + ?
             SeverityKind::Error,
         )
         .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::CleanupRecursionLimitExceeded, span))
+        .with_label(DiagnosticLabel::primary(
+            DiagnosticLabelKind::CleanupRecursionLimitExceeded,
+            span,
+        ))
         .with_arg(name)
-        .with_arg(DiagnosticArg::actual_count(u64::try_from(actual).expect("cleanup depth fits diagnostic count")))
+        .with_arg(DiagnosticArg::actual_count(
+            u64::try_from(actual).expect("cleanup depth fits diagnostic count"),
+        ))
         .with_arg(DiagnosticArg::maximum_count(
             u64::try_from(maximum).expect("semantic recursion limit fits diagnostic count"),
         ))

@@ -74,8 +74,12 @@ pub fn normalize_numeric_phase_requirements<C: CheckerRequestContext + ?Sized>(
         return Ok(None);
     };
 
-    let guarantees =
-        phases.deferred_execution().unwrap_or_else(|| phases.invocation()).predicate_guarantees().iter().copied();
+    let guarantees = phases
+        .deferred_execution()
+        .unwrap_or_else(|| phases.invocation())
+        .predicate_guarantees()
+        .iter()
+        .copied();
 
     // Callable types and phases are immutable, Arc-backed values. Retain unchanged contracts.
     Ok(Some(phases.clone().with_predicates(requirements, guarantees)))

@@ -130,7 +130,11 @@ impl CompilerKnownCatalogRoleRegistry {
         values: &[CompilerKnownValueDescriptor],
         iteration_declarations: impl IntoIterator<Item = (CompilerKnownIterationRole, CompilerKnownDeclarationId)>,
         operation_declarations: impl IntoIterator<
-            Item = (CompilerKnownOperationRole, CompilerKnownDeclarationId, super::CatalogDeclarationKind),
+            Item = (
+                CompilerKnownOperationRole,
+                CompilerKnownDeclarationId,
+                super::CatalogDeclarationKind,
+            ),
         >,
     ) -> Self {
         let mut representations = declarations
@@ -171,7 +175,9 @@ impl CompilerKnownCatalogRoleRegistry {
         let mut operation_components = BTreeMap::new();
 
         for (role, declaration, kind) in operation_declarations {
-            let components = operation_components.entry(role).or_insert_with(CompilerKnownOperationComponents::new);
+            let components = operation_components
+                .entry(role)
+                .or_insert_with(CompilerKnownOperationComponents::new);
 
             let insert_result = components.insert(role, kind, declaration);
 
@@ -279,7 +285,9 @@ mod tests {
         let bool_target = roles.representation_target(RepresentationRole::ScalarBool);
         let true_target = roles.representation_target(RepresentationRole::BooleanTrue);
 
-        let memory_copy = roles.implementation_declarations(ImplementationHook::MemoryCopy).collect::<Vec<_>>();
+        let memory_copy = roles
+            .implementation_declarations(ImplementationHook::MemoryCopy)
+            .collect::<Vec<_>>();
 
         assert!(matches!(bool_target, Some(CompilerKnownRepresentationTarget::Declaration(_))));
 
@@ -299,13 +307,43 @@ mod tests {
     #[test]
     fn generated_operation_contracts_cover_the_complete_expression_surface() {
         let expected = [
-            (CompilerKnownOperationRole::UnaryNegate, "Negate", Some("NegateOutput"), Some("NegateCall")),
-            (CompilerKnownOperationRole::UnaryBitNot, "BitNot", Some("BitNotOutput"), Some("BitNotCall")),
+            (
+                CompilerKnownOperationRole::UnaryNegate,
+                "Negate",
+                Some("NegateOutput"),
+                Some("NegateCall"),
+            ),
+            (
+                CompilerKnownOperationRole::UnaryBitNot,
+                "BitNot",
+                Some("BitNotOutput"),
+                Some("BitNotCall"),
+            ),
             (CompilerKnownOperationRole::BinaryAdd, "Add", Some("AddOutput"), Some("AddCall")),
-            (CompilerKnownOperationRole::BinarySubtract, "Subtract", Some("SubtractOutput"), Some("SubtractCall")),
-            (CompilerKnownOperationRole::BinaryMultiply, "Multiply", Some("MultiplyOutput"), Some("MultiplyCall")),
-            (CompilerKnownOperationRole::BinaryDivide, "Divide", Some("DivideOutput"), Some("DivideCall")),
-            (CompilerKnownOperationRole::BinaryRemainder, "Remainder", Some("RemainderOutput"), Some("RemainderCall")),
+            (
+                CompilerKnownOperationRole::BinarySubtract,
+                "Subtract",
+                Some("SubtractOutput"),
+                Some("SubtractCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryMultiply,
+                "Multiply",
+                Some("MultiplyOutput"),
+                Some("MultiplyCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryDivide,
+                "Divide",
+                Some("DivideOutput"),
+                Some("DivideCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryRemainder,
+                "Remainder",
+                Some("RemainderOutput"),
+                Some("RemainderCall"),
+            ),
             (
                 CompilerKnownOperationRole::BinaryExponentiate,
                 "Exponentiate",
@@ -318,10 +356,30 @@ mod tests {
                 Some("MatrixMultiplyOutput"),
                 Some("MatrixMultiplyCall"),
             ),
-            (CompilerKnownOperationRole::BinaryBitAnd, "BitAnd", Some("BitAndOutput"), Some("BitAndCall")),
-            (CompilerKnownOperationRole::BinaryBitOr, "BitOr", Some("BitOrOutput"), Some("BitOrCall")),
-            (CompilerKnownOperationRole::BinaryBitXor, "BitXor", Some("BitXorOutput"), Some("BitXorCall")),
-            (CompilerKnownOperationRole::BinaryShiftLeft, "ShiftLeft", Some("ShiftLeftOutput"), Some("ShiftLeftCall")),
+            (
+                CompilerKnownOperationRole::BinaryBitAnd,
+                "BitAnd",
+                Some("BitAndOutput"),
+                Some("BitAndCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryBitOr,
+                "BitOr",
+                Some("BitOrOutput"),
+                Some("BitOrCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryBitXor,
+                "BitXor",
+                Some("BitXorOutput"),
+                Some("BitXorCall"),
+            ),
+            (
+                CompilerKnownOperationRole::BinaryShiftLeft,
+                "ShiftLeft",
+                Some("ShiftLeftOutput"),
+                Some("ShiftLeftCall"),
+            ),
             (
                 CompilerKnownOperationRole::BinaryShiftRight,
                 "ShiftRight",
@@ -329,8 +387,18 @@ mod tests {
                 Some("ShiftRightCall"),
             ),
             (CompilerKnownOperationRole::Equality, "Equatable", None, Some("EquatableCall")),
-            (CompilerKnownOperationRole::Comparison, "Comparable", None, Some("ComparableCall")),
-            (CompilerKnownOperationRole::PlainConversion, "ConvertTo", None, Some("ConvertToCall")),
+            (
+                CompilerKnownOperationRole::Comparison,
+                "Comparable",
+                None,
+                Some("ComparableCall"),
+            ),
+            (
+                CompilerKnownOperationRole::PlainConversion,
+                "ConvertTo",
+                None,
+                Some("ConvertToCall"),
+            ),
             (
                 CompilerKnownOperationRole::ElementIndex,
                 "ElementIndex",
@@ -343,7 +411,12 @@ mod tests {
                 Some("MutableElementIndexOutput"),
                 Some("MutableElementIndexCall"),
             ),
-            (CompilerKnownOperationRole::SliceIndex, "SliceIndex", Some("SliceIndexOutput"), Some("SliceIndexCall")),
+            (
+                CompilerKnownOperationRole::SliceIndex,
+                "SliceIndex",
+                Some("SliceIndexOutput"),
+                Some("SliceIndexCall"),
+            ),
             (
                 CompilerKnownOperationRole::MutableSliceIndex,
                 "MutableSliceIndex",
@@ -368,7 +441,10 @@ mod tests {
 
             let fixed_callable_result_key = (role == CompilerKnownOperationRole::Comparison).then_some("Ordering");
 
-            assert_eq!(contract.fixed_callable_result_type().map(declaration_key), fixed_callable_result_key);
+            assert_eq!(
+                contract.fixed_callable_result_type().map(declaration_key),
+                fixed_callable_result_key
+            );
 
             assert_eq!(contract.callable().map(declaration_key), callable_key);
         }
@@ -407,7 +483,11 @@ mod tests {
                 CompilerKnownDeclarationId::new(2),
                 CatalogDeclarationKind::TraitCallableMember,
             ),
-            (CompilerKnownOperationRole::BinaryAdd, CompilerKnownDeclarationId::new(0), CatalogDeclarationKind::Trait),
+            (
+                CompilerKnownOperationRole::BinaryAdd,
+                CompilerKnownDeclarationId::new(0),
+                CatalogDeclarationKind::Trait,
+            ),
             (
                 CompilerKnownOperationRole::BinaryAdd,
                 CompilerKnownDeclarationId::new(1),
@@ -418,8 +498,16 @@ mod tests {
                 CompilerKnownDeclarationId::new(5),
                 CatalogDeclarationKind::TraitCallableMember,
             ),
-            (CompilerKnownOperationRole::Comparison, CompilerKnownDeclarationId::new(3), CatalogDeclarationKind::Trait),
-            (CompilerKnownOperationRole::Comparison, CompilerKnownDeclarationId::new(4), CatalogDeclarationKind::Union),
+            (
+                CompilerKnownOperationRole::Comparison,
+                CompilerKnownDeclarationId::new(3),
+                CatalogDeclarationKind::Trait,
+            ),
+            (
+                CompilerKnownOperationRole::Comparison,
+                CompilerKnownDeclarationId::new(4),
+                CatalogDeclarationKind::Union,
+            ),
         ];
 
         let forward = super::CompilerKnownCatalogRoleRegistry::from_descriptors(&[], &[], [], components);

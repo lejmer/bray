@@ -330,8 +330,13 @@ impl MirTerminatorKind {
             | Self::PropagateCancellation { report, .. } => visit_operand(report, &mut visit),
             Self::RangeIterate { cursor, .. } => visit_place_operands(cursor, &mut visit),
             Self::CheckCallOutcome { panicked, cancelled, completed_report, .. } => {
-                for report in
-                    [Some(panicked.report()), Some(cancelled.report()), completed_report.as_ref()].into_iter().flatten()
+                for report in [
+                    Some(panicked.report()),
+                    Some(cancelled.report()),
+                    completed_report.as_ref(),
+                ]
+                .into_iter()
+                .flatten()
                 {
                     visit_place_operands(report, &mut visit);
                 }
@@ -560,7 +565,11 @@ mod tests {
 
         let report = MirPlace::new(
             root,
-            [MirProjection::new(MirProjectionKind::Index(MirOperand::Copy(MirPlace::new(selector, [], ty))), ty, ty)],
+            [MirProjection::new(
+                MirProjectionKind::Index(MirOperand::Copy(MirPlace::new(selector, [], ty))),
+                ty,
+                ty,
+            )],
             ty,
         );
 
@@ -591,7 +600,11 @@ mod tests {
 
         let destination = MirPlace::new(
             MirStorageId::from_slot(unit, 1),
-            [MirProjection::new(MirProjectionKind::Index(selector.clone()), ty, ty)],
+            [MirProjection::new(
+                MirProjectionKind::Index(selector.clone()),
+                ty,
+                ty,
+            )],
             ty,
         );
 
@@ -611,7 +624,11 @@ mod tests {
 
         let report = crate::MirPlace::new(
             crate::MirStorageId::from_slot(unit, 3),
-            [crate::MirProjection::new(crate::MirProjectionKind::Index(selector.clone()), ty, ty)],
+            [crate::MirProjection::new(
+                crate::MirProjectionKind::Index(selector.clone()),
+                ty,
+                ty,
+            )],
             ty,
         );
 
@@ -636,7 +653,13 @@ mod tests {
 
         super::for_each_terminator_storage(&edge, |storage| storages.push(storage));
 
-        assert_eq!(storages, [crate::MirStorageId::from_slot(unit, 0), crate::MirStorageId::from_slot(unit, 3)]);
+        assert_eq!(
+            storages,
+            [
+                crate::MirStorageId::from_slot(unit, 0),
+                crate::MirStorageId::from_slot(unit, 3)
+            ]
+        );
     }
 
     #[test]
@@ -685,7 +708,9 @@ mod tests {
         );
 
         let [last, entry, middle] = std::array::from_fn(|_| {
-            builder.push_block(source.clone(), MirBlockKind::Ordinary).expect("test MIR block is valid")
+            builder
+                .push_block(source.clone(), MirBlockKind::Ordinary)
+                .expect("test MIR block is valid")
         });
 
         for (block, next) in [(entry, middle), (middle, last)] {

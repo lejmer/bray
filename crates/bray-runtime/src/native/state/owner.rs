@@ -142,7 +142,9 @@ pub(crate) fn with_cleanup_runtime<T>(
 ) -> Result<(T, NativeRuntimeStatus), NativeRuntimeStatus> {
     // A closing attachment already supplies the retained driver and forbids
     // another attachment acquisition. Source borrows that same context.
-    let bridge = (!crate::bootstrap::in_thread_cleanup()).then(super::super::bridge::Scope::enter).transpose()?;
+    let bridge = (!crate::bootstrap::in_thread_cleanup())
+        .then(super::super::bridge::Scope::enter)
+        .transpose()?;
 
     let execution = super::super::scope::Scope::borrow_owner(retained)?;
     let result = callback();

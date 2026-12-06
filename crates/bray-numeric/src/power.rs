@@ -178,9 +178,13 @@ fn evaluate(base: &[BigFloat; 2], exponent: &[BigFloat; 2], precision: usize, co
     }
 
     if d.is_zero() {
-        if let Some((negative, mut count)) =
-            integer_exponent(c, a.exponent().unwrap_or(0).unsigned_abs().max(b.exponent().unwrap_or(0).unsigned_abs()))
-        {
+        if let Some((negative, mut count)) = integer_exponent(
+            c,
+            a.exponent()
+                .unwrap_or(0)
+                .unsigned_abs()
+                .max(b.exponent().unwrap_or(0).unsigned_abs()),
+        ) {
             let mut result = [one, zero];
 
             // Each clone retains a numerical accumulator that the loop mutates independently.
@@ -211,11 +215,16 @@ fn evaluate(base: &[BigFloat; 2], exponent: &[BigFloat; 2], precision: usize, co
     let logarithm = squared.ln(precision, ROUND, constants).mul(&half, precision, ROUND);
 
     let magnitude_exponent =
-        c.mul(&logarithm, precision, ROUND).sub(&d.mul(&phase, precision, ROUND), precision, ROUND);
+        c.mul(&logarithm, precision, ROUND)
+            .sub(&d.mul(&phase, precision, ROUND), precision, ROUND);
 
     let magnitude = positive_exponential(&magnitude_exponent, precision, constants);
 
-    let angle = rounded_sum(&d.mul(&logarithm, precision, ROUND), &c.mul(&phase, precision, ROUND), precision);
+    let angle = rounded_sum(
+        &d.mul(&logarithm, precision, ROUND),
+        &c.mul(&phase, precision, ROUND),
+        precision,
+    );
 
     polar(&magnitude, &angle, precision, constants)
 }
@@ -257,7 +266,9 @@ fn axis_power(
             precision,
         );
 
-        let turns = exponent.mul(&numerator, precision, ROUND).div(&BigFloat::from_u8(2, precision), precision, ROUND);
+        let turns = exponent
+            .mul(&numerator, precision, ROUND)
+            .div(&BigFloat::from_u8(2, precision), precision, ROUND);
 
         (magnitude, turns)
     } else {
@@ -347,7 +358,9 @@ fn argument(real: &BigFloat, imaginary: &BigFloat, precision: usize, constants: 
         real_magnitude.set_sign(Sign::Pos);
         imaginary_magnitude.set_sign(Sign::Pos);
 
-        let acute = imaginary_magnitude.div(&real_magnitude, precision, ROUND).atan(precision, ROUND, constants);
+        let acute = imaginary_magnitude
+            .div(&real_magnitude, precision, ROUND)
+            .atan(precision, ROUND, constants);
 
         if real.sign() == Some(Sign::Neg) {
             pi.sub(&acute, precision, ROUND)
@@ -381,14 +394,21 @@ fn multiply(left: &[BigFloat; 2], right: &[BigFloat; 2], precision: usize) -> [B
             &left[1].mul(&right[1], precision, ROUND),
             precision,
         ),
-        rounded_sum(&left[0].mul(&right[1], precision, ROUND), &left[1].mul(&right[0], precision, ROUND), precision),
+        rounded_sum(
+            &left[0].mul(&right[1], precision, ROUND),
+            &left[1].mul(&right[0], precision, ROUND),
+            precision,
+        ),
     ]
 }
 
 fn reciprocal(value: &[BigFloat; 2], precision: usize) -> [BigFloat; 2] {
     let squared = sum(&product(&value[0], &value[0]), &product(&value[1], &value[1]));
 
-    [value[0].div(&squared, precision, ROUND), value[1].neg().div(&squared, precision, ROUND)]
+    [
+        value[0].div(&squared, precision, ROUND),
+        value[1].neg().div(&squared, precision, ROUND),
+    ]
 }
 
 fn square_root(real: &BigFloat, imaginary: &BigFloat, precision: usize) -> [BigFloat; 2] {
@@ -479,8 +499,12 @@ mod tests {
 
     #[test]
     fn opposite_zero_angle_terms_round_to_positive_zero() {
-        for format in [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128]
-        {
+        for format in [
+            BinaryFormat::Binary16,
+            BinaryFormat::Binary32,
+            BinaryFormat::Binary64,
+            BinaryFormat::Binary128,
+        ] {
             let one = format.encode(&BigFloat::from_u8(1, 128));
             let negative = format.sign_mask();
             let result = power(format, [negative, one | negative], [0, one]);
@@ -492,8 +516,12 @@ mod tests {
 
     #[test]
     fn powers_preserve_exact_integer_and_square_root_results_in_every_format() {
-        for format in [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128]
-        {
+        for format in [
+            BinaryFormat::Binary16,
+            BinaryFormat::Binary32,
+            BinaryFormat::Binary64,
+            BinaryFormat::Binary128,
+        ] {
             let bits = |integer| format.encode(&BigFloat::from_u8(integer, 128));
             let zero = bits(0);
             let one = bits(1);
@@ -524,11 +552,18 @@ mod tests {
         for (format, one, expected) in [
             (BinaryFormat::Binary16, 0x3c00, [0x3462, 0x38ab]),
             (BinaryFormat::Binary32, 0x3f80_0000, [0x3e8c_4420, 0x3f15_6d6a]),
-            (BinaryFormat::Binary64, 0x3ff0_0000_0000_0000, [0x3fd1_8884_016c_f327, 0x3fe2_adad_36b0_98a9]),
+            (
+                BinaryFormat::Binary64,
+                0x3ff0_0000_0000_0000,
+                [0x3fd1_8884_016c_f327, 0x3fe2_adad_36b0_98a9],
+            ),
             (
                 BinaryFormat::Binary128,
                 0x3fff_0000_0000_0000_0000_0000_0000_0000,
-                [0x3ffd_1888_4016_cf32_6937_aa1f_26e9_2354, 0x3ffe_2ada_d36b_098a_93b4_e172_92cd_c335],
+                [
+                    0x3ffd_1888_4016_cf32_6937_aa1f_26e9_2354,
+                    0x3ffe_2ada_d36b_098a_93b4_e172_92cd_c335,
+                ],
             ),
         ] {
             assert_eq!(power(format, [one; 2], [one; 2]), expected);
@@ -545,8 +580,12 @@ mod boundary_tests {
     fn square_roots_preserve_zero_signs_and_infinite_limits_in_every_format() {
         use astro_float_num::BigFloat;
 
-        for format in [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128]
-        {
+        for format in [
+            BinaryFormat::Binary16,
+            BinaryFormat::Binary32,
+            BinaryFormat::Binary64,
+            BinaryFormat::Binary128,
+        ] {
             let bits = |value| format.encode(&BigFloat::from_u8(value, 128));
             let one = bits(1);
             let two = bits(2);
@@ -601,8 +640,12 @@ mod boundary_tests {
     fn positive_real_powers_follow_infinite_exponent_limits_in_every_format() {
         use astro_float_num::BigFloat;
 
-        for format in [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128]
-        {
+        for format in [
+            BinaryFormat::Binary16,
+            BinaryFormat::Binary32,
+            BinaryFormat::Binary64,
+            BinaryFormat::Binary128,
+        ] {
             let one = format.encode(&BigFloat::from_u8(1, 128));
             let two = format.encode(&BigFloat::from_u8(2, 128));
 

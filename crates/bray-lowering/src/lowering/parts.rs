@@ -26,7 +26,9 @@ impl Lowerer<'_> {
                 _ => continue,
             };
 
-            let matched = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+            let matched = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
             let forwarded = value.map(|(value, ty)| (MirOperand::Value(value), ty));
             let matched_value = self.cleanup_parameter(matched, source, forwarded.as_ref())?;

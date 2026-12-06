@@ -130,7 +130,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        let broadcast = outcome.check(builder, broadcast, source, false).map_err(|cause| self.capacity_error(cause))?;
+        let broadcast = outcome
+            .check(builder, broadcast, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
             broadcast,
@@ -152,8 +154,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        let resolution =
-            outcome.check(builder, resolution, source, false).map_err(|cause| self.capacity_error(cause))?;
+        let resolution = outcome
+            .check(builder, resolution, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(resolution, source.clone(), MirTerminatorKind::Goto(MirEdge::new(completed, [])));
 
@@ -166,6 +169,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         source: &MirSourceAnchor,
         kind: MirBlockKind,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))
+        builder
+            .push_block(source.clone(), kind)
+            .map_err(|cause| self.capacity_error(cause))
     }
 }

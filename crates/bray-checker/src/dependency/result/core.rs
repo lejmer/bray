@@ -132,7 +132,11 @@ impl<'a, 'state, C: CheckerRequestContext + ?Sized> Transfer<'a, 'state, C> {
                     // The selected branch supplies the enclosing expression's result at this edge.
                     let values = self.state.values.get(&(operand).into()).cloned().unwrap_or_default();
 
-                    if self.request.view().expression(target).is_some_and(BoundExpression::accumulates_generator_result)
+                    if self
+                        .request
+                        .view()
+                        .expression(target)
+                        .is_some_and(BoundExpression::accumulates_generator_result)
                     {
                         if !values.is_empty() {
                             self.state.values.entry(target.into()).or_default().extend(values);
@@ -278,9 +282,15 @@ impl<C: CheckerRequestContext + ?Sized> Transfer<'_, '_, C> {
         }
 
         if call_result
-            && requirements.iter().any(|requirement| !matches!(requirement, DependencyRequirement::Direct { .. }))
+            && requirements
+                .iter()
+                .any(|requirement| !matches!(requirement, DependencyRequirement::Direct { .. }))
         {
-            self.state.call_definitions.entry(id.ordinal()).or_default().extend(requirements);
+            self.state
+                .call_definitions
+                .entry(id.ordinal())
+                .or_default()
+                .extend(requirements);
 
             return Ok(BTreeSet::from([DependencyRequirement::variable(
                 0,

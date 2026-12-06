@@ -279,7 +279,11 @@ mod tests {
             &mapping,
         ));
 
-        assert!(!execution_condition_is_implied(&source, std::slice::from_ref(&source), &Default::default(),));
+        assert!(!execution_condition_is_implied(
+            &source,
+            std::slice::from_ref(&source),
+            &Default::default(),
+        ));
     }
 
     #[test]
@@ -293,6 +297,10 @@ mod tests {
             vec![condition.clone(), ExecutionCondition::boolean(true)],
         );
 
-        assert!(execution_condition_is_implied(&condition, &[conjunction], &[(input, input)].into(),));
+        assert!(execution_condition_is_implied(
+            &condition,
+            &[conjunction],
+            &[(input, input)].into(),
+        ));
     }
 }

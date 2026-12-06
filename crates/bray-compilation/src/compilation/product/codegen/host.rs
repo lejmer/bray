@@ -60,7 +60,10 @@ impl Compilation {
         let owner = mappings
             .iter()
             .find(|mapping| {
-                mapping.static_storages().iter().any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
+                mapping
+                    .static_storages()
+                    .iter()
+                    .any(bray_codegen::CodegenStaticStorageMapping::defines_storage)
             })
             .or_else(|| mappings.first())
             .map(CodegenMappings::unit)
@@ -128,7 +131,11 @@ impl Compilation {
                 bray_runtime_abi::NativeStaticIdentity::new(entry.identity()),
                 entry.duration(),
                 0,
-                entry.dependencies().iter().copied().map(bray_runtime_abi::NativeStaticIdentity::new),
+                entry
+                    .dependencies()
+                    .iter()
+                    .copied()
+                    .map(bray_runtime_abi::NativeStaticIdentity::new),
             )
         }));
 
@@ -194,7 +201,10 @@ impl Compilation {
         mut capabilities: BTreeSet<RuntimeCapability>,
         reachability: Option<&ConcreteCodegenReachability>,
     ) -> Result<RuntimeRequirements, NativeProductPlanningError> {
-        if roles.iter().any(|role| role.service_class() == Some(RuntimeServiceClass::Execution)) {
+        if roles
+            .iter()
+            .any(|role| role.service_class() == Some(RuntimeServiceClass::Execution))
+        {
             capabilities.insert(RuntimeCapability::CooperativeExecution);
         }
 
@@ -221,7 +231,10 @@ impl Compilation {
             runtime.map(|runtime| runtime.frame_abi()),
             target.identity().clone(),
             target.panic_abi().clone(),
-            roles.iter().copied().chain(worker_cleanup.then_some(RuntimeAbiRole::ProductExecutionProvider)),
+            roles
+                .iter()
+                .copied()
+                .chain(worker_cleanup.then_some(RuntimeAbiRole::ProductExecutionProvider)),
             capabilities,
             lanes,
         ))
@@ -271,7 +284,9 @@ impl Compilation {
             panic!("checked executable product must retain its entry: kind={kind:?}");
         }
 
-        let has_async_entries = entries.iter().any(|entry| matches!(entry.root(), RootExecution::Asynchronous { .. }));
+        let has_async_entries = entries
+            .iter()
+            .any(|entry| matches!(entry.root(), RootExecution::Asynchronous { .. }));
 
         let runtime_contract = runtime.map(RuntimeArtifact::contract);
 
@@ -329,8 +344,12 @@ impl Compilation {
 
         let synchronous_host_runtime = entries.iter().any(|entry| entry.root() == RootExecution::Synchronous)
             && (kind == ProductKind::Test
-                || runtime_roles.iter().any(|role| role.service_class() == Some(RuntimeServiceClass::Host))
-                || entries.iter().any(|entry| matches!(entry.result(), ExecutableEntryResult::Fallible { .. })));
+                || runtime_roles
+                    .iter()
+                    .any(|role| role.service_class() == Some(RuntimeServiceClass::Host))
+                || entries
+                    .iter()
+                    .any(|entry| matches!(entry.result(), ExecutableEntryResult::Fallible { .. })));
 
         if synchronous_host_runtime {
             runtime_roles.extend([
@@ -351,7 +370,9 @@ impl Compilation {
         if (kind == ProductKind::Test && !entries.is_empty())
             || runtime_roles.contains(&RuntimeAbiRole::RuntimeInitialization)
             || capabilities.contains(&RuntimeCapability::CooperativeExecution)
-            || runtime_roles.iter().any(|role| role.service_class() == Some(RuntimeServiceClass::Execution))
+            || runtime_roles
+                .iter()
+                .any(|role| role.service_class() == Some(RuntimeServiceClass::Execution))
         {
             runtime_roles.insert(RuntimeAbiRole::ExecutionShutdown);
             runtime_roles.insert(RuntimeAbiRole::CleanupIncidentReporting);
@@ -507,7 +528,9 @@ impl Compilation {
 }
 
 pub(super) fn publishes_native_report(role: RuntimeAbiRole) -> bool {
-    role.contract().effects().contains(&bray_runtime_interface::RuntimeRoleContractEffect::ConstructPanicReport)
+    role.contract()
+        .effects()
+        .contains(&bray_runtime_interface::RuntimeRoleContractEffect::ConstructPanicReport)
         || role.native_signature().is_some_and(|signature| {
             matches!(
                 signature.result(),
@@ -538,7 +561,10 @@ pub(super) fn native_static_host_entries(
         Vec<bray_runtime_abi::NativeStaticIdentity>,
     >,
 ) -> Vec<bray_native_artifact::NativeStatic> {
-    let contributions = native_statics.iter().map(|entry| (entry.identity(), entry)).collect::<BTreeMap<_, _>>();
+    let contributions = native_statics
+        .iter()
+        .map(|entry| (entry.identity(), entry))
+        .collect::<BTreeMap<_, _>>();
 
     let retained = bray_base::transitive_dependencies(
         native_statics
@@ -552,17 +578,26 @@ pub(super) fn native_static_host_entries(
                     .map(|key| static_dependency_identity(key, native_statics).bytes()),
             ),
         |identity| {
-            contributions.get(identity).into_iter().flat_map(|entry| entry.dependencies()).copied().chain(
-                runtime_dependencies
-                    .get(&bray_runtime_abi::NativeStaticIdentity::new(*identity))
-                    .into_iter()
-                    .flatten()
-                    .map(|identity| identity.bytes()),
-            )
+            contributions
+                .get(identity)
+                .into_iter()
+                .flat_map(|entry| entry.dependencies())
+                .copied()
+                .chain(
+                    runtime_dependencies
+                        .get(&bray_runtime_abi::NativeStaticIdentity::new(*identity))
+                        .into_iter()
+                        .flatten()
+                        .map(|identity| identity.bytes()),
+                )
         },
     );
 
-    native_statics.iter().filter(|entry| retained.contains(&entry.identity())).cloned().collect()
+    native_statics
+        .iter()
+        .filter(|entry| retained.contains(&entry.identity()))
+        .cloned()
+        .collect()
 }
 
 fn static_dependency_identity(
@@ -604,8 +639,9 @@ pub(super) fn native_runtime_static_dependencies(
         .filter_map(|entry| {
             let symbol = super::link::required_native_symbol(&target, entry.symbol());
 
-            let accesses =
-                selected.static_accesses(&symbol).expect("retained native static must publish its access summary");
+            let accesses = selected
+                .static_accesses(&symbol)
+                .expect("retained native static must publish its access summary");
 
             let dependencies = accesses
                 .iter()
@@ -627,7 +663,11 @@ fn reachable_lanes(
     reachability
         .into_iter()
         .flat_map(|reachability| {
-            reachability.graph().instances().iter().flat_map(|instance| reachability.instance_lanes(instance))
+            reachability
+                .graph()
+                .instances()
+                .iter()
+                .flat_map(|instance| reachability.instance_lanes(instance))
         })
         .collect()
 }
@@ -658,11 +698,20 @@ pub(super) fn native_host_runtime_roles(
         roles.insert(RuntimeAbiRole::ProductExecutionProvider);
     }
 
-    if statics.iter().any(super::super::realization::ProductStaticHostEntry::has_cleanup_storage) {
-        roles.extend([RuntimeAbiRole::OutgoingAdmission, RuntimeAbiRole::OutgoingDischarge]);
+    if statics
+        .iter()
+        .any(super::super::realization::ProductStaticHostEntry::has_cleanup_storage)
+    {
+        roles.extend([
+            RuntimeAbiRole::OutgoingAdmission,
+            RuntimeAbiRole::OutgoingDischarge,
+        ]);
     }
 
-    if statics.iter().any(super::super::realization::ProductStaticHostEntry::has_cleanup_incident) {
+    if statics
+        .iter()
+        .any(super::super::realization::ProductStaticHostEntry::has_cleanup_incident)
+    {
         roles.extend([
             RuntimeAbiRole::CleanupStorageRelease,
             RuntimeAbiRole::CleanupStorageClaim,
@@ -679,8 +728,12 @@ pub(super) fn native_host_runtime_roles(
     }
 
     // Only exact-thread storage with cleanup enrolls with its attachment.
-    if statics.iter().any(|entry| exact_thread(entry.key().duration()) && entry.cleanup_execution().is_some())
-        || native_statics.iter().any(|entry| exact_thread(entry.duration()) && entry.cleanup_execution().is_some())
+    if statics
+        .iter()
+        .any(|entry| exact_thread(entry.key().duration()) && entry.cleanup_execution().is_some())
+        || native_statics
+            .iter()
+            .any(|entry| exact_thread(entry.duration()) && entry.cleanup_execution().is_some())
     {
         roles.insert(RuntimeAbiRole::ThreadStaticCleanupRegistration);
     }
@@ -705,7 +758,9 @@ pub(super) fn product_execution(
         .filter_map(|entry| entry.cleanup_execution())
         .chain(native_statics.iter().filter_map(|entry| entry.cleanup_execution()));
 
-    executions.filter(|execution| *execution == CallableExecution::Asynchronous).max()
+    executions
+        .filter(|execution| *execution == CallableExecution::Asynchronous)
+        .max()
 }
 
 /// Execution capabilities that product static cleanup selects.
@@ -724,7 +779,11 @@ pub(super) fn cleanup_capabilities(
     let lanes = statics
         .iter()
         .flat_map(super::super::realization::ProductStaticHostEntry::cleanup_lanes)
-        .chain(native_statics.iter().flat_map(bray_native_artifact::NativeStatic::cleanup_lanes));
+        .chain(
+            native_statics
+                .iter()
+                .flat_map(bray_native_artifact::NativeStatic::cleanup_lanes),
+        );
 
     capabilities.extend(lanes.map(|lane| bray_runtime_interface::lane_capability(*lane)));
 
@@ -766,8 +825,10 @@ fn order_product_statics(
     }
 
     for entry in unique.values() {
-        for provider in
-            entry.dependencies().iter().chain(runtime_dependencies.get(&entry.identity()).into_iter().flatten())
+        for provider in entry
+            .dependencies()
+            .iter()
+            .chain(runtime_dependencies.get(&entry.identity()).into_iter().flatten())
         {
             assert!(
                 unique.contains_key(provider),
@@ -848,7 +909,11 @@ mod tests {
             )
         };
 
-        let statics = [entry(1, true, vec![[2; 32]]), entry(2, false, vec![]), entry(3, false, vec![])];
+        let statics = [
+            entry(1, true, vec![[2; 32]]),
+            entry(2, false, vec![]),
+            entry(3, false, vec![]),
+        ];
 
         assert_eq!(
             super::native_static_host_entries(bray_symbols::ProductKind::Executable, &statics, &[], &BTreeMap::new()),
@@ -913,7 +978,10 @@ mod tests {
         let ordered = order_product_statics(vec![entry(1, &[]), entry(2, &[])], &keys, &dependencies)
             .expect("fixture `order_product_statics` call must succeed");
 
-        assert_eq!(ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(), [second, first]);
+        assert_eq!(
+            ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(),
+            [second, first]
+        );
 
         assert!(ordered.iter().all(|entry| entry.dependencies().is_empty()));
     }
@@ -996,6 +1064,9 @@ mod tests {
             order_product_statics(vec![entry(1, &[]), entry(1, &[]), entry(2, &[1])], &keys, &BTreeMap::new())
                 .expect("fixture `order_product_statics` call must succeed");
 
-        assert_eq!(ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(), [second, first]);
+        assert_eq!(
+            ordered.iter().map(CodegenProductHostStatic::identity).collect::<Vec<_>>(),
+            [second, first]
+        );
     }
 }

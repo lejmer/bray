@@ -32,7 +32,9 @@ fn render_switch(
     let _ = writeln!(output, "        switch {} {{", operand_for(terminator, "discriminant"));
 
     for edge in terminator.edges.iter().filter(|edge| edge.role.starts_with("case[")) {
-        let value = semantic_for(terminator, &edge.role).map(semantic_text).unwrap_or_else(|| edge.role.clone());
+        let value = semantic_for(terminator, &edge.role)
+            .map(semantic_text)
+            .unwrap_or_else(|| edge.role.clone());
 
         let _ = writeln!(output, "            case {value}: goto {};", edge_text(edge));
     }
@@ -96,7 +98,11 @@ fn terminator_text(terminator: &InspectionMirTerminator) -> String {
         "begin_cleanup" => format!("begin {}", cleanup_edge_text_for(terminator, "cleanup")),
         "continue_cleanup" => format!("continue {}", cleanup_edge_text_for(terminator, "cleanup")),
         "panic" => {
-            format!("panic {} {}", operand_for(terminator, "report"), cleanup_edge_text_for(terminator, "cleanup"))
+            format!(
+                "panic {} {}",
+                operand_for(terminator, "report"),
+                cleanup_edge_text_for(terminator, "cleanup")
+            )
         }
         "propagate_panic" => format!("propagate panic {}", operand_for(terminator, "report")),
         "propagate_cancellation" => String::from("propagate cancellation"),
@@ -109,43 +115,77 @@ fn generic_terminator(terminator: &InspectionMirTerminator, name: &str) -> Strin
     let mut details = Vec::new();
 
     details.extend(
-        terminator.operands.iter().map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
+        terminator
+            .operands
+            .iter()
+            .map(|operand| format!("{}: {}", operand.role, operand_text(&operand.operand))),
     );
 
     details.extend(
-        terminator.places.iter().map(|place| format!("{}: {}", place.role, super::support::place_text(&place.place))),
+        terminator
+            .places
+            .iter()
+            .map(|place| format!("{}: {}", place.role, super::support::place_text(&place.place))),
     );
-
-    details.extend(terminator.edges.iter().map(|edge| format!("{}: {}", edge.role, edge_text(edge))));
 
     details.extend(
-        terminator.attributes.iter().map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())),
+        terminator
+            .edges
+            .iter()
+            .map(|edge| format!("{}: {}", edge.role, edge_text(edge))),
     );
 
-    details
-        .extend(terminator.symbols.iter().map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())));
+    details.extend(
+        terminator
+            .attributes
+            .iter()
+            .map(|attribute| format!("{}: {}", attribute.name, attribute.value.text())),
+    );
 
-    details.extend(terminator.types.iter().map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())));
+    details.extend(
+        terminator
+            .symbols
+            .iter()
+            .map(|symbol| format!("{}: @{}", symbol.role, symbol.symbol.display_name())),
+    );
 
-    details.extend(terminator.semantic_values.iter().map(|value| format!("{}: {}", value.role, semantic_text(value))));
+    details.extend(
+        terminator
+            .types
+            .iter()
+            .map(|r#type| format!("{}: {}", r#type.role, r#type.r#type.text())),
+    );
+
+    details.extend(
+        terminator
+            .semantic_values
+            .iter()
+            .map(|value| format!("{}: {}", value.role, semantic_text(value))),
+    );
 
     format!("{}({})", name.replace('_', "."), details.join(", "))
 }
 
 fn pattern_text(terminator: &InspectionMirTerminator) -> String {
     match attribute_text(terminator, "predicate").as_deref() {
-        Some("literal") | Some("constant") => {
-            semantic_for(terminator, "predicate").map(semantic_text).unwrap_or_else(|| String::from("constant"))
-        }
+        Some("literal") | Some("constant") => semantic_for(terminator, "predicate")
+            .map(semantic_text)
+            .unwrap_or_else(|| String::from("constant")),
         Some("nullable_absent") => String::from("none"),
         Some("nullable_present") => String::from("some"),
         Some("active_union_variant") => symbol_for(terminator, "variant"),
         Some("product_shape") => symbol_for(terminator, "product"),
         Some("tuple_shape") => {
-            format!("tuple({})", attribute_text(terminator, "arity").unwrap_or_else(|| "<missing>".into()))
+            format!(
+                "tuple({})",
+                attribute_text(terminator, "arity").unwrap_or_else(|| "<missing>".into())
+            )
         }
         Some("array_shape") => {
-            format!("array({})", attribute_text(terminator, "length").unwrap_or_else(|| "<missing>".into()))
+            format!(
+                "array({})",
+                attribute_text(terminator, "length").unwrap_or_else(|| "<missing>".into())
+            )
         }
         Some("owned_target") => String::from("owned"),
         _ => String::from("<predicate>"),

@@ -193,8 +193,10 @@ impl CancellationToken {
         };
 
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let _interests =
-                state.interests.write().unwrap_or_else(|_| panic!("test cancellation state should begin available"));
+            let _interests = state
+                .interests
+                .write()
+                .unwrap_or_else(|_| panic!("test cancellation state should begin available"));
 
             panic!("poison test shared cancellation interests");
         }));

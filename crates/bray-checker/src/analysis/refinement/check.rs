@@ -31,7 +31,10 @@ pub(crate) fn prepare_refinements<C: CheckerRequestContext + ?Sized>(
 
                 universe
             },
-            DiagnosticBag::single(capacity_diagnostic(request.source(request.unit().key().source()).span(), capacity)),
+            DiagnosticBag::single(capacity_diagnostic(
+                request.source(request.unit().key().source()).span(),
+                capacity,
+            )),
         ),
     }
 }
@@ -43,13 +46,18 @@ pub(crate) fn publish_refinements<C: CheckerRequestContext + ?Sized>(
     occurrences: BTreeMap<AnyBoundNodeId, RefinementSet>,
 ) -> CheckerOutcome<CheckedRefinements, C::UpstreamError> {
     let count = occurrences.values().fold(0usize, |count, set| {
-        count.checked_add(set.len()).expect("published refinement counts fit the host address space")
+        count
+            .checked_add(set.len())
+            .expect("published refinement counts fit the host address space")
     });
 
     let mut diagnostics = DiagnosticBag::new();
 
     let mut recovered = universe.is_recovered
-        || graph.operations().iter().any(|operation| matches!(operation.kind(), AnalysisOperationKind::Recovery(_)));
+        || graph
+            .operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), AnalysisOperationKind::Recovery(_)));
 
     let occurrences = if count > MAX_REFINEMENT_CELLS {
         let capacity = DiagnosticRefinementCapacity::try_new(
@@ -59,7 +67,10 @@ pub(crate) fn publish_refinements<C: CheckerRequestContext + ?Sized>(
         )
         .expect("exceeded capacity has a valid diagnostic");
 
-        diagnostics.add(capacity_diagnostic(request.source(request.unit().key().source()).span(), capacity));
+        diagnostics.add(capacity_diagnostic(
+            request.source(request.unit().key().source()).span(),
+            capacity,
+        ));
 
         recovered = true;
 
@@ -79,10 +90,14 @@ pub(crate) fn publish_refinements<C: CheckerRequestContext + ?Sized>(
 }
 
 fn capacity_diagnostic(span: bray_source::SourceSpan, capacity: DiagnosticRefinementCapacity) -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::CheckingRefinementCapacityExceeded, SeverityKind::Error)
-        .with_primary_span(span)
-        .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RefinementCapacityExceeded, span))
-        .with_arg(DiagnosticArg::refinement_capacity(capacity))
+    Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::CheckingRefinementCapacityExceeded,
+        SeverityKind::Error,
+    )
+    .with_primary_span(span)
+    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::RefinementCapacityExceeded, span))
+    .with_arg(DiagnosticArg::refinement_capacity(capacity))
 }
 
 pub(crate) fn transfer_operation(
@@ -151,7 +166,10 @@ mod tests {
         let span = SourceSpan::new(SourceId::new(1), TextRange::new(TextSize::new(2), TextSize::new(3)));
 
         let capacities = [
-            capacity(DiagnosticRefinementCapacitySurface::RefinementEntries, MAX_REFINEMENT_REFINEMENTS),
+            capacity(
+                DiagnosticRefinementCapacitySurface::RefinementEntries,
+                MAX_REFINEMENT_REFINEMENTS,
+            ),
             capacity(DiagnosticRefinementCapacitySurface::RetainedStateCells, MAX_REFINEMENT_CELLS),
             capacity(DiagnosticRefinementCapacitySurface::PublishedRefinements, MAX_REFINEMENT_CELLS),
         ];

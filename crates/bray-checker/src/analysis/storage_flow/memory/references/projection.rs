@@ -252,9 +252,12 @@ impl State {
     fn current_route_target(&self, target: &Target, staged: Option<(&Transfer, &Target)>) -> bool {
         !target.previous
             && target.is_exact()
-            && self.route_contents(target, staged).is_none_or(|contents| contents.invalidations.is_empty())
+            && self
+                .route_contents(target, staged)
+                .is_none_or(|contents| contents.invalidations.is_empty())
             && target.allocation_region().is_none_or(|allocation| {
-                self.route_contents(&allocation, staged).is_none_or(|contents| contents.invalidations.is_empty())
+                self.route_contents(&allocation, staged)
+                    .is_none_or(|contents| contents.invalidations.is_empty())
             })
     }
 
@@ -267,9 +270,12 @@ impl State {
         target: &Target,
         staged: Option<(&'a Transfer, &Target)>,
     ) -> Option<std::borrow::Cow<'a, ValueBinding>> {
-        self.direct_route_binding(target, staged).map(std::borrow::Cow::Borrowed).or_else(|| {
-            self.forwarded_reference_contents(target, staged).map(|address| std::borrow::Cow::Owned(address.into()))
-        })
+        self.direct_route_binding(target, staged)
+            .map(std::borrow::Cow::Borrowed)
+            .or_else(|| {
+                self.forwarded_reference_contents(target, staged)
+                    .map(|address| std::borrow::Cow::Owned(address.into()))
+            })
     }
 
     pub(super) fn reachable_inline_roots(&self, target: &Target) -> impl Iterator<Item = StorageIdentityId> + '_ {
@@ -424,12 +430,16 @@ impl State {
 
         if let Some((reference, previous, slot, slot_previous)) = returned_slot
             && self.is_owned_inline_storage(slot)
-            && !self.returned_reference_bounds(reference, previous).targets.iter().any(|target| {
-                target.previous == slot_previous
-                    && target
-                        .storage_path()
-                        .is_some_and(|path| path.root == slot.root && self.is_owned_inline_storage(path))
-            })
+            && !self
+                .returned_reference_bounds(reference, previous)
+                .targets
+                .iter()
+                .any(|target| {
+                    target.previous == slot_previous
+                        && target
+                            .storage_path()
+                            .is_some_and(|path| path.root == slot.root && self.is_owned_inline_storage(path))
+                })
         {
             return bray_bound_tree::StorageRelationship::Disjoint;
         }
@@ -587,7 +597,11 @@ impl State {
             return None;
         }
 
-        references.targets.first().expect("exact borrow has one target").observation_path()
+        references
+            .targets
+            .first()
+            .expect("exact borrow has one target")
+            .observation_path()
     }
 
     pub(in crate::analysis::storage_flow) fn entry_reference_at(
@@ -893,11 +907,10 @@ impl State {
                     };
 
                     element_region =
-                        matches!(projection, StorageProjection::OwnedTarget | StorageProjection::SliceRange { .. })
-                            && matches!(
-                                request.semantic_values().type_data(projected),
-                                bray_symbols::TypeData::Slice(_)
-                            );
+                        matches!(
+                            projection,
+                            StorageProjection::OwnedTarget | StorageProjection::SliceRange { .. }
+                        ) && matches!(request.semantic_values().type_data(projected), bray_symbols::TypeData::Slice(_));
 
                     ty = projected;
                 }
@@ -975,7 +988,11 @@ impl State {
                 ty
             };
 
-            self.contents.entry(target.clone()).or_default().storage_type.get_or_insert(cell);
+            self.contents
+                .entry(target.clone())
+                .or_default()
+                .storage_type
+                .get_or_insert(cell);
         }
 
         self.borrows.insert(capability, RetainedBorrow { address, ancestors });

@@ -20,16 +20,24 @@ pub(super) fn apply(
             return Err("performance waivers repeat a workload, metric, and target scope".to_owned());
         }
 
-        let known_scope =
-            report.policy.structural.get(&waiver.workload).is_some_and(|metrics| metrics.contains_key(&waiver.metric))
-                || (super::super::corpus::WORKLOADS.iter().any(|workload| workload.id == waiver.workload)
-                    && matches!(
-                        waiver.metric.as_str(),
-                        "controlled_execution.picoseconds" | "process_execution.picoseconds"
-                    ));
+        let known_scope = report
+            .policy
+            .structural
+            .get(&waiver.workload)
+            .is_some_and(|metrics| metrics.contains_key(&waiver.metric))
+            || (super::super::corpus::WORKLOADS
+                .iter()
+                .any(|workload| workload.id == waiver.workload)
+                && matches!(
+                    waiver.metric.as_str(),
+                    "controlled_execution.picoseconds" | "process_execution.picoseconds"
+                ));
 
         if !known_scope {
-            return Err(format!("waiver has an unknown or broadened scope: {} / {}", waiver.workload, waiver.metric));
+            return Err(format!(
+                "waiver has an unknown or broadened scope: {} / {}",
+                waiver.workload, waiver.metric
+            ));
         }
 
         if !issue_is_open(&waiver.issue)? {
@@ -48,7 +56,10 @@ pub(super) fn apply(
                             || evidence.candidate.saturating_sub(evidence.baseline) > waiver.maximum_increase
                     })
                 {
-                    return Err(format!("measurement exceeds waiver bounds: {} / {}", waiver.workload, waiver.metric));
+                    return Err(format!(
+                        "measurement exceeds waiver bounds: {} / {}",
+                        waiver.workload, waiver.metric
+                    ));
                 }
 
                 decision.waiver = Some(waiver.clone());
@@ -90,7 +101,7 @@ fn validate(waiver: &Waiver, today: u64, maximum_days: u64) -> Result<(), String
             .is_none()
     {
         return Err(
-            "waiver requires an exact scope, owner, rationale, approver, and repository PR approval URL".to_owned()
+            "waiver requires an exact scope, owner, rationale, approver, and repository PR approval URL".to_owned(),
         );
     }
 
@@ -100,7 +111,10 @@ fn validate(waiver: &Waiver, today: u64, maximum_days: u64) -> Result<(), String
     let expiry = date(&waiver.expires_on)?;
 
     if approved > today || expiry <= today || expiry <= approved || expiry - approved > maximum_days {
-        return Err(format!("waiver is expired or outside its approved time limit: {}", waiver.expires_on));
+        return Err(format!(
+            "waiver is expired or outside its approved time limit: {}",
+            waiver.expires_on
+        ));
     }
 
     Ok(())
@@ -234,8 +248,9 @@ pub(super) fn live_issue_is_open(url: &str) -> Result<bool, String> {
         .expect("piped curl configuration")
         .write_all(format!("header = \"Authorization: {escaped}\"\n").as_bytes());
 
-    let output =
-        child.wait_with_output().map_err(|error| format!("could not complete live Linear waiver check: {error}"))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|error| format!("could not complete live Linear waiver check: {error}"))?;
 
     write_result.map_err(|error| format!("could not supply Linear authorization: {error}"))?;
 

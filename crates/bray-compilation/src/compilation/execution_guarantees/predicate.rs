@@ -76,7 +76,10 @@ impl Compilation {
             }
         }
 
-        for obligation in [ExecutionObligation::Observation, ExecutionObligation::Termination] {
+        for obligation in [
+            ExecutionObligation::Observation,
+            ExecutionObligation::Termination,
+        ] {
             let (rejected, _, _) =
                 self.certify_execution_obligation(key, obligation, &mut diagnostics, false, cancellation)?;
 
@@ -246,7 +249,11 @@ mod tests {
 
     #[test]
     fn named_constants_bound_arithmetic_without_trusted_obligations() {
-        for (guard, valid) in [("index != MAXIMUM", true), ("index <= MAXIMUM - 1", true), ("true", false)] {
+        for (guard, valid) in [
+            ("index != MAXIMUM", true),
+            ("index <= MAXIMUM - 1", true),
+            ("true", false),
+        ] {
             let source = format!(
                 r"
                 module app;
@@ -406,7 +413,11 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:#?}", checked.check_diagnostics());
+            assert!(
+                !checked.check_diagnostics().has_errors(),
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
         }
     }
 
@@ -674,9 +685,10 @@ mod tests {
 
     #[test]
     fn compound_execution_requirements_use_ordinary_caller_evidence() {
-        for requirement in
-            ["ready || blocking_execution()", "if ready { yield true; } else { yield blocking_execution(); }"]
-        {
+        for requirement in [
+            "ready || blocking_execution()",
+            "if ready { yield true; } else { yield blocking_execution(); }",
+        ] {
             for (body, valid) in [
                 ("if ready { selected(ready); }", true),
                 ("selected(true);", true),
@@ -757,7 +769,11 @@ mod tests {
 
             let checked = compilation(&source);
 
-            assert!(!checked.check_diagnostics().has_errors(), "{source}: {:#?}", checked.check_diagnostics());
+            assert!(
+                !checked.check_diagnostics().has_errors(),
+                "{source}: {:#?}",
+                checked.check_diagnostics()
+            );
         }
     }
 
@@ -1013,7 +1029,10 @@ mod tests {
 
     #[test]
     fn joined_payload_fields_ignore_branches_with_another_variant() {
-        for (condition, valid) in [("shape matches Circle(..)", true), ("ready && shape matches Circle(..)", false)] {
+        for (condition, valid) in [
+            ("shape matches Circle(..)", true),
+            ("ready && shape matches Circle(..)", false),
+        ] {
             let source = format!(
                 r"
                 module app;
@@ -1182,15 +1201,27 @@ mod tests {
 
         crate::test_support::assert_boolean_constants(
             &checked,
-            &[("EMPTY", true), ("ONE", true), ("MANY", true), ("EAGER", true), ("BRANCHED", true)],
+            &[
+                ("EMPTY", true),
+                ("ONE", true),
+                ("MANY", true),
+                ("EAGER", true),
+                ("BRANCHED", true),
+            ],
         );
     }
 
     #[test]
     fn predicate_generator_storage_elision_requires_exclusive_fold_observation() {
         for (body, valid) in [
-            ("let values = { each item in 0..3 { yield item > 0; } }; let alias = values; return any(alias);", true),
-            ("let mut values = { each item in 0..3 { yield item > 0; } }; return any(values);", false),
+            (
+                "let values = { each item in 0..3 { yield item > 0; } }; let alias = values; return any(alias);",
+                true,
+            ),
+            (
+                "let mut values = { each item in 0..3 { yield item > 0; } }; return any(values);",
+                false,
+            ),
             (
                 "let values = { each item in 0..3 { yield item > 0; } }; for value in values { _ = value; } return true;",
                 false,
@@ -1281,8 +1312,9 @@ mod tests {
 
         let body = crate::test_support::source_function_body_key(&checked, "scalar_slice_data");
 
-        let declaration =
-            checked.execution_unit_declaration(&body).expect("fixture `execution_unit_declaration` call must succeed");
+        let declaration = checked
+            .execution_unit_declaration(&body)
+            .expect("fixture `execution_unit_declaration` call must succeed");
 
         for anchor in declaration.value().domains().iter().flat_map(|domain| &domain.postconditions) {
             let key = bray_bound_tree::BoundUnitKey::contract_clause(

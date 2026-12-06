@@ -260,9 +260,15 @@ impl MaterializedResponseFiles {
         // Cleanup must own the path independently of the immutable invocation.
         self.paths.push(response_file.path().to_path_buf());
 
-        file.write_all(response_file.contents()).and_then(|_| file.flush()).map_err(|error| {
-            response_file_error(response_file.path().to_path_buf(), ExternalToolResponseFileOperation::Write, error)
-        })
+        file.write_all(response_file.contents())
+            .and_then(|_| file.flush())
+            .map_err(|error| {
+                response_file_error(
+                    response_file.path().to_path_buf(),
+                    ExternalToolResponseFileOperation::Write,
+                    error,
+                )
+            })
     }
 
     fn remove_all(&mut self) -> Result<(), ExternalToolFailure> {
@@ -340,8 +346,9 @@ mod tests {
         let invocation = child_invocation("captured", None);
         let host = native_host();
 
-        let output =
-            host.run(&invocation, &|| false).unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
+        let output = host
+            .run(&invocation, &|| false)
+            .unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
 
         let stdout = String::from_utf8_lossy(output.standard_output());
         let stderr = String::from_utf8_lossy(output.standard_error());
@@ -372,8 +379,9 @@ mod tests {
         let invocation = child_invocation("response", Some(response_file));
         let host = native_host();
 
-        let output =
-            host.run(&invocation, &|| false).unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
+        let output = host
+            .run(&invocation, &|| false)
+            .unwrap_or_else(|error| panic!("test child should complete: {error:?}"));
 
         assert!(
             output.success(),
@@ -416,7 +424,10 @@ mod tests {
             });
 
             while !marker.exists() {
-                assert!(started_at.elapsed() < Duration::from_secs(5), "test child should report startup");
+                assert!(
+                    started_at.elapsed() < Duration::from_secs(5),
+                    "test child should report startup"
+                );
 
                 std::thread::sleep(Duration::from_millis(10));
             }
@@ -468,13 +479,18 @@ mod tests {
         ];
 
         if let Some(response_file) = &response_file {
-            environment
-                .push((OsString::from(CHILD_RESPONSE_FILE_VARIABLE), response_file.path().as_os_str().to_os_string()));
+            environment.push((
+                OsString::from(CHILD_RESPONSE_FILE_VARIABLE),
+                response_file.path().as_os_str().to_os_string(),
+            ));
         }
 
         ExternalToolInvocation::try_new(
             std::env::current_exe().unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
-            [OsString::from("external_tool_subprocess_fixture"), OsString::from("--nocapture")],
+            [
+                OsString::from("external_tool_subprocess_fixture"),
+                OsString::from("--nocapture"),
+            ],
             environment,
             None,
             response_file,
@@ -485,7 +501,10 @@ mod tests {
     fn waiting_child_invocation(marker: &std::path::Path) -> ExternalToolInvocation {
         ExternalToolInvocation::try_new(
             std::env::current_exe().unwrap_or_else(|error| panic!("test executable should be available: {error:?}")),
-            [OsString::from("external_tool_subprocess_fixture"), OsString::from("--nocapture")],
+            [
+                OsString::from("external_tool_subprocess_fixture"),
+                OsString::from("--nocapture"),
+            ],
             [
                 (OsString::from(CHILD_MARKER_VARIABLE), marker.as_os_str().to_os_string()),
                 (OsString::from(CHILD_VALUE_VARIABLE), OsString::from("waiting")),

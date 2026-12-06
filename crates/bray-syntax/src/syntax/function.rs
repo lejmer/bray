@@ -335,10 +335,9 @@ mod tests {
 
         builder.push_function_modifiers(function_modifiers(snapshot.clone()));
 
-        builder
-            .push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([SyntaxTrivia::whitespace(
-                TextRange::new(TextSize::new(11), TextSize::new(12)),
-            )]));
+        builder.push_func_keyword(token(SyntaxKind::FuncKeyword, 7, 11).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(11), TextSize::new(12))),
+        ]));
 
         builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 12, 16));
         builder.push_parameter_list(parameter_list(snapshot.clone()));
@@ -404,12 +403,18 @@ mod tests {
         assert_eq!(kinds, [SyntaxKind::LinkDirective, SyntaxKind::EntrypointDirective]);
 
         assert_eq!(
-            directives.link_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(),
+            directives
+                .link_directives()
+                .map(|directive| directive.full_text())
+                .collect::<Vec<_>>(),
             ["@link(\"m\")"]
         );
 
         assert_eq!(
-            directives.entrypoint_directives().map(|directive| directive.full_text()).collect::<Vec<_>>(),
+            directives
+                .entrypoint_directives()
+                .map(|directive| directive.full_text())
+                .collect::<Vec<_>>(),
             ["@entrypoint"]
         );
 
@@ -419,10 +424,9 @@ mod tests {
     fn function_modifiers(snapshot: SourceSnapshot) -> FunctionModifiersSyntax {
         let mut builder = FunctionModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_visibility_token(
-            token(SyntaxKind::PublicKeyword, 0, 6)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]),
-        );
+        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
+        ]));
 
         builder.build()
     }
@@ -432,10 +436,9 @@ mod tests {
 
         builder.push_open_paren_token(token(SyntaxKind::OpenParenToken, 16, 17));
 
-        builder
-            .push_close_paren_token(token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(18), TextSize::new(19))),
-            ]));
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 17, 18).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(18), TextSize::new(19))),
+        ]));
 
         builder.build()
     }

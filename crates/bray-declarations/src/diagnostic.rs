@@ -32,7 +32,12 @@ pub(crate) fn declaration_diagnostics(table: &DeclarationTable, directives: Dire
     diagnostics.extend(declaration_form_diagnostics(table, directives));
 
     diagnostics.sort_by_key(|pending| {
-        (pending.span.source_id(), pending.span.start(), pending.span.end(), pending.diagnostic.kind())
+        (
+            pending.span.source_id(),
+            pending.span.start(),
+            pending.span.end(),
+            pending.diagnostic.kind(),
+        )
     });
 
     DiagnosticBag::from(diagnostics.into_iter().map(|pending| pending.diagnostic).collect::<Vec<_>>())
@@ -102,8 +107,10 @@ fn declaration_diagnostic_exclusions(
         }
     }
 
-    let mut containers =
-        declarations.iter().filter_map(|id| declaration(table, *id).child_container()).collect::<BTreeSet<_>>();
+    let mut containers = declarations
+        .iter()
+        .filter_map(|id| declaration(table, *id).child_container())
+        .collect::<BTreeSet<_>>();
 
     loop {
         let previous_len = containers.len();
@@ -271,8 +278,14 @@ fn duplicate_name_diagnostic(
     )
     .with_primary_span(duplicate_span)
     .with_arg(DiagnosticArg::declaration_name(bray_diagnostics::DiagnosticName::of(name)))
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate_span))
-    .with_related_location(DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::FirstDeclaration, first_span));
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::DuplicateDeclaration,
+        duplicate_span,
+    ))
+    .with_related_location(DiagnosticRelatedLocation::new(
+        DiagnosticRelatedLocationKind::FirstDeclaration,
+        first_span,
+    ));
 
     PendingDiagnostic::new(duplicate_span, diagnostic)
 }
@@ -327,7 +340,10 @@ fn conflicting_module_diagnostic(
     let mut diagnostic =
         Diagnostic::new(DiagnosticId::new(conflicting_span.start().bytes()), kind, SeverityKind::Error)
             .with_primary_span(conflicting_span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ConflictingModuleDeclaration, conflicting_span))
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::ConflictingModuleDeclaration,
+                conflicting_span,
+            ))
             .with_related_location(DiagnosticRelatedLocation::new(
                 DiagnosticRelatedLocationKind::FirstDeclaration,
                 first_span,
@@ -437,7 +453,11 @@ mod tests {
         assert_goal_state_diagnostics(result.diagnostics());
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [
                 DiagnosticKind::DeclarationDuplicateName,
                 DiagnosticKind::DeclarationDuplicateName,
@@ -619,7 +639,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [
                 DiagnosticKind::DeclarationDuplicateModifier,
                 DiagnosticKind::DeclarationDuplicateDirective,
@@ -766,7 +790,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.diagnostics().iter().map(|diagnostic| diagnostic.kind()).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| diagnostic.kind())
+                .collect::<Vec<_>>(),
             [
                 DiagnosticKind::DeclarationInvalidDirectiveTarget,
                 DiagnosticKind::DeclarationIncompatibleDirectives,
@@ -804,7 +832,12 @@ mod tests {
         let sources = source_store([
             "module core { struct Point {} }",
             "@test internal module core { struct Point {} }",
-            concat!("module other;\n", "func value() {}\n", "@test func value() {}\n", "@test func missing();\n",),
+            concat!(
+                "module other;\n",
+                "func value() {}\n",
+                "@test func value() {}\n",
+                "@test func missing();\n",
+            ),
         ]);
 
         let ordinary = discover_source_unit_declarations(&parse_valid_source_unit_for_test(source(&sources, 0)));

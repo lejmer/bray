@@ -152,7 +152,9 @@ impl StandardStreamOperation {
             }
         };
 
-        inherited_io_result(result).map(|()| NativePlatformStatus::SUCCESS).unwrap_or_else(|status| status)
+        inherited_io_result(result)
+            .map(|()| NativePlatformStatus::SUCCESS)
+            .unwrap_or_else(|status| status)
     }
 }
 
@@ -456,9 +458,15 @@ mod tests {
             .captured_stream(RunOutputStream::StandardOutput)
             .unwrap_or_else(|| panic!("selected capture must expose standard output"));
 
-        let first = vec![b'a'; WRITE_COUNT].into_iter().chain(vec![b'b'; WRITE_COUNT]).collect::<Vec<_>>();
+        let first = vec![b'a'; WRITE_COUNT]
+            .into_iter()
+            .chain(vec![b'b'; WRITE_COUNT])
+            .collect::<Vec<_>>();
 
-        let second = vec![b'b'; WRITE_COUNT].into_iter().chain(vec![b'a'; WRITE_COUNT]).collect::<Vec<_>>();
+        let second = vec![b'b'; WRITE_COUNT]
+            .into_iter()
+            .chain(vec![b'a'; WRITE_COUNT])
+            .collect::<Vec<_>>();
 
         assert!(captured.bytes() == first || captured.bytes() == second);
     }

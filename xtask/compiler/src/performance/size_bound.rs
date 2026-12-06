@@ -61,8 +61,10 @@ mod tests {
 
         assert_eq!(
             validate_rust_size_bound(85, 80),
-            Err("the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"
-                .to_owned())
+            Err(
+                "the Bray executable is 85 bytes, more than 5% larger than the 80-byte Rust peer (limit 84 bytes)"
+                    .to_owned()
+            )
         );
     }
 }

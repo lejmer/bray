@@ -7,8 +7,9 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         types: impl Iterator<Item = bray_symbols::TypeId>,
         demands: &mut super::entry::Demands,
     ) -> crate::CheckerQueryResult<(), C::UpstreamError> {
-        let types =
-            types.map(|ty| request.semantic_values().unborrowed_type(ty)).collect::<std::collections::BTreeSet<_>>();
+        let types = types
+            .map(|ty| request.semantic_values().unborrowed_type(ty))
+            .collect::<std::collections::BTreeSet<_>>();
 
         for ty in types {
             if self.raw_buffers.contains_key(&ty) {
@@ -33,7 +34,9 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
             let pointer_type = pointer_type.value().expect("recognized buffer pointer has its checked type");
 
             demands.entry(ty).or_default().insert((
-                std::sync::Arc::from([bray_bound_tree::StorageProjection::ProductField(fields.pointer)]),
+                std::sync::Arc::from([bray_bound_tree::StorageProjection::ProductField(
+                    fields.pointer,
+                )]),
                 pointer_type,
             ));
 
@@ -166,7 +169,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                     let prepared = crate::dependency::reference_subject_path(request, subject, owner)?;
 
                     if let Some((ty, path)) = &prepared {
-                        demands.entry(owner).or_default().insert((std::sync::Arc::from(path.projections()), *ty));
+                        demands
+                            .entry(owner)
+                            .or_default()
+                            .insert((std::sync::Arc::from(path.projections()), *ty));
                     }
 
                     Ok(prepared)

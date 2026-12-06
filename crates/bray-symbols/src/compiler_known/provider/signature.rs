@@ -129,7 +129,12 @@ pub(super) fn order_completion_children(
 
         ordered.extend(signature_children.iter().copied());
 
-        ordered.extend(nested_children.iter().copied().filter(|child| !signature_children.contains(child)));
+        ordered.extend(
+            nested_children
+                .iter()
+                .copied()
+                .filter(|child| !signature_children.contains(child)),
+        );
 
         completion_children.insert(owner, ordered.into_boxed_slice());
     }
@@ -200,17 +205,29 @@ fn signature_children(
         generic_ordinal = generic_ordinal.saturating_add(1);
     }
 
-    children.extend(signature.callable_parameters().iter().enumerate().map(|(ordinal, name)| SignatureChild {
-        kind: SignatureChildKind::Callable,
-        ordinal: SymbolOrdinal::new(ordinal as u32),
-        name: SymbolName::try_new(name.clone()),
-    }));
+    children.extend(
+        signature
+            .callable_parameters()
+            .iter()
+            .enumerate()
+            .map(|(ordinal, name)| SignatureChild {
+                kind: SignatureChildKind::Callable,
+                ordinal: SymbolOrdinal::new(ordinal as u32),
+                name: SymbolName::try_new(name.clone()),
+            }),
+    );
 
-    children.extend(signature.predicate_parameters().iter().enumerate().map(|(ordinal, name)| SignatureChild {
-        kind: SignatureChildKind::Predicate,
-        ordinal: SymbolOrdinal::new(ordinal as u32),
-        name: SymbolName::try_new(name.clone()),
-    }));
+    children.extend(
+        signature
+            .predicate_parameters()
+            .iter()
+            .enumerate()
+            .map(|(ordinal, name)| SignatureChild {
+                kind: SignatureChildKind::Predicate,
+                ordinal: SymbolOrdinal::new(ordinal as u32),
+                name: SymbolName::try_new(name.clone()),
+            }),
+    );
 
     for candidate in signature.implementation_parameter_candidates() {
         let Some(name) = SymbolName::try_new(candidate.name()) else {
@@ -328,7 +345,11 @@ mod tests {
         assert_eq!(heap_storage.generic_type_parameters().len(), 1);
 
         assert_eq!(
-            provider.completion_children(pointer.id().into()).iter().map(|child| child.kind()).collect::<Vec<_>>(),
+            provider
+                .completion_children(pointer.id().into())
+                .iter()
+                .map(|child| child.kind())
+                .collect::<Vec<_>>(),
             [SymbolKind::GenericTypeParameter, SymbolKind::StructField]
         );
 

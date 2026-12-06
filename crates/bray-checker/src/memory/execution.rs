@@ -220,7 +220,10 @@ mod tests {
             assert!(guarantees(&operation, ExecutionProperty::Total));
         }
 
-        for operation in [Operation::UninitWrite { element }, Operation::UninitMove { element }] {
+        for operation in [
+            Operation::UninitWrite { element },
+            Operation::UninitMove { element },
+        ] {
             assert!(!guarantees(&operation, ExecutionProperty::Pure));
             assert!(guarantees(&operation, ExecutionProperty::Total));
         }
@@ -240,11 +243,20 @@ mod tests {
 
         let read = |kind| Operation::Read { pointee: element, kind };
 
-        assert_eq!(storage_effect(&read(bray_bound_tree::MemoryReadKind::Copy)), StorageEffect::None);
+        assert_eq!(
+            storage_effect(&read(bray_bound_tree::MemoryReadKind::Copy)),
+            StorageEffect::None
+        );
 
-        assert_eq!(storage_effect(&read(bray_bound_tree::MemoryReadKind::Move)), StorageEffect::Contents);
+        assert_eq!(
+            storage_effect(&read(bray_bound_tree::MemoryReadKind::Move)),
+            StorageEffect::Contents
+        );
 
-        assert!(guarantees(&read(bray_bound_tree::MemoryReadKind::Move), ExecutionProperty::Total));
+        assert!(guarantees(
+            &read(bray_bound_tree::MemoryReadKind::Move),
+            ExecutionProperty::Total
+        ));
 
         assert_eq!(storage_effect(&Operation::UninitMove { element }), StorageEffect::Contents);
 

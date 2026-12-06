@@ -197,7 +197,9 @@ impl CodegenFailure {
 }
 
 fn exact_natural(value: impl TryInto<u128>) -> u128 {
-    value.try_into().unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
+    value
+        .try_into()
+        .unwrap_or_else(|_| panic!("code generation limits retain unsigned values"))
 }
 
 fn key_field(name: &'static str, value: &'static str) -> DiagnosticFailureField {
@@ -210,7 +212,11 @@ fn natural_field(name: &'static str, value: u128) -> DiagnosticFailureField {
 
 /// Returns a structured terminal diagnostic for one exact backend request failure.
 pub fn codegen_failure_diagnostics(request: CodegenRequest<'_>, failure: &CodegenFailure) -> DiagnosticBag {
-    DiagnosticBag::single(codegen_failure_diagnostic(request.backend(), request.target().identity(), failure))
+    DiagnosticBag::single(codegen_failure_diagnostic(
+        request.backend(),
+        request.target().identity(),
+        failure,
+    ))
 }
 
 /// Returns one structured terminal diagnostic for a backend failure with exact backend, target,
@@ -242,7 +248,9 @@ pub fn codegen_failure_diagnostic(
     };
 
     let mut diagnostic = Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(&backend.diagnostic_parts()[0])))
+        .with_arg(DiagnosticArg::codegen_backend_identity(DiagnosticName::of(
+            &backend.diagnostic_parts()[0],
+        )))
         .with_arg(DiagnosticArg::target_triple(DiagnosticName::of(target)));
 
     if let Some(artifact) = artifact {
@@ -251,12 +259,14 @@ pub fn codegen_failure_diagnostic(
 
     match failure {
         CodegenFailure::BackendLibrary { report } | CodegenFailure::InvalidConfigurationReport { report } => {
-            diagnostic = diagnostic
-                .with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(
+                bray_diagnostics::DiagnosticForeignText::of(report),
+            ));
         }
         CodegenFailure::UnsupportedTargetReport { report } | CodegenFailure::ArtifactSerialization { report, .. } => {
-            diagnostic = diagnostic
-                .with_arg(DiagnosticArg::codegen_backend_report(bray_diagnostics::DiagnosticForeignText::of(report)));
+            diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_backend_report(
+                bray_diagnostics::DiagnosticForeignText::of(report),
+            ));
         }
         CodegenFailure::UnsupportedTargetValue { constraint, actual } => {
             diagnostic = diagnostic.with_arg(DiagnosticArg::codegen_failure_detail([
@@ -378,7 +388,11 @@ mod tests {
             fixture.request(),
             CodegenFailure::BackendToolExited {
                 program: std::path::PathBuf::from("opt"),
-                exit: Box::new(bray_diagnostics::DiagnosticExternalToolExit::new(Some(1), &[], b"optimizer failure")),
+                exit: Box::new(bray_diagnostics::DiagnosticExternalToolExit::new(
+                    Some(1),
+                    &[],
+                    b"optimizer failure",
+                )),
             },
             DiagnosticBag::new(),
         );

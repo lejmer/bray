@@ -111,7 +111,10 @@ impl Scheduler {
         origin: RuntimeThreadId,
         cancellation: CancellationContext,
     ) -> Result<TaskRegistration, SchedulerError> {
-        let lane = self.data.source.select(None, execution.descriptor(), execution.origin().unwrap_or(origin))?;
+        let lane = self
+            .data
+            .source
+            .select(None, execution.descriptor(), execution.origin().unwrap_or(origin))?;
 
         let mut registration = 0;
 
@@ -149,7 +152,9 @@ impl Scheduler {
             }
 
             if state.tasks.len() < state.tasks.capacity() {
-                state.tasks.insert(task, RegisteredTask { registration, execution, origin, cancellation });
+                state
+                    .tasks
+                    .insert(task, RegisteredTask { registration, execution, origin, cancellation });
 
                 return Ok(owner);
             }
@@ -160,14 +165,18 @@ impl Scheduler {
                 prepared.extend(state.tasks.drain());
                 std::mem::swap(&mut prepared, &mut state.tasks);
 
-                state.tasks.insert(task, RegisteredTask { registration, execution, origin, cancellation });
+                state
+                    .tasks
+                    .insert(task, RegisteredTask { registration, execution, origin, cancellation });
 
                 return Ok(owner);
             }
 
             drop(state);
 
-            prepared.try_reserve(required).map_err(SchedulerError::ReadyStorageUnavailable)?;
+            prepared
+                .try_reserve(required)
+                .map_err(SchedulerError::ReadyStorageUnavailable)?;
         }
     }
 
@@ -377,9 +386,10 @@ impl TaskWakeHandle {
                     ),
                 )
             }
-            WakeOwner::Native(owner) => {
-                (TaskId::from_bray_handle(owner.native_reference().task()), owner.wake_native(cause))
-            }
+            WakeOwner::Native(owner) => (
+                TaskId::from_bray_handle(owner.native_reference().task()),
+                owner.wake_native(cause),
+            ),
         };
 
         match status {
@@ -454,7 +464,10 @@ mod tests {
             RuntimeThreadScope::enter().unwrap_or_else(|error| panic!("runtime thread must initialize: {error:?}"));
 
         let scheduler = Scheduler::new_observed(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(8), nonzero(8)),
         )
@@ -464,10 +477,14 @@ mod tests {
 
         let registration = register_task(&scheduler, &task, runtime.runtime().id());
 
-        registration.wake_handle().wake().unwrap_or_else(|error| panic!("task must wake: {error:?}"));
+        registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("task must wake: {error:?}"));
 
-        let snapshot =
-            scheduler.snapshot().unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
+        let snapshot = scheduler
+            .snapshot()
+            .unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
 
         let [scheduled] = snapshot.tasks() else {
             panic!("snapshot must contain one task");
@@ -505,9 +522,15 @@ mod tests {
 
         let second = register_task(&scheduler, &second_task, runtime.runtime().id());
 
-        first.wake_handle().wake().unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
+        first
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
 
-        second.wake_handle().wake().unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
+        second
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
 
         let lane = cooperative_lane();
 
@@ -545,9 +568,15 @@ mod tests {
         let yielding_registration = register_task(&scheduler, &yielding, runtime.runtime().id());
         let ready_registration = register_task(&scheduler, &ready, runtime.runtime().id());
 
-        yielding_registration.wake_handle().wake().unwrap_or_else(|error| panic!("yielding task must wake: {error:?}"));
+        yielding_registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("yielding task must wake: {error:?}"));
 
-        ready_registration.wake_handle().wake().unwrap_or_else(|error| panic!("ready task must wake: {error:?}"));
+        ready_registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("ready task must wake: {error:?}"));
 
         let dispatch = scheduler
             .take_ready(runtime.runtime(), [cooperative_lane()])
@@ -556,15 +585,18 @@ mod tests {
 
         assert_eq!(dispatch.task(), yielding.id());
 
-        let TaskResumeStatus::Suspended(suspension, execution) =
-            yielding.resume().unwrap_or_else(|error| panic!("yielding task must suspend: {error:?}"))
+        let TaskResumeStatus::Suspended(suspension, execution) = yielding
+            .resume()
+            .unwrap_or_else(|error| panic!("yielding task must suspend: {error:?}"))
         else {
             panic!("yielding task must suspend");
         };
 
         assert_eq!(suspension.kind(), FrameSuspensionKind::Yield);
 
-        dispatch.suspend(execution).unwrap_or_else(|error| panic!("yielding task must retain its state: {error:?}"));
+        dispatch
+            .suspend(execution)
+            .unwrap_or_else(|error| panic!("yielding task must retain its state: {error:?}"));
 
         yielding_registration
             .wake_handle()
@@ -596,7 +628,11 @@ mod tests {
 
         assert!(wake.wake().unwrap_or_else(|error| panic!("first wake must succeed: {error:?}")));
 
-        assert!(!wake.wake().unwrap_or_else(|error| panic!("duplicate wake must succeed: {error:?}")));
+        assert!(
+            !wake
+                .wake()
+                .unwrap_or_else(|error| panic!("duplicate wake must succeed: {error:?}"))
+        );
 
         let lane = cooperative_lane();
 
@@ -605,7 +641,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("ready queue must be available: {error:?}"))
             .unwrap_or_else(|| panic!("task must be ready"));
 
-        assert!(!wake.wake().unwrap_or_else(|error| panic!("running wake must succeed: {error:?}")));
+        assert!(
+            !wake
+                .wake()
+                .unwrap_or_else(|error| panic!("running wake must succeed: {error:?}"))
+        );
 
         drop(ready);
 
@@ -632,7 +672,8 @@ mod tests {
 
         let wake = registration.wake_handle();
 
-        wake.wake().unwrap_or_else(|error| panic!("initial wake must succeed: {error:?}"));
+        wake.wake()
+            .unwrap_or_else(|error| panic!("initial wake must succeed: {error:?}"));
 
         let lane = cooperative_lane();
 
@@ -641,14 +682,17 @@ mod tests {
             .unwrap_or_else(|error| panic!("ready queue must be available: {error:?}"))
             .unwrap_or_else(|| panic!("task must be ready"));
 
-        wake.wake().unwrap_or_else(|error| panic!("running wake must succeed: {error:?}"));
+        wake.wake()
+            .unwrap_or_else(|error| panic!("running wake must succeed: {error:?}"));
 
         let TaskResumeStatus::Suspended(_, execution) = task.resume().expect("fixture `resume` call must succeed")
         else {
             panic!("test frame must suspend into state one");
         };
 
-        ready.suspend(execution).unwrap_or_else(|error| panic!("new suspension state must be retained: {error:?}"));
+        ready
+            .suspend(execution)
+            .unwrap_or_else(|error| panic!("new suspension state must be retained: {error:?}"));
 
         let pending = scheduler
             .take_ready(runtime.runtime(), [lane])
@@ -701,7 +745,11 @@ mod tests {
             .unwrap_or_else(|error| panic!("timer must register: {error:?}"));
 
         let ready = scheduler
-            .wait_ready(runtime.runtime(), [cooperative_lane()], MonotonicClock.deadline_after(Duration::from_secs(1)))
+            .wait_ready(
+                runtime.runtime(),
+                [cooperative_lane()],
+                MonotonicClock.deadline_after(Duration::from_secs(1)),
+            )
             .unwrap_or_else(|error| panic!("timer wait must succeed: {error:?}"));
 
         assert_eq!(ready.as_ref().map(crate::ReadyTask::task), Some(task.id()));
@@ -720,7 +768,10 @@ mod tests {
 
         let registration = register_task(&scheduler, &task, runtime.runtime().id());
 
-        registration.wake_handle().wake().unwrap_or_else(|error| panic!("task must wake: {error:?}"));
+        registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("task must wake: {error:?}"));
 
         let duration = Duration::ZERO;
 
@@ -760,8 +811,9 @@ mod tests {
 
         drop(timer);
 
-        let snapshot =
-            scheduler.snapshot().unwrap_or_else(|error| panic!("scheduler must remain observable: {error:?}"));
+        let snapshot = scheduler
+            .snapshot()
+            .unwrap_or_else(|error| panic!("scheduler must remain observable: {error:?}"));
 
         assert_eq!(snapshot.timer_count(), 0);
     }
@@ -772,7 +824,10 @@ mod tests {
         let runtime = RuntimeThreadScope::enter().expect("fixture thread enters");
 
         let scheduler = Scheduler::new(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(1), nonzero(1)),
         )
@@ -798,7 +853,12 @@ mod tests {
 
         assert_eq!(running.task(), first.id());
 
-        assert!(scheduler.take_ready(runtime.runtime(), [cooperative_lane()]).expect("quota check succeeds").is_none());
+        assert!(
+            scheduler
+                .take_ready(runtime.runtime(), [cooperative_lane()])
+                .expect("quota check succeeds")
+                .is_none()
+        );
 
         drop(running);
 
@@ -818,7 +878,10 @@ mod tests {
         let runtime = RuntimeThreadScope::enter().expect("fixture thread enters");
 
         let scheduler = Scheduler::new(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(1), nonzero(1)),
         )
@@ -854,7 +917,10 @@ mod tests {
         assert_eq!(second_dispatch.task(), second.id());
 
         assert!(
-            scheduler.take_ready(runtime.runtime(), [cooperative_lane()]).expect("quota remains bounded").is_none()
+            scheduler
+                .take_ready(runtime.runtime(), [cooperative_lane()])
+                .expect("quota remains bounded")
+                .is_none()
         );
 
         drop(second_dispatch);
@@ -897,7 +963,10 @@ mod tests {
 
         let registration = register_task(&scheduler, &task, runtime.runtime().id());
 
-        registration.wake_handle().wake().unwrap_or_else(|error| panic!("task must wake: {error:?}"));
+        registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("task must wake: {error:?}"));
 
         let duration = Duration::from_secs(60);
 
@@ -920,7 +989,10 @@ mod tests {
         let runtime = RuntimeThreadScope::enter().expect("runtime thread initializes");
 
         let scheduler = Scheduler::new(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(1), nonzero(1)),
         )
@@ -931,17 +1003,28 @@ mod tests {
         let registration = register_task(&scheduler, &task, runtime.runtime().id());
         let wake = registration.wake_handle();
 
-        assert!(matches!(scheduler.register_timer(Duration::MAX, &wake), Err(SchedulerError::DeadlineOverflow)));
+        assert!(matches!(
+            scheduler.register_timer(Duration::MAX, &wake),
+            Err(SchedulerError::DeadlineOverflow)
+        ));
 
         assert!(scheduler.data.deadlines.get().is_none());
 
-        let timer = scheduler.register_timer(Duration::from_secs(60), &wake).expect("first timer is admitted");
+        let timer = scheduler
+            .register_timer(Duration::from_secs(60), &wake)
+            .expect("first timer is admitted");
 
-        assert!(matches!(scheduler.register_timer(Duration::ZERO, &wake), Err(SchedulerError::TimerCapacityReached)));
+        assert!(matches!(
+            scheduler.register_timer(Duration::ZERO, &wake),
+            Err(SchedulerError::TimerCapacityReached)
+        ));
 
         scheduler.close_timers();
 
-        assert!(matches!(scheduler.register_timer(Duration::ZERO, &wake), Err(SchedulerError::TimersClosed)));
+        assert!(matches!(
+            scheduler.register_timer(Duration::ZERO, &wake),
+            Err(SchedulerError::TimersClosed)
+        ));
 
         assert!(wake.wake().expect("rejection retains the task's readiness owner"));
 
@@ -949,7 +1032,13 @@ mod tests {
 
         drop(timer);
 
-        assert_eq!(scheduler.snapshot().expect("withdrawal remains available after closure").timer_count(), 0);
+        assert_eq!(
+            scheduler
+                .snapshot()
+                .expect("withdrawal remains available after closure")
+                .timer_count(),
+            0
+        );
     }
 
     #[test]
@@ -983,7 +1072,9 @@ mod tests {
         let registration = register_task(&scheduler, &task, runtime.runtime().id());
         let wake = registration.wake_handle();
 
-        let timer = scheduler.register_timer(Duration::from_secs(60), &wake).expect("timer is admitted");
+        let timer = scheduler
+            .register_timer(Duration::from_secs(60), &wake)
+            .expect("timer is admitted");
 
         drop(scheduler);
         assert!(wake.wake().expect("the timer retains its scheduler"));
@@ -993,7 +1084,10 @@ mod tests {
 
     fn scheduler(main_thread: bray_platform::RuntimeThreadId) -> Scheduler {
         Scheduler::new(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             main_thread,
             SchedulerLimits::new(nonzero(8), nonzero(8)),
         )
@@ -1066,7 +1160,10 @@ mod tests {
 
         assert_eq!(
             select_execution_lane(
-                &[ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute],
+                &[
+                    ExecutionLaneRequirement::Blocking,
+                    ExecutionLaneRequirement::Compute
+                ],
                 ProtectedFrameAffinity::Movable,
                 &[RuntimeCapability::CooperativeExecution],
                 thread,
@@ -1151,7 +1248,12 @@ mod tests {
 
         assert_eq!(first.task(), tasks[0].id());
 
-        assert!(scheduler.take_ready(runtime.runtime(), [lanes[1]]).expect("quota is observable").is_none());
+        assert!(
+            scheduler
+                .take_ready(runtime.runtime(), [lanes[1]])
+                .expect("quota is observable")
+                .is_none()
+        );
 
         drop(first);
 
@@ -1185,7 +1287,10 @@ mod tests {
 
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(1));
 
-        for affinity in [ProtectedFrameAffinity::MainThread, ProtectedFrameAffinity::OriginThread] {
+        for affinity in [
+            ProtectedFrameAffinity::MainThread,
+            ProtectedFrameAffinity::OriginThread,
+        ] {
             let execution = task.execution_state();
 
             let descriptor = execution.descriptor().clone().with_execution_requirements([], affinity);
@@ -1208,7 +1313,10 @@ mod tests {
                 assert_ne!(worker.runtime().id(), thread);
 
                 assert!(
-                    shared.take_ready(worker.runtime(), [lane]).expect("incompatible dispatch is rejected").is_none()
+                    shared
+                        .take_ready(worker.runtime(), [lane])
+                        .expect("incompatible dispatch is rejected")
+                        .is_none()
                 );
             })
             .join()
@@ -1236,7 +1344,13 @@ mod tests {
 
         let task = TaskControlBlock::start(
             crate::test_support::admit_task(),
-            TestFrame::requiring([ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute], 1),
+            TestFrame::requiring(
+                [
+                    ExecutionLaneRequirement::Blocking,
+                    ExecutionLaneRequirement::Compute,
+                ],
+                1,
+            ),
         );
 
         let registration = register_task(&scheduler, &task, thread);
@@ -1248,10 +1362,20 @@ mod tests {
 
         registration.wake_handle().wake().expect("the admitted run accepts a wake");
 
-        for workload in [ExecutionWorkload::Cooperative, ExecutionWorkload::Blocking, ExecutionWorkload::Compute] {
+        for workload in [
+            ExecutionWorkload::Cooperative,
+            ExecutionWorkload::Blocking,
+            ExecutionWorkload::Compute,
+        ] {
             assert!(
                 scheduler
-                    .take_ready(runtime.runtime(), [ExecutionLane::new(ExecutionLanePlacement::Migratable, workload)])
+                    .take_ready(
+                        runtime.runtime(),
+                        [ExecutionLane::new(
+                            ExecutionLanePlacement::Migratable,
+                            workload
+                        )]
+                    )
                     .expect("individual lanes remain available")
                     .is_none()
             );
@@ -1260,7 +1384,10 @@ mod tests {
         let ready = scheduler
             .take_ready(
                 runtime.runtime(),
-                [ExecutionLane::new(ExecutionLanePlacement::Migratable, ExecutionWorkload::BlockingCompute)],
+                [ExecutionLane::new(
+                    ExecutionLanePlacement::Migratable,
+                    ExecutionWorkload::BlockingCompute,
+                )],
             )
             .expect("the combined lane is available")
             .expect("the run is ready");
@@ -1269,7 +1396,10 @@ mod tests {
 
         assert_eq!(
             ready.execution().descriptor().lane_requirements(),
-            &[ExecutionLaneRequirement::Blocking, ExecutionLaneRequirement::Compute]
+            &[
+                ExecutionLaneRequirement::Blocking,
+                ExecutionLaneRequirement::Compute
+            ]
         );
     }
 
@@ -1348,7 +1478,10 @@ mod tests {
 
         drop(scheduler);
 
-        assert_eq!(registration.lane().expect("the callback retains the domain"), cooperative_lane());
+        assert_eq!(
+            registration.lane().expect("the callback retains the domain"),
+            cooperative_lane()
+        );
 
         assert!(!wake.wake().expect("the callback retains its pending-wake target"));
 

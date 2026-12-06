@@ -59,8 +59,18 @@ pub(super) fn build(
     std::fs::write(&source, source_contents)
         .map_err(|error| format!("could not write {}: {error}", source.display()))?;
 
-    let timed_arguments =
-        arguments(kind, package, product_name, &source, &timed_output, target, standard_library, runtime, None, None);
+    let timed_arguments = arguments(
+        kind,
+        package,
+        product_name,
+        &source,
+        &timed_output,
+        target,
+        standard_library,
+        runtime,
+        None,
+        None,
+    );
 
     let description = match kind {
         CompilationKind::Application => "building matched Bray application",

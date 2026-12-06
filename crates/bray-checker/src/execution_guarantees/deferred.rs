@@ -66,8 +66,10 @@ impl ExecutionDeferredValue {
         let mut updated = Arc::clone(self);
 
         for (source, producer) in &self.producers {
-            if let Some(transition) =
-                producer.transition.as_ref().and_then(|transition| transition.retired(retirements))
+            if let Some(transition) = producer
+                .transition
+                .as_ref()
+                .and_then(|transition| transition.retired(retirements))
             {
                 Arc::make_mut(&mut updated)
                     .producers
@@ -83,8 +85,11 @@ impl ExecutionDeferredValue {
             .and_then(|producer| producer.transition.as_ref())
             .and_then(|transition| transition.retired(retirements))
         {
-            Arc::make_mut(&mut updated).unknown.as_mut().expect("retirement keeps the opaque producer").transition =
-                Some(Arc::new(transition));
+            Arc::make_mut(&mut updated)
+                .unknown
+                .as_mut()
+                .expect("retirement keeps the opaque producer")
+                .transition = Some(Arc::new(transition));
         }
 
         updated
@@ -94,9 +99,16 @@ impl ExecutionDeferredValue {
         self.producers
             .values()
             .flat_map(|producer| {
-                producer.entry.conditions().chain(producer.selection.iter().map(|(condition, _)| condition))
+                producer
+                    .entry
+                    .conditions()
+                    .chain(producer.selection.iter().map(|(condition, _)| condition))
             })
-            .chain(self.unknown.iter().flat_map(|unknown| unknown.selection.iter().map(|(condition, _)| condition)))
+            .chain(
+                self.unknown
+                    .iter()
+                    .flat_map(|unknown| unknown.selection.iter().map(|(condition, _)| condition)),
+            )
     }
 
     pub(super) fn rebind_input_conditions(
@@ -293,7 +305,12 @@ fn bind_frame_input_scope<'a>(
 
                 let nested = Arc::new(path.into_iter().fold(nested, ValueName::component));
 
-                scopes.extend(frame.producers.values().map(|producer| (producer.entry.as_ref(), Arc::clone(&nested))));
+                scopes.extend(
+                    frame
+                        .producers
+                        .values()
+                        .map(|producer| (producer.entry.as_ref(), Arc::clone(&nested))),
+                );
             }
 
             if let Some(source) = source {
@@ -373,7 +390,11 @@ impl ExecutionDeferredValue {
 
         let mut effects = bray_symbols::DependencyEffectOutcomes::new([]);
 
-        for producer in self.producers.values().filter(|producer| deferred_possible(&producer.selection, proof)) {
+        for producer in self
+            .producers
+            .values()
+            .filter(|producer| deferred_possible(&producer.selection, proof))
+        {
             let transfer = producer.transition.as_ref()?;
             let resolved = transfer.effects.as_ref()?;
 
@@ -416,7 +437,11 @@ impl ExecutionDeferredValue {
 
         let mut effects = BTreeSet::new();
 
-        for producer in self.producers.values().filter(|producer| deferred_possible(&producer.selection, proof)) {
+        for producer in self
+            .producers
+            .values()
+            .filter(|producer| deferred_possible(&producer.selection, proof))
+        {
             let transfer = producer.transition.as_ref()?;
 
             if let Some(failures) = producer.entry.failure_rows.as_deref() {
@@ -463,7 +488,11 @@ impl ExecutionDeferredValue {
 
         let mut possible = Vec::new();
 
-        for producer in self.producers.values().filter(|producer| deferred_possible(&producer.selection, proof)) {
+        for producer in self
+            .producers
+            .values()
+            .filter(|producer| deferred_possible(&producer.selection, proof))
+        {
             let rows = producer.transition.as_ref()?.effect_rows.as_ref()?;
 
             if let Some((kind, selected)) = failure {
@@ -483,8 +512,8 @@ impl ExecutionDeferredValue {
                 let start = possible.len();
 
                 possible.extend(
-                    rows.range(StorageEffectRow::Normal(0)..=StorageEffectRow::Normal(usize::MAX)).filter_map(
-                        |(row, _)| {
+                    rows.range(StorageEffectRow::Normal(0)..=StorageEffectRow::Normal(usize::MAX))
+                        .filter_map(|(row, _)| {
                             let StorageEffectRow::Normal(index) = *row else {
                                 unreachable!("normal effect range retains only normal rows");
                             };
@@ -494,8 +523,7 @@ impl ExecutionDeferredValue {
                                 .outputs
                                 .is_admitted(index)
                                 .then(|| rows.get(&StorageEffectRow::NormalCells(index)))
-                        },
-                    ),
+                        }),
                 );
 
                 if possible.len() == start {
@@ -518,7 +546,11 @@ impl ExecutionDeferredValue {
 
         let mut effects = BTreeSet::new();
 
-        for producer in self.producers.values().filter(|producer| deferred_possible(&producer.selection, proof)) {
+        for producer in self
+            .producers
+            .values()
+            .filter(|producer| deferred_possible(&producer.selection, proof))
+        {
             let retained = producer.transition.as_ref()?;
 
             effects.extend(retained.captured_cleanup.as_ref()?.iter().cloned());
@@ -652,7 +684,9 @@ impl ExecutionDeferredValue {
     }
 
     pub(crate) fn unknown_possible(&self, proof: &crate::execution_guarantees::ExecutionProof<'_>) -> bool {
-        self.unknown.as_ref().is_some_and(|candidate| deferred_possible(&candidate.selection, proof))
+        self.unknown
+            .as_ref()
+            .is_some_and(|candidate| deferred_possible(&candidate.selection, proof))
     }
 
     pub(crate) fn retire_selection(self: &Arc<Self>, stale: impl Fn(&ExecutionCondition) -> bool) -> Arc<Self> {
@@ -690,11 +724,17 @@ impl ExecutionDeferredValue {
     ) -> Arc<Self> {
         let mut updated = self.retire_selection(stale);
 
-        if updated.producers.values().any(|producer| producer.entry.observes_retiring_evaluation(stale)) {
+        if updated
+            .producers
+            .values()
+            .any(|producer| producer.entry.observes_retiring_evaluation(stale))
+        {
             let frame = Arc::make_mut(&mut updated);
 
-            for producer in
-                frame.producers.values_mut().filter(|producer| producer.entry.observes_retiring_evaluation(stale))
+            for producer in frame
+                .producers
+                .values_mut()
+                .filter(|producer| producer.entry.observes_retiring_evaluation(stale))
             {
                 Arc::make_mut(&mut producer.entry).retire_evaluation(mutation, stale);
             }

@@ -76,7 +76,9 @@ fn diagnostic_imported_query_failure(
     let (reason, context) = match error {
         Error::InterfaceCapacityExceeded(index) => (
             "imported_query_interface_capacity_exceeded",
-            vec![crate::fact::diagnostic_context::natural_field("index", *index)],
+            vec![crate::fact::diagnostic_context::natural_field(
+                "index", *index,
+            )],
         ),
     };
 

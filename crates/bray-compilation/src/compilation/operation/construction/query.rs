@@ -108,7 +108,9 @@ impl Compilation {
             diagnostics,
         )?;
 
-        Ok(Some(selected.unwrap_or_else(|| SemanticResolution::new(key.expression(), result_type, [], None))))
+        Ok(Some(selected.unwrap_or_else(|| {
+            SemanticResolution::new(key.expression(), result_type, [], None)
+        })))
     }
 
     fn construction_result_type(
@@ -232,7 +234,10 @@ impl Compilation {
         {
             let data = binding_context.semantic_values().type_data(result.ty());
 
-            if matches!(data, bray_symbols::TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) {
+            if matches!(
+                data,
+                bray_symbols::TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
+            ) {
                 return Ok(Some(result.ty()));
             }
         }

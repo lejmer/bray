@@ -115,10 +115,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         for parameter in parameter_symbols {
-            let record = self
-                .symbols
-                .callable_parameter(*parameter)
-                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable((*parameter).into())))?;
+            let record = self.symbols.callable_parameter(*parameter).ok_or(BindingQueryError::Binding(
+                BindingError::SymbolRecordUnavailable((*parameter).into()),
+            ))?;
 
             if record.owner() != callable {
                 return Err(BindingQueryError::Binding(BindingError::CallableParameterOwnerMismatch {
@@ -130,10 +129,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         }
 
         if let Some(receiver) = receiver {
-            let record = self
-                .symbols
-                .receiver_parameter(receiver)
-                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(receiver.into())))?;
+            let record = self.symbols.receiver_parameter(receiver).ok_or(BindingQueryError::Binding(
+                BindingError::SymbolRecordUnavailable(receiver.into()),
+            ))?;
 
             if record.owner() != callable {
                 return Err(BindingQueryError::Binding(BindingError::ReceiverParameterOwnerMismatch {
@@ -233,7 +231,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             super::execution::callable_execution_properties(bray_syntax::syntax_node_view(syntax)),
         )?;
 
-        let variadic = parameters.as_ref().is_some_and(|parameters| parameters.ellipsis_token().is_some());
+        let variadic = parameters
+            .as_ref()
+            .is_some_and(|parameters| parameters.ellipsis_token().is_some());
 
         let abi = callable_template_abi(self.semantic_values, &ty, SyntaxAnchor::from_node(syntax))?;
 
@@ -379,7 +379,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         execution_properties: impl IntoIterator<Item = bray_symbols::ExecutionProperty>,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let phase_behaviors = bray_symbols::CallablePhaseBehaviors::empty(dependencies).with_execution_properties(
-            execution_properties.into_iter().chain(constness.execution_properties().iter().copied()),
+            execution_properties
+                .into_iter()
+                .chain(constness.execution_properties().iter().copied()),
         );
 
         let parameters_are_resolved = parameters.iter().all(|parameter| parameter.ty().resolved_type().is_some());
@@ -402,7 +404,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 .with_variadic(variadic)
                 .with_phase_behaviors(phase_behaviors);
 
-            return self.intern_type(TypeData::Callable(callable)).map(TypeExpressionTemplate::Resolved);
+            return self
+                .intern_type(TypeData::Callable(callable))
+                .map(TypeExpressionTemplate::Resolved);
         }
 
         Ok(TypeExpressionTemplate::Callable(
@@ -418,7 +422,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     ) -> BindingQueryResult<CallableParameterTypeTemplate, Upstream> {
         let name = token_text(syntax.source(), &syntax.identifier_token())
             .and_then(CallableParameterName::try_new)
-            .ok_or(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(syntax))))?;
+            .ok_or(BindingQueryError::Binding(BindingError::SyntaxContract(
+                SyntaxAnchor::from_node(syntax),
+            )))?;
 
         let modifiers = syntax.parameter_modifiers();
 
@@ -440,7 +446,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
     }
 
     fn empty_dependency_contract(&self) -> BindingQueryResult<bray_symbols::DependencyContractTemplateId, Upstream> {
-        self.semantic_values.empty_dependency_contract_template().map_err(BindingQueryError::SemanticValue)
+        self.semantic_values
+            .empty_dependency_contract_template()
+            .map_err(BindingQueryError::SemanticValue)
     }
 }
 
@@ -455,7 +463,10 @@ fn callable_template_abi<Upstream>(
             let data = values.type_data(*ty);
 
             let TypeData::Callable(callable) = data else {
-                return Err(BindingQueryError::Binding(BindingError::CallableTypeExpected { source, ty: *ty }));
+                return Err(BindingQueryError::Binding(BindingError::CallableTypeExpected {
+                    source,
+                    ty: *ty,
+                }));
             };
 
             Ok(callable.abi())

@@ -91,7 +91,13 @@ pub fn test_executable_host_contract_for(product: ProductIdentity, target: Targe
 
 /// Builds one valid deterministic synchronous host with a caller-selected result contract.
 pub fn test_executable_host_contract_with_result(result: ExecutableEntryResult) -> ExecutableHostContract {
-    test_host_contract(test_product(), test_mir_target().identity().clone(), RootExecution::Synchronous, result, None)
+    test_host_contract(
+        test_product(),
+        test_mir_target().identity().clone(),
+        RootExecution::Synchronous,
+        result,
+        None,
+    )
 }
 
 /// Builds one valid deterministic asynchronous executable-host contract.
@@ -210,12 +216,18 @@ fn test_runtime_requirements(target: TargetIdentity, is_async: bool) -> RuntimeR
     let frame_abi = is_async.then(|| ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)));
 
     let roles = is_async
-        .then_some([RuntimeAbiRole::MainThreadLaneStartup, RuntimeAbiRole::MainThreadLaneDrive])
+        .then_some([
+            RuntimeAbiRole::MainThreadLaneStartup,
+            RuntimeAbiRole::MainThreadLaneDrive,
+        ])
         .into_iter()
         .flatten();
 
     let capabilities = is_async
-        .then_some([RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane])
+        .then_some([
+            RuntimeCapability::CooperativeExecution,
+            RuntimeCapability::MainThreadLane,
+        ])
         .into_iter()
         .flatten();
 
@@ -243,7 +255,10 @@ fn test_runtime_contract(target: TargetIdentity, artifact: RuntimeArtifactId) ->
         ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)),
         target,
         panic_abi,
-        [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+        [
+            RuntimeCapability::CooperativeExecution,
+            RuntimeCapability::MainThreadLane,
+        ],
         [
             test_role_binding(RuntimeAbiRole::MainThreadLaneStartup, RuntimeRoleImplementation::BrayRuntime),
             test_role_binding(RuntimeAbiRole::MainThreadLaneDrive, RuntimeRoleImplementation::BrayRuntime),

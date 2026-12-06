@@ -163,7 +163,10 @@ mod tests {
 
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(cancellation.and_then(|cancellation| cancellation.source()), Some(RootCancellationSource::Timeout));
+        assert_eq!(
+            cancellation.and_then(|cancellation| cancellation.source()),
+            Some(RootCancellationSource::Timeout)
+        );
     }
 
     #[test]
@@ -197,7 +200,10 @@ mod tests {
         drop(timer);
         assert!(matches!(outcome, RunOutcome::Completed(())));
 
-        assert_eq!(cancellation.and_then(|handle| handle.source()), Some(RootCancellationSource::Timeout));
+        assert_eq!(
+            cancellation.and_then(|handle| handle.source()),
+            Some(RootCancellationSource::Timeout)
+        );
     }
 
     #[test]
@@ -273,7 +279,11 @@ mod tests {
 
         wait_for_timeout(first.as_ref().unwrap_or_else(|| panic!("first cancellation handle must exist")));
 
-        wait_for_timeout(second.as_ref().unwrap_or_else(|| panic!("second cancellation handle must exist")));
+        wait_for_timeout(
+            second
+                .as_ref()
+                .unwrap_or_else(|| panic!("second cancellation handle must exist")),
+        );
 
         assert_eq!(registrations.len(), 2);
         drop(registrations);

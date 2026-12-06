@@ -86,7 +86,10 @@ fn require_calibration_implementations(implementations: &[ImplementationTarget<'
     .into_iter()
     .collect::<BTreeSet<_>>();
 
-    let actual = implementations.iter().map(|implementation| implementation.key).collect::<BTreeSet<_>>();
+    let actual = implementations
+        .iter()
+        .map(|implementation| implementation.key)
+        .collect::<BTreeSet<_>>();
 
     if actual != expected || actual.len() != implementations.len() {
         return Err("batch calibration requires Bray, Rust, and C++ exactly once".to_owned());
@@ -99,7 +102,9 @@ fn calibrated_batch(
     mut samples: BTreeMap<ImplementationKey, Vec<u64>>,
     seed_inner_iterations: NonZeroU64,
 ) -> Result<(NonZeroU64, WorkloadBatching), String> {
-    let bray = samples.remove(&ImplementationKey::Bray).ok_or_else(|| "calibration omitted Bray".to_owned())?;
+    let bray = samples
+        .remove(&ImplementationKey::Bray)
+        .ok_or_else(|| "calibration omitted Bray".to_owned())?;
 
     let rust = samples
         .remove(&ImplementationKey::Peer(PeerLanguage::Rust))
@@ -300,7 +305,10 @@ fn validate_timing_artifacts(implementations: &[ImplementationTarget<'_>]) -> Re
 }
 
 fn rotation_start(iteration: u32, implementations: usize, phase_offset: usize) -> usize {
-    usize::try_from(iteration).unwrap_or(usize::MAX).wrapping_add(phase_offset).wrapping_rem(implementations)
+    usize::try_from(iteration)
+        .unwrap_or(usize::MAX)
+        .wrapping_add(phase_offset)
+        .wrapping_rem(implementations)
 }
 
 fn execute_process_sample(
@@ -336,8 +344,14 @@ mod tests {
 
     #[test]
     fn process_and_controlled_rounds_rotate_language_priority() {
-        assert_eq!((0..6).map(|iteration| rotation_start(iteration, 3, 0)).collect::<Vec<_>>(), [0, 1, 2, 0, 1, 2]);
+        assert_eq!(
+            (0..6).map(|iteration| rotation_start(iteration, 3, 0)).collect::<Vec<_>>(),
+            [0, 1, 2, 0, 1, 2]
+        );
 
-        assert_eq!((0..6).map(|iteration| rotation_start(iteration, 3, 1)).collect::<Vec<_>>(), [1, 2, 0, 1, 2, 0]);
+        assert_eq!(
+            (0..6).map(|iteration| rotation_start(iteration, 3, 1)).collect::<Vec<_>>(),
+            [1, 2, 0, 1, 2, 0]
+        );
     }
 }

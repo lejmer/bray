@@ -43,9 +43,15 @@ pub(super) fn report_changed_owned_inputs<C: CheckerRequestContext + ?Sized>(
                 SeverityKind::Error,
             )
             .with_primary_span(reference.source)
-            .with_arg(DiagnosticArg::referenced_name(super::diagnostic::input_name(&flow.domain, reference.input)?))
+            .with_arg(DiagnosticArg::referenced_name(super::diagnostic::input_name(
+                &flow.domain,
+                reference.input,
+            )?))
             .with_arg(DiagnosticArg::owned_input_change(*change))
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::ChangedOwnedInput, reference.source)),
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::ChangedOwnedInput,
+                reference.source,
+            )),
         );
     }
 
@@ -72,8 +78,11 @@ fn owned_input_identity<C: CheckerRequestContext + ?Sized>(
 
     let ty = domain.storage.storage_type(identity)?;
 
-    (!matches!(domain.request.semantic_values().type_data(ty), bray_symbols::TypeData::Borrow { .. }))
-        .then_some(identity)
+    (!matches!(
+        domain.request.semantic_values().type_data(ty),
+        bray_symbols::TypeData::Borrow { .. }
+    ))
+    .then_some(identity)
 }
 
 /// How one access changes an owned input's storage. An access that follows a reference or address
@@ -83,7 +92,9 @@ fn input_change(
     plan: StorageAccessPlan,
     identity: StorageIdentityId,
 ) -> Option<DiagnosticOwnedInputChange> {
-    let access = storage.access(plan.access()).expect("a planned access retains its storage access");
+    let access = storage
+        .access(plan.access())
+        .expect("a planned access retains its storage access");
 
     let indirect = storage
         .reference_route(plan.access())
@@ -114,10 +125,11 @@ fn completion_changes<C: CheckerRequestContext + ?Sized>(
 
     // Most bodies never change an owned input that a postcondition reads, so skip the path search.
     let changes_any = !inputs.is_empty()
-        && storage
-            .access_plans()
-            .iter()
-            .any(|plan| inputs.iter().any(|(_, identity)| input_change(storage, *plan, *identity).is_some()));
+        && storage.access_plans().iter().any(|plan| {
+            inputs
+                .iter()
+                .any(|(_, identity)| input_change(storage, *plan, *identity).is_some())
+        });
 
     if !changes_any {
         return BTreeMap::new();
@@ -141,7 +153,11 @@ fn completion_changes<C: CheckerRequestContext + ?Sized>(
         .filter(|block| flow.output_states(*block).next().is_some())
         .flat_map(|block| graph.block(block).expect("a reached block belongs to its graph").operations())
         .flat_map(|operation| {
-            graph.operation(*operation).expect("a block operation belongs to its graph").kind().storage_plans(storage)
+            graph
+                .operation(*operation)
+                .expect("a block operation belongs to its graph")
+                .kind()
+                .storage_plans(storage)
         });
 
     let mut changes = BTreeMap::<_, DiagnosticOwnedInputChange>::new();
@@ -175,7 +191,10 @@ pub(super) fn unproven_postcondition<C: CheckerRequestContext + ?Sized>(
         }
     }
 
-    postconditions.iter().zip(failed).find_map(|((_, span), failed)| failed.map(|failed| (*span, failed)))
+    postconditions
+        .iter()
+        .zip(failed)
+        .find_map(|((_, span), failed)| failed.map(|failed| (*span, failed)))
 }
 
 pub(in crate::analysis::guarantee) fn check_postconditions<C: CheckerRequestContext + ?Sized>(

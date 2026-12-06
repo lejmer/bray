@@ -36,7 +36,10 @@ impl Lowerer<'_> {
         };
 
         let Some(condition) = condition.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = condition_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = condition_id
+            );
         };
 
         let source = self.source(expression.origin());
@@ -44,7 +47,11 @@ impl Lowerer<'_> {
 
         match self.known_condition(condition_id, &condition) {
             Some(true) => {
-                return Ok(LoweredExpression::continuing(current, Some(self.unit_operand(result_type)), source));
+                return Ok(LoweredExpression::continuing(
+                    current,
+                    Some(self.unit_operand(result_type)),
+                    source,
+                ));
             }
             Some(false) => {
                 self.finish_assertion_failure(id, Some(expression), current, &source)?;
@@ -58,7 +65,11 @@ impl Lowerer<'_> {
 
         self.finish_assertion_failure(id, Some(expression), failure, &source)?;
 
-        Ok(LoweredExpression::continuing(success, Some(self.unit_operand(result_type)), source))
+        Ok(LoweredExpression::continuing(
+            success,
+            Some(self.unit_operand(result_type)),
+            source,
+        ))
     }
 
     pub(in crate::lowering) fn branch_on_boolean(
@@ -162,7 +173,10 @@ impl Lowerer<'_> {
         };
 
         let Some(message) = message.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = *message_id);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = *message_id
+            );
         };
 
         let source = self.source(expression.origin());
@@ -191,18 +205,29 @@ impl Lowerer<'_> {
 
         let source = self.source(expression.origin());
 
-        let success = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let success = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         let success_value =
-            self.builder.push_block_parameter(success, Self::retained_source(&source), *success_type)?;
+            self.builder
+                .push_block_parameter(success, Self::retained_source(&source), *success_type)?;
 
-        let handler = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let handler = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let report = self.builder.push_block_parameter(handler, Self::retained_source(&source), *report_type)?;
+        let report = self
+            .builder
+            .push_block_parameter(handler, Self::retained_source(&source), *report_type)?;
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(join, Self::retained_source(&source), result_type)?;
+        let result = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(&source), result_type)?;
 
         let reports = self.allocate_pending_reports(current, &source, Some(id))?;
 
@@ -296,7 +321,10 @@ impl Lowerer<'_> {
         )?;
 
         Ok(commit.result().map(MirOperand::Value).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = exit.into())
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = exit.into()
+            )
         }))
     }
 
@@ -310,7 +338,10 @@ impl Lowerer<'_> {
     ) -> Result<(), LoweringError> {
         let exit = exit.into();
 
-        let target = self.catch_targets.last().map(|target| (target.block, target.report_type, target.scope_depth));
+        let target = self
+            .catch_targets
+            .last()
+            .map(|target| (target.block, target.report_type, target.scope_depth));
 
         let (catch, expected_report_type, scope_depth) =
             target.map_or((None, report_type, 0), |(block, ty, depth)| (Some(block), ty, depth));
@@ -364,7 +395,9 @@ impl Lowerer<'_> {
 
         let completed = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
-        let result = self.builder.push_block_parameter(completed, Self::retained_source(source), result_type)?;
+        let result = self
+            .builder
+            .push_block_parameter(completed, Self::retained_source(source), result_type)?;
 
         let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
@@ -475,7 +508,11 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirOperationKind::Construct(MirConstruction::new(
                 ConstructionTarget::UnionVariant(variant),
-                [MirConstructionInput::new(ConstructionInputId::UnionPayloadField(field), 0, value)],
+                [MirConstructionInput::new(
+                    ConstructionInputId::UnionPayloadField(field),
+                    0,
+                    value,
+                )],
             )),
             Some(result_type),
         )?;

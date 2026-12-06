@@ -56,8 +56,10 @@ pub(crate) fn declaration_form_diagnostics(
             continue;
         }
 
-        diagnostics
-            .extend(modifier_occurrence_diagnostics(module_part_span(part), part.surface().modifier_occurrences()));
+        diagnostics.extend(modifier_occurrence_diagnostics(
+            module_part_span(part),
+            part.surface().modifier_occurrences(),
+        ));
     }
 
     diagnostics.extend(lifecycle_slot_diagnostics(table));
@@ -89,7 +91,10 @@ fn modifier_occurrence_diagnostics(span: SourceSpan, modifiers: &[SyntaxKind]) -
             diagnostics.push(anchored_declaration_diagnostic(
                 span,
                 DiagnosticKind::DeclarationIncompatibleModifiers,
-                [DiagnosticArg::modifier_kind(modifier), DiagnosticArg::conflicting_modifier_kind(conflicting)],
+                [
+                    DiagnosticArg::modifier_kind(modifier),
+                    DiagnosticArg::conflicting_modifier_kind(conflicting),
+                ],
             ));
         }
     }
@@ -188,7 +193,11 @@ fn body_form_diagnostics(table: &DeclarationTable, declaration: &DeclarationReco
     };
 
     diagnostic_kind.map_or_else(Vec::new, |kind| {
-        vec![declaration_diagnostic(declaration, kind, [DiagnosticArg::actual_syntax_kind(declaration.syntax_kind())])]
+        vec![declaration_diagnostic(
+            declaration,
+            kind,
+            [DiagnosticArg::actual_syntax_kind(declaration.syntax_kind())],
+        )]
     })
 }
 
@@ -210,8 +219,11 @@ fn directive_diagnostics(declaration: &DeclarationRecord) -> Vec<PendingDiagnost
 
     let external = declaration.surface().modifiers().contains(&SyntaxKind::ExternKeyword);
 
-    let has_abi =
-        declaration.surface().directives().iter().any(|directive| directive.syntax_kind() == SyntaxKind::AbiDirective);
+    let has_abi = declaration
+        .surface()
+        .directives()
+        .iter()
+        .any(|directive| directive.syntax_kind() == SyntaxKind::AbiDirective);
 
     for directive in declaration.surface().directives() {
         let kind = directive.syntax_kind();
@@ -335,7 +347,10 @@ fn type_member_is_valid(declaration: DeclarationKind, owner: Option<DeclarationK
     };
 
     representation_member
-        || matches!(declaration, DeclarationKind::GenericTypeParameter | DeclarationKind::GenericConstParameter)
+        || matches!(
+            declaration,
+            DeclarationKind::GenericTypeParameter | DeclarationKind::GenericConstParameter
+        )
         || matches!(
             declaration,
             DeclarationKind::Constant
@@ -374,7 +389,10 @@ fn implementation_member_is_valid(declaration: DeclarationKind, owner: Option<De
                 | DeclarationKind::ScopeExitMember
         ),
         Some(DeclarationKind::UnnamedTraitImplementation | DeclarationKind::NamedTraitImplementation) => {
-            matches!(declaration, DeclarationKind::ScopeEnterMember | DeclarationKind::ScopeExitMember)
+            matches!(
+                declaration,
+                DeclarationKind::ScopeEnterMember | DeclarationKind::ScopeExitMember
+            )
         }
         _ => false,
     }
@@ -420,7 +438,10 @@ fn lifecycle_slot_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnostic
     let mut diagnostics = Vec::new();
 
     for container in table.containers() {
-        if !matches!(container.kind(), ContainerKind::Type | ContainerKind::Trait | ContainerKind::Implementation) {
+        if !matches!(
+            container.kind(),
+            ContainerKind::Type | ContainerKind::Trait | ContainerKind::Implementation
+        ) {
             continue;
         }
 
@@ -454,7 +475,11 @@ fn lifecycle_slot_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnostic
 fn parameter_order_diagnostics(table: &DeclarationTable) -> Vec<PendingDiagnostic> {
     let mut diagnostics = Vec::new();
 
-    for container in table.containers().iter().filter(|container| container.kind() == ContainerKind::Signature) {
+    for container in table
+        .containers()
+        .iter()
+        .filter(|container| container.kind() == ContainerKind::Signature)
+    {
         let mut saw_named_only = false;
 
         for declaration_id in container.declarations() {
@@ -513,8 +538,14 @@ pub fn duplicate_lifecycle_slot_diagnostic(first: &DeclarationRecord, duplicate:
         SeverityKind::Error,
     )
     .with_primary_span(duplicate_span)
-    .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DuplicateDeclaration, duplicate_span))
-    .with_related_location(DiagnosticRelatedLocation::new(DiagnosticRelatedLocationKind::FirstDeclaration, first_span))
+    .with_label(DiagnosticLabel::primary(
+        DiagnosticLabelKind::DuplicateDeclaration,
+        duplicate_span,
+    ))
+    .with_related_location(DiagnosticRelatedLocation::new(
+        DiagnosticRelatedLocationKind::FirstDeclaration,
+        first_span,
+    ))
 }
 
 fn declaration_diagnostic<const ARG_COUNT: usize>(

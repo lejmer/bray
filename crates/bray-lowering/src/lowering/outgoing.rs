@@ -18,8 +18,10 @@ impl Lowerer<'_> {
 
         self.track_scope_admission(expression, source, Self::retained_place(&admitted));
 
-        self.scoped_guards
-            .insert(expression, super::scoped::ScopedCleanup { entered, admitted: Self::retained_place(&admitted) });
+        self.scoped_guards.insert(
+            expression,
+            super::scoped::ScopedCleanup { entered, admitted: Self::retained_place(&admitted) },
+        );
 
         let owner = self.scoped_exit_owner(expression);
         let block = self.admit_outgoing(expression, block, source, owner)?;
@@ -37,7 +39,11 @@ impl Lowerer<'_> {
         value: Option<(bray_ir::MirValueId, TypeId)>,
     ) -> Result<(MirBlockId, Option<(bray_ir::MirValueId, TypeId)>), LoweringError> {
         let guard = Self::retained_place(
-            &self.scoped_guards.get(&expression).expect("scoped cleanup retains its admission guard").admitted,
+            &self
+                .scoped_guards
+                .get(&expression)
+                .expect("scoped cleanup retains its admission guard")
+                .admitted,
         );
 
         let owner = self.scoped_exit_owner(expression);

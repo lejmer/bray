@@ -263,7 +263,11 @@ impl Lowerer<'_> {
         shielded: bool,
         continuations: &mut Vec<MirBlockId>,
     ) -> Result<MirBlockId, LoweringError> {
-        if self.input.storage_flow().preconditions_proven(BoundExecutionSite::ScopedExit(expression)) {
+        if self
+            .input
+            .storage_flow()
+            .preconditions_proven(BoundExecutionSite::ScopedExit(expression))
+        {
             return Ok(block);
         }
 
@@ -305,8 +309,9 @@ impl Lowerer<'_> {
             )?;
 
             if let Some(outcome) = &self.cleanup_outcome {
-                let continuation =
-                    self.builder.push_block(Self::retained_source(source), self.builder.block_kind(failure))?;
+                let continuation = self
+                    .builder
+                    .push_block(Self::retained_source(source), self.builder.block_kind(failure))?;
 
                 outcome.retain_report(
                     &mut self.builder,
@@ -416,9 +421,13 @@ impl Lowerer<'_> {
             return Ok((block, place));
         };
 
-        let joined = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+        let joined = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
-        let value = self.builder.push_block_parameter(joined, Self::retained_source(source), boolean)?;
+        let value = self
+            .builder
+            .push_block_parameter(joined, Self::retained_source(source), boolean)?;
 
         let held = MirOperand::Copy(Self::retained_place(enclosing));
 
@@ -523,7 +532,9 @@ impl Lowerer<'_> {
 
         // The check runs only when every guard of its group held at entry.
         if let Some(guards) = guards {
-            let join = self.builder.push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+            let join = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
 
             let (success, failure) = self.branch_on_boolean(block, source, MirOperand::Copy(guards))?;
 
@@ -550,7 +561,11 @@ impl Lowerer<'_> {
     }
 
     fn goto(&mut self, block: MirBlockId, source: &MirSourceAnchor, target: MirBlockId) -> Result<(), LoweringError> {
-        self.set_terminator(block, Self::retained_source(source), MirTerminatorKind::Goto(MirEdge::new(target, [])))?;
+        self.set_terminator(
+            block,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(target, [])),
+        )?;
 
         Ok(())
     }
@@ -564,22 +579,30 @@ impl Lowerer<'_> {
         clause: &EntryCheck,
         result: Option<&MirOperand>,
     ) -> Result<MirOperand, LoweringError> {
-        let postconditions =
-            self.input.asserted_postconditions().expect("postcondition helper belongs to a checked callable");
+        let postconditions = self
+            .input
+            .asserted_postconditions()
+            .expect("postcondition helper belongs to a checked callable");
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
         let origin = BoundNodeOrigin::source(self.input.unit().key().source());
 
-        let mut parameters =
-            self.parameter_positions.iter().map(|(identity, position)| (*position, *identity)).collect::<Vec<_>>();
+        let mut parameters = self
+            .parameter_positions
+            .iter()
+            .map(|(identity, position)| (*position, *identity))
+            .collect::<Vec<_>>();
 
         parameters.sort_unstable();
 
         let mut places = Vec::with_capacity(clause.inputs.len() + 1);
 
         for identity in clause.inputs.iter().map(|position| parameters[*position].1) {
-            let ty =
-                self.input.storage_plan().identity_type(identity).expect("callable parameter retains its planned type");
+            let ty = self
+                .input
+                .storage_plan()
+                .identity_type(identity)
+                .expect("callable parameter retains its planned type");
 
             let mut place = self.place_for_identity(identity, ty, origin)?;
 
@@ -620,7 +643,9 @@ impl Lowerer<'_> {
                 Some(ty),
             )?;
 
-            inputs.push(MirOperand::Value(borrow.result().expect("borrow operation produces its reference")));
+            inputs.push(MirOperand::Value(
+                borrow.result().expect("borrow operation produces its reference"),
+            ));
         }
 
         // A contract condition is total, so its helper neither panics nor cancels, and the call
@@ -639,7 +664,12 @@ impl Lowerer<'_> {
         .with_phase_behaviors(std::sync::Arc::new(total));
 
         let value = self
-            .push_operation(block, Self::retained_source(source), MirOperationKind::Call(predicate), Some(boolean))?
+            .push_operation(
+                block,
+                Self::retained_source(source),
+                MirOperationKind::Call(predicate),
+                Some(boolean),
+            )?
             .result()
             .expect("predicate call produces its Boolean");
 

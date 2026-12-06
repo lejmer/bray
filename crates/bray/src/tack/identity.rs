@@ -86,7 +86,10 @@ pub(super) fn test_product_build_evidence(
 
     let runtime_metadata = toolchain.runtime_metadata(target);
 
-    let runtime_root = runtime_metadata.parent().map(Path::to_path_buf).unwrap_or_else(|| runtime_metadata.clone());
+    let runtime_root = runtime_metadata
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| runtime_metadata.clone());
 
     let runtime = bray_emitter::build_input_path_digest(&runtime_root).map_err(identity_digest_diagnostics)?;
 
@@ -133,7 +136,9 @@ fn input_digest(
     }
 
     for product in products {
-        let package = graph.package(product.identity().package()).ok_or_else(identity_missing_product_diagnostics)?;
+        let package = graph
+            .package(product.identity().package())
+            .ok_or_else(identity_missing_product_diagnostics)?;
 
         package.identity().hash(&mut hasher);
         package.version().hash(&mut hasher);
@@ -161,7 +166,10 @@ fn product_source_input_digest(workspace_root: &Path, product: &ProjectProduct) 
 }
 
 fn identity_missing_product_diagnostics() -> DiagnosticBag {
-    panic!("validated project MissingResult contract failed: {:?}", DiagnosticProjectOperation::ReusableBuildIdentity)
+    panic!(
+        "validated project MissingResult contract failed: {:?}",
+        DiagnosticProjectOperation::ReusableBuildIdentity
+    )
 }
 
 fn identity_io_diagnostics(path: PathBuf, error: std::io::Error) -> DiagnosticBag {

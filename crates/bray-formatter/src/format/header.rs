@@ -75,7 +75,10 @@ impl Headers {
         }
 
         let result_type = parent == Some(SyntaxKind::CallableResultClause)
-            && self.headers.last().is_some_and(|header| header.callable && header.depth + 2 == depth);
+            && self
+                .headers
+                .last()
+                .is_some_and(|header| header.callable && header.depth + 2 == depth);
 
         let directives = if self.directive_line_breaks && has_value_directives(node, parent) {
             let indented = self.indentation && indent_directives;
@@ -118,7 +121,9 @@ impl Headers {
 
     /// Returns whether the innermost header's directives each take their own line.
     pub(super) fn separates_directives(&self) -> bool {
-        self.headers.last().is_some_and(|header| matches!(header.directives, DirectiveLayout::OwnLines { .. }))
+        self.headers
+            .last()
+            .is_some_and(|header| matches!(header.directives, DirectiveLayout::OwnLines { .. }))
     }
 
     /// Closes the innermost header at a terminator token that its owner holds directly.
@@ -131,14 +136,20 @@ impl Headers {
     /// Returns whether a token whose parent sits at `parent_depth` belongs to
     /// the parameter list of the innermost header's callable.
     pub(super) fn is_callable_parameter_list(&self, parent_depth: usize) -> bool {
-        self.headers.last().is_some_and(|header| header.callable && header.open && header.depth + 1 == parent_depth)
+        self.headers
+            .last()
+            .is_some_and(|header| header.callable && header.open && header.depth + 1 == parent_depth)
     }
 
     /// Keeps a callable's parameter list and result clause in one group.
     pub(super) fn open_parameter_group(&mut self, writer: &mut FormatWriter) {
         let header = self.innermost_mut();
 
-        assert_eq!(header.parameter_group, ParameterGroup::Closed, "a callable header must open one parameter group");
+        assert_eq!(
+            header.parameter_group,
+            ParameterGroup::Closed,
+            "a callable header must open one parameter group"
+        );
 
         writer.begin_group();
         header.parameter_group = ParameterGroup::Parameters;
@@ -184,7 +195,9 @@ impl Headers {
     }
 
     fn innermost_mut(&mut self) -> &mut Header {
-        self.headers.last_mut().expect("formatter header layout requires an enclosing header")
+        self.headers
+            .last_mut()
+            .expect("formatter header layout requires an enclosing header")
     }
 
     fn close_innermost(&mut self, writer: &mut FormatWriter) {
@@ -229,9 +242,9 @@ fn owns_header(node: SyntaxNodeView<'_>) -> bool {
 
 fn is_callable_form(node: SyntaxNodeView<'_>) -> bool {
     match node.kind() {
-        SyntaxKind::TypeExpression => {
-            node.cast::<TypeExpressionSyntax>().is_some_and(|type_expression| type_expression.func_keyword().is_some())
-        }
+        SyntaxKind::TypeExpression => node
+            .cast::<TypeExpressionSyntax>()
+            .is_some_and(|type_expression| type_expression.func_keyword().is_some()),
         kind => kind == SyntaxKind::LambdaExpression || is_callable_declaration(kind),
     }
 }
@@ -243,7 +256,9 @@ fn has_value_directives(node: SyntaxNodeView<'_>, parent: Option<SyntaxKind>) ->
             .is_some_and(|lambda| lambda.callable_directives().abi_directives().next().is_some()),
         SyntaxKind::TypeExpression if parent == Some(SyntaxKind::CallableContractDeclaration) => {
             node.cast::<TypeExpressionSyntax>().is_some_and(|callable| {
-                callable.callable_directives().any(|directives| directives.abi_directives().next().is_some())
+                callable
+                    .callable_directives()
+                    .any(|directives| directives.abi_directives().next().is_some())
             })
         }
         _ => false,

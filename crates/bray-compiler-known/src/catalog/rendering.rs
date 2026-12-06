@@ -64,10 +64,16 @@ fn render_roles(output: &mut String, catalog: &CompilerKnownCatalog) {
     for binding in catalog.role_registry().representations() {
         let target = match binding.target() {
             super::CompilerKnownRepresentationTarget::Declaration(id) => {
-                format!("CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))", id.raw())
+                format!(
+                    "CompilerKnownRepresentationTarget::Declaration(CompilerKnownDeclarationId::new({}))",
+                    id.raw()
+                )
             }
             super::CompilerKnownRepresentationTarget::Value(id) => {
-                format!("CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))", id.raw())
+                format!(
+                    "CompilerKnownRepresentationTarget::Value(CompilerKnownValueId::new({}))",
+                    id.raw()
+                )
             }
         };
 
@@ -131,7 +137,10 @@ fn render_scopes(output: &mut String, catalog: &CompilerKnownCatalog) {
             CatalogScopeLocation::Ambient => "CatalogScopeLocation::Ambient".to_owned(),
             CatalogScopeLocation::Module(path) => format!(
                 "CatalogScopeLocation::Module(CatalogPath::from_static(&[{}]))",
-                path.segments().map(|segment| format!("Cow::Borrowed({segment:?})")).collect::<Vec<_>>().join(", ")
+                path.segments()
+                    .map(|segment| format!("Cow::Borrowed({segment:?})"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             ),
         };
 
@@ -157,7 +166,10 @@ fn render_declarations(output: &mut String, catalog: &CompilerKnownCatalog) {
                 format!("CompilerKnownDeclarationOwner::Scope(CompilerKnownScopeId::new({}))", id.raw())
             }
             CompilerKnownDeclarationOwner::Declaration(id) => {
-                format!("CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))", id.raw())
+                format!(
+                    "CompilerKnownDeclarationOwner::Declaration(CompilerKnownDeclarationId::new({}))",
+                    id.raw()
+                )
             }
         };
 
@@ -200,8 +212,12 @@ fn render_recognized_scopes(output: &mut String, catalog: &CompilerKnownCatalog)
     output.push_str("static RECOGNIZED_SCOPES: &[RecognizedStandardLibraryScopeDescriptor] = &[\n");
 
     for scope in catalog.recognized_standard_library_scopes() {
-        let segments =
-            scope.path().segments().map(|segment| format!("Cow::Borrowed({segment:?})")).collect::<Vec<_>>().join(", ");
+        let segments = scope
+            .path()
+            .segments()
+            .map(|segment| format!("Cow::Borrowed({segment:?})"))
+            .collect::<Vec<_>>()
+            .join(", ");
 
         output.push_str(&format!(
             "    RecognizedStandardLibraryScopeDescriptor {{\n        id: RecognizedStandardLibraryScopeId::new({}),\n        key: RecognizedStandardLibraryScopeKey::from_static({:?}),\n        path: CatalogPath::from_static(&[{}]),\n        declaration_ids: Cow::Borrowed(&[{}]),\n    }},\n",
@@ -307,14 +323,20 @@ fn render_ids<T>(ids: &[T], type_name: &str) -> String
 where
     T: Copy + Into<u32>,
 {
-    ids.iter().map(|id| format!("{type_name}::new({})", Into::<u32>::into(*id))).collect::<Vec<_>>().join(", ")
+    ids.iter()
+        .map(|id| format!("{type_name}::new({})", Into::<u32>::into(*id)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 fn render_optional_id<T>(id: Option<T>, type_name: &str) -> String
 where
     T: Copy + Into<u32>,
 {
-    id.map_or_else(|| "None".to_owned(), |id| format!("Some({type_name}::new({}))", Into::<u32>::into(id)))
+    id.map_or_else(
+        || "None".to_owned(),
+        |id| format!("Some({type_name}::new({}))", Into::<u32>::into(id)),
+    )
 }
 
 fn render_declaration_surface(surface: CatalogDeclarationSurface) -> String {

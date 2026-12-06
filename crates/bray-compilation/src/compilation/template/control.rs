@@ -90,15 +90,19 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let value = self.sequence(value);
 
-        let checkpoint = self.exits.get(&boundary).expect("source exit has its owning boundary").checkpoint;
+        let checkpoint = self
+            .exits
+            .get(&boundary)
+            .expect("source exit has its owning boundary")
+            .checkpoint;
 
         let updates = self.retained_updates(checkpoint);
 
-        self.exits.get_mut(&boundary).expect("source exit has its owning boundary").exits.push(TemplateExit {
-            path: self.path,
-            value,
-            updates,
-        });
+        self.exits
+            .get_mut(&boundary)
+            .expect("source exit has its owning boundary")
+            .exits
+            .push(TemplateExit { path: self.path, value, updates });
 
         self.path = TemplatePath::Unreachable;
     }
@@ -147,25 +151,35 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let subject = self.expression(*operand)?;
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let (condition, exit, continuation) = match selection {
             bray_bound_tree::SelectedPropagation::Nullable { result_type, .. } => {
-                let subject_type =
-                    self.types.expression(*operand).expect("checked propagation operand retains its type").ty();
+                let subject_type = self
+                    .types
+                    .expression(*operand)
+                    .expect("checked propagation operand retains its type")
+                    .ty();
 
                 let operation = self.nullable_test(subject, subject_type, true)?;
                 let condition = self.push_node(operation, boolean);
                 let term = self.nullable_absence_term(*result_type)?;
 
-                let exit = self
-                    .push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, *result_type);
+                let exit = self.push_node(
+                    CheckedTemplateOperation::Constant { term, usage: Default::default() },
+                    *result_type,
+                );
 
                 (condition, exit, CheckedTemplateOperation::NullableValue { subject })
             }
             bray_bound_tree::SelectedPropagation::Result { result_type, error_conversion, error, success, .. } => {
-                let condition = self
-                    .push_node(CheckedTemplateOperation::VariantTest { subject, variant: success.0.into() }, boolean);
+                let condition = self.push_node(
+                    CheckedTemplateOperation::VariantTest { subject, variant: success.0.into() },
+                    boolean,
+                );
 
                 let error_value = self.push_node(
                     CheckedTemplateOperation::Project { subject, member: error.1.into() },
@@ -180,7 +194,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     *result_type,
                 );
 
-                (condition, exit, CheckedTemplateOperation::Project { subject, member: success.1.into() })
+                (
+                    condition,
+                    exit,
+                    CheckedTemplateOperation::Project { subject, member: success.1.into() },
+                )
             }
             bray_bound_tree::SelectedPropagation::CurrentRun { .. } => {
                 panic!("run propagation is excluded from constant templates")
@@ -194,7 +212,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         self.record_exit(
             selection.boundary().expect("constant propagation has a value boundary"),
             exit,
-            selection.result_type().expect("constant propagation boundary retains its result type"),
+            selection
+                .result_type()
+                .expect("constant propagation boundary retains its result type"),
         );
 
         self.path = self.refine_path(path, condition, true)?;
@@ -227,7 +247,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         }
 
         let receiver = usize::from(
-            self.inputs.iter().any(|input| input.kind() == &bray_bound_tree::CheckedTemplateInputKind::Receiver),
+            self.inputs
+                .iter()
+                .any(|input| input.kind() == &bray_bound_tree::CheckedTemplateInputKind::Receiver),
         );
 
         let mut arguments = Vec::new();
@@ -256,7 +278,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             arguments[argument] = Some(node);
         }
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         // Whether each chain of enclosing guards held at entry. An inner guard may be defined only
         // where its enclosing guards hold, so it is evaluated only there.
@@ -348,7 +373,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             bray_bound_tree::SelectedPropagationBoundary::YieldRegion(block.origin().source_anchor().syntax());
 
         assert!(
-            self.exits.insert(boundary, TemplateBoundary::new(self.state_changes.len())).is_none(),
+            self.exits
+                .insert(boundary, TemplateBoundary::new(self.state_changes.len()))
+                .is_none(),
             "source block has one active exit boundary"
         );
 
@@ -368,7 +395,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
                     let symbol = constant.symbol().expect("checked local constant has a symbol");
 
-                    self.bindings.insert(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), value);
+                    self.bindings
+                        .insert(bray_bound_tree::BoundReferenceTarget::Local(symbol.into()), value);
                 }
                 bray_bound_tree::BoundBlockItem::LocalBinding(binding) => {
                     if self.is_callable_value(binding.initializer()) {
@@ -395,8 +423,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
                     if let BoundExpression::ControlTransfer(transfer) = expression {
                         if transfer.kind() == bray_bound_tree::BoundControlTransferKind::Yield
-                            && let Some(root) =
-                                transfer.target().and_then(|target| self.generator_targets.get(&target)).copied()
+                            && let Some(root) = transfer
+                                .target()
+                                .and_then(|target| self.generator_targets.get(&target))
+                                .copied()
                         {
                             self.generator_yield(
                                 root,
@@ -595,7 +625,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
     fn is_callable_value(&self, expression: BoundExpressionId) -> bool {
         self.types.expression(expression).is_some_and(|ty| {
-            matches!(self.context.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Callable(_))
+            matches!(
+                self.context.semantic_values().type_data(ty.ty()),
+                bray_symbols::TypeData::Callable(_)
+            )
         })
     }
 
@@ -613,7 +646,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         left: CheckedTemplateNodeId,
         right: CheckedTemplateNodeId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let ty = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let ty = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         Ok(self.push_node(CheckedTemplateOperation::ShortCircuit { kind, left, right }, ty))
     }
@@ -631,7 +667,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
         let condition = if holds {
             condition
         } else {
-            let ty = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+            let ty = self
+                .context
+                .compilation()
+                .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
             self.push_node(
                 CheckedTemplateOperation::Unary {
@@ -695,14 +734,23 @@ impl SourceTemplateBuilder<'_, '_, '_> {
     }
 
     pub(super) fn boolean_constant(&mut self, value: bool) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        let ty = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let ty = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
-        let value = self.context.semantic_values().intern_constant_value(bray_symbols::ConstantValueData::new(
-            ty,
-            bray_symbols::ConstantValueKind::Boolean(value),
-        ))?;
+        let value = self
+            .context
+            .semantic_values()
+            .intern_constant_value(bray_symbols::ConstantValueData::new(
+                ty,
+                bray_symbols::ConstantValueKind::Boolean(value),
+            ))?;
 
-        let term = self.context.semantic_values().intern_constant_term(bray_symbols::ConstantTermData::Value(value))?;
+        let term = self
+            .context
+            .semantic_values()
+            .intern_constant_term(bray_symbols::ConstantTermData::Value(value))?;
 
         Ok(self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, ty))
     }

@@ -66,7 +66,12 @@ fn fetch() -> Result<(), ToolchainError> {
 
     let source_archive = root.join(DOWNLOAD_DIRECTORY).join(&manifest.source.archive);
 
-    acquire_archive(&manifest.source.url, manifest.source.size, &manifest.source.sha256, &source_archive)?;
+    acquire_archive(
+        &manifest.source.url,
+        manifest.source.size,
+        &manifest.source.sha256,
+        &source_archive,
+    )?;
 
     if installed.is_some() {
         let identity = crate::instrumentation::identity(&manifest.version, &manifest.source.sha256);
@@ -189,7 +194,15 @@ fn acquire_archive(url: &str, size: u64, sha256: &str, archive: &Path) -> Result
     }
 
     let output = Command::new("curl")
-        .args(["--fail", "--location", "--retry", "3", "--proto", "=https", "--output"])
+        .args([
+            "--fail",
+            "--location",
+            "--retry",
+            "3",
+            "--proto",
+            "=https",
+            "--output",
+        ])
         .arg(&partial)
         .arg(url)
         .output()
@@ -357,7 +370,10 @@ fn validate_root(root: &Path, expected_version: &str) -> Result<(), ToolchainErr
         return Err(ToolchainError::MissingDevelopmentFile(include));
     }
 
-    let _ = process_stdout(Command::new(&config).args(["--link-static", "--libs", "core", "target"]), "llvm-config")?;
+    let _ = process_stdout(
+        Command::new(&config).args(["--link-static", "--libs", "core", "target"]),
+        "llvm-config",
+    )?;
 
     Ok(())
 }
@@ -373,7 +389,9 @@ fn llvm_config(root: &Path) -> PathBuf {
 }
 
 fn process_stdout(command: &mut Command, program: &'static str) -> Result<String, ToolchainError> {
-    let output = command.output().map_err(|error| ToolchainError::ProcessStart { program, error })?;
+    let output = command
+        .output()
+        .map_err(|error| ToolchainError::ProcessStart { program, error })?;
 
     if !output.status.success() {
         return Err(ToolchainError::ProcessFailed { program, detail: output_detail(&output) });
@@ -447,7 +465,13 @@ impl ToolchainManifest {
             return Err(ToolchainError::InvalidManifest);
         }
 
-        validate_archive(&self.source.archive, &self.source.url, self.source.size, &self.source.sha256, &self.version)?;
+        validate_archive(
+            &self.source.archive,
+            &self.source.url,
+            self.source.size,
+            &self.source.sha256,
+            &self.version,
+        )?;
 
         let mut hosts = BTreeSet::new();
 
@@ -632,16 +656,27 @@ impl fmt::Display for ToolchainError {
             }
             Self::Io { action, path, error } => write!(formatter, "failed to {action} {}: {error}", path.display()),
             Self::Rename { source, destination, error } => {
-                write!(formatter, "failed to rename {} to {}: {error}", source.display(), destination.display())
+                write!(
+                    formatter,
+                    "failed to rename {} to {}: {error}",
+                    source.display(),
+                    destination.display()
+                )
             }
             Self::UnsafeCleanup(path) => {
                 write!(formatter, "refusing to remove unowned path {}", path.display())
             }
             Self::CleanupAfterFailure { installation, cleanup } => {
-                write!(formatter, "LLVM installation failed ({installation}) and staging cleanup failed ({cleanup})")
+                write!(
+                    formatter,
+                    "LLVM installation failed ({installation}) and staging cleanup failed ({cleanup})"
+                )
             }
             Self::PublicationRollback { publication, rollback } => {
-                write!(formatter, "LLVM publication failed ({publication}) and rollback failed ({rollback})")
+                write!(
+                    formatter,
+                    "LLVM publication failed ({publication}) and rollback failed ({rollback})"
+                )
             }
             Self::Instrumentation(error) => write!(formatter, "{error}"),
         }

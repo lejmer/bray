@@ -36,9 +36,15 @@ pub(super) fn pop_ready(
         NonZeroU64::new(selected.task).expect("a ready entry retains its nonzero binding identity"),
     );
 
-    let binding = state.tasks.get(&task).expect("a selected Bray entry retains its native binding");
+    let binding = state
+        .tasks
+        .get(&task)
+        .expect("a selected Bray entry retains its native binding");
 
-    assert_eq!(binding.registration, selected.registration, "dispatch retains the admitted generation");
+    assert_eq!(
+        binding.registration, selected.registration,
+        "dispatch retains the admitted generation"
+    );
 
     Ok(Some(ReadyTask {
         task,
@@ -97,7 +103,9 @@ pub(super) fn scheduler_snapshot(scheduler: &SchedulerData) -> Result<SchedulerS
                 native::from_native(observation.lane),
                 observation.wakes,
                 native::wake_cause(observation.cause),
-                (observation.phase == 1).then(|| queue_age(scheduler, observation.queued_at)).flatten(),
+                (observation.phase == 1)
+                    .then(|| queue_age(scheduler, observation.queued_at))
+                    .flatten(),
                 cancellation,
             ));
         }
@@ -112,7 +120,9 @@ pub(super) fn scheduler_snapshot(scheduler: &SchedulerData) -> Result<SchedulerS
 }
 
 fn queue_age(scheduler: &SchedulerData, queued_at: u64) -> Option<Duration> {
-    scheduler.observe_queue_time.then(|| Duration::from_nanos(scheduler.ticks().saturating_sub(queued_at)))
+    scheduler
+        .observe_queue_time
+        .then(|| Duration::from_nanos(scheduler.ticks().saturating_sub(queued_at)))
 }
 
 /// One exclusive dispatch and the domain/resources retained through its return.
@@ -164,7 +174,11 @@ impl ReadyTask {
     }
 
     fn release(&self, execution: FrameExecutionState) -> Result<ExecutionLane, SchedulerError> {
-        let mut state = self.scheduler.state.lock().map_err(|_| SchedulerError::SynchronizationPoisoned)?;
+        let mut state = self
+            .scheduler
+            .state
+            .lock()
+            .map_err(|_| SchedulerError::SynchronizationPoisoned)?;
 
         let binding = state
             .tasks
@@ -172,7 +186,11 @@ impl ReadyTask {
             .filter(|binding| binding.registration == self.registration)
             .ok_or(SchedulerError::UnknownTask(self.task))?;
 
-        assert_eq!(binding.execution.state(), self.state(), "dispatch release retains the acquired continuation");
+        assert_eq!(
+            binding.execution.state(),
+            self.state(),
+            "dispatch release retains the acquired continuation"
+        );
 
         let lane = self.scheduler.source.select(
             Some((self.task, self.registration)),

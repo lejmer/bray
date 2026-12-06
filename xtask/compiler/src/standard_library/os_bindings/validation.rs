@@ -14,10 +14,17 @@ pub(super) fn validate(description: &Description) -> Result<(), String> {
 
     let expected = NativeTarget::ALL.map(NativeTarget::as_str);
 
-    let actual = description.targets.iter().map(|target| target.target.as_str()).collect::<Vec<_>>();
+    let actual = description
+        .targets
+        .iter()
+        .map(|target| target.target.as_str())
+        .collect::<Vec<_>>();
 
     if actual != expected {
-        return Err(format!("target descriptions must be ordered exactly as {}", expected.join(", ")));
+        return Err(format!(
+            "target descriptions must be ordered exactly as {}",
+            expected.join(", ")
+        ));
     }
 
     for target in &description.targets {
@@ -49,17 +56,37 @@ fn validate_target(target: &TargetDescription) -> Result<(), String> {
 
     validate_unique_names(&target.target, "link", target.links.iter().map(|link| link.name.as_str()))?;
 
-    validate_unique_names(&target.target, "scalar", target.scalars.iter().map(|scalar| scalar.native.as_str()))?;
+    validate_unique_names(
+        &target.target,
+        "scalar",
+        target.scalars.iter().map(|scalar| scalar.native.as_str()),
+    )?;
 
-    validate_unique_names(&target.target, "constant", target.constants.iter().map(|constant| constant.name.as_str()))?;
+    validate_unique_names(
+        &target.target,
+        "constant",
+        target.constants.iter().map(|constant| constant.name.as_str()),
+    )?;
 
     validate_unique_names(&target.target, "type", target.types.iter().map(TypeDescription::name))?;
 
-    validate_unique_names(&target.target, "callback", target.callbacks.iter().map(|callback| callback.name.as_str()))?;
+    validate_unique_names(
+        &target.target,
+        "callback",
+        target.callbacks.iter().map(|callback| callback.name.as_str()),
+    )?;
 
-    validate_unique_names(&target.target, "function", target.functions.iter().map(|function| function.name.as_str()))?;
+    validate_unique_names(
+        &target.target,
+        "function",
+        target.functions.iter().map(|function| function.name.as_str()),
+    )?;
 
-    validate_unique_names(&target.target, "static", target.statics.iter().map(|static_| static_.name.as_str()))?;
+    validate_unique_names(
+        &target.target,
+        "static",
+        target.statics.iter().map(|static_| static_.name.as_str()),
+    )?;
 
     validate_unique_names(
         &target.target,
@@ -180,13 +207,19 @@ fn validate_links(target: &TargetDescription) -> Result<(), String> {
 
     for function in &target.functions {
         if !links.contains(function.link.as_str()) {
-            return Err(format!("{} function {} names unknown link {}", target.target, function.name, function.link));
+            return Err(format!(
+                "{} function {} names unknown link {}",
+                target.target, function.name, function.link
+            ));
         }
     }
 
     for static_ in &target.statics {
         if !links.contains(static_.link.as_str()) {
-            return Err(format!("{} static {} names unknown link {}", target.target, static_.name, static_.link));
+            return Err(format!(
+                "{} static {} names unknown link {}",
+                target.target, static_.name, static_.link
+            ));
         }
     }
 
@@ -212,7 +245,10 @@ fn validate_types(target: &TargetDescription) -> Result<(), String> {
             }
             TypeDescription::Flexible(flexible) => {
                 if flexible.align == 0 || flexible.tail.offset == 0 {
-                    return Err(format!("{} flexible type {} has an invalid layout", target.target, flexible.name));
+                    return Err(format!(
+                        "{} flexible type {} has an invalid layout",
+                        target.target, flexible.name
+                    ));
                 }
             }
             TypeDescription::Bitfields(bitfields) => {
@@ -341,7 +377,10 @@ fn validate_abi_type(target: &TargetDescription, ty: &str) -> Result<(), String>
         return validate_abi_type(target, pointee);
     }
 
-    if let Some(contract) = ty.strip_prefix("FunctionPointer<").and_then(|contract| contract.strip_suffix('>')) {
+    if let Some(contract) = ty
+        .strip_prefix("FunctionPointer<")
+        .and_then(|contract| contract.strip_suffix('>'))
+    {
         if target.callbacks.iter().any(|callback| callback.name == contract) {
             return Ok(());
         }
@@ -407,29 +446,47 @@ fn validate_symbol(
     data: bool,
 ) -> Result<(), String> {
     if symbol.name.is_some() == symbol.ordinal.is_some() {
-        return Err(format!("{} declaration {} must select one symbol name or ordinal", target.target, declaration));
+        return Err(format!(
+            "{} declaration {} must select one symbol name or ordinal",
+            target.target, declaration
+        ));
     }
 
     if !data && matches!(symbol.presence, SymbolPresence::Optional) {
-        return Err(format!("{} callable {} cannot use optional static presence", target.target, declaration));
+        return Err(format!(
+            "{} callable {} cannot use optional static presence",
+            target.target, declaration
+        ));
     }
 
     let support = native_target.profile().properties().native_symbols();
 
     if symbol.ordinal.is_some() && !support.ordinals() {
-        return Err(format!("{} declaration {} uses an unsupported symbol ordinal", target.target, declaration));
+        return Err(format!(
+            "{} declaration {} uses an unsupported symbol ordinal",
+            target.target, declaration
+        ));
     }
 
     if symbol.version.is_some() && !support.versions() {
-        return Err(format!("{} declaration {} uses an unsupported symbol version", target.target, declaration));
+        return Err(format!(
+            "{} declaration {} uses an unsupported symbol version",
+            target.target, declaration
+        ));
     }
 
     if matches!(symbol.binding, SymbolBinding::Weak) && !support.weak_binding() {
-        return Err(format!("{} declaration {} uses unsupported weak binding", target.target, declaration));
+        return Err(format!(
+            "{} declaration {} uses unsupported weak binding",
+            target.target, declaration
+        ));
     }
 
     if matches!(symbol.presence, SymbolPresence::Optional) && !support.optional_data() {
-        return Err(format!("{} declaration {} uses unsupported optional data", target.target, declaration));
+        return Err(format!(
+            "{} declaration {} uses unsupported optional data",
+            target.target, declaration
+        ));
     }
 
     Ok(())

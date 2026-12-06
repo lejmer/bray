@@ -61,8 +61,12 @@ impl RetainedBorrow {
         let changed = self.address.merge(&other.address);
 
         if self.ancestors.iter().any(|ancestor| !other.ancestors.contains(ancestor)) {
-            self.ancestors =
-                self.ancestors.iter().copied().filter(|ancestor| other.ancestors.contains(ancestor)).collect();
+            self.ancestors = self
+                .ancestors
+                .iter()
+                .copied()
+                .filter(|ancestor| other.ancestors.contains(ancestor))
+                .collect();
 
             return true;
         }
@@ -130,8 +134,11 @@ impl State {
         );
 
         let no_payload = |initialization: &StorageInitialization, slot: &Target| {
-            slot.storage_path()
-                .is_some_and(|slot| initialization.no_payload(Some(slot.root)).any(|path| path.contains_storage(slot)))
+            slot.storage_path().is_some_and(|slot| {
+                initialization
+                    .no_payload(Some(slot.root))
+                    .any(|path| path.contains_storage(slot))
+            })
         };
 
         let left_absent = |slot: &Target| no_payload(initialization, slot);
@@ -263,8 +270,10 @@ impl ReferenceExit<'_> {
         &self,
         result: bray_bound_tree::StorageIdentityId,
     ) -> impl Iterator<Item = (&Place, &bray_bound_tree::ReportDependencies, bool)> {
-        self.slots.range(Place::root(result)..).take_while(move |(slot, _)| slot.root == result).filter_map(
-            |(slot, value)| {
+        self.slots
+            .range(Place::root(result)..)
+            .take_while(move |(slot, _)| slot.root == result)
+            .filter_map(|(slot, value)| {
                 let (report, complete) = value.report_dependencies()?;
 
                 (!self.absent.iter().any(|absent| absent.contains_storage(slot))).then_some((
@@ -272,8 +281,7 @@ impl ReferenceExit<'_> {
                     report.as_ref(),
                     complete,
                 ))
-            },
-        )
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn whole_sources(
@@ -288,33 +296,41 @@ impl ReferenceExit<'_> {
     pub(in crate::analysis::storage_flow) fn stored_bindings(
         &self,
     ) -> impl Iterator<Item = (&Target, ReferenceExitValue<'_>)> {
-        self.stored.iter().filter(|(target, _)| !target.previous).flat_map(|(slot, value)| {
-            value.is_no_payload().then_some((slot, ReferenceExitValue::NoPayload)).into_iter().chain(
-                value.possible_references().map(move |references| {
-                    (
-                        slot,
-                        ReferenceExitValue::Address {
-                            targets: &references.targets,
-                            nullable: references.has_empty_alternative(),
-                            bounds: if references.is_unknown() {
-                                ReferenceBounds::Unknown
-                            } else if references.is_bounded() {
-                                ReferenceBounds::InputRegions
-                            } else if references.is_displaced() {
-                                ReferenceBounds::Displaced
-                            } else {
-                                ReferenceBounds::Known
+        self.stored
+            .iter()
+            .filter(|(target, _)| !target.previous)
+            .flat_map(|(slot, value)| {
+                value
+                    .is_no_payload()
+                    .then_some((slot, ReferenceExitValue::NoPayload))
+                    .into_iter()
+                    .chain(value.possible_references().map(move |references| {
+                        (
+                            slot,
+                            ReferenceExitValue::Address {
+                                targets: &references.targets,
+                                nullable: references.has_empty_alternative(),
+                                bounds: if references.is_unknown() {
+                                    ReferenceBounds::Unknown
+                                } else if references.is_bounded() {
+                                    ReferenceBounds::InputRegions
+                                } else if references.is_displaced() {
+                                    ReferenceBounds::Displaced
+                                } else {
+                                    ReferenceBounds::Known
+                                },
                             },
-                        },
-                    )
-                }),
-            )
-        })
+                        )
+                    }))
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn empty_slots(&self) -> impl Iterator<Item = &Place> {
         self.slots.iter().filter_map(|(slot, value)| {
-            value.possible_references().any(AddressValue::has_empty_alternative).then_some(slot)
+            value
+                .possible_references()
+                .any(AddressValue::has_empty_alternative)
+                .then_some(slot)
         })
     }
 
@@ -329,8 +345,10 @@ impl ReferenceExit<'_> {
     ) -> impl Iterator<Item = (&Place, &AddressValue, ReferenceBounds)> {
         self.slots.iter().flat_map(move |(slot, value)| {
             value.possible_references().map(move |references| {
-                let carried_bound =
-                    value.address_bounds.as_ref().is_some_and(|bounds| std::ptr::eq(bounds, references));
+                let carried_bound = value
+                    .address_bounds
+                    .as_ref()
+                    .is_some_and(|bounds| std::ptr::eq(bounds, references));
 
                 let bounds = if references.is_unknown() && !carried_bound {
                     ReferenceBounds::Unknown

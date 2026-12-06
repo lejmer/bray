@@ -69,8 +69,10 @@ pub(super) fn decode_implementations(
         }
     }
 
-    semantics.implementations =
-        implementations.into_iter().map(|implementation| implementation.implementation).collect();
+    semantics.implementations = implementations
+        .into_iter()
+        .map(|implementation| implementation.implementation)
+        .collect();
 
     semantics.coherence = coherence.into();
 
@@ -130,8 +132,9 @@ pub(super) fn decode_target_dependencies(
     let targets = tables.targets.decode_all(context, decode_value)?;
     let abis = tables.abis.decode_all(context, decode_value)?;
 
-    let runtimes =
-        tables.runtimes.decode_all(context, |reader, context| decode_runtime_record(reader, limits, context))?;
+    let runtimes = tables
+        .runtimes
+        .decode_all(context, |reader, context| decode_runtime_record(reader, limits, context))?;
 
     semantics.target_dependencies = targets.into();
     semantics.abi_dependencies = abis.into();
@@ -207,9 +210,10 @@ fn read_presence(reader: &mut WireReader<'_>) -> Result<bool, InterfaceValidatio
     match raw {
         0 => Ok(false),
         1 => Ok(true),
-        _ => {
-            Err(crate::semantic::codec::invalid_discriminant(crate::InterfaceValidationField::RuntimeRequirements, raw))
-        }
+        _ => Err(crate::semantic::codec::invalid_discriminant(
+            crate::InterfaceValidationField::RuntimeRequirements,
+            raw,
+        )),
     }
 }
 

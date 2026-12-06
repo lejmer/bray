@@ -21,7 +21,8 @@ impl Lowerer<'_> {
             MirOperand::Copy(place) | MirOperand::Move(place) => place,
             value => {
                 let storage =
-                    self.builder.push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
+                    self.builder
+                        .push_storage(Self::retained_source(&source), MirStorageKind::Temporary, ty)?;
 
                 let place = MirPlace::new(storage, [], ty);
 
@@ -40,8 +41,10 @@ impl Lowerer<'_> {
             }
         };
 
-        let borrow_type =
-            self.input.semantic_values().intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
+        let borrow_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: ty })?;
 
         let alias = match self.guard_bindings.last().and_then(|bindings| bindings.get(&identity)) {
             Some(alias) => Self::retained_place(alias),
@@ -52,7 +55,15 @@ impl Lowerer<'_> {
                     borrow_type,
                 )?;
 
-                MirPlace::new(storage, [MirProjection::new(MirProjectionKind::Dereference, borrow_type, ty)], ty)
+                MirPlace::new(
+                    storage,
+                    [MirProjection::new(
+                        MirProjectionKind::Dereference,
+                        borrow_type,
+                        ty,
+                    )],
+                    ty,
+                )
             }
         };
 

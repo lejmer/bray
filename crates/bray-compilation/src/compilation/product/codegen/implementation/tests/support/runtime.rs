@@ -15,14 +15,20 @@ use std::sync::Arc;
 
 pub(in super::super) fn runtime_native_plan(
     source: &str,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     runtime_native_plan_for_product(source, ProductKind::Executable)
 }
 
 pub(in super::super) fn runtime_native_plan_for_product(
     source: &str,
     product_kind: ProductKind,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     runtime_native_plan_for_target(source, product_kind, SelectedTarget::baseline())
 }
 
@@ -30,7 +36,10 @@ pub(in super::super) fn runtime_native_plan_for_target(
     source: &str,
     product_kind: ProductKind,
     target: SelectedTarget,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     runtime_native_plan_for_sources_target(&[source], product_kind, target, &[])
 }
 
@@ -39,7 +48,10 @@ pub(in super::super) fn runtime_native_plan_for_sources_target(
     product_kind: ProductKind,
     target: SelectedTarget,
     native_link_inputs: &[NativeLinkRequirement],
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     runtime_native_plan_for_sources_target_with_platform_services(sources, product_kind, target, native_link_inputs, [])
 }
 
@@ -49,7 +61,10 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ser
     target: SelectedTarget,
     native_link_inputs: &[NativeLinkRequirement],
     platform_services: impl IntoIterator<Item = PlatformServiceBinding>,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     runtime_native_plan_for_sources_target_with_platform_overrides(
         sources,
         product_kind,
@@ -69,7 +84,10 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
     platform_services: impl IntoIterator<Item = PlatformServiceBinding>,
     runtime_platform_services: impl IntoIterator<Item = PlatformServiceRole>,
     configuration: crate::BuildConfiguration,
-) -> (Arc<bray_codegen_llvm::LlvmCodeGenerator>, Arc<crate::compilation::product::codegen::NativeProductPlan>) {
+) -> (
+    Arc<bray_codegen_llvm::LlvmCodeGenerator>,
+    Arc<crate::compilation::product::codegen::NativeProductPlan>,
+) {
     let (backend, compilation) = codegen_compilation(
         source_request_with_runtime(
             sources,
@@ -95,7 +113,10 @@ pub(in super::super) fn runtime_native_plan_for_sources_target_with_platform_ove
             product,
             configuration,
             Some(runtime),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             Some((&test_linker(), test_linked_product(product_kind))),
         )
         .unwrap_or_else(|error| panic!("runtime native plan must resolve: {error:?}"));

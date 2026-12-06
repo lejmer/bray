@@ -47,8 +47,14 @@ pub(super) fn validate_async_root_lane(
         )
     };
 
-    let mut unexplained =
-        behavior.result().value().execution_requirements().iter().copied().filter(unavailable).collect::<BTreeSet<_>>();
+    let mut unexplained = behavior
+        .result()
+        .value()
+        .execution_requirements()
+        .iter()
+        .copied()
+        .filter(unavailable)
+        .collect::<BTreeSet<_>>();
 
     if unexplained.is_empty() {
         return Ok(true);
@@ -273,7 +279,10 @@ mod tests {
             }
         "#;
 
-        assert_eq!(lane_rejections(root, ProductKind::Test), [rejection("_ = await read();", "blocking_execution")]);
+        assert_eq!(
+            lane_rejections(root, ProductKind::Test),
+            [rejection("_ = await read();", "blocking_execution")]
+        );
     }
 
     #[test]
@@ -286,6 +295,9 @@ mod tests {
             }
         "#;
 
-        assert_eq!(lane_rejections(root, ProductKind::Executable), [rejection("@entrypoint", "blocking_execution")]);
+        assert_eq!(
+            lane_rejections(root, ProductKind::Executable),
+            [rejection("@entrypoint", "blocking_execution")]
+        );
     }
 }

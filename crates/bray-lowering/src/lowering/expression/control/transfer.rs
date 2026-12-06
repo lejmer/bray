@@ -153,7 +153,11 @@ impl Lowerer<'_> {
 
                 self.push_generator_observation(id, current, &source, folds, value)?;
 
-                Ok(LoweredExpression::continuing(current, Some(self.unit_operand(self.expression_type(id))), source))
+                Ok(LoweredExpression::continuing(
+                    current,
+                    Some(self.unit_operand(self.expression_type(id))),
+                    source,
+                ))
             }
             YieldTarget::Generator { destination, element_type, array_count, .. } => {
                 let value = self.adapt_control_transfer_value(expression, current, &source, value, element_type)?;

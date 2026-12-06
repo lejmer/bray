@@ -171,7 +171,12 @@ impl ControlFlowGraphAssembler {
                 (attempt, AnalysisEdgeKind::Sequential)
             };
 
-            self.push_edge(preceding, completed, edge, Some(AnalysisRefinement::InvocationCompletion(invocation)));
+            self.push_edge(
+                preceding,
+                completed,
+                edge,
+                Some(AnalysisRefinement::InvocationCompletion(invocation)),
+            );
 
             self.push_call(completed, invocation, AnalysisCallPhase::Completion);
             self.mark_scoped_exit(scope, exit, preserves_exit_value);
@@ -229,8 +234,9 @@ impl ControlFlowGraphAssembler {
             return lifecycle;
         };
 
-        for (kind, target) in
-            bray_symbols::DependencyFailureKind::ALL.into_iter().zip([failures.panic, failures.cancellation])
+        for (kind, target) in bray_symbols::DependencyFailureKind::ALL
+            .into_iter()
+            .zip([failures.panic, failures.cancellation])
         {
             self.push_edge(
                 lifecycle,
@@ -272,16 +278,20 @@ impl ControlFlowGraphAssembler {
         transfers: [super::model::ScopedResultTransfer; 2],
         failures: Option<ScopeFailureTargets>,
     ) {
-        for (transfer, kind) in
-            transfers.into_iter().zip([AnalysisEdgeKind::ResultSuccess, AnalysisEdgeKind::ResultErrorPropagation])
-        {
+        for (transfer, kind) in transfers.into_iter().zip([
+            AnalysisEdgeKind::ResultSuccess,
+            AnalysisEdgeKind::ResultErrorPropagation,
+        ]) {
             let selected = self.push_block();
 
             self.push_edge(
                 completed,
                 selected,
                 kind,
-                Some(AnalysisRefinement::InvocationVariant(transfer.invocation, transfer.selected_variant())),
+                Some(AnalysisRefinement::InvocationVariant(
+                    transfer.invocation,
+                    transfer.selected_variant(),
+                )),
             );
 
             self.push_operation(selected, AnalysisOperationKind::ScopedResult(transfer));
@@ -290,8 +300,10 @@ impl ControlFlowGraphAssembler {
                 transfer.destination,
                 super::model::ScopedResultDestination::Region { displaced: Some(_), .. }
             ) {
-                let expression =
-                    transfer.invocation.expression().expect("scoped replacement retains its with expression");
+                let expression = transfer
+                    .invocation
+                    .expression()
+                    .expect("scoped replacement retains its with expression");
 
                 let scope = bray_bound_tree::StorageScope::ScopedResultReplacement(expression);
                 let broadcast = self.push_scope_broadcast(selected, scope, exit, true);
@@ -373,8 +385,16 @@ impl ControlFlowGraphAssembler {
             })
             .collect::<Box<[_]>>();
 
-        ControlFlowGraph::new(self.unit, entry, blocks, self.edges, self.operations, self.exits, self.loop_expressions)
-            .with_report_parents(self.report_parents)
+        ControlFlowGraph::new(
+            self.unit,
+            entry,
+            blocks,
+            self.edges,
+            self.operations,
+            self.exits,
+            self.loop_expressions,
+        )
+        .with_report_parents(self.report_parents)
     }
 
     pub(super) fn push_operation(&mut self, block: AnalysisBlockId, kind: AnalysisOperationKind) {
@@ -439,8 +459,10 @@ mod tests {
         let origin = BoundNodeOrigin::source(callable_key().source());
         let mut tree = BoundTreeBuilder::new(unit);
 
-        let expression =
-            push_expression(&mut tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())));
+        let expression = push_expression(
+            &mut tree,
+            BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+        );
 
         let scope = push_block(&mut tree, origin, []);
 
@@ -551,9 +573,20 @@ mod tests {
                     }
 
                     let mut expected = if matches!(result, BoundCallResult::LazyFuture(_)) {
-                        vec!["cancel tasks", "exit attempt", "await exit", "exit complete", "destroy locals"]
+                        vec![
+                            "cancel tasks",
+                            "exit attempt",
+                            "await exit",
+                            "exit complete",
+                            "destroy locals",
+                        ]
                     } else {
-                        vec!["cancel tasks", "exit attempt", "exit complete", "destroy locals"]
+                        vec![
+                            "cancel tasks",
+                            "exit attempt",
+                            "exit complete",
+                            "destroy locals",
+                        ]
                     };
 
                     if failed {

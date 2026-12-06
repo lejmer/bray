@@ -151,8 +151,9 @@ impl SourceLoader {
 }
 
 fn validate_source_byte_count(byte_count: usize, leading_bom_len: usize) -> Result<(), TextSizeOverflow> {
-    let content_byte_count =
-        byte_count.checked_sub(leading_bom_len).ok_or_else(|| TextSizeOverflow::new(byte_count))?;
+    let content_byte_count = byte_count
+        .checked_sub(leading_bom_len)
+        .ok_or_else(|| TextSizeOverflow::new(byte_count))?;
 
     TextSize::try_from(content_byte_count).map(|_| ())
 }
@@ -281,7 +282,10 @@ mod tests {
             Err(error) => error,
         };
 
-        assert_eq!(error, SourceLoadError::InvalidUtf8(SourceUtf8Error::new(TextSize::new(1), Some(1))));
+        assert_eq!(
+            error,
+            SourceLoadError::InvalidUtf8(SourceUtf8Error::new(TextSize::new(1), Some(1)))
+        );
 
         assert_eq!(loader.loaded_count(), 0);
 
@@ -296,7 +300,10 @@ mod tests {
         let byte_count = usize::try_from(u64::from(u32::MAX) + 1)
             .unwrap_or_else(|_| panic!("test host must represent a byte count above TextSize"));
 
-        assert_eq!(validate_source_byte_count(byte_count, 0), Err(crate::TextSizeOverflow::new(byte_count)));
+        assert_eq!(
+            validate_source_byte_count(byte_count, 0),
+            Err(crate::TextSizeOverflow::new(byte_count))
+        );
 
         assert_eq!(validate_source_byte_count(byte_count, 1), Ok(()));
     }

@@ -193,7 +193,9 @@ impl Compilation {
         {
             let artifacts = outcome.artifacts().artifacts();
 
-            let bytes = artifacts.iter().fold(0_u64, |total, artifact| total.saturating_add(artifact.byte_len()));
+            let bytes = artifacts
+                .iter()
+                .fold(0_u64, |total, artifact| total.saturating_add(artifact.byte_len()));
 
             profile.record_metric(
                 crate::profile::ProfileMetricKind::EmittedArtifacts,
@@ -264,11 +266,13 @@ impl Compilation {
                 })?,
         };
 
-        let codegen = self.product_emission_contributions(&plan, &units, inputs, cancellation).map_err(|error| {
-            let diagnostics = planning_diagnostics.merged(error.diagnostics());
+        let codegen = self
+            .product_emission_contributions(&plan, &units, inputs, cancellation)
+            .map_err(|error| {
+                let diagnostics = planning_diagnostics.merged(error.diagnostics());
 
-            ProductEmissionError::new(ProductEmissionErrorKind::Codegen(error), diagnostics, &product, &target)
-        })?;
+                ProductEmissionError::new(ProductEmissionErrorKind::Codegen(error), diagnostics, &product, &target)
+            })?;
 
         let diagnostics = planning_diagnostics.merged(&codegen.diagnostics);
 
@@ -394,7 +398,9 @@ impl Compilation {
         };
 
         // The error crosses the cached input borrow and therefore retains its Arc-backed identity.
-        let bundle = bundle.as_ref().map_err(|error| ProductEmissionErrorKind::PackageInterface(error.clone()))?;
+        let bundle = bundle
+            .as_ref()
+            .map_err(|error| ProductEmissionErrorKind::PackageInterface(error.clone()))?;
 
         let artifact = encode_package_interface(bundle).map_err(ProductEmissionErrorKind::PackageInterfaceEncoding)?;
 
@@ -468,8 +474,10 @@ impl Compilation {
         validation: Option<&dyn PublicationValidator>,
         cancellation: &CancellationToken,
     ) -> Result<EmissionOutcome, ProductEmissionErrorKind> {
-        let requires_linking =
-            plan.artifacts().iter().any(|artifact| matches!(artifact.producer(), ArtifactProducer::Linker(_)));
+        let requires_linking = plan
+            .artifacts()
+            .iter()
+            .any(|artifact| matches!(artifact.producer(), ArtifactProducer::Linker(_)));
 
         if requires_linking && linking.is_none() {
             return Err(ProductEmissionErrorKind::MissingLinker);
@@ -516,7 +524,9 @@ impl Compilation {
                     .inputs()
                     .iter()
                     .filter(|staged| {
-                        plan.artifact(staged.artifact()).expect("staged artifact must be planned").role()
+                        plan.artifact(staged.artifact())
+                            .expect("staged artifact must be planned")
+                            .role()
                             == bray_emitter::ArtifactRole::LinkInput
                     })
                     .cloned(),
@@ -606,15 +616,19 @@ impl Compilation {
 
 struct ProductEmissionPreparation {
     package_interface: Option<bray_package_interface::InterfaceArtifact>,
-    package_implementation:
-        Option<(bray_package_interface::InterfaceArtifact, Arc<bray_package_interface::PackageInterfaceExportBundle>)>,
+    package_implementation: Option<(
+        bray_package_interface::InterfaceArtifact,
+        Arc<bray_package_interface::PackageInterfaceExportBundle>,
+    )>,
     diagnostics: DiagnosticBag,
 }
 
 struct ProductInterfaceArtifacts {
     interface: Option<bray_package_interface::InterfaceArtifact>,
-    implementation:
-        Option<(bray_package_interface::InterfaceArtifact, Arc<bray_package_interface::PackageInterfaceExportBundle>)>,
+    implementation: Option<(
+        bray_package_interface::InterfaceArtifact,
+        Arc<bray_package_interface::PackageInterfaceExportBundle>,
+    )>,
 }
 
 struct ProductEmissionContributions {
@@ -686,8 +700,10 @@ mod tests {
             .expect("fixture source must be constructed");
         }
 
-        let compilation =
-            Arc::new(compilation(&source, WorkerBudget::new(4).expect("fixture worker budget must be valid")));
+        let compilation = Arc::new(compilation(
+            &source,
+            WorkerBudget::new(4).expect("fixture worker budget must be valid"),
+        ));
 
         let checked_compilation = Arc::downgrade(&compilation);
         let contracts = Arc::new(AtomicUsize::new(0));
@@ -727,7 +743,10 @@ mod tests {
         let target_outputs = target_outputs();
 
         let outcome = compilation
-            .emit_product(emission_request(destination.path()), ProductEmissionInputs::new(&target_outputs))
+            .emit_product(
+                emission_request(destination.path()),
+                ProductEmissionInputs::new(&target_outputs),
+            )
             .expect("fixture `emit_product` call must succeed");
 
         assert!(matches!(outcome.status(), EmissionStatus::Complete));
@@ -772,7 +791,10 @@ mod tests {
         assert!(matches!(second.status(), EmissionStatus::Complete));
         assert_eq!(first_bytes, second_bytes);
 
-        assert_eq!(first.artifacts().artifacts()[0].digest(), second.artifacts().artifacts()[0].digest(),);
+        assert_eq!(
+            first.artifacts().artifacts()[0].digest(),
+            second.artifacts().artifacts()[0].digest(),
+        );
 
         let first_bundle = compilation
             .package_interface_export_bundle()
@@ -833,7 +855,10 @@ mod tests {
             Some(host),
             selected.identity().clone(),
             RequestedArtifactDestination::FilesystemFile("tests".into()),
-            [RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::Executable,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -958,7 +983,10 @@ mod tests {
             None,
             SelectedTarget::default().profile().identity().clone(),
             RequestedArtifactDestination::FilesystemDirectory(destination.to_path_buf().into()),
-            [RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::PackageInterface,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::ReplaceExisting,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"))
@@ -979,8 +1007,13 @@ mod tests {
     fn executable_host_mir(host: bray_runtime_interface::ExecutableHostContract) -> MirUnit {
         let root = test_bound_unit(8).key().clone();
 
-        lower_executable_host(ExecutableHostLoweringInput::new(MirUnitId::new(90), [root], host, test_mir_target()))
-            .unwrap_or_else(|error| panic!("test executable host must lower: {error:?}"))
+        lower_executable_host(ExecutableHostLoweringInput::new(
+            MirUnitId::new(90),
+            [root],
+            host,
+            test_mir_target(),
+        ))
+        .unwrap_or_else(|error| panic!("test executable host must lower: {error:?}"))
     }
 
     fn async_plan(
@@ -1012,7 +1045,10 @@ mod tests {
             Some(host),
             test_mir_target().identity().clone(),
             RequestedArtifactDestination::FilesystemDirectory("application".into()),
-            [RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::Executable,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));

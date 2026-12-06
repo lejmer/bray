@@ -126,7 +126,9 @@ impl Lowerer<'_> {
             MirCall::protocol(default_target, bray_bound_tree::BoundCallResult::Immediate(*ty), preceding, []);
 
         let input = selection
-            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(*ordinal)))
+            .input_ordinal(bray_symbols::DependencySubjectRoot::Parameter(
+                bray_symbols::SymbolOrdinal::new(*ordinal),
+            ))
             .expect("selected default has its input ordinal");
 
         let site = bray_bound_tree::BoundExecutionSite::CallInput { expression: id, ordinal: input };
@@ -203,7 +205,10 @@ impl Lowerer<'_> {
             .into_iter()
             .map(|(ordinal, input)| {
                 let MirOperand::Move(place) = input else {
-                    panic!("lowering contract violation: MissingOperationResult {value:?}", value = expression);
+                    panic!(
+                        "lowering contract violation: MissingOperationResult {value:?}",
+                        value = expression
+                    );
                 };
 
                 let mut place = Self::retained_place(place);
@@ -270,7 +275,10 @@ impl Lowerer<'_> {
         };
 
         if decision.purpose() != StorageAccessPurpose::Move
-            || matches!(self.input.semantic_values().type_data(place.ty()), bray_symbols::TypeData::Borrow { .. })
+            || matches!(
+                self.input.semantic_values().type_data(place.ty()),
+                bray_symbols::TypeData::Borrow { .. }
+            )
         {
             return Ok((block, MirOperand::Copy(place)));
         }
@@ -325,10 +333,19 @@ impl Lowerer<'_> {
             .invocation_input(expression, ordinal)
             .expect("staged selected input retains its planned private storage");
 
-        let identity = self.input.storage_plan().root_identity(access).expect("staged input owns a storage root");
+        let identity = self
+            .input
+            .storage_plan()
+            .root_identity(access)
+            .expect("staged input owns a storage root");
 
-        let origin =
-            self.input.unit().view().expression(expression).expect("selected input retains its source owner").origin();
+        let origin = self
+            .input
+            .unit()
+            .view()
+            .expression(expression)
+            .expect("selected input retains its source owner")
+            .origin();
 
         let place = self.place_for_identity(identity, ty, origin)?;
 
@@ -345,7 +362,11 @@ impl Lowerer<'_> {
 
         // The staged slot owns the checked input's duty. An inline assembly input
         // stores only its runtime operands, which carry no additional cleanup.
-        let planned = self.input.storage_plan().identity_type(identity).expect("staged input retains its planned type");
+        let planned = self
+            .input
+            .storage_plan()
+            .identity_type(identity)
+            .expect("staged input retains its planned type");
 
         let phases = self.input_cleanup_phases(planned);
 
@@ -365,7 +386,10 @@ impl Lowerer<'_> {
         let storage = self.input.storage_plan();
 
         let Some(identity) = storage.root_identity(access).filter(|identity| {
-            matches!(storage.identity(*identity), Some(bray_bound_tree::StorageIdentity::InvocationInput { .. }))
+            matches!(
+                storage.identity(*identity),
+                Some(bray_bound_tree::StorageIdentity::InvocationInput { .. })
+            )
         }) else {
             return false;
         };
@@ -374,7 +398,9 @@ impl Lowerer<'_> {
             return false;
         };
 
-        temporaries.iter().any(|temporary| temporary.requires_cleanup(phase) && temporary.place.storage() == *storage)
+        temporaries
+            .iter()
+            .any(|temporary| temporary.requires_cleanup(phase) && temporary.place.storage() == *storage)
     }
 
     pub(super) fn materialize_owned_input(
@@ -547,11 +573,14 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         match temporary.action {
             InputCleanup::ScopeAdmission(expression) => {
-                return self.discharge_scoped_exit(block, &temporary.source, expression, None).map(|(block, _)| block);
+                return self
+                    .discharge_scoped_exit(block, &temporary.source, expression, None)
+                    .map(|(block, _)| block);
             }
             InputCleanup::ScopedUse(expression) => {
-                let previous =
-                    self.cleanup_occurrence.replace(bray_bound_tree::BoundExecutionSite::ScopedExit(expression));
+                let previous = self
+                    .cleanup_occurrence
+                    .replace(bray_bound_tree::BoundExecutionSite::ScopedExit(expression));
 
                 let result = self.push_scope_exit(block, &temporary.source, expression, None, None);
 
@@ -562,8 +591,10 @@ impl Lowerer<'_> {
             InputCleanup::Value(_) | InputCleanup::Array { .. } => {}
         }
 
-        let guard =
-            self.initialization_guards.get(&temporary.place.storage()).map(|state| Self::retained_place(&state.guard));
+        let guard = self
+            .initialization_guards
+            .get(&temporary.place.storage())
+            .map(|state| Self::retained_place(&state.guard));
 
         if let InputCleanup::Array { element, ref first, ref end, .. } = temporary.action {
             return self.push_array_input_cleanup(

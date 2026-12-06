@@ -175,7 +175,11 @@ fn published_storages<'unit>(
                     bray_ir::MirValueOrigin::Operation(_) => return None,
                 };
 
-                let index = unit.block(block)?.parameters().iter().position(|parameter| parameter == value)?;
+                let index = unit
+                    .block(block)?
+                    .parameters()
+                    .iter()
+                    .position(|parameter| parameter == value)?;
 
                 for arguments in incoming.get(&block).into_iter().flatten() {
                     pending.push(arguments.get(index)?);
@@ -368,7 +372,10 @@ fn consumed_before_calls(unit: &MirUnit, start: MirBlockId, storage: MirStorageI
 
         let terminator = block.terminator().kind();
 
-        if matches!(terminator, MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::TakeCallReport { .. }) {
+        if matches!(
+            terminator,
+            MirTerminatorKind::CheckCallOutcome { .. } | MirTerminatorKind::TakeCallReport { .. }
+        ) {
             return false;
         }
 
@@ -393,7 +400,10 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
     let mut references = BTreeMap::<MirStorageId, usize>::new();
 
     for block in unit.blocks() {
-        block.terminator().kind().for_each_successor(|successor| *predecessors.entry(successor).or_default() += 1);
+        block
+            .terminator()
+            .kind()
+            .for_each_successor(|successor| *predecessors.entry(successor).or_default() += 1);
 
         bray_ir::for_each_terminator_storage(block.terminator().kind(), |storage| {
             *references.entry(storage).or_default() += 1;
@@ -419,7 +429,9 @@ fn forward_failure_edges(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
         if !report.projections().is_empty()
             || cancelled.report() != report
-            || completed_report.as_ref().is_some_and(|completed| completed.storage() == report.storage())
+            || completed_report
+                .as_ref()
+                .is_some_and(|completed| completed.storage() == report.storage())
         {
             continue;
         }
@@ -482,7 +494,10 @@ fn forward_parameters(
 
     for block in unit.blocks() {
         for operation in block.operations() {
-            unit.operation(*operation).expect("MIR block retains its operations").kind().for_each_operand(&mut count);
+            unit.operation(*operation)
+                .expect("MIR block retains its operations")
+                .kind()
+                .for_each_operand(&mut count);
         }
 
         let terminator = block.terminator().kind();
@@ -516,7 +531,10 @@ fn forward_parameters(
             };
 
             // Each incoming edge writes the destination before its other arguments settle.
-            if entering.get(&id).is_some_and(|storages| storages.contains(&destination.storage())) {
+            if entering
+                .get(&id)
+                .is_some_and(|storages| storages.contains(&destination.storage()))
+            {
                 continue;
             }
 
@@ -542,7 +560,10 @@ fn forward_parameters(
                     continue;
                 };
 
-                if entering.get(&id).is_some_and(|storages| storages.contains(&destination.storage())) {
+                if entering
+                    .get(&id)
+                    .is_some_and(|storages| storages.contains(&destination.storage()))
+                {
                     continue;
                 }
 
@@ -631,7 +652,10 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
 
     for block in unit.blocks() {
         for operation in block.operations() {
-            unit.operation(*operation).expect("MIR block retains its operations").kind().for_each_operand(&mut count);
+            unit.operation(*operation)
+                .expect("MIR block retains its operations")
+                .kind()
+                .for_each_operand(&mut count);
         }
 
         let terminator = block.terminator().kind();
@@ -723,7 +747,9 @@ fn forward_constructions(unit: &MirUnit, forwarded: &mut ForwardedReports) {
                     && destination.projections().is_empty()
                     && !earlier.contains(&destination.storage())
                 {
-                    forwarded.results.insert(*operation_id, ReportDestination::Place(destination.clone()));
+                    forwarded
+                        .results
+                        .insert(*operation_id, ReportDestination::Place(destination.clone()));
 
                     forwarded.moves.insert(*later);
                 }
@@ -1078,7 +1104,11 @@ mod tests {
             .push_block(source.clone(), MirBlockKind::Ordinary)
             .expect("fixture block must fit its identity space");
 
-        builder.set_terminator(start, source, MirTerminatorKind::Goto(MirEdge::new(join, [MirOperand::Move(report)])));
+        builder.set_terminator(
+            start,
+            source,
+            MirTerminatorKind::Goto(MirEdge::new(join, [MirOperand::Move(report)])),
+        );
 
         (builder.finish(entry), parameter, primary)
     }
@@ -1164,7 +1194,11 @@ mod tests {
 
         let argument = carried(&mut builder, primary);
 
-        builder.set_terminator(carrier, source.clone(), MirTerminatorKind::Goto(MirEdge::new(propagation, [argument])));
+        builder.set_terminator(
+            carrier,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(propagation, [argument])),
+        );
 
         let runtime = builder.target().runtime_abi();
 

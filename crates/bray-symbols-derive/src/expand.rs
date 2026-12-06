@@ -83,7 +83,9 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                 let mapped = construct(
                     &variant.fields,
                     &target,
-                    fields.iter().map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
+                    fields
+                        .iter()
+                        .map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
                 );
 
                 let visits = fields
@@ -118,7 +120,9 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             let mapped = construct(
                 &data.fields,
                 &target_type,
-                fields.iter().map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
+                fields
+                    .iter()
+                    .map(|(binding, shape)| map_expression(shape, &quote!(#binding), &space, &mut fresh)),
             );
 
             let visits = fields
@@ -126,8 +130,11 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
                 .map(|(binding, shape)| visit_statement(shape, &quote!(#binding), &space, &mut fresh))
                 .collect::<Vec<_>>();
 
-            let decoded =
-                construct(&data.fields, &quote!(Self), fields.iter().map(|(_, shape)| decode_expression(shape)));
+            let decoded = construct(
+                &data.fields,
+                &quote!(Self),
+                fields.iter().map(|(_, shape)| decode_expression(shape)),
+            );
 
             (
                 quote!({ let #pattern = self; ::core::result::Result::Ok(#mapped) }),
@@ -151,9 +158,11 @@ pub(crate) fn semantic_value(input: &DeriveInput) -> syn::Result<TokenStream> {
             (quote!(#name<#(#arguments),*>), quote!(#name<#(#mapped),*>), map)
         }
         (None, Some(ids)) => (quote!(#name<#ids>), quote!(#name<J>), map),
-        (None, None) => {
-            (quote!(#name), quote!(#name), quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self))))
-        }
+        (None, None) => (
+            quote!(#name),
+            quote!(#name),
+            quote!(::core::result::Result::Ok(::core::clone::Clone::clone(self))),
+        ),
     };
 
     let finish = finish.map(|method| quote!(.#method()));
@@ -236,7 +245,10 @@ fn id_space(input: &DeriveInput) -> syn::Result<Option<Ident>> {
     };
 
     if let Some(parameter) = parameters.next() {
-        return Err(syn::Error::new(parameter.span(), "a semantic value has at most one ID-space parameter"));
+        return Err(syn::Error::new(
+            parameter.span(),
+            "a semantic value has at most one ID-space parameter",
+        ));
     }
 
     Ok(space)
@@ -322,14 +334,18 @@ fn type_options(input: &DeriveInput) -> syn::Result<TypeOptions> {
             .iter()
             .map(|parameter| match parameter {
                 GenericParam::Type(parameter) => Ok(&parameter.ident),
-                parameter => {
-                    Err(syn::Error::new(parameter.span(), "an instantiated semantic value has only type parameters"))
-                }
+                parameter => Err(syn::Error::new(
+                    parameter.span(),
+                    "an instantiated semantic value has only type parameters",
+                )),
             })
             .collect::<syn::Result<Vec<_>>>()?;
 
         if parameters.len() != arguments.len()
-            || parameters.iter().zip(arguments).any(|(parameter, (name, _))| *parameter != name)
+            || parameters
+                .iter()
+                .zip(arguments)
+                .any(|(parameter, (name, _))| *parameter != name)
         {
             return Err(syn::Error::new(
                 input.generics.span(),
@@ -401,9 +417,13 @@ fn is_set(field: &syn::Field) -> syn::Result<bool> {
 fn shape(ty: &Type, ids: Option<&Ident>, set: bool) -> syn::Result<Shape> {
     match ty {
         Type::Paren(inner) => shape(&inner.elem, ids, set),
-        Type::Tuple(tuple) if !tuple.elems.is_empty() => {
-            Ok(Shape::Tuple(tuple.elems.iter().map(|element| shape(element, ids, set)).collect::<syn::Result<_>>()?))
-        }
+        Type::Tuple(tuple) if !tuple.elems.is_empty() => Ok(Shape::Tuple(
+            tuple
+                .elems
+                .iter()
+                .map(|element| shape(element, ids, set))
+                .collect::<syn::Result<_>>()?,
+        )),
         Type::Path(path) if path.qself.is_none() => {
             let segments = &path.path.segments;
 

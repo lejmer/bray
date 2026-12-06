@@ -110,7 +110,9 @@ mod tests {
     fn owned_targets_require_a_policy_call_instead_of_a_static_projection() {
         let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values.intern_type(bray_symbols::TypeData::tuple([])).expect("fixture type must be interned");
+        let ty = values
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         let subject = MirOperand::Move(MirPlace::new(MirStorageId::from_slot(MirUnitId::new(7), 0), [], ty));
 
@@ -123,7 +125,9 @@ mod tests {
     fn pattern_field_moves_retain_the_exact_nested_place() {
         let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values.intern_type(bray_symbols::TypeData::Tuple([].into())).expect("fixture type must be interned");
+        let ty = values
+            .intern_type(bray_symbols::TypeData::Tuple([].into()))
+            .expect("fixture type must be interned");
 
         let storage = MirStorageId::from_slot(MirUnitId::new(7), 0);
         let nullable = MirProjection::new(MirProjectionKind::NullableValue, ty, ty);
@@ -131,7 +135,14 @@ mod tests {
 
         assert_eq!(
             projected_pattern_place(&subject, PatternProjection::TupleElement(SymbolOrdinal::new(1)), ty),
-            Some(MirPlace::new(storage, [nullable, MirProjection::new(MirProjectionKind::TupleField(1), ty, ty)], ty))
+            Some(MirPlace::new(
+                storage,
+                [
+                    nullable,
+                    MirProjection::new(MirProjectionKind::TupleField(1), ty, ty)
+                ],
+                ty
+            ))
         );
     }
 }

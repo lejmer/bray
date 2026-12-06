@@ -87,8 +87,15 @@ pub(super) fn vectors(directory: &Path) -> Result<PathBuf, CommandError> {
                     };
                 }
 
-                write_case(&mut output, width, format, operation, [values[0], values[1]], [values[2], values[3]])
-                    .map_err(|error| CommandError::write(&path, error))?;
+                write_case(
+                    &mut output,
+                    width,
+                    format,
+                    operation,
+                    [values[0], values[1]],
+                    [values[2], values[3]],
+                )
+                .map_err(|error| CommandError::write(&path, error))?;
             }
         }
 

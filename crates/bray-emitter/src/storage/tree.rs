@@ -95,7 +95,9 @@ pub(crate) fn children(path: &Path) -> Result<Vec<std::path::PathBuf>, StorageEr
     let mut children = std::fs::read_dir(path)
         .map_err(|error| StorageError::io(path, StorageOperation::Read, error))?
         .map(|entry| {
-            entry.map(|entry| entry.path()).map_err(|error| StorageError::io(path, StorageOperation::Read, error))
+            entry
+                .map(|entry| entry.path())
+                .map_err(|error| StorageError::io(path, StorageOperation::Read, error))
         })
         .collect::<Result<Vec<_>, _>>()?;
 

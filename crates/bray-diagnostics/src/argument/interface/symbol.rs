@@ -11,7 +11,10 @@ impl DiagnosticArg {
 
     /// Creates an exact imported semantic-content problem argument.
     pub fn interface_semantic_problem(problem: crate::DiagnosticInterfaceSemanticProblem) -> Self {
-        Self::new(DiagnosticArgName::InterfaceSemanticProblem, DiagnosticArgValue::InterfaceSemanticProblem(problem))
+        Self::new(
+            DiagnosticArgName::InterfaceSemanticProblem,
+            DiagnosticArgValue::InterfaceSemanticProblem(problem),
+        )
     }
 
     /// Creates an exact package-interface validation failure argument.
@@ -24,6 +27,9 @@ impl DiagnosticArg {
 
     /// Creates an exact recursive package-interface symbol identity argument.
     pub fn interface_symbol_identity(identity: crate::DiagnosticInterfaceSymbolIdentity) -> Self {
-        Self::new(DiagnosticArgName::InterfaceSymbolIdentity, DiagnosticArgValue::InterfaceSymbolIdentity(identity))
+        Self::new(
+            DiagnosticArgName::InterfaceSymbolIdentity,
+            DiagnosticArgValue::InterfaceSymbolIdentity(identity),
+        )
     }
 }

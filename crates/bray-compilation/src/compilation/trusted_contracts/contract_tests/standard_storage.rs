@@ -11,7 +11,11 @@ fn production_byte_copy_does_not_publish_its_input_addresses() {
     let key = source_function_body_key(&compilation, "copy_spare_raw_bytes");
     let lowered = compilation.lowered_unit(key).expect("production byte copy lowers");
 
-    let mir = lowered.value().as_ref().and_then(bray_lowering::LoweredUnit::mir).expect("admitted byte copy has MIR");
+    let mir = lowered
+        .value()
+        .as_ref()
+        .and_then(bray_lowering::LoweredUnit::mir)
+        .expect("admitted byte copy has MIR");
 
     assert!(mir.operations().iter().any(|operation| matches!(operation.kind(),
         bray_ir::MirOperationKind::Memory(memory) if matches!(memory.kind(),
@@ -55,7 +59,9 @@ fn releasing_a_plain_buffer_keeps_total_execution() {
 
     let key = source_function_body_key(&compilation, "caller");
 
-    let lowered = compilation.lowered_unit(key).expect("a released plain buffer retains its checked transition");
+    let lowered = compilation
+        .lowered_unit(key)
+        .expect("a released plain buffer retains its checked transition");
 
     // The release only deallocates, and the standard deallocation is total.
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
@@ -97,8 +103,9 @@ fn absent_buffer_cleanup_preserves_unrelated_input_facts() {
 
         let key = source_function_body_key(&compilation, "caller");
 
-        let lowered =
-            compilation.lowered_unit(key).expect("conditional buffer disposal retains its checked transition");
+        let lowered = compilation
+            .lowered_unit(key)
+            .expect("conditional buffer disposal retains its checked transition");
 
         assert!(!lowered.diagnostics().has_errors(), "{value}: {:?}", lowered.diagnostics());
     }
@@ -111,12 +118,15 @@ fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
 
     let key = crate::test_support::source_type_callable_member_body_key(&compilation, "into_sink_async");
 
-    let lowered =
-        compilation.lowered_unit(key.clone()).expect("the consuming async writer publishes its checked completion");
+    let lowered = compilation
+        .lowered_unit(key.clone())
+        .expect("the consuming async writer publishes its checked completion");
 
     assert!(!lowered.diagnostics().has_errors(), "{:?}", lowered.diagnostics());
 
-    let flow = compilation.storage_flow(key).expect("the writer publishes its portable reports");
+    let flow = compilation
+        .storage_flow(key)
+        .expect("the writer publishes its portable reports");
 
     let dependencies = flow.value().dependencies();
 
@@ -124,7 +134,13 @@ fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
         .captured_values()
         .iter()
         .filter_map(|outcome| outcome.report.as_deref())
-        .chain(dependencies.failure_outcomes().into_iter().flatten().filter_map(|row| row.report.as_deref()))
+        .chain(
+            dependencies
+                .failure_outcomes()
+                .into_iter()
+                .flatten()
+                .filter_map(|row| row.report.as_deref()),
+        )
     {
         assert!(!reports.iter().any(|requirement| matches!(requirement,
             bray_symbols::DependencyRequirement::Direct { subject, kind: bray_symbols::DependencyRequirementKind::StorageAlive }
@@ -137,7 +153,10 @@ fn production_awaited_writer_does_not_return_its_completed_receiver_loan() {
 fn production_native_paths_preserve_their_admitted_input_contracts() {
     let mut failures = Vec::new();
 
-    for target in [bray_target::NativeTarget::X86_64LinuxGnu, bray_target::NativeTarget::X86_64WindowsMsvc] {
+    for target in [
+        bray_target::NativeTarget::X86_64LinuxGnu,
+        bray_target::NativeTarget::X86_64WindowsMsvc,
+    ] {
         let compilation = crate::test_support::production_standard_library_compilation(
             crate::SelectedTarget::for_native(target),
             "module app;",
@@ -145,10 +164,14 @@ fn production_native_paths_preserve_their_admitted_input_contracts() {
 
         let posix_text = (target == bray_target::NativeTarget::X86_64LinuxGnu).then_some("copy_native_text_entry");
 
-        for name in
-            ["prepare_native_path", "prepare_file_open", "prepare_dynamic_library_open_path", "platform_path_rename"]
-                .into_iter()
-                .chain(posix_text)
+        for name in [
+            "prepare_native_path",
+            "prepare_file_open",
+            "prepare_dynamic_library_open_path",
+            "platform_path_rename",
+        ]
+        .into_iter()
+        .chain(posix_text)
         {
             let key = source_function_body_key(&compilation, name);
 
@@ -212,8 +235,9 @@ fn production_buffer_views_retain_external_storage() {
 
         assert_eq!(symbols.member_name(owner).map(|name| name.as_str()), Some("Buffer"));
 
-        let lowered =
-            compilation.lowered_unit(key).expect("production buffer view reports its checked source contract");
+        let lowered = compilation
+            .lowered_unit(key)
+            .expect("production buffer view reports its checked source contract");
 
         if lowered.diagnostics().has_errors() {
             failures.push((name, lowered.diagnostics().clone()));
@@ -250,7 +274,11 @@ fn production_buffer_range_contracts_survive_pointer_staging() {
     let compilation = production_host_compilation("module app;");
     let mut failures = Vec::new();
 
-    for name in ["fill_spare_bytes", "copy_spare_bytes", "copy_bytes_from_pointer"] {
+    for name in [
+        "fill_spare_bytes",
+        "copy_spare_bytes",
+        "copy_bytes_from_pointer",
+    ] {
         let lowered = crate::test_support::source_function_lowering(&compilation, name);
 
         if lowered.diagnostics().has_errors() {
@@ -277,7 +305,11 @@ fn production_bounded_channel_creation_retains_its_cleanup_evidence() {
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), "module app;");
 
     let key = source_function_body_key(&compilation, "bounded");
-    let properties = compilation.execution_properties(key.clone()).expect("channel creation is certified");
+
+    let properties = compilation
+        .execution_properties(key.clone())
+        .expect("channel creation is certified");
+
     let body = compilation.lowered_unit(key.clone()).expect("channel creation lowers");
 
     let output = compilation
@@ -298,7 +330,10 @@ fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody {
             continue;
         }
@@ -308,15 +343,24 @@ fn production_channel_endpoints_preserve_loop_and_cleanup_authority() {
         };
 
         let member = symbols.member_name(owner).map(|name| name.as_str());
-        let ty = symbols.containing_symbol(owner).and_then(|ty| symbols.member_name(ty)).map(|name| name.as_str());
 
-        if !matches!((ty, member), (Some("Sender"), Some("send")) | (Some("Receiver"), Some("receive"))) {
+        let ty = symbols
+            .containing_symbol(owner)
+            .and_then(|ty| symbols.member_name(ty))
+            .map(|name| name.as_str());
+
+        if !matches!(
+            (ty, member),
+            (Some("Sender"), Some("send")) | (Some("Receiver"), Some("receive"))
+        ) {
             continue;
         }
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("endpoint execution is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("endpoint execution is certified");
 
         if properties.diagnostics().has_errors() {
             failures.push((key, properties.diagnostics().clone()));
@@ -367,7 +411,10 @@ fn production_collection_destructors_release_transferred_backing() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || key.declared_owner().kind() != bray_symbols::SymbolKind::Destructor
             || !symbols
@@ -381,7 +428,10 @@ fn production_collection_destructors_release_transferred_backing() {
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("collection cleanup is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("collection cleanup is certified");
+
         let body = compilation.lowered_unit(key.clone()).expect("collection cleanup lowers");
 
         if properties.diagnostics().has_errors() || body.diagnostics().has_errors() {
@@ -401,7 +451,9 @@ fn production_buffer_views_keep_nested_allocations_bounded() {
     for name in ["slot_at", "record"] {
         let key = source_function_body_key(&compilation, name);
 
-        let flow = compilation.storage_flow(key).expect("production getter retains its storage analysis");
+        let flow = compilation
+            .storage_flow(key)
+            .expect("production getter retains its storage analysis");
 
         assert!(!flow.diagnostics().has_errors(), "{name}: {:?}", flow.diagnostics());
 
@@ -433,7 +485,11 @@ fn production_windows_environment_storage_retains_its_cleanup_evidence() {
     );
 
     let key = source_function_body_key(&compilation, "environment_storage");
-    let properties = compilation.execution_properties(key.clone()).expect("environment storage is certified");
+
+    let properties = compilation
+        .execution_properties(key.clone())
+        .expect("environment storage is certified");
+
     let body = compilation.lowered_unit(key.clone()).expect("environment storage lowers");
 
     let output = compilation
@@ -567,7 +623,9 @@ fn assert_certified_and_lowered_without_errors(compilation: &crate::Compilation,
         .execution_properties(key.clone())
         .unwrap_or_else(|error| panic!("{key:?} must publish execution properties: {error:?}"));
 
-    let body = compilation.lowered_unit(key.clone()).unwrap_or_else(|error| panic!("{key:?} must lower: {error:?}"));
+    let body = compilation
+        .lowered_unit(key.clone())
+        .unwrap_or_else(|error| panic!("{key:?} must lower: {error:?}"));
 
     assert!(!properties.diagnostics().has_errors(), "{:?}", properties.diagnostics());
     assert!(!body.diagnostics().has_errors(), "{:?}", body.diagnostics());

@@ -20,11 +20,15 @@ pub(crate) fn reinterpret_value<'context>(
     // The caller supplies storage large and aligned enough for both representations.
     let storage = allocate_temporary(context, builder, storage_type, &format!("{name}.storage"))?;
 
-    builder.build_store(storage, storage_type.const_zero()).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(storage, storage_type.const_zero())
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.build_store(storage, value).map_err(CodegenFailure::backend_library)?;
 
-    builder.build_load(result, storage, name).map_err(CodegenFailure::backend_library)
+    builder
+        .build_load(result, storage, name)
+        .map_err(CodegenFailure::backend_library)
 }
 
 pub(crate) fn allocate_temporary<'context>(
@@ -38,7 +42,9 @@ pub(crate) fn allocate_temporary<'context>(
         .and_then(BasicBlock::get_parent)
         .expect("LLVM translation requires an established mapping or value");
 
-    let entry = function.get_first_basic_block().expect("LLVM translation requires an established mapping or value");
+    let entry = function
+        .get_first_basic_block()
+        .expect("LLVM translation requires an established mapping or value");
 
     let builder = context.create_builder();
     let mut instruction = entry.get_first_instruction();
@@ -107,7 +113,10 @@ mod tests {
             panic!("temporary allocation must succeed");
         };
 
-        assert_eq!(temporary.as_instruction_value().and_then(|value| value.get_parent()), Some(active_entry));
+        assert_eq!(
+            temporary.as_instruction_value().and_then(|value| value.get_parent()),
+            Some(active_entry)
+        );
 
         assert_eq!(builder.get_insert_block(), Some(active_body));
     }

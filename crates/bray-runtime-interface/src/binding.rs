@@ -43,7 +43,10 @@ impl<Role: Copy> SourceRoleBinding<Role> {
 
     /// Returns the canonical dotted declaration path.
     pub fn dotted_path(&self) -> String {
-        self.module().chain(std::iter::once(self.declaration())).collect::<Vec<_>>().join(".")
+        self.module()
+            .chain(std::iter::once(self.declaration()))
+            .collect::<Vec<_>>()
+            .join(".")
     }
 }
 

@@ -63,7 +63,10 @@ impl ExternalToolProcessBudget {
     }
 
     fn active(&self) -> MutexGuard<'_, usize> {
-        self.state.active.lock().expect("native process budget state must remain unpoisoned")
+        self.state
+            .active
+            .lock()
+            .expect("native process budget state must remain unpoisoned")
     }
 }
 
@@ -128,7 +131,9 @@ mod tests {
             let (finished, wait_finished) = mpsc::channel();
 
             std::thread::scope(|scope| {
-                let first = budget.acquire(&|| false).expect("the first process must acquire the only permit");
+                let first = budget
+                    .acquire(&|| false)
+                    .expect("the first process must acquire the only permit");
 
                 scope.spawn(|| {
                     let acquired = budget.acquire(&|| {

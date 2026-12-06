@@ -78,8 +78,10 @@ where
         witness: Option<bray_symbols::ImplementationInstanceId>,
     ) -> Result<(), TemplateEvaluationFailure> {
         if let Some(witness) = witness
-            && let Some(context) =
-                self.context.enclosing_self_type_context(symbol).map_err(|error| self.record_query_failure(error))?
+            && let Some(context) = self
+                .context
+                .enclosing_self_type_context(symbol)
+                .map_err(|error| self.record_query_failure(error))?
         {
             let implementation = self.context.semantic_values().implementation_instance_data(witness);
 
@@ -206,7 +208,10 @@ where
         let value = self.evaluate_node(self.template().result())?;
         let data = self.context.semantic_values().constant_value_data(value);
 
-        if !matches!(kind, CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::RuntimeDefault) {
+        if !matches!(
+            kind,
+            CheckedTemplateKind::ConstantCallableBody | CheckedTemplateKind::RuntimeDefault
+        ) {
             check_definition_materialization(self, value)?;
         }
 
@@ -279,8 +284,10 @@ where
             CheckedTemplateOperation::StateAfter { operation, ordinal } => {
                 self.evaluate_node(*operation)?;
 
-                Ok(self.outputs[operation][usize::try_from(*ordinal).expect("checked state ordinal fits host")]
-                    .expect("an owner state is read only on a path where it is initialized"))
+                Ok(
+                    self.outputs[operation][usize::try_from(*ordinal).expect("checked state ordinal fits host")]
+                        .expect("an owner state is read only on a path where it is initialized"),
+                )
             }
             CheckedTemplateOperation::Update { subject, base, component, value } => {
                 self.evaluate_node(*base)?;
@@ -296,7 +303,9 @@ where
                 let usage = crate::ConstantEvaluationUsage::new(0, usage.aggregate_elements(), usage.literal_bytes())
                     .with_expansions(usage.expansions());
 
-                self.budget.try_charge_usage(&usage).map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget
+                    .try_charge_usage(&usage)
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 let term = self.substitute_term(*term);
 
@@ -354,7 +363,9 @@ where
             CheckedTemplateOperation::Tuple(elements) => {
                 let values = self.evaluate_nodes(elements)?;
 
-                self.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget
+                    .try_charge_elements(values.len())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 Ok(self.intern_value(ty, ConstantValueKind::Tuple(values.into())))
             }
@@ -362,7 +373,9 @@ where
             CheckedTemplateOperation::Array(elements) => {
                 let values = self.evaluate_nodes(elements)?;
 
-                self.budget.try_charge_elements(values.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+                self.budget
+                    .try_charge_elements(values.len())
+                    .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
                 Ok(self.intern_value(ty, ConstantValueKind::Array(values.into())))
             }
@@ -483,9 +496,9 @@ where
             return Ok(value);
         }
 
-        Err(TemplateEvaluationFailure::Diagnostic(crate::constant::diagnostic::ConstantDiagnostic::Postcondition {
-            entry,
-        }))
+        Err(TemplateEvaluationFailure::Diagnostic(
+            crate::constant::diagnostic::ConstantDiagnostic::Postcondition { entry },
+        ))
     }
 
     pub(in crate::constant::template_evaluation) fn evaluate_nodes(

@@ -18,7 +18,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         runtime_abi: bray_runtime_interface::RuntimeAbiVersion,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference).unwrap_or_else(|| {
-            panic!("synthetic lowering contract violation: MissingHelper {value:?}", value = reference.clone())
+            panic!(
+                "synthetic lowering contract violation: MissingHelper {value:?}",
+                value = reference.clone()
+            )
         });
 
         let action = self.context.lifecycle_action(place.ty(), role.phase())?;
@@ -51,9 +54,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
                 Ok(block)
             }
-            LifecycleAction::Call(callable) => {
-                self.push_checked_lifecycle_call(builder, block, source, place, callable).map(|(block, _)| block)
-            }
+            LifecycleAction::Call(callable) => self
+                .push_checked_lifecycle_call(builder, block, source, place, callable)
+                .map(|(block, _)| block),
             LifecycleAction::Resolve => self.push_owner_resolution(builder, block, source, place, retirement),
             LifecycleAction::Future => {
                 let outcome = self.cleanup_outcome(builder, block, source)?;
@@ -128,7 +131,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                 let reports =
                     role != bray_ir::MirGeneratedLifecycleRole::Cleanup(bray_ir::MirCleanupPhase::TaskCancellation);
 
-                outcome.check(builder, block, source, reports).map_err(|cause| self.capacity_error(cause))
+                outcome
+                    .check(builder, block, source, reports)
+                    .map_err(|cause| self.capacity_error(cause))
             }
             LifecycleAction::Members(members) => {
                 let children = members.iter().copied().enumerate().map(|(index, ty)| {
@@ -180,11 +185,17 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let kind = builder.block_kind(block);
 
-        let present = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+        let present = builder
+            .push_block(source.clone(), kind)
+            .map_err(|cause| self.capacity_error(cause))?;
 
-        let absent = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+        let absent = builder
+            .push_block(source.clone(), kind)
+            .map_err(|cause| self.capacity_error(cause))?;
 
-        let merge = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+        let merge = builder
+            .push_block(source.clone(), kind)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
             block,
@@ -219,14 +230,20 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         let kind = builder.block_kind(block);
 
-        let merge = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+        let merge = builder
+            .push_block(source.clone(), kind)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         let mut current = block;
 
         for (variant, members) in variants {
-            let matched = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+            let matched = builder
+                .push_block(source.clone(), kind)
+                .map_err(|cause| self.capacity_error(cause))?;
 
-            let unmatched = builder.push_block(source.clone(), kind).map_err(|cause| self.capacity_error(cause))?;
+            let unmatched = builder
+                .push_block(source.clone(), kind)
+                .map_err(|cause| self.capacity_error(cause))?;
 
             builder.set_terminator(
                 current,
@@ -321,7 +338,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
         if retirement.is_some()
-            && matches!(role, bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary))
+            && matches!(
+                role,
+                bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Ordinary)
+            )
         {
             return self.push_child_resolution(builder, block, source, child, outcome, retirement);
         }
@@ -345,7 +365,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             bray_ir::MirGeneratedLifecycleRole::Destroy(bray_ir::MirDestructionDisposition::Dynamic)
             | bray_ir::MirGeneratedLifecycleRole::ReleaseBuffer => {
                 // Both branches retain the compact incoming disposition as frame states grow.
-                let inherited = self.abandoned.clone().expect("generated destruction retains its invocation argument");
+                let inherited = self
+                    .abandoned
+                    .clone()
+                    .expect("generated destruction retains its invocation argument");
 
                 let abandoned = builder
                     .push_block(source.clone(), builder.block_kind(block))
@@ -385,8 +408,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     },
                 )?;
 
-                let abandoned =
-                    outcome.check(builder, abandoned, source, false).map_err(|cause| self.capacity_error(cause))?;
+                let abandoned = outcome
+                    .check(builder, abandoned, source, false)
+                    .map_err(|cause| self.capacity_error(cause))?;
 
                 let ordinary = if retirement.is_some() {
                     self.push_child_resolution(builder, ordinary, source, child, outcome, retirement)?
@@ -402,7 +426,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                         },
                     )?;
 
-                    outcome.check(builder, ordinary, source, false).map_err(|cause| self.capacity_error(cause))?
+                    outcome
+                        .check(builder, ordinary, source, false)
+                        .map_err(|cause| self.capacity_error(cause))?
                 };
 
                 for end in [abandoned, ordinary] {
@@ -429,7 +455,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         self.push_lifecycle_operation(builder, block, source, operation)?;
 
-        outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))
+        outcome
+            .check(builder, block, source, false)
+            .map_err(|cause| self.capacity_error(cause))
     }
 
     fn push_child_resolution(
@@ -441,7 +469,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         outcome: &crate::cleanup_outcome::CleanupOutcome,
         retirement: Option<MirOperationKind>,
     ) -> Result<bray_ir::MirBlockId, C::Error> {
-        let action = self.context.lifecycle_action(child.ty(), bray_bound_tree::LifecyclePhase::Resolve)?;
+        let action = self
+            .context
+            .lifecycle_action(child.ty(), bray_bound_tree::LifecyclePhase::Resolve)?;
 
         let collection = self.collection.replace(outcome.clone());
 

@@ -19,7 +19,9 @@ pub(super) fn emission_failure_diagnostic(
     target: &TargetIdentity,
 ) -> Diagnostic {
     Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &product,
+        )))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
         .with_arg(DiagnosticArg::emission_failure(failure.clone()))
 }
@@ -47,7 +49,9 @@ pub(super) fn emission_artifact_diagnostic(
     target: &TargetIdentity,
 ) -> Diagnostic {
     Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&product)))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &product,
+        )))
         .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&target)))
         .with_arg(DiagnosticArg::artifact_kind(artifact.kind().diagnostic_kind()))
         .with_arg(DiagnosticArg::artifact_ordinal(artifact.ordinal()))

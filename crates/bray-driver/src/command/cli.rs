@@ -286,10 +286,14 @@ fn parse_standard_library_root(root: PathBuf) -> Result<StandardLibraryRoot, Dia
 
 fn invalid_standard_library_root(path: PathBuf) -> DiagnosticBag {
     DiagnosticBag::single(
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::ProjectCommandSelectionInvalid, SeverityKind::Error)
-            .with_arg(DiagnosticArg::project_selection_problem(
-                DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
-            )),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::ProjectCommandSelectionInvalid,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::project_selection_problem(
+            DiagnosticProjectSelectionProblem::InvalidStandardLibraryRoot { path },
+        )),
     )
 }
 
@@ -463,7 +467,10 @@ mod tests {
         .unwrap_or_else(|error| panic!("standard-library root should parse: {error:?}"));
 
         assert_eq!(
-            invocation.options().standard_library_root().map(bray_standard_library::StandardLibraryRoot::path),
+            invocation
+                .options()
+                .standard_library_root()
+                .map(bray_standard_library::StandardLibraryRoot::path),
             Some(root.as_path())
         );
     }
@@ -541,7 +548,10 @@ mod tests {
 
         assert_eq!(
             configuration.inspections(),
-            &[DriverInspectionArtifact::BackendIr, DriverInspectionArtifact::UnoptimizedBackendIr,]
+            &[
+                DriverInspectionArtifact::BackendIr,
+                DriverInspectionArtifact::UnoptimizedBackendIr,
+            ]
         );
 
         assert_eq!(configuration.output_root(), std::path::Path::new("out"));
@@ -552,7 +562,9 @@ mod tests {
         );
 
         assert_eq!(
-            configuration.managed_output_directory().map(bray_emitter::ManagedOutputDirectory::as_str),
+            configuration
+                .managed_output_directory()
+                .map(bray_emitter::ManagedOutputDirectory::as_str),
             Some("native/release/example.application")
         );
     }
@@ -688,7 +700,10 @@ mod tests {
         ])
         .unwrap_or_else(|error| panic!("package version should parse: {error:?}"));
 
-        assert_eq!(invocation.options().compilation().package_version().to_string(), "2.3.4-beta.1+build.5");
+        assert_eq!(
+            invocation.options().compilation().package_version().to_string(),
+            "2.3.4-beta.1+build.5"
+        );
     }
 
     #[test]
@@ -948,7 +963,10 @@ mod tests {
 
     #[test]
     fn parses_lowered_and_mir_inspection_commands() {
-        let cases = [("lowered", DriverCommandKind::InspectLowered), ("mir", DriverCommandKind::InspectMir)];
+        let cases = [
+            ("lowered", DriverCommandKind::InspectLowered),
+            ("mir", DriverCommandKind::InspectMir),
+        ];
 
         for (command, expected_kind) in cases {
             let invocation = DriverInvocation::try_from_arguments([
@@ -985,7 +1003,16 @@ mod tests {
 
     #[test]
     fn parses_report_file_for_every_inspection_command() {
-        let commands = ["source", "tokens", "syntax", "declarations", "symbols", "bound", "lowered", "mir"];
+        let commands = [
+            "source",
+            "tokens",
+            "syntax",
+            "declarations",
+            "symbols",
+            "bound",
+            "lowered",
+            "mir",
+        ];
 
         for command in commands {
             let invocation = DriverInvocation::try_from_arguments([

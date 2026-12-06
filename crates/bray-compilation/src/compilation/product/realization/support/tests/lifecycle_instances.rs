@@ -40,11 +40,20 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
         .iter()
         .cloned()
         .map(|reference| {
-            compilation.concrete_codegen_lifecycle(reference, &target).expect("lifecycle instance must realize")
+            compilation
+                .concrete_codegen_lifecycle(reference, &target)
+                .expect("lifecycle instance must realize")
         })
         .collect::<Vec<_>>();
 
-    assert_eq!(dependencies.iter().map(ConcreteCodegenInstance::key).collect::<BTreeSet<_>>().len(), references.len());
+    assert_eq!(
+        dependencies
+            .iter()
+            .map(ConcreteCodegenInstance::key)
+            .collect::<BTreeSet<_>>()
+            .len(),
+        references.len()
+    );
 
     let Some(first_dependency) = dependencies.first() else {
         panic!("lifecycle helpers must produce dependencies");
@@ -55,7 +64,9 @@ fn lifecycle_helpers_use_distinct_type_aware_instance_dependencies() {
     let owner = CodegenInstance::try_new(
         CodegenInstanceKey::non_generic(&owner_mir),
         owner_mir,
-        dependencies.iter().map(|dependency| CodegenInstanceDependency::definition(dependency.key().clone())),
+        dependencies
+            .iter()
+            .map(|dependency| CodegenInstanceDependency::definition(dependency.key().clone())),
     )
     .expect("generated lifecycle dependencies must validate");
 
@@ -92,7 +103,9 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
 
     let target = codegen_target(&compilation);
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 
@@ -110,7 +123,9 @@ fn ordinary_lifecycle_resolution_shares_the_ordinary_destruction_lifecycle() {
     };
 
     let realize = |reference| {
-        compilation.concrete_codegen_lifecycle(reference, &target).expect("lifecycle instance must realize")
+        compilation
+            .concrete_codegen_lifecycle(reference, &target)
+            .expect("lifecycle instance must realize")
     };
 
     let resolution = |ty| MirHelperReference::Cleanup { phase: MirCleanupPhase::LifecycleResolution, ty };
@@ -138,16 +153,23 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
 
     let first_leaf = first_values.intern_type(TypeData::Error).expect("first leaf type must intern");
 
-    let first_type = first_values.intern_type(TypeData::tuple([first_leaf])).expect("first aggregate type must intern");
+    let first_type = first_values
+        .intern_type(TypeData::tuple([first_leaf]))
+        .expect("first aggregate type must intern");
 
     let second_values = second.semantic_value_store().expect("second semantic values must resolve");
 
-    let _ = second_values.intern_type(TypeData::tuple([])).expect("unrelated type must intern");
+    let _ = second_values
+        .intern_type(TypeData::tuple([]))
+        .expect("unrelated type must intern");
 
-    let second_leaf = second_values.intern_type(TypeData::Error).expect("second leaf type must intern");
+    let second_leaf = second_values
+        .intern_type(TypeData::Error)
+        .expect("second leaf type must intern");
 
-    let second_type =
-        second_values.intern_type(TypeData::tuple([second_leaf])).expect("second aggregate type must intern");
+    let second_type = second_values
+        .intern_type(TypeData::tuple([second_leaf]))
+        .expect("second aggregate type must intern");
 
     let first = first
         .concrete_codegen_lifecycle(
@@ -167,12 +189,18 @@ fn lifecycle_identity_is_stable_and_payload_remains_compilation_local() {
 
     assert_eq!(
         first.generated_lifecycle_reference(),
-        Some(&MirHelperReference::Destroy(first_type, bray_ir::MirDestructionDisposition::Dynamic))
+        Some(&MirHelperReference::Destroy(
+            first_type,
+            bray_ir::MirDestructionDisposition::Dynamic
+        ))
     );
 
     assert_eq!(
         second.generated_lifecycle_reference(),
-        Some(&MirHelperReference::Destroy(second_type, bray_ir::MirDestructionDisposition::Dynamic))
+        Some(&MirHelperReference::Destroy(
+            second_type,
+            bray_ir::MirDestructionDisposition::Dynamic
+        ))
     );
 }
 
@@ -226,7 +254,10 @@ fn declaration_helpers_require_the_exact_concrete_dependency() {
         }
     });
 
-    assert_eq!(dependency_symbol(&owner, &dependency, &reference), Ok(CodegenSymbolKey::Instance(dependency.clone())));
+    assert_eq!(
+        dependency_symbol(&owner, &dependency, &reference),
+        Ok(CodegenSymbolKey::Instance(dependency.clone()))
+    );
 
     let missing = CodegenInstanceKey::non_generic(&test_mir_unit_with_declaration(6, 7));
 
@@ -264,7 +295,9 @@ fn lifecycles_without_cancellation_sources_are_cancellation_free() {
 
     let target = codegen_target(&compilation);
 
-    let symbols = compilation.symbol_graph().expect("fixture compilation must build its symbol graph");
+    let symbols = compilation
+        .symbol_graph()
+        .expect("fixture compilation must build its symbol graph");
 
     let values = compilation.semantic_value_store().expect("semantic values must resolve");
 

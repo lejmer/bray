@@ -162,7 +162,11 @@ fn collect_operation_types(operation: &MirOperationKind, types: &mut BTreeSet<Ty
         MirOperationKind::NullableQuery(query) => {
             collect_operand_types(query.operand(), types);
 
-            types.extend([query.operand_type(), query.nullable_type(), query.result_type()]);
+            types.extend([
+                query.operand_type(),
+                query.nullable_type(),
+                query.result_type(),
+            ]);
         }
         MirOperationKind::PatternProjection { subject, .. } => {
             collect_operand_types(subject, types);

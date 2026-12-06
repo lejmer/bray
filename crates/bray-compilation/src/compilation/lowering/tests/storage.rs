@@ -56,8 +56,9 @@ fn runtime_default_borrows_caller_owned_input_storage() {
 
     let key = declared_unit_key(&compilation, BoundUnitKind::RuntimeDefault);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("runtime default MIR must publish: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -67,7 +68,8 @@ fn runtime_default_borrows_caller_owned_input_storage() {
     );
 
     assert!(
-        !mir.storages_with_ids().any(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(_)))
+        !mir.storages_with_ids()
+            .any(|(_, storage)| matches!(storage.kind(), bray_ir::MirStorageKind::Parameter(_)))
     );
 }
 
@@ -92,7 +94,9 @@ fn named_byte_extents_retain_checked_types_through_lowering() {
 
     let key = source_callable_body_key(&compilation);
 
-    let types = compilation.expression_types(key.clone()).expect("fixture callable must complete expression typing");
+    let types = compilation
+        .expression_types(key.clone())
+        .expect("fixture callable must complete expression typing");
 
     assert!(types.diagnostics().is_empty(), "{:?}", types.diagnostics());
 
@@ -113,8 +117,9 @@ fn structured_values_lower_to_aggregates_construction_and_projections() {
     let compilation = compilation(STRUCTURED_LOWERING_SOURCE);
     let key = source_callable_body_key(&compilation);
 
-    let result =
-        compilation.lowered_unit(key).unwrap_or_else(|error| panic!("structured MIR must be available: {error:?}"));
+    let result = compilation
+        .lowered_unit(key)
+        .unwrap_or_else(|error| panic!("structured MIR must be available: {error:?}"));
 
     let mir = lowered_mir(&result);
 
@@ -128,10 +133,19 @@ fn structured_values_lower_to_aggregates_construction_and_projections() {
 
     assert_eq!(
         aggregate_kinds.collect::<Vec<_>>(),
-        [MirAggregateKind::Tuple, MirAggregateKind::Array, MirAggregateKind::RepeatedArray, MirAggregateKind::Tuple,]
+        [
+            MirAggregateKind::Tuple,
+            MirAggregateKind::Array,
+            MirAggregateKind::RepeatedArray,
+            MirAggregateKind::Tuple,
+        ]
     );
 
-    assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Construct(_))));
+    assert!(
+        mir.operations()
+            .iter()
+            .any(|operation| matches!(operation.kind(), MirOperationKind::Construct(_)))
+    );
 
     let construction_targets = mir.operations().iter().filter_map(|operation| {
         let MirOperationKind::Construct(construction) = operation.kind() else {
@@ -169,7 +183,10 @@ fn structured_values_lower_to_aggregates_construction_and_projections() {
         };
 
         construction.inputs().len() == 2
-            && construction.inputs().iter().all(|input| matches!(input.value(), MirOperand::Move(_)))
+            && construction
+                .inputs()
+                .iter()
+                .all(|input| matches!(input.value(), MirOperand::Move(_)))
     }));
 
     assert!(
@@ -310,7 +327,11 @@ func both_bounds(pos values: Values) -> i32
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     for function in [
         "observe",
@@ -340,7 +361,10 @@ func both_bounds(pos values: Values) -> i32
         assert_eq!(protocol_calls, 1, "{function}: {mir:#?}");
     }
 
-    for (function, kind) in [("borrow_shared", BorrowKind::Shared), ("borrow_mutable", BorrowKind::Mutable)] {
+    for (function, kind) in [
+        ("borrow_shared", BorrowKind::Shared),
+        ("borrow_mutable", BorrowKind::Mutable),
+    ] {
         let result = compilation
             .lowered_unit(source_function_body_key(&compilation, function))
             .unwrap_or_else(|error| panic!("{function} MIR must be available: {error:?}"));
@@ -503,9 +527,19 @@ func return_literal() -> i32?
 "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
-    for name in ["from_literal", "from_name", "from_unit", "from_owned", "return_literal"] {
+    for name in [
+        "from_literal",
+        "from_name",
+        "from_unit",
+        "from_owned",
+        "return_literal",
+    ] {
         let key = source_function_body_key(&compilation, name);
 
         let lowered = compilation
@@ -541,7 +575,11 @@ func main() -> i32?
 
     let key = source_function_body_key(&compilation, "main");
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(key)
@@ -575,7 +613,11 @@ fn nested_generic_static_indexes_retain_both_selected_instances() {
         "}\n",
     ));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_function_body_key(&compilation, "read"))
@@ -613,14 +655,17 @@ fn nullable_payload<'mir>(mir: &'mir MirUnit, operand: &'mir MirOperand) -> Opti
     match operand {
         MirOperand::Immediate { value: MirImmediateValue::NullableAbsent, .. } => None,
         MirOperand::Value(value) => {
-            let value = mir.value(*value).unwrap_or_else(|| panic!("nullable value must exist: {value:?}"));
+            let value = mir
+                .value(*value)
+                .unwrap_or_else(|| panic!("nullable value must exist: {value:?}"));
 
             let MirValueOrigin::Operation(operation) = value.origin() else {
                 panic!("present nullable must be produced by an operation");
             };
 
-            let operation =
-                mir.operation(operation).unwrap_or_else(|| panic!("nullable operation must exist: {operation:?}"));
+            let operation = mir
+                .operation(operation)
+                .unwrap_or_else(|| panic!("nullable operation must exist: {operation:?}"));
 
             let MirOperationKind::Aggregate(aggregate) = operation.kind() else {
                 panic!("present nullable must be an aggregate: {operation:#?}");
@@ -682,7 +727,10 @@ fn repeated_arrays_evaluate_the_element_once_even_when_empty() {
         let mir = lowered_mir(&result);
 
         assert_eq!(
-            mir.operations().iter().filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_))).count(),
+            mir.operations()
+                .iter()
+                .filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+                .count(),
             1,
             "the effectful element is evaluated once for extent {count}"
         );
@@ -718,19 +766,28 @@ fn repeated_arrays_preserve_nonreturning_element_evaluation() {
         "#
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let result = crate::test_support::source_function_lowering(&compilation, "main");
 
         let mir = lowered_mir(&result);
 
         assert_eq!(
-            mir.operations().iter().filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_))).count(),
+            mir.operations()
+                .iter()
+                .filter(|operation| matches!(operation.kind(), MirOperationKind::Call(_)))
+                .count(),
             1
         );
 
         assert!(
-            !mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
+            !mir.operations()
+                .iter()
+                .any(|operation| matches!(operation.kind(), MirOperationKind::Aggregate(aggregate)
             if aggregate.kind() == MirAggregateKind::RepeatedArray))
         );
     }

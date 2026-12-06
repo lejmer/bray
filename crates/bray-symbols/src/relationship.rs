@@ -237,7 +237,10 @@ impl RelationshipIndex {
             children.entry(owner).or_default().push(provider);
         }
 
-        children.into_iter().map(|(owner, children)| (owner, children.into_boxed_slice())).collect()
+        children
+            .into_iter()
+            .map(|(owner, children)| (owner, children.into_boxed_slice()))
+            .collect()
     }
 
     fn runtime_default(&self, owner: AnySymbolId) -> RuntimeDefaultPresence {
@@ -482,7 +485,12 @@ impl OverloadRelationships {
         Self {
             // The record owns its immutable source-order view independently of builder storage.
             arm_syntax: index.overload_arms.get(&owner).cloned().unwrap_or_default(),
-            arms: index.imported_overload_arms.get(&owner).cloned().unwrap_or_default().into_boxed_slice(),
+            arms: index
+                .imported_overload_arms
+                .get(&owner)
+                .cloned()
+                .unwrap_or_default()
+                .into_boxed_slice(),
         }
     }
 }
@@ -497,7 +505,10 @@ fn ordinal_within_kind(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
 
 fn ordinal_within_generic_parameters(child: AnySymbolId, index: &RelationshipIndex) -> u32 {
     ordinal_among(child, index, |candidate| {
-        matches!(candidate, AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_))
+        matches!(
+            candidate,
+            AnySymbolId::GenericTypeParameter(_) | AnySymbolId::GenericConstParameter(_)
+        )
     })
 }
 
@@ -734,7 +745,13 @@ mod tests {
         ] {
             index.add_symbol(child, owner);
 
-            for candidate in [first.into(), second.into(), missing.into(), ty.into(), constant.into()] {
+            for candidate in [
+                first.into(),
+                second.into(),
+                missing.into(),
+                ty.into(),
+                constant.into(),
+            ] {
                 let expected = index.children.iter().find_map(|(owner, children)| {
                     children
                         .iter()

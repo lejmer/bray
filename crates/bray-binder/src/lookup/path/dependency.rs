@@ -17,8 +17,9 @@ pub fn access_path_tokens(syntax: &AccessExpressionSyntax) -> Vec<SyntaxToken> {
             return SyntaxWalkControl::Continue;
         }
 
-        let token =
-            operation.cast::<bray_syntax::MemberAccessOperationSyntax>().and_then(|member| member.identifier_token());
+        let token = operation
+            .cast::<bray_syntax::MemberAccessOperationSyntax>()
+            .and_then(|member| member.identifier_token());
 
         if let Some(token) = token {
             tokens.push(token);
@@ -57,11 +58,13 @@ pub(crate) fn module_using_access(
     let mut matched = None;
 
     for part in module.module_parts() {
-        for declaration in
-            declarations.using_declarations(*part).expect("source module part belongs to the declaration table")
+        for declaration in declarations
+            .using_declarations(*part)
+            .expect("source module part belongs to the declaration table")
         {
-            let declaration =
-                declarations.declaration(*declaration).expect("using index references an existing declaration");
+            let declaration = declarations
+                .declaration(*declaration)
+                .expect("using index references an existing declaration");
 
             let Some(path) = declaration.name().and_then(|name| name.as_path()) else {
                 continue;
@@ -164,7 +167,9 @@ mod tests {
 
         let path = ModulePathKey::try_new(["core", "memory"]).expect("fixture module path key must be valid");
 
-        let memory = symbols.module_by_path(owner, &path).expect("fixture `module_by_path` call must succeed");
+        let memory = symbols
+            .module_by_path(owner, &path)
+            .expect("fixture `module_by_path` call must succeed");
 
         let lookup = MemberLookupResult::Found(ResolvedName::Surface(memory.id().into()));
 
@@ -177,7 +182,10 @@ mod tests {
         ));
 
         let target = symbols
-            .module_by_path(owner, &ModulePathKey::try_new(["core", "target"]).expect("target module path is valid"))
+            .module_by_path(
+                owner,
+                &ModulePathKey::try_new(["core", "target"]).expect("target module path is valid"),
+            )
             .expect("target control catalog module");
 
         assert!(lookup_dependency_declared(

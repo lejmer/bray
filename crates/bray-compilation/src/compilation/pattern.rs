@@ -244,7 +244,10 @@ impl Compilation {
             )
             .with_references(references)
             .with_local_terms(
-                local_constants.values.iter().map(|(local, (_, term))| (AnyLocalSymbolId::from(*local), *term)),
+                local_constants
+                    .values
+                    .iter()
+                    .map(|(local, (_, term))| (AnyLocalSymbolId::from(*local), *term)),
             )
             .with_call_resolver(&resolver);
 

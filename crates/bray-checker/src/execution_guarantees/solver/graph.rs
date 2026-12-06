@@ -231,7 +231,9 @@ impl Graph {
     /// Whether no condition outside of `parent` depends on this one.
     fn is_alone(&self, node: usize, parent: Option<usize>) -> bool {
         let parts = |parts: &[Literal]| {
-            parts.iter().all(|part| self.truth[part.node].is_some() || self.is_alone(part.node, Some(node)))
+            parts
+                .iter()
+                .all(|part| self.truth[part.node].is_some() || self.is_alone(part.node, Some(node)))
         };
 
         self.parents[node] == parent.as_slice()
@@ -251,7 +253,10 @@ impl Graph {
 
     /// Contradicting facts prove everything. Then only a fact itself is an answer.
     fn stated(&self, goal: &ExecutionCondition) -> Option<bool> {
-        self.facts.iter().find(|(condition, _)| condition == goal).map(|(_, holds)| *holds)
+        self.facts
+            .iter()
+            .find(|(condition, _)| condition == goal)
+            .map(|(_, holds)| *holds)
     }
 
     fn mark(&self) -> Mark {
@@ -318,7 +323,9 @@ impl Graph {
 
     fn assume(&mut self, condition: &ExecutionCondition, holds: bool) {
         if condition.contains_unknown() {
-            return condition.clone().assume_with(holds, &mut |condition, holds| self.assume(&condition, holds));
+            return condition
+                .clone()
+                .assume_with(holds, &mut |condition, holds| self.assume(&condition, holds));
         }
 
         let literal = self.literal(condition);
@@ -525,8 +532,11 @@ impl Graph {
                 continue;
             }
 
-            let others =
-                self.calls.keys()[..id].iter().filter(|other| is_same_call(call, other)).cloned().collect::<Vec<_>>();
+            let others = self.calls.keys()[..id]
+                .iter()
+                .filter(|other| is_same_call(call, other))
+                .cloned()
+                .collect::<Vec<_>>();
 
             if !others.is_empty() {
                 self.add_arguments(call);
@@ -562,7 +572,10 @@ impl Graph {
         }
 
         let part = if self.types.is_integer(left) || self.types.is_integer(right) {
-            let parts = vec![self.compare(left, right, false), self.compare(right, left, false)];
+            let parts = vec![
+                self.compare(left, right, false),
+                self.compare(right, left, false),
+            ];
 
             Some(self.all(parts))
         } else if self.types.is_boolean(left) || self.types.is_boolean(right) {
@@ -616,7 +629,10 @@ impl Graph {
         let one = BigInt::from(i32::from(strict));
 
         // `left + one <= right`, and its opposite `right + 1 - one <= left`.
-        for (lower, upper) in [(left, shifted(right, -&one)), (right, shifted(left, one - 1))] {
+        for (lower, upper) in [
+            (left, shifted(right, -&one)),
+            (right, shifted(left, one - 1)),
+        ] {
             if let Some([x, y]) = self.terms.operands(lower.sum, BoundOperator::Multiply) {
                 let limit = shifted(&upper, -&lower.constant);
 
@@ -636,7 +652,12 @@ impl Graph {
         let product = self.terms.operation(BoundOperator::Multiply, vec![x.clone(), y.clone()]);
         let quotient = self.terms.operation(BoundOperator::Divide, vec![z.clone(), y.clone()]);
         let product = self.comparison(&product, z, false, true);
-        let parts = [self.comparison(y, &zero, false, true), self.comparison(x, &quotient, false, true)];
+
+        let parts = [
+            self.comparison(y, &zero, false, true),
+            self.comparison(x, &quotient, false, true),
+        ];
+
         let meaning = self.any(parts);
         let same = self.add(Node::Same([product, meaning]));
         let rule = self.any(positive.map(|part| !part).into_iter().chain([same]));
@@ -736,7 +757,11 @@ impl Graph {
                     return self.establish(!node);
                 }
 
-                let mut open = parts.iter().copied().filter(|part| self.value(*part).is_none()).collect::<Vec<_>>();
+                let mut open = parts
+                    .iter()
+                    .copied()
+                    .filter(|part| self.value(*part).is_none())
+                    .collect::<Vec<_>>();
 
                 open.dedup();
 
@@ -792,7 +817,10 @@ impl Graph {
     }
 
     fn limits(&self) -> Option<Limits> {
-        self.terms.limits(self.comparisons().filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))))
+        self.terms.limits(
+            self.comparisons()
+                .filter_map(|(id, comparison)| Some((comparison, self.truth[id]?))),
+        )
     }
 
     /// Decides comparisons from the known ones, and finds the arguments that equal each other.
@@ -864,7 +892,10 @@ impl Graph {
         // The parts of a formula are conditions of their own.
         if matches!(
             condition.kind(),
-            K::Operation(BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr, _)
+            K::Operation(
+                BoundOperator::LogicalNot | BoundOperator::LogicalAnd | BoundOperator::LogicalOr,
+                _
+            )
         ) {
             return;
         }

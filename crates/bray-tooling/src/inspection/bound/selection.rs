@@ -212,7 +212,12 @@ struct InspectionConversion {
 
 impl InspectionConversion {
     fn text(&self) -> String {
-        format!("{} {} -> {}", self.rule.kind_name(), self.source_type.text(), self.target_type.text())
+        format!(
+            "{} {} -> {}",
+            self.rule.kind_name(),
+            self.source_type.text(),
+            self.target_type.text()
+        )
     }
 }
 
@@ -330,8 +335,10 @@ fn propagation_target(
         None => "current_run",
     };
 
-    let result_type =
-        propagation.result_type().map(|ty| InspectionType::from_type(semantic_values, symbols, ty)).transpose()?;
+    let result_type = propagation
+        .result_type()
+        .map(|ty| InspectionType::from_type(semantic_values, symbols, ty))
+        .transpose()?;
 
     let error_conversion = propagation
         .error_conversion()
@@ -633,7 +640,10 @@ fn indirect_target(
 
 fn local_target(target: AnyLocalSymbolId, locals: &LocalSymbolSnapshot) -> InspectionSelectionTarget {
     let (id, name) = local_identity(target, locals).unwrap_or_else(|| {
-        panic!("selected local must belong to its retained snapshot: target={target:?}, region={:?}", locals.region())
+        panic!(
+            "selected local must belong to its retained snapshot: target={target:?}, region={:?}",
+            locals.region()
+        )
     });
 
     InspectionSelectionTarget::Local {
@@ -646,18 +656,18 @@ fn local_target(target: AnyLocalSymbolId, locals: &LocalSymbolSnapshot) -> Inspe
 
 fn local_identity(target: AnyLocalSymbolId, locals: &LocalSymbolSnapshot) -> Option<(u32, Option<String>)> {
     match target {
-        AnyLocalSymbolId::Binding(target) => {
-            locals.binding(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
-        }
-        AnyLocalSymbolId::Constant(target) => {
-            locals.constant(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
-        }
+        AnyLocalSymbolId::Binding(target) => locals
+            .binding(target)
+            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
+        AnyLocalSymbolId::Constant(target) => locals
+            .constant(target)
+            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
         // A checked anonymous-call target identifies the callable in its own child region.
         // Its identity needs no name lookup in the caller's local snapshot.
         AnyLocalSymbolId::AnonymousCallable(target) => Some((target.ordinal(), None)),
-        AnyLocalSymbolId::AnonymousCallableParameter(target) => {
-            locals.anonymous_parameter(target).map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned())))
-        }
+        AnyLocalSymbolId::AnonymousCallableParameter(target) => locals
+            .anonymous_parameter(target)
+            .map(|symbol| (target.ordinal(), Some(symbol.name().as_str().to_owned()))),
         AnyLocalSymbolId::PostconditionResult(target) => {
             locals.postcondition_result(target).map(|_| (target.ordinal(), None))
         }

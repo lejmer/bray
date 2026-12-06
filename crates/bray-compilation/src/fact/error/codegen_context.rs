@@ -24,7 +24,10 @@ pub(super) fn push_codegen_artifact_fact_context(
         key_field("product_kind", product_kind(key.product())),
         key_field("codegen_optimization", codegen_optimization(options.optimization())),
         key_field("codegen_size_preference", codegen_size_preference(options.size_preference())),
-        key_field("codegen_debug_information", codegen_debug_information(options.debug_information())),
+        key_field(
+            "codegen_debug_information",
+            codegen_debug_information(options.debug_information()),
+        ),
         key_field("codegen_reproducibility", codegen_reproducibility(options.reproducibility())),
     ]);
 
@@ -69,21 +72,36 @@ fn push_backend_artifact_request(
         identity_field("backend_artifact_unit", request.unit()),
         identity_list_field("backend_artifact_entries", entries),
         key_list_field("backend_artifact_kinds", entries.iter().map(|entry| entry.id().kind().as_str())),
-        natural_list_field("backend_artifact_ordinals", entries.iter().map(|entry| u128::from(entry.id().ordinal()))),
+        natural_list_field(
+            "backend_artifact_ordinals",
+            entries.iter().map(|entry| u128::from(entry.id().ordinal())),
+        ),
         key_list_field(
             "backend_artifact_requirements",
             entries.iter().map(|entry| backend_artifact_requirement(entry.requirement())),
         ),
-        key_field("backend_artifact_debug_information", debug_information_output(request.debug_information())),
+        key_field(
+            "backend_artifact_debug_information",
+            debug_information_output(request.debug_information()),
+        ),
         boolean_field("backend_linkable_artifact_present", request.linkable_artifact().is_some()),
-        key_field("backend_assembly_syntax", assembly_syntax_kind(serialization.assembly_syntax_kind())),
-        key_field("backend_bitcode_semantics", backend_bitcode_semantics(serialization.bitcode_semantics())),
+        key_field(
+            "backend_assembly_syntax",
+            assembly_syntax_kind(serialization.assembly_syntax_kind()),
+        ),
+        key_field(
+            "backend_bitcode_semantics",
+            backend_bitcode_semantics(serialization.bitcode_semantics()),
+        ),
     ]);
 
     if let Some(linkable) = request.linkable_artifact() {
         fields.extend([
             key_field("backend_linkable_artifact_kind", linkable.artifact_kind().as_str()),
-            key_field("backend_linkable_artifact_requirement", backend_artifact_requirement(linkable.requirement())),
+            key_field(
+                "backend_linkable_artifact_requirement",
+                backend_artifact_requirement(linkable.requirement()),
+            ),
         ]);
     }
 }

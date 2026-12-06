@@ -421,7 +421,9 @@ define_pattern_root_syntax! {
 impl CasePatternSyntax {
     /// Returns alternative separator tokens in source order.
     pub fn alternative_separator_tokens(&self) -> impl Iterator<Item = SyntaxToken> + '_ {
-        self.node.child_tokens(self.start).filter(|token| token.kind() == SyntaxKind::PipeToken)
+        self.node
+            .child_tokens(self.start)
+            .filter(|token| token.kind() == SyntaxKind::PipeToken)
     }
 }
 

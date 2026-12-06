@@ -3,7 +3,10 @@ use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates a structured document parse-failure argument.
     pub const fn document_parse_kind(kind: DiagnosticDocumentParseKind) -> Self {
-        Self::new(DiagnosticArgName::DocumentParseKind, DiagnosticArgValue::DocumentParseKind(kind))
+        Self::new(
+            DiagnosticArgName::DocumentParseKind,
+            DiagnosticArgValue::DocumentParseKind(kind),
+        )
     }
 
     /// Creates a one-based document line number.

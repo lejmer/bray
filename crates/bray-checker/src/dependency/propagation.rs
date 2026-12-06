@@ -25,13 +25,18 @@ impl super::ValueInputs {
 
             let operand = *expression.operands().first().expect("checked propagation retains its operand");
 
-            let projection = selection.success().map_or(DependencyProjection::NullableValue, |(variant, field)| {
-                DependencyProjection::UnionPayloadField { variant, field }
-            });
+            let projection = selection
+                .success()
+                .map_or(DependencyProjection::NullableValue, |(variant, field)| {
+                    DependencyProjection::UnionPayloadField { variant, field }
+                });
 
             self.expressions.remove(&entry.expression());
 
-            self.projected.entry(entry.expression()).or_default().push((operand, vec![projection]));
+            self.projected
+                .entry(entry.expression())
+                .or_default()
+                .push((operand, vec![projection]));
 
             let SemanticSelection::Propagation(SelectedPropagation::Result {
                 boundary,
@@ -49,7 +54,8 @@ impl super::ValueInputs {
 
             let projection = DependencyProjection::UnionPayloadField { variant: *variant, field: *field };
 
-            self.error_exits.insert(entry.expression(), (operand, projection, error_conversion.source_type()));
+            self.error_exits
+                .insert(entry.expression(), (operand, projection, error_conversion.source_type()));
 
             match boundary {
                 SelectedPropagationBoundary::Callable => {}

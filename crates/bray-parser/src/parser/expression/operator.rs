@@ -227,28 +227,58 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left + right * -tail ** middle ** end");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PlusToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::PlusToken)
+        );
 
         assert!(left.primary_expression().is_some());
 
         assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarToken));
 
-        let [factor, negation]: [_; 2] =
-            right.expressions().collect::<Vec<_>>().try_into().expect("multiplication has two operands");
+        let [factor, negation]: [_; 2] = right
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("multiplication has two operands");
 
-        let [power]: [_; 1] = negation.expressions().collect::<Vec<_>>().try_into().expect("negation has one operand");
+        let [power]: [_; 1] = negation
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("negation has one operand");
 
-        let [base, exponent]: [_; 2] =
-            power.expressions().collect::<Vec<_>>().try_into().expect("power has a base and an exponent");
+        let [base, exponent]: [_; 2] = power
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("power has a base and an exponent");
 
-        let [exponent_base, exponent_power]: [_; 2] =
-            exponent.expressions().collect::<Vec<_>>().try_into().expect("the outer exponent is itself a power");
+        let [exponent_base, exponent_power]: [_; 2] = exponent
+            .expressions()
+            .collect::<Vec<_>>()
+            .try_into()
+            .expect("the outer exponent is itself a power");
 
         assert_eq!(factor.full_text().trim(), "right");
-        assert_eq!(negation.operator_token().map(|token| token.kind()), Some(SyntaxKind::MinusToken));
-        assert_eq!(power.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarStarToken));
+
+        assert_eq!(
+            negation.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::MinusToken)
+        );
+
+        assert_eq!(
+            power.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::StarStarToken)
+        );
+
         assert_eq!(base.full_text().trim(), "tail");
-        assert_eq!(exponent.operator_token().map(|token| token.kind()), Some(SyntaxKind::StarStarToken));
+
+        assert_eq!(
+            exponent.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::StarStarToken)
+        );
+
         assert_eq!(exponent_base.full_text().trim(), "middle");
         assert_eq!(exponent_power.full_text().trim(), "end");
 
@@ -273,7 +303,10 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left = middle = right");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::EqualsToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::EqualsToken)
+        );
 
         assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::EqualsToken));
 
@@ -335,7 +368,11 @@ mod tests {
 
     #[test]
     fn pattern_conditions_stop_before_a_second_comparison() {
-        for text in ["value matches 0 matches 1;", "value matches 0 == true;", "value < other matches _;"] {
+        for text in [
+            "value matches 0 matches 1;",
+            "value matches 0 == true;",
+            "value < other matches _;",
+        ] {
             let sources = source_store([text]);
             let mut parser = Parser::new(source(&sources, 0));
 
@@ -355,14 +392,23 @@ mod tests {
         let expression = parser.parse_expression_until(&mut |parser| parser.at(SyntaxKind::SemicolonToken));
 
         assert_eq!(
-            expression.operator_token().expect("fixture `operator_token` call must succeed").kind(),
+            expression
+                .operator_token()
+                .expect("fixture `operator_token` call must succeed")
+                .kind(),
             SyntaxKind::AmpersandAmpersandToken
         );
 
-        let tested = expression.expressions().next().expect("fixture iterator must provide its expected item");
+        let tested = expression
+            .expressions()
+            .next()
+            .expect("fixture iterator must provide its expected item");
 
         assert_eq!(
-            tested.operator_token().expect("fixture `operator_token` call must succeed").kind(),
+            tested
+                .operator_token()
+                .expect("fixture `operator_token` call must succeed")
+                .kind(),
             SyntaxKind::MatchesKeyword
         );
 
@@ -418,11 +464,17 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left || middle..right || tail");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::DotDotToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::DotDotToken)
+        );
 
         assert_eq!(left.operator_token().map(|token| token.kind()), Some(SyntaxKind::PipePipeToken));
 
-        assert_eq!(right.operator_token().map(|token| token.kind()), Some(SyntaxKind::PipePipeToken));
+        assert_eq!(
+            right.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::PipePipeToken)
+        );
 
         assert!(diagnostics.is_empty());
     }
@@ -454,7 +506,10 @@ mod tests {
 
         assert_eq!(expression.full_text(), "left < middle && middle < right");
 
-        assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::AmpersandAmpersandToken));
+        assert_eq!(
+            expression.operator_token().map(|token| token.kind()),
+            Some(SyntaxKind::AmpersandAmpersandToken)
+        );
 
         assert_eq!(parser.peek().kind(), SyntaxKind::SemicolonToken);
 

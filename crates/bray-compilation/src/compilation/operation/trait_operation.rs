@@ -56,8 +56,11 @@ impl Compilation {
             return Ok(None);
         };
 
-        let operand_types =
-            operands.iter().copied().map(|operand| expression_type(types, operand)).collect::<Result<Vec<_>, _>>()?;
+        let operand_types = operands
+            .iter()
+            .copied()
+            .map(|operand| expression_type(types, operand))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let Some((subject, arguments)) = operand_types.split_first().map(|(subject, arguments)| (*subject, arguments))
         else {
@@ -74,9 +77,12 @@ impl Compilation {
         let candidate = self
             .trait_operation_candidate_data(
                 binding_context,
-                binding_context.symbols().symbol_for_key(unit.key().declared_owner()).ok_or_else(|| {
-                    unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-                })?,
+                binding_context
+                    .symbols()
+                    .symbol_for_key(unit.key().declared_owner())
+                    .ok_or_else(|| {
+                        unit_contract_failure(unit.key(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+                    })?,
                 role,
                 subject,
                 arguments,
@@ -175,16 +181,22 @@ impl Compilation {
         cancellation: &CancellationToken,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
-        let contract = self.available_compiler_known_symbols().operation_contract(role).ok_or_else(|| {
-            symbol_contract_failure(owner, SemanticQueryViolation::Missing(SemanticDataKind::OperationSelection))
-        })?;
+        let contract = self
+            .available_compiler_known_symbols()
+            .operation_contract(role)
+            .ok_or_else(|| {
+                symbol_contract_failure(owner, SemanticQueryViolation::Missing(SemanticDataKind::OperationSelection))
+            })?;
 
-        let trait_symbol = binding_context.symbols().trait_symbol(contract.trait_definition()).ok_or_else(|| {
-            symbol_contract_failure(
-                contract.trait_definition().into(),
-                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-            )
-        })?;
+        let trait_symbol = binding_context
+            .symbols()
+            .trait_symbol(contract.trait_definition())
+            .ok_or_else(|| {
+                symbol_contract_failure(
+                    contract.trait_definition().into(),
+                    SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+                )
+            })?;
 
         let parameters = trait_symbol
             .generic_type_parameters()
@@ -280,11 +292,15 @@ impl Compilation {
         let callable_result_type =
             self.operation_callable_result_type(binding_context, operation, operation_result_type)?;
 
-        let trait_application =
-            binding_context.semantic_values().trait_application_data(requirement.trait_application());
+        let trait_application = binding_context
+            .semantic_values()
+            .trait_application_data(requirement.trait_application());
 
-        let member_instance =
-            callable_instance(binding_context.semantic_values(), member.into(), [trait_application.substitution()])?;
+        let member_instance = callable_instance(
+            binding_context.semantic_values(),
+            member.into(),
+            [trait_application.substitution()],
+        )?;
 
         let Some(fulfillment_instance) = implementation_callable_instance(
             binding_context,
@@ -389,7 +405,9 @@ impl Compilation {
         dispatch: TraitConstraintDispatch,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<TraitOperationCandidate>, FactQueryError> {
-        let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
+        let application = binding_context
+            .semantic_values()
+            .trait_application_data(requirement.trait_application());
 
         let member_instance =
             callable_instance(binding_context.semantic_values(), member.into(), [application.substitution()])?;
@@ -460,9 +478,12 @@ impl Compilation {
 
         let evidence = CompilerKnownOperationEvidence::new(role, requirement, member_instance, signature);
 
-        let key = binding_context.symbol_key(member.into()).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(member.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let key = binding_context
+            .symbol_key(member.into())
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(member.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         Ok(Some(TraitOperationCandidate {
             key: key.clone(),

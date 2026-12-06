@@ -62,7 +62,9 @@ pub(crate) fn checked_substituted_type<C: crate::CheckerRequestContext + ?Sized>
 
     let mut diagnostics = constants.into_parts().1;
 
-    let ty = ty.map(|ty| crate::normalize_type_valued_members(request.context(), ty, &mut diagnostics)).transpose()?;
+    let ty = ty
+        .map(|ty| crate::normalize_type_valued_members(request.context(), ty, &mut diagnostics))
+        .transpose()?;
 
     Ok(bray_diagnostics::DiagnosticResult::new(ty, diagnostics))
 }
@@ -380,14 +382,20 @@ mod tests {
 
         let duplicate = CheckedConstantTerms::try_from_terms([(occurrence.key(), length), (occurrence.key(), length)]);
 
-        assert_eq!(duplicate, Err(CheckedConstantTermsBuildError::DuplicateOccurrence(occurrence.key())));
+        assert_eq!(
+            duplicate,
+            Err(CheckedConstantTermsBuildError::DuplicateOccurrence(occurrence.key()))
+        );
 
         let template = TypeExpressionTemplate::Array {
             element: Arc::new(TypeExpressionTemplate::Resolved(element)),
             length: occurrence,
         };
 
-        assert_eq!(resolve_type_expression_template(values, &template, &CheckedConstantTerms::new()), None);
+        assert_eq!(
+            resolve_type_expression_template(values, &template, &CheckedConstantTerms::new()),
+            None
+        );
 
         let checked = CheckedConstantTerms::try_from_terms([(occurrence.key(), length)]);
 

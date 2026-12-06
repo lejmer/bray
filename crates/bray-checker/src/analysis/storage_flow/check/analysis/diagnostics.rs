@@ -92,7 +92,10 @@ impl<Upstream> BlockChecks<Upstream> {
         let mut diagnostics = diagnostics.into_iter().peekable();
 
         if diagnostics.peek().is_some() {
-            self.entries.entry(self.block).or_default().extend(diagnostics.map(BlockCheck::IndependentDiagnostic));
+            self.entries
+                .entry(self.block)
+                .or_default()
+                .extend(diagnostics.map(BlockCheck::IndependentDiagnostic));
         }
     }
 
@@ -130,8 +133,9 @@ impl<Upstream> BlockChecks<Upstream> {
             let diagnostic = diagnostic.with_id(id);
 
             let diagnostic = match argument {
-                Some(DiagnosticArgument::StorageAccess(access, purpose)) => diagnostic
-                    .with_arg(DiagnosticArg::storage_access(collector.diagnostic_storage_access(access, purpose)?)),
+                Some(DiagnosticArgument::StorageAccess(access, purpose)) => diagnostic.with_arg(
+                    DiagnosticArg::storage_access(collector.diagnostic_storage_access(access, purpose)?),
+                ),
                 Some(DiagnosticArgument::ActualType(ty)) => diagnostic.with_arg(DiagnosticArg::actual_type(
                     crate::diagnostic::diagnostic_type(collector.request.context(), ty)?,
                 )),

@@ -90,7 +90,11 @@ mod tests {
             assert!(!requires_mir_kind(kind, SymbolKind::Module));
         }
 
-        for kind in [BoundUnitKind::CallableBody, BoundUnitKind::AnonymousCallable, BoundUnitKind::RuntimeDefault] {
+        for kind in [
+            BoundUnitKind::CallableBody,
+            BoundUnitKind::AnonymousCallable,
+            BoundUnitKind::RuntimeDefault,
+        ] {
             assert!(requires_mir_kind(kind, SymbolKind::Function));
         }
     }

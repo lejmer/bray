@@ -121,6 +121,9 @@ mod tests {
 
         let error = BindingQueryError::MissingOwner { source, owner: owner.clone(), symbol: None };
 
-        assert_eq!(error.with_upstream::<u8>(), BindingQueryError::MissingOwner { source, owner, symbol: None },);
+        assert_eq!(
+            error.with_upstream::<u8>(),
+            BindingQueryError::MissingOwner { source, owner, symbol: None },
+        );
     }
 }

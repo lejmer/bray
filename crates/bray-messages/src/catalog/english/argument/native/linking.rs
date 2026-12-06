@@ -18,7 +18,10 @@ pub(super) fn format_english_native_link_input_failure(
                 |identity| format!("{} '{identity}'", english_link_provenance(provenance_kind)),
             );
 
-            format!("native link requirement '{name}' for {} from {provider} is invalid", english_link_kind(*link_kind),)
+            format!(
+                "native link requirement '{name}' for {} from {provider} is invalid",
+                english_link_kind(*link_kind),
+            )
         }
     }
 }

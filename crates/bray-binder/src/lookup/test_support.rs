@@ -6,8 +6,11 @@ use bray_testing::{test_source_at, test_source_store};
 use crate::BindingQueryContext;
 
 pub(super) fn source_module<C: BindingQueryContext + ?Sized>(binding_context: &C) -> (ModuleSymbolId, ModuleOwnerId) {
-    let Some(module) =
-        binding_context.symbols().modules().iter().find(|module| module.origin() == SymbolOrigin::Source)
+    let Some(module) = binding_context
+        .symbols()
+        .modules()
+        .iter()
+        .find(|module| module.origin() == SymbolOrigin::Source)
     else {
         panic!("test graph must contain one source module");
     };
@@ -34,7 +37,10 @@ pub(super) fn path(text: &str) -> PathSyntax {
         segment_start = index + 1;
     }
 
-    builder.push_identifier_token(SyntaxToken::new(SyntaxKind::IdentifierToken, text_range(segment_start, text.len())));
+    builder.push_identifier_token(SyntaxToken::new(
+        SyntaxKind::IdentifierToken,
+        text_range(segment_start, text.len()),
+    ));
 
     builder.build()
 }

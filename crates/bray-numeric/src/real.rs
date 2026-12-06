@@ -84,8 +84,12 @@ mod tests {
     use super::power;
     use crate::BinaryFormat;
 
-    const FORMATS: [BinaryFormat; 4] =
-        [BinaryFormat::Binary16, BinaryFormat::Binary32, BinaryFormat::Binary64, BinaryFormat::Binary128];
+    const FORMATS: [BinaryFormat; 4] = [
+        BinaryFormat::Binary16,
+        BinaryFormat::Binary32,
+        BinaryFormat::Binary64,
+        BinaryFormat::Binary128,
+    ];
 
     fn integer(format: BinaryFormat, value: i128) -> u128 {
         let bits = format.encode(&BigFloat::from_u128(value.unsigned_abs(), 128));
@@ -249,7 +253,10 @@ mod tests {
 
             assert_eq!(power(format, integer(format, 9), half), integer(format, 3));
 
-            assert_eq!(power(format, integer(format, 16), half - (1 << format.fraction_bits())), integer(format, 2));
+            assert_eq!(
+                power(format, integer(format, 16), half - (1 << format.fraction_bits())),
+                integer(format, 2)
+            );
         }
     }
 

@@ -120,7 +120,10 @@ fn microsoft_compiler_arguments(
             arguments.push(output.into());
         } else if text == "/dll" {
             arguments.push("-shared".into());
-        } else if input_kinds.get(argument.as_os_str()).is_some_and(|kind| *kind != LinkInputKind::Bitcode) {
+        } else if input_kinds
+            .get(argument.as_os_str())
+            .is_some_and(|kind| *kind != LinkInputKind::Bitcode)
+        {
             arguments.push(argument);
         } else {
             arguments.push("-Xlinker".into());
@@ -345,7 +348,11 @@ fn push_output_arguments(
         return Err(LldPlanError::MissingPrimaryOutput);
     };
 
-    push_output_path(arguments, flavor, linker_visible_path(primary.destination().path(), current_directory));
+    push_output_path(
+        arguments,
+        flavor,
+        linker_visible_path(primary.destination().path(), current_directory),
+    );
 
     for output in plan.outputs() {
         if output.destination().id() == primary.destination().id() {
@@ -586,7 +593,10 @@ pub(super) fn linker_visible_path<'path>(path: &'path Path, current_directory: O
         return path;
     };
 
-    path.strip_prefix(current_directory).ok().filter(|relative| !relative.as_os_str().is_empty()).unwrap_or(path)
+    path.strip_prefix(current_directory)
+        .ok()
+        .filter(|relative| !relative.as_os_str().is_empty())
+        .unwrap_or(path)
 }
 
 fn push_whole_archive(arguments: &mut Vec<OsString>, path: &Path, flavor: LldFlavor) {
@@ -827,8 +837,11 @@ mod tests {
                 .success()
         );
 
-        let dynamic_dependencies =
-            Command::new("readelf").arg("-d").arg(dynamic.path()).output().expect("inspect regression reproducer");
+        let dynamic_dependencies = Command::new("readelf")
+            .arg("-d")
+            .arg(dynamic.path())
+            .output()
+            .expect("inspect regression reproducer");
 
         assert!(dynamic_dependencies.status.success());
 
@@ -884,12 +897,26 @@ mod tests {
         let arguments =
             system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None).expect("production linker arguments");
 
-        assert!(Command::new("clang").args(&arguments).status().expect("link static runtime").success());
+        assert!(
+            Command::new("clang")
+                .args(&arguments)
+                .status()
+                .expect("link static runtime")
+                .success()
+        );
 
-        assert!(Command::new(output.path()).status().expect("execute exception cleanup").success());
+        assert!(
+            Command::new(output.path())
+                .status()
+                .expect("execute exception cleanup")
+                .success()
+        );
 
-        let dependencies =
-            Command::new("readelf").arg("-d").arg(output.path()).output().expect("inspect actual ELF dependencies");
+        let dependencies = Command::new("readelf")
+            .arg("-d")
+            .arg(output.path())
+            .output()
+            .expect("inspect actual ELF dependencies");
 
         assert!(dependencies.status.success());
 
@@ -929,7 +956,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("test search path must be valid: {error:?}")),
         );
 
-        let plan = builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"));
+        let plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"));
 
         assert_eq!(
             arguments_for(&plan, LldFlavor::Elf),
@@ -999,7 +1028,10 @@ mod tests {
         let output = TestOutput::new("application");
         let mut builder = link_plan_builder();
 
-        builder.push_input(link_input(0, objects[0].path().to_str().expect("fixture path must contain UTF-8")));
+        builder.push_input(link_input(
+            0,
+            objects[0].path().to_str().expect("fixture path must contain UTF-8"),
+        ));
 
         for (index, archive) in [&first, &second].into_iter().enumerate() {
             builder.push_input(
@@ -1030,13 +1062,25 @@ mod tests {
         let arguments = system_arguments_for(&plan, SystemLinkerFamily::GnuCompiler, None)
             .expect("fixture `system_arguments_for` call must succeed");
 
-        let linked = Command::new("cc").arg("-fuse-ld=bfd").args(arguments).output().expect("link cyclic archives");
+        let linked = Command::new("cc")
+            .arg("-fuse-ld=bfd")
+            .args(arguments)
+            .output()
+            .expect("link cyclic archives");
 
         assert!(linked.status.success(), "{linked:?}");
 
-        assert!(Command::new(output.path()).status().expect("execute cyclic archive fixture").success());
+        assert!(
+            Command::new(output.path())
+                .status()
+                .expect("execute cyclic archive fixture")
+                .success()
+        );
 
-        let symbols = Command::new("nm").arg(output.path()).output().expect("inspect retained archive members");
+        let symbols = Command::new("nm")
+            .arg(output.path())
+            .output()
+            .expect("inspect retained archive members");
 
         assert!(symbols.status.success());
 
@@ -1076,7 +1120,9 @@ mod tests {
 
         builder.set_runtime_artifact(runtime);
 
-        let plan = builder.finish().unwrap_or_else(|error| panic!("runtime link plan must be valid: {error:?}"));
+        let plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("runtime link plan must be valid: {error:?}"));
 
         let arguments = arguments_for(&plan, LldFlavor::Coff)
             .unwrap_or_else(|error| panic!("runtime linker arguments must be valid: {error:?}"));
@@ -1164,15 +1210,20 @@ mod tests {
             ]
         );
 
-        let stable_arguments =
-            system_arguments_for(&plan, SystemLinkerFamily::MicrosoftCompiler, Some(std::path::Path::new("staging")))
-                .unwrap_or_else(|error| panic!("COFF compiler arguments must be valid: {error:?}"));
+        let stable_arguments = system_arguments_for(
+            &plan,
+            SystemLinkerFamily::MicrosoftCompiler,
+            Some(std::path::Path::new("staging")),
+        )
+        .unwrap_or_else(|error| panic!("COFF compiler arguments must be valid: {error:?}"));
 
         assert!(stable_arguments.contains(&OsString::from("application.dll")));
         assert!(stable_arguments.contains(&OsString::from("/pdb:application.pdb")));
 
         assert!(
-            !stable_arguments.iter().any(|argument| { argument.to_string_lossy().contains("staging/application") })
+            !stable_arguments
+                .iter()
+                .any(|argument| { argument.to_string_lossy().contains("staging/application") })
         );
     }
 
@@ -1298,9 +1349,11 @@ mod tests {
             assert!(compiler.contains(&OsString::from(compiler_job)), "{family:?}");
 
             assert!(
-                compiler
-                    .windows(2)
-                    .any(|arguments| arguments == [OsString::from("-Xlinker"), OsString::from("native-unit.payload"),]),
+                compiler.windows(2).any(|arguments| arguments
+                    == [
+                        OsString::from("-Xlinker"),
+                        OsString::from("native-unit.payload"),
+                    ]),
                 "typed bitcode must bypass compiler frontend: {family:?}"
             );
         }
@@ -1330,11 +1383,13 @@ mod tests {
             assert!(!first.is_empty(), "{}", native.as_str());
 
             if let Some(version) = native.minimum_system_version() {
-                assert!(
-                    first.windows(2).any(|arguments| {
-                        arguments == [OsString::from("-macos_version_min"), OsString::from(version)]
-                    })
-                );
+                assert!(first.windows(2).any(|arguments| {
+                    arguments
+                        == [
+                            OsString::from("-macos_version_min"),
+                            OsString::from(version),
+                        ]
+                }));
             }
         }
     }
@@ -1369,12 +1424,16 @@ mod tests {
         }
 
         builder.set_entry_point(
-            plan.entry_point().cloned().unwrap_or_else(|| panic!("test executable plan must retain its entry point")),
+            plan.entry_point()
+                .cloned()
+                .unwrap_or_else(|| panic!("test executable plan must retain its entry point")),
         );
 
         builder.push_exported_symbol(symbol("bray_export"));
 
-        plan = builder.finish().unwrap_or_else(|error| panic!("test Mach-O plan must be valid: {error:?}"));
+        plan = builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test Mach-O plan must be valid: {error:?}"));
 
         let arguments = arguments_for(&plan, LldFlavor::MachO)
             .unwrap_or_else(|error| panic!("test Mach-O arguments must be valid: {error:?}"));
@@ -1445,7 +1504,9 @@ mod tests {
             builder.push_output(planned_output(1, kind, LinkedArtifactRequirement::Required, path));
         }
 
-        builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
     }
 
     fn executable_plan(
@@ -1534,7 +1595,9 @@ mod tests {
                 .clone(),
         );
 
-        builder.finish().unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test executable plan must be valid: {error:?}"))
     }
 
     fn native_executable_plan(native: NativeTarget) -> LinkPlan {
@@ -1601,7 +1664,9 @@ mod tests {
                 .clone(),
         );
 
-        builder.finish().unwrap_or_else(|error| panic!("native executable plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("native executable plan must be valid: {error:?}"))
     }
 
     fn startup_input(ordinal: u32, path: &str) -> LinkInput {

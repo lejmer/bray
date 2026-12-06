@@ -44,7 +44,9 @@ where
     {
         let key = CompilationFactKey::from(SymbolQueryKey::new(request.symbol(), request.kind()));
 
-        let profile = runtime.profile().map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
+        let profile = runtime
+            .profile()
+            .map(|profile| (profile, crate::profile::ProfileQueryKind::from_key(&key)));
 
         let cell = self.cells.cell(request.owner())?;
 

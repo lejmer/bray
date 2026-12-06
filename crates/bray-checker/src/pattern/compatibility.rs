@@ -72,7 +72,10 @@ where
 
         let is_error = match term {
             ConstantTermData::Value(value) => {
-                matches!(self.request.semantic_values().constant_value_data(*value).kind(), ConstantValueKind::Error)
+                matches!(
+                    self.request.semantic_values().constant_value_data(*value).kind(),
+                    ConstantValueKind::Error
+                )
             }
             _ => false,
         };
@@ -115,7 +118,9 @@ where
         let representation = available_dependency(self.request.declared_type_representation((*structure).into()))?;
 
         if representation.is_some_and(|representation| {
-            representation.value().has_flexible_trailing_member(self.request.semantic_values())
+            representation
+                .value()
+                .has_flexible_trailing_member(self.request.semantic_values())
         }) {
             return Ok(false);
         }
@@ -220,7 +225,11 @@ where
             return Ok(false);
         };
 
-        let Some(role) = self.request.available_compiler_known_symbols().symbol_representation(*structure) else {
+        let Some(role) = self
+            .request
+            .available_compiler_known_symbols()
+            .symbol_representation(*structure)
+        else {
             return Ok(false);
         };
 

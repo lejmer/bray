@@ -61,14 +61,17 @@ pub(in crate::implementation) fn decode_identity(
     let mut reader = WireReader::new(bytes);
     let mut budget = DecodeBudget::new(limits);
 
-    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName))?;
+    let package = PackageIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageName),
+    )?;
 
-    let version = PackageVersion::try_new(&read_string(&mut reader, limits)?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::PackageVersion))?;
+    let version = PackageVersion::try_new(&read_string(&mut reader, limits)?).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::PackageVersion),
+    )?;
 
-    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?)
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName))?;
+    let product = InterfaceProductIdentity::try_new(read_string(&mut reader, limits)?).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::ProductName),
+    )?;
 
     let kind = product_kind_from_wire(reader.read_u32().map_err(wire_error(InterfaceValidationField::Discriminant))?)?;
 
@@ -78,17 +81,25 @@ pub(in crate::implementation) fn decode_identity(
         .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::Identity))?;
 
     let interface_content_hash = InterfaceContentHash::from_bytes(
-        reader.read_array::<32>().map_err(wire_error(InterfaceValidationField::ContentHash))?,
+        reader
+            .read_array::<32>()
+            .map_err(wire_error(InterfaceValidationField::ContentHash))?,
     );
 
     let language_revision = crate::InterfaceLanguageRevision::new(
-        reader.read_u16().map_err(wire_error(InterfaceValidationField::LanguageRevision))?,
+        reader
+            .read_u16()
+            .map_err(wire_error(InterfaceValidationField::LanguageRevision))?,
     );
 
-    let template_schema_revision = reader.read_u16().map_err(wire_error(InterfaceValidationField::SchemaRevision))?;
+    let template_schema_revision = reader
+        .read_u16()
+        .map_err(wire_error(InterfaceValidationField::SchemaRevision))?;
 
     if template_schema_revision != CURRENT_TEMPLATE_SCHEMA_REVISION.raw() {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::SchemaRevision));
+        return Err(crate::implementation::invalid_value(
+            crate::InterfaceValidationField::SchemaRevision,
+        ));
     }
 
     let configuration = read_configuration(&mut reader, &mut budget)?;
@@ -118,7 +129,9 @@ pub(in crate::implementation) fn decode_identity(
     if runtime_requirements.windows(2).any(|pair| pair[0] >= pair[1])
         || runtime_requirements_identity(runtime_requirements.iter()) != expected_runtime_requirements_identity
     {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::RuntimeRequirements));
+        return Err(crate::implementation::invalid_value(
+            crate::InterfaceValidationField::RuntimeRequirements,
+        ));
     }
 
     let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;
@@ -206,7 +219,10 @@ pub(in crate::implementation) fn decode_specialization_key(
     for _ in 0..witness_count {
         let definition = ImplementationExternalSymbolIdentity::new(&read_external_key(reader, &mut budget)?);
 
-        witnesses.push(ImplementationSpecializationWitness::new(definition, read_arguments(reader, &mut budget)?));
+        witnesses.push(ImplementationSpecializationWitness::new(
+            definition,
+            read_arguments(reader, &mut budget)?,
+        ));
     }
 
     if witnesses.windows(2).any(|pair| pair[0] >= pair[1]) {
@@ -216,11 +232,15 @@ pub(in crate::implementation) fn decode_specialization_key(
     let configuration = read_configuration(reader, &mut budget)?;
 
     let template_schema_revision = super::super::ImplementationTemplateSchemaRevision::new(
-        reader.read_u16().map_err(wire_error(InterfaceValidationField::SchemaRevision))?,
+        reader
+            .read_u16()
+            .map_err(wire_error(InterfaceValidationField::SchemaRevision))?,
     );
 
     if template_schema_revision != CURRENT_TEMPLATE_SCHEMA_REVISION {
-        return Err(crate::implementation::invalid_value(crate::InterfaceValidationField::SchemaRevision));
+        return Err(crate::implementation::invalid_value(
+            crate::InterfaceValidationField::SchemaRevision,
+        ));
     }
 
     let dependency_count = reader.read_u32().map_err(wire_error(InterfaceValidationField::RecordCount))?;

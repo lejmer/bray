@@ -122,8 +122,9 @@ impl Compilation {
         diagnostics: &mut DiagnosticBag,
         cancellation: &CancellationToken,
     ) -> Result<Option<EntryCheck>, FactQueryError> {
-        let (template, errors) =
-            self.declared_predicate_template(callable.definition(), ordinal, cancellation)?.into_parts();
+        let (template, errors) = self
+            .declared_predicate_template(callable.definition(), ordinal, cancellation)?
+            .into_parts();
 
         diagnostics.add_range(errors);
 
@@ -136,7 +137,10 @@ impl Compilation {
                 .inputs()
                 .iter()
                 .filter(|input| {
-                    matches!(input.kind(), CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_))
+                    matches!(
+                        input.kind(),
+                        CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_)
+                    )
                 })
                 .enumerate()
                 .filter(|(_, input)| helper.contains(input.kind()))
@@ -173,7 +177,9 @@ impl Compilation {
         let context = self.binding_context(cancellation)?;
         let symbols = self.symbol_graph()?;
 
-        let owner = symbols.symbol_for_key(key.declared_owner()).expect("callable body retains its declaration");
+        let owner = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("callable body retains its declaration");
 
         let callable = CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
 
@@ -240,7 +246,10 @@ impl Compilation {
         diagnostics.add_range(signature.diagnostics().iter().cloned());
 
         Ok(DiagnosticResult::new(
-            Some(AssertedPostconditions::new(entries, signature.value().receiver().map(|receiver| receiver.mode()))),
+            Some(AssertedPostconditions::new(
+                entries,
+                signature.value().receiver().map(|receiver| receiver.mode()),
+            )),
             diagnostics,
         ))
     }
@@ -271,7 +280,11 @@ impl Compilation {
 
         let declared_types = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        let template = declared_types.result().value().callable_type().expect("anonymous unit owns its callable type");
+        let template = declared_types
+            .result()
+            .value()
+            .callable_type()
+            .expect("anonymous unit owns its callable type");
 
         let constants = self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
 
@@ -384,7 +397,10 @@ impl Compilation {
             return Ok(DiagnosticResult::new(None, diagnostics));
         }
 
-        Ok(DiagnosticResult::new(Some(AssertedPostconditions::new(entries, None)), diagnostics))
+        Ok(DiagnosticResult::new(
+            Some(AssertedPostconditions::new(entries, None)),
+            diagnostics,
+        ))
     }
 }
 
@@ -414,8 +430,9 @@ impl Compilation {
                     continue;
                 }
 
-                let condition =
-                    requirement.condition().expect("asserted callable requirement retains its checked condition");
+                let condition = requirement
+                    .condition()
+                    .expect("asserted callable requirement retains its checked condition");
 
                 if let std::collections::btree_map::Entry::Vacant(report) =
                     reports.entry((call.callable_type(), condition))
@@ -452,7 +469,9 @@ impl Compilation {
 
         let arguments = self.declared_condition_arguments(callable, cancellation)?;
 
-        let condition = predicate.condition().expect("asserted contract entry retains its checked condition");
+        let condition = predicate
+            .condition()
+            .expect("asserted contract entry retains its checked condition");
 
         self.condition_report(condition, &arguments, cancellation).map(Some)
     }
@@ -471,10 +490,12 @@ impl Compilation {
         let text = bray_messages::DiagnosticRenderer::english().render_condition(&condition);
         let string = self.compiler_known_type(bray_compiler_known::RepresentationRole::String)?;
 
-        Ok(self.semantic_value_store()?.intern_constant_value(bray_symbols::ConstantValueData::new(
-            string,
-            bray_symbols::ConstantValueKind::string(text),
-        ))?)
+        Ok(self
+            .semantic_value_store()?
+            .intern_constant_value(bray_symbols::ConstantValueData::new(
+                string,
+                bray_symbols::ConstantValueKind::string(text),
+            ))?)
     }
 }
 

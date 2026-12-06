@@ -75,11 +75,17 @@ impl Lowerer<'_> {
 
         let ordinal = usize::from(expression.kind() == BoundStructuredExpressionKind::BooleanAnyFold);
 
-        let place = self.generator_observations.get(&producer).expect("eager production precedes every generator fold")
-            [ordinal]
+        let place = self
+            .generator_observations
+            .get(&producer)
+            .expect("eager production precedes every generator fold")[ordinal]
             .clone();
 
-        Ok(LoweredExpression::continuing(current, Some(MirOperand::Copy(place)), self.expression_source(id)))
+        Ok(LoweredExpression::continuing(
+            current,
+            Some(MirOperand::Copy(place)),
+            self.expression_source(id),
+        ))
     }
 
     pub(in crate::lowering::expression) fn push_generator_observation(
@@ -90,8 +96,9 @@ impl Lowerer<'_> {
         folds: [MirPlace; 2],
         value: MirOperand,
     ) -> Result<(), LoweringError> {
-        for (destination, operator) in
-            folds.into_iter().zip([MirBinaryOperator::BitwiseAnd, MirBinaryOperator::BitwiseOr])
+        for (destination, operator) in folds
+            .into_iter()
+            .zip([MirBinaryOperator::BitwiseAnd, MirBinaryOperator::BitwiseOr])
         {
             let ty = destination.ty();
 

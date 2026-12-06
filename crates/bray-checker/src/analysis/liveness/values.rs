@@ -94,8 +94,10 @@ fn transfers(
             transfer.generated.insert(root);
         }
 
-        for edge in
-            block.successors().iter().map(|id| graph.edge(*id).expect("value liveness successor belongs to its graph"))
+        for edge in block
+            .successors()
+            .iter()
+            .map(|id| graph.edge(*id).expect("value liveness successor belongs to its graph"))
         {
             match edge.refinement() {
                 Some(
@@ -182,7 +184,9 @@ fn transfers(
                         if let Some(selection) = expressions.selections().expression(expression) {
                             // Selected receivers can be nested under the callee syntax.
                             // Preserve actual runtime inputs until entry captures them.
-                            transfer.generated.extend(selection.inputs().filter_map(|input| input.expression()));
+                            transfer
+                                .generated
+                                .extend(selection.inputs().filter_map(|input| input.expression()));
                         }
 
                         if let bray_bound_tree::BoundExpression::Structured(index) = node
@@ -210,7 +214,9 @@ fn transfers(
                     }
 
                     if let AnyBoundNodeId::Pattern(pattern) = kind.node() {
-                        transfer.generated.extend(storage.node_plans(pattern.into()).map(|plan| plan.expression()));
+                        transfer
+                            .generated
+                            .extend(storage.node_plans(pattern.into()).map(|plan| plan.expression()));
                     }
                 }
             }
@@ -315,7 +321,10 @@ mod tests {
         let retention = ValueRetention::prepare(&graph, &bound, &storage, &semantics, &|| false)
             .expect("finite fixture retention converges");
 
-        assert!(retention.incoming(selected).contains(left), "the selected producer reads the captured left value");
+        assert!(
+            retention.incoming(selected).contains(left),
+            "the selected producer reads the captured left value"
+        );
 
         assert!(
             !retention.incoming(publication).contains(left),

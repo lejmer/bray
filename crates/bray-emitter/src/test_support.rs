@@ -158,7 +158,10 @@ pub(crate) fn emission_plan() -> EmissionPlan {
     let request = emission_request_for(
         ProductKind::Library,
         RequestedArtifactDestination::FilesystemDirectory("out".into()),
-        [RequestedArtifact::new(ArtifactKind::PackageInterface, ArtifactRequirement::Required)],
+        [RequestedArtifact::new(
+            ArtifactKind::PackageInterface,
+            ArtifactRequirement::Required,
+        )],
     );
 
     let artifact = PlannedArtifact::new(
@@ -179,8 +182,10 @@ pub(crate) fn emission_plan() -> EmissionPlan {
 
 pub(crate) fn backend_artifact_plan_parts()
 -> (EmissionRequest, BackendIdentity, PlannedArtifact, BackendArtifactRequest) {
-    let request =
-        emission_request([RequestedArtifact::new(ArtifactKind::RelocatableObject, ArtifactRequirement::Required)]);
+    let request = emission_request([RequestedArtifact::new(
+        ArtifactKind::RelocatableObject,
+        ArtifactRequirement::Required,
+    )]);
 
     let backend = backend_identity();
 

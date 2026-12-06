@@ -59,8 +59,10 @@ pub(super) fn nonmaterializable_type<C: CheckerRequestContext + ?Sized>(
 
             diagnostics.add_range(lifecycle.diagnostics().iter().cloned());
 
-            Ok((!lifecycle.diagnostics().has_errors() && (*lifecycle.value() != bray_symbols::TypeLifecycle::None))
-                .then_some(ty))
+            Ok(
+                (!lifecycle.diagnostics().has_errors() && (*lifecycle.value() != bray_symbols::TypeLifecycle::None))
+                    .then_some(ty),
+            )
         }
         TypeData::Borrow { .. }
         | TypeData::OwnedIndirection { .. }

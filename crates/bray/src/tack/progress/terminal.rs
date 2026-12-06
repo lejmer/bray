@@ -28,15 +28,23 @@ impl TerminalBuildProgress {
         let progress = terminal_progress();
 
         let subject_column_width = max_column_width(
-            plan.packages().iter().map(BuildProgressPackage::identity).chain(std::iter::once(plan.artifact())),
+            plan.packages()
+                .iter()
+                .map(BuildProgressPackage::identity)
+                .chain(std::iter::once(plan.artifact())),
         );
 
         let path_column_width = max_column_width(
-            plan.packages().iter().map(BuildProgressPackage::path).chain(std::iter::once(plan.output_path())),
+            plan.packages()
+                .iter()
+                .map(BuildProgressPackage::path)
+                .chain(std::iter::once(plan.output_path())),
         );
 
-        let heading =
-            terminal_heading(&progress, messages.heading(plan.product(), message_configuration(plan.configuration())));
+        let heading = terminal_heading(
+            &progress,
+            messages.heading(plan.product(), message_configuration(plan.configuration())),
+        );
 
         let aggregate = progress.add(ProgressBar::new(plan.total_units()));
 
@@ -70,7 +78,9 @@ impl TerminalBuildProgress {
         };
 
         let started = package.start(|| {
-            let bar = self.progress.insert_before(&self.aggregate, ProgressBar::new(package.plan.units()));
+            let bar = self
+                .progress
+                .insert_before(&self.aggregate, ProgressBar::new(package.plan.units()));
 
             bar.set_style(line_style(
                 self.messages,
@@ -116,7 +126,10 @@ impl TerminalBuildProgress {
             status,
         ));
 
-        bar.set_prefix(self.messages.operation(status_operation(status, BuildProgressOperation::Compiled)));
+        bar.set_prefix(
+            self.messages
+                .operation(status_operation(status, BuildProgressOperation::Compiled)),
+        );
 
         bar.finish();
     }
@@ -156,7 +169,10 @@ impl TerminalBuildProgress {
             status,
         ));
 
-        self.aggregate.set_prefix(self.messages.operation(status_operation(status, BuildProgressOperation::Finished)));
+        self.aggregate.set_prefix(
+            self.messages
+                .operation(status_operation(status, BuildProgressOperation::Finished)),
+        );
 
         self.aggregate.finish();
 
@@ -175,7 +191,10 @@ impl TerminalBuildProgress {
 
             line.set_prefix(self.messages.operation(BuildProgressOperation::Retained));
 
-            line.set_message(padded(self.messages.artifact(inspection.diagnostic_kind()), self.subject_column_width));
+            line.set_message(padded(
+                self.messages.artifact(inspection.diagnostic_kind()),
+                self.subject_column_width,
+            ));
 
             line.finish();
         }
@@ -212,7 +231,12 @@ impl PackageTerminalProgress {
 }
 
 fn active_product_progress_style(messages: BuildProgressMessageRenderer) -> ProgressStyle {
-    line_style(messages, BuildProgressLineKind::ActiveProduct, String::new(), ProgressVisualState::Waiting)
+    line_style(
+        messages,
+        BuildProgressLineKind::ActiveProduct,
+        String::new(),
+        ProgressVisualState::Waiting,
+    )
 }
 
 fn finished_progress_style(

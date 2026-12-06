@@ -67,7 +67,12 @@ pub(crate) fn archive_bytes(tool: &Path, members: &[Vec<u8>], extension: &str) -
         names.push(name);
     }
 
-    let output = Command::new(tool).current_dir(directory.path()).arg("crsD").arg(&archive).args(&names).output()?;
+    let output = Command::new(tool)
+        .current_dir(directory.path())
+        .arg("crsD")
+        .arg(&archive)
+        .args(&names)
+        .output()?;
 
     if !output.status.success() {
         return Err(io::Error::other(format!(
@@ -281,9 +286,18 @@ pub(crate) fn configure_c_toolchain(
         let flags = c_compiler_flags(root, target, compilation);
 
         command
-            .env(target_environment("CC", target), bray_llvm_toolchain::tool_path(root, tools.compiler))
-            .env(target_environment("CXX", target), bray_llvm_toolchain::tool_path(root, tools.cpp_compiler))
-            .env(target_environment("AR", target), bray_llvm_toolchain::tool_path(root, tools.archiver))
+            .env(
+                target_environment("CC", target),
+                bray_llvm_toolchain::tool_path(root, tools.compiler),
+            )
+            .env(
+                target_environment("CXX", target),
+                bray_llvm_toolchain::tool_path(root, tools.cpp_compiler),
+            )
+            .env(
+                target_environment("AR", target),
+                bray_llvm_toolchain::tool_path(root, tools.archiver),
+            )
             .env(target_environment("CFLAGS", target), &flags)
             .env(target_environment("CXXFLAGS", target), flags);
 
@@ -350,7 +364,11 @@ fn thin_lto_flags(root: &Path) -> String {
 pub(crate) fn thin_lto_arguments(root: &Path) -> [String; 3] {
     let root = crate::path::slash_separated(root);
 
-    ["-flto=thin".to_owned(), format!("-ffile-prefix-map={root}=."), "-fdebug-compilation-dir=.".to_owned()]
+    [
+        "-flto=thin".to_owned(),
+        format!("-ffile-prefix-map={root}=."),
+        "-fdebug-compilation-dir=.".to_owned(),
+    ]
 }
 
 fn native_tools(target: NativeTarget) -> NativeTools {
@@ -420,7 +438,10 @@ fn parse_native_link_arguments<'a>(
 
     while let Some(argument) = arguments.next() {
         let (name, kind) = if argument == "-framework" {
-            (arguments.next().ok_or(BuildError::InvalidNativeLink)?, NativeLinkKind::Framework)
+            (
+                arguments.next().ok_or(BuildError::InvalidNativeLink)?,
+                NativeLinkKind::Framework,
+            )
         } else if let Some(name) = argument.strip_prefix("-l") {
             (name, NativeLinkKind::System)
         } else if let Some(name) = argument.strip_prefix("/defaultlib:") {
@@ -541,7 +562,10 @@ mod tests {
 
         assert_eq!(
             rust_compiler_flags(target, NativeCompilation::ThinLto),
-            Some(format!("-Clinker-plugin-lto\u{1f}-C{}", crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE))
+            Some(format!(
+                "-Clinker-plugin-lto\u{1f}-C{}",
+                crate::windows_crt::RUST_DYNAMIC_TARGET_FEATURE
+            ))
         );
 
         assert_eq!(
@@ -625,7 +649,10 @@ mod tests {
                 .unwrap_or_else(|error| panic!("native links must parse: {error}"));
 
             assert_eq!(
-                requirements.iter().map(|requirement| (requirement.name(), requirement.kind())).collect::<Vec<_>>(),
+                requirements
+                    .iter()
+                    .map(|requirement| (requirement.name(), requirement.kind()))
+                    .collect::<Vec<_>>(),
                 expected
             );
         }

@@ -72,7 +72,10 @@ impl Compilation {
                 Ok(None)
             }
             ContextualVariantTarget::Missing => {
-                diagnostics.add(unqualified_variant_diagnostic(variant, DiagnosticKind::CheckingUnknownUnionVariant));
+                diagnostics.add(unqualified_variant_diagnostic(
+                    variant,
+                    DiagnosticKind::CheckingUnknownUnionVariant,
+                ));
 
                 Ok(None)
             }
@@ -135,9 +138,12 @@ impl Compilation {
             return Ok(None);
         };
 
-        let record = binding_context.union_variant(variant).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let record = binding_context
+            .union_variant(variant)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         if record.union() != *union {
             return Ok(None);
@@ -184,8 +190,9 @@ impl Compilation {
             return Ok(ContextualVariantTarget::ExpectedTypeIsNotUnion);
         };
 
-        let MemberLookupResult::Found(AnySymbolId::UnionVariant(variant)) =
-            binding_context.lookup_member((*union).into(), name.as_str()).map_err(binding_query_error)?
+        let MemberLookupResult::Found(AnySymbolId::UnionVariant(variant)) = binding_context
+            .lookup_member((*union).into(), name.as_str())
+            .map_err(binding_query_error)?
         else {
             return Ok(ContextualVariantTarget::Missing);
         };
@@ -202,9 +209,12 @@ impl Compilation {
         substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<OperationCandidate>, FactQueryError> {
-        let record = binding_context.union_variant(variant).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let record = binding_context
+            .union_variant(variant)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         if !bray_binder::check_member_access(
             binding_context,
@@ -233,9 +243,12 @@ impl Compilation {
         let is_recovered = inputs.iter().any(|(_, is_recovered)| *is_recovered);
         let inputs = inputs.into_iter().map(|(input, _)| input);
 
-        let key = binding_context.symbol_key(variant.into()).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let key = binding_context
+            .symbol_key(variant.into())
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(variant.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         // The candidate owns the shared key returned by the immutable symbol table.
         Ok(Some(OperationCandidate::symbol_construction(
@@ -258,9 +271,12 @@ impl Compilation {
         substitution: bray_symbols::GenericSubstitutionId,
         diagnostics: &mut DiagnosticBag,
     ) -> Result<Option<(ConstructionInputSurface, bool)>, FactQueryError> {
-        let record = binding_context.union_payload_field(field).map_err(binding_query_error)?.ok_or_else(|| {
-            symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
-        })?;
+        let record = binding_context
+            .union_payload_field(field)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| {
+                symbol_contract_failure(field.into(), SemanticQueryViolation::Missing(SemanticDataKind::Symbol))
+            })?;
 
         let Some(name) = binding_context.member_name(field.into()).map_err(binding_query_error)?.cloned() else {
             return Ok(None);
@@ -304,7 +320,9 @@ pub(super) fn unqualified_variant_diagnostic(
     Diagnostic::new(DiagnosticId::new(anchor.range().start().bytes()), kind, SeverityKind::Error)
         .with_primary_span(span)
         .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::SelectionFailure, span))
-        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(&variant.name())))
+        .with_arg(DiagnosticArg::referenced_name(bray_diagnostics::DiagnosticName::of(
+            &variant.name(),
+        )))
 }
 
 #[cfg(test)]
@@ -411,7 +429,10 @@ mod tests {
             .entries()
             .iter()
             .filter(|entry| {
-                matches!(entry.selection(), SemanticSelection::Operation(SelectedOperation::Construction(_)))
+                matches!(
+                    entry.selection(),
+                    SemanticSelection::Operation(SelectedOperation::Construction(_))
+                )
             })
             .count();
 
@@ -468,12 +489,20 @@ mod tests {
             .semantic_selections(source_callable_body_key(&compilation))
             .unwrap_or_else(|error| panic!("unknown variant must remain checkable: {error:?}"));
 
-        let Some(diagnostic) = selections.diagnostics().by_kind(DiagnosticKind::CheckingUnknownUnionVariant).next()
+        let Some(diagnostic) = selections
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingUnknownUnionVariant)
+            .next()
         else {
             panic!("unknown variant must produce a specific diagnostic: {selections:?}");
         };
 
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::referenced_name(bray_testing::diagnostic_name("Missing"))]);
+        assert_eq!(
+            diagnostic.args(),
+            &[DiagnosticArg::referenced_name(
+                bray_testing::diagnostic_name("Missing")
+            )]
+        );
 
         assert_goal_state_diagnostic_kind(selections.diagnostics(), DiagnosticKind::CheckingUnknownUnionVariant);
     }
@@ -483,7 +512,12 @@ mod tests {
         let compilation = compilation(&union_source(
             "func main() -> Maybe",
             "    return Some(value = 1);\n",
-            concat!("func Some(value: i32) -> Maybe\n", "{\n", "    return .Some(value = value);\n", "}\n",),
+            concat!(
+                "func Some(value: i32) -> Maybe\n",
+                "{\n",
+                "    return .Some(value = value);\n",
+                "}\n",
+            ),
         ));
 
         let selections = compilation

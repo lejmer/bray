@@ -8,11 +8,18 @@ use super::module::MODULE_ITEM_START_KINDS;
 use super::recovery::RecoverySyntaxSink;
 use super::state::Parser;
 
-const CONSTANT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::EqualsToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CONSTANT_TYPE_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::EqualsToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const CONSTANT_VALUE_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CONSTANT_VALUE_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 // Identifier starts are omitted because placeholder expressions can also start
 // with identifiers.
@@ -288,7 +295,10 @@ mod tests {
         assert_eq!(body.full_text(), "{ const Answer: Int = 42; }");
         assert_eq!(declaration.full_text(), "const Answer: Int = 42; ");
 
-        assert_eq!(declaration.expression().map(|expression| expression.full_text()), Some(String::from("42")));
+        assert_eq!(
+            declaration.expression().map(|expression| expression.full_text()),
+            Some(String::from("42"))
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -318,7 +328,10 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(declaration.full_text(), "const Answer: Int = 42\n");
 
-        assert_eq!(declaration.expression().map(|expression| expression.full_text()), Some(String::from("42\n")));
+        assert_eq!(
+            declaration.expression().map(|expression| expression.full_text()),
+            Some(String::from("42\n"))
+        );
 
         assert_eq!(function.full_text(), "func main() {}");
 

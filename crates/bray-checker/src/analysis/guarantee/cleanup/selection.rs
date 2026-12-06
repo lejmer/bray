@@ -71,13 +71,14 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         projections: path.projections[..length].into(),
                     };
 
-                    self.storage_place(&parent).is_some_and(|parent| match state.current.availability(&parent) {
-                        ValueAvailability::Absent => true,
-                        ValueAvailability::Guarded(guard) => {
-                            guard.prove_ordinary(&state.assumptions, Some(&state.proofs)) == Some(false)
-                        }
-                        ValueAvailability::Present | ValueAvailability::Unknown => false,
-                    })
+                    self.storage_place(&parent)
+                        .is_some_and(|parent| match state.current.availability(&parent) {
+                            ValueAvailability::Absent => true,
+                            ValueAvailability::Guarded(guard) => {
+                                guard.prove_ordinary(&state.assumptions, Some(&state.proofs)) == Some(false)
+                            }
+                            ValueAvailability::Present | ValueAvailability::Unknown => false,
+                        })
                 })
             })
         {
@@ -209,9 +210,11 @@ mod tests {
         let value = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::initial(&place)));
         let fact = ExecutionCondition::new(crate::ExecutionConditionKind::Input(ValueName::slot(1)));
 
-        for condition in
-            [ExecutionCondition::boolean(false), ExecutionCondition::boolean(true), ExecutionCondition::unknown()]
-        {
+        for condition in [
+            ExecutionCondition::boolean(false),
+            ExecutionCondition::boolean(true),
+            ExecutionCondition::unknown(),
+        ] {
             let mut state = ExecutionState::default();
 
             state.assign(place.clone(), value.clone());
@@ -300,11 +303,17 @@ mod tests {
         };
 
         let (unit, expressions) = expression_unit(BoundUnitId::new(88), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let mut storage = StoragePlanBuilder::new(unit.unit(), unit.key().kind());
-        let root = storage.push_identity(StorageIdentity::Temporary(expressions[0])).expect("stored nullable value");
+
+        let root = storage
+            .push_identity(StorageIdentity::Temporary(expressions[0]))
+            .expect("stored nullable value");
 
         let payload = StoragePath {
             root,
@@ -327,7 +336,10 @@ mod tests {
 
         for (active, expected) in [
             (tag.clone(), vec![payload.clone(), nested.clone()]),
-            (ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![input(1), tag.clone()]), vec![]),
+            (
+                ExecutionCondition::operation(BoundOperator::LogicalAnd, vec![input(1), tag.clone()]),
+                vec![],
+            ),
             (both.clone(), vec![nested.clone()]),
         ] {
             let mut recorded = None;
@@ -356,7 +368,12 @@ mod tests {
                 ],
             };
 
-            assert!(select_cleanup(&mut ExecutionState::default(), condition, &mut Some(&mut mutate), |_, _| true));
+            assert!(select_cleanup(
+                &mut ExecutionState::default(),
+                condition,
+                &mut Some(&mut mutate),
+                |_, _| true
+            ));
 
             assert_eq!(recorded, Some(expected));
         }
@@ -401,8 +418,15 @@ mod tests {
             selector.clone().assume(selected, &mut branch.assumptions);
             branch.refine_witnesses();
 
-            assert_eq!(claim.prove_trusted(&branch.trusted_assumptions, &branch.assumptions) == Some(true), !selected);
-            assert_ne!(unrelated.prove_trusted(&branch.trusted_assumptions, &branch.assumptions), Some(true));
+            assert_eq!(
+                claim.prove_trusted(&branch.trusted_assumptions, &branch.assumptions) == Some(true),
+                !selected
+            );
+
+            assert_ne!(
+                unrelated.prove_trusted(&branch.trusted_assumptions, &branch.assumptions),
+                Some(true)
+            );
         }
     }
 

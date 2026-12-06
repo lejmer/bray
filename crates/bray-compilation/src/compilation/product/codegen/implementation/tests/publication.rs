@@ -55,7 +55,9 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
         &[native_link],
     );
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("executable plan must retain its host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("executable plan must retain its host"));
 
     assert_eq!(host.entries().len(), 1);
 
@@ -85,13 +87,17 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
 
     assert_eq!(definitions.get("unused_export"), Some(&NativeSymbolBinding::Strong));
 
-    assert_eq!(definitions.get("bray.static.host.unused_export"), Some(&NativeSymbolBinding::Strong));
+    assert_eq!(
+        definitions.get("bray.static.host.unused_export"),
+        Some(&NativeSymbolBinding::Strong)
+    );
 
     assert!(plan.mappings().iter().any(|mappings| {
-        mappings
-            .types()
-            .iter()
-            .any(|mapping| mapping.layout().is_some_and(|layout| layout.size() == 40 && layout.alignment().get() == 8))
+        mappings.types().iter().any(|mapping| {
+            mapping
+                .layout()
+                .is_some_and(|layout| layout.size() == 40 && layout.alignment().get() == 8)
+        })
     }));
 
     let backend_ir = generated_artifacts_of_kind(&backend, &plan, BackendArtifactKind::BackendIr);
@@ -99,15 +105,26 @@ fn native_exports_and_opaque_storage_survive_reachability_and_codegen() {
     for artifact in &backend_ir {
         let ir = String::from_utf8_lossy(artifact);
 
-        for redundant_retention in ["dllexport", "@llvm.used", "@llvm.compiler.used", "section \".bray"] {
+        for redundant_retention in [
+            "dllexport",
+            "@llvm.used",
+            "@llvm.compiler.used",
+            "section \".bray",
+        ] {
             assert!(!ir.contains(redundant_retention));
         }
     }
 
-    assert!(backend_ir.iter().any(|artifact| { String::from_utf8_lossy(artifact).contains("@unused_export =") }));
+    assert!(
+        backend_ir
+            .iter()
+            .any(|artifact| { String::from_utf8_lossy(artifact).contains("@unused_export =") })
+    );
 
     assert!(backend_ir.iter().any(|artifact| {
-        String::from_utf8_lossy(artifact).lines().any(|line| line.contains(" call ") && line.contains(&callback_body))
+        String::from_utf8_lossy(artifact)
+            .lines()
+            .any(|line| line.contains(" call ") && line.contains(&callback_body))
     }));
 
     assert!(generated_artifacts(&backend, &plan).iter().all(|artifact| !artifact.is_empty()));
@@ -167,8 +184,10 @@ fn ordinary_library_fallback_publication_is_exact() {
         assert!(roots.is_empty());
 
         assert!(
-            definitions.iter().any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
-                && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
+            definitions
+                .iter()
+                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
     }
 
@@ -192,7 +211,9 @@ fn ordinary_library_fallback_publication_is_exact() {
 
         match summary {
             bray_native_artifact::NativeUnitSummary::Exact { definitions, .. } => {
-                ordinary |= definitions.iter().any(|definition| definition.symbol().identity().name() == Some("live"));
+                ordinary |= definitions
+                    .iter()
+                    .any(|definition| definition.symbol().identity().name() == Some("live"));
             }
             bray_native_artifact::NativeUnitSummary::Opaque { provided, .. }
             | bray_native_artifact::NativeUnitSummary::LazyArchive { provided, .. } => {
@@ -303,8 +324,9 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
                 .expect("fixture bitcode unit must have a native summary")
             {
                 NativeUnitSummary::Exact { definitions, .. } => {
-                    weak_helpers |=
-                        definitions.iter().any(|definition| definition.symbol().binding() == NativeSymbolBinding::Weak);
+                    weak_helpers |= definitions
+                        .iter()
+                        .any(|definition| definition.symbol().binding() == NativeSymbolBinding::Weak);
 
                     exact.extend(
                         definitions
@@ -314,7 +336,9 @@ fn macho_string_and_static_helpers_keep_unrelated_exports_exact() {
                 }
                 NativeUnitSummary::Opaque { provided, .. } | NativeUnitSummary::LazyArchive { provided, .. } => {
                     assert!(
-                        provided.iter().all(|symbol| { symbol.name().is_none_or(|name| !ordinary.contains(name)) }),
+                        provided
+                            .iter()
+                            .all(|symbol| { symbol.name().is_none_or(|name| !ordinary.contains(name)) }),
                         "MachO weak helpers must not hide unrelated strong exports"
                     );
                 }
@@ -406,7 +430,10 @@ fn library_publication_preserves_named_native_dependencies() {
                 .filter(|name| matches!(*name, "native_a" | "native_b"))
                 .collect::<BTreeSet<_>>();
 
-            assert!(references.len() <= 1, "unrelated named native providers must not share a publication unit");
+            assert!(
+                references.len() <= 1,
+                "unrelated named native providers must not share a publication unit"
+            );
 
             selected.extend(references.into_iter().map(str::to_owned));
         }
@@ -500,7 +527,10 @@ fn optional_native_storage_keeps_unrelated_library_exports_exact() {
         }
     }
 
-    assert!(ordinary && optional, "both definitions must survive with their native selection semantics");
+    assert!(
+        ordinary && optional,
+        "both definitions must survive with their native selection semantics"
+    );
 }
 
 #[test]
@@ -553,7 +583,8 @@ fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
     }
 
     assert!(
-        ir.iter().any(|bytes| String::from_utf8_lossy(bytes).contains("/alternatename:")),
+        ir.iter()
+            .any(|bytes| String::from_utf8_lossy(bytes).contains("/alternatename:")),
         "the fallback definition must be emitted",
     );
 
@@ -565,13 +596,33 @@ fn mixed_ordinary_library_fallbacks_yield_to_strong_objects_and_lazy_archives() 
     sources.extend(["-o".into(), "mixed.bc".into()]);
     run("llvm-link", sources);
 
-    run("opt", vec!["-passes=default<O2>".into(), "mixed.bc".into(), "-o".into(), "optimized.bc".into()]);
+    run(
+        "opt",
+        vec![
+            "-passes=default<O2>".into(),
+            "mixed.bc".into(),
+            "-o".into(),
+            "optimized.bc".into(),
+        ],
+    );
 
-    run("llc", vec!["-filetype=obj".into(), "optimized.bc".into(), "-o".into(), "mixed.obj".into()]);
+    run(
+        "llc",
+        vec![
+            "-filetype=obj".into(),
+            "optimized.bc".into(),
+            "-o".into(),
+            "mixed.obj".into(),
+        ],
+    );
 
     let first_ir = String::from_utf8_lossy(&ir[0]);
 
-    let preamble = first_ir.lines().filter(|line| line.starts_with("target ")).collect::<Vec<_>>().join("\n");
+    let preamble = first_ir
+        .lines()
+        .filter(|line| line.starts_with("target "))
+        .collect::<Vec<_>>()
+        .join("\n");
 
     let symbol = role.native_symbol();
 
@@ -605,17 +656,33 @@ define void @{symbol}(ptr %out) {{
 
     fs::write(directory.path().join("strong.ll"), strong).expect("fixture contents must be written");
 
-    fs::write(directory.path().join("unused.ll"), format!("{preamble}@unused = global [4096 x i8] zeroinitializer"))
-        .expect("fixture contents must be written");
+    fs::write(
+        directory.path().join("unused.ll"),
+        format!("{preamble}@unused = global [4096 x i8] zeroinitializer"),
+    )
+    .expect("fixture contents must be written");
 
     for name in ["main", "strong", "unused"] {
         run(
             "llc",
-            vec!["-filetype=obj".into(), format!("{name}.ll").into(), "-o".into(), format!("{name}.obj").into()],
+            vec![
+                "-filetype=obj".into(),
+                format!("{name}.ll").into(),
+                "-o".into(),
+                format!("{name}.obj").into(),
+            ],
         );
     }
 
-    run("llvm-ar", vec!["rc".into(), "strong.lib".into(), "strong.obj".into(), "unused.obj".into()]);
+    run(
+        "llvm-ar",
+        vec![
+            "rc".into(),
+            "strong.lib".into(),
+            "strong.obj".into(),
+            "unused.obj".into(),
+        ],
+    );
 
     for (kind, payload) in [
         (bray_native_artifact::NativeUnitKind::Object, "mixed.obj"),
@@ -637,12 +704,18 @@ define void @{symbol}(ptr %out) {{
 
         assert!(roots.is_empty());
 
-        assert!(definitions.iter().any(|definition| definition.symbol().identity().name() == Some("live")
-            && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary));
+        assert!(
+            definitions
+                .iter()
+                .any(|definition| definition.symbol().identity().name() == Some("live")
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Ordinary)
+        );
 
         assert!(
-            definitions.iter().any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
-                && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
+            definitions
+                .iter()
+                .any(|definition| definition.symbol().identity().name() == Some(role.native_symbol())
+                    && definition.selection() == &bray_native_artifact::NativeDefinitionSelection::Fallback)
         );
 
         for provider in [None, Some("strong.obj"), Some("strong.lib")] {
@@ -707,7 +780,9 @@ define void @{symbol}(ptr %out) {{
                 eprintln!(
                     "{kind:?} provider={provider:?} reverse={reverse} payload={} linked={} bytes",
                     bytes.len(),
-                    fs::metadata(directory.path().join("result.exe")).expect("fixture metadata must be readable").len()
+                    fs::metadata(directory.path().join("result.exe"))
+                        .expect("fixture metadata must be readable")
+                        .len()
                 );
             }
         }

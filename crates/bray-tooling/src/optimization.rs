@@ -143,7 +143,10 @@ mod tests {
             invocation: &ExternalToolInvocation,
             cancellation: &dyn Cancellation,
         ) -> Result<ExternalToolOutput, ExternalToolFailure> {
-            self.invocations.lock().expect("recorded invocations must be available").push(invocation.clone());
+            self.invocations
+                .lock()
+                .expect("recorded invocations must be available")
+                .push(invocation.clone());
 
             self.native.run(invocation, cancellation)
         }
@@ -173,8 +176,9 @@ mod tests {
             panic!("uncancelled ThinLTO summary must complete");
         };
 
-        let bytes =
-            content.read_shared().unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
+        let bytes = content
+            .read_shared()
+            .unwrap_or_else(|error| panic!("summarized bitcode must be readable: {error:?}"));
 
         assert!(bytes.starts_with(b"BC\xC0\xDE"), "the summary output must be bitcode");
 

@@ -32,7 +32,9 @@ pub(super) fn spawn_runtime_resolution(
 pub(super) fn join_runtime_resolution(
     loading: Option<std::thread::JoinHandle<RuntimeResolution>>,
 ) -> RuntimeResolution {
-    loading.map_or(Ok(None), |loading| loading.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+    loading.map_or(Ok(None), |loading| {
+        loading.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
 }
 
 fn resolve_runtime(
@@ -88,8 +90,12 @@ fn runtime_load_diagnostics(error: RuntimeArtifactLoadError) -> DiagnosticBag {
         RuntimeArtifactLoadError::IncompatibleTarget { path, expected, actual } => {
             runtime_diagnostic(DiagnosticKind::RuntimeArtifactTargetMismatch)
                 .with_arg(DiagnosticArg::artifact_path(path))
-                .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(&expected)))
-                .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(&actual)))
+                .with_arg(DiagnosticArg::expected_target_identity(bray_diagnostics::DiagnosticName::of(
+                    &expected,
+                )))
+                .with_arg(DiagnosticArg::actual_target_identity(bray_diagnostics::DiagnosticName::of(
+                    &actual,
+                )))
         }
         RuntimeArtifactLoadError::IncompatibleRuntimeAbi { path, expected, actual } => {
             runtime_diagnostic(DiagnosticKind::RuntimeArtifactAbiMismatch)
@@ -245,7 +251,11 @@ fn runtime_abi(version: bray_runtime_interface::RuntimeAbiVersion) -> Diagnostic
 }
 
 fn unsupported_product_diagnostic() -> Diagnostic {
-    Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::RequestUnsupportedProductEmission, SeverityKind::Error)
+    Diagnostic::new(
+        DiagnosticId::new(0),
+        DiagnosticKind::RequestUnsupportedProductEmission,
+        SeverityKind::Error,
+    )
 }
 
 #[cfg(test)]
@@ -277,9 +287,15 @@ mod tests {
             Err(diagnostics) => diagnostics,
         };
 
-        assert_eq!(diagnostics.by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed).count(), 1);
+        assert_eq!(
+            diagnostics.by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed).count(),
+            1
+        );
 
-        assert_eq!(diagnostics.by_kind(DiagnosticKind::RequestUnsupportedProductEmission).count(), 0);
+        assert_eq!(
+            diagnostics.by_kind(DiagnosticKind::RequestUnsupportedProductEmission).count(),
+            0
+        );
 
         let diagnostic = diagnostics
             .by_kind(DiagnosticKind::RuntimeArtifactMetadataReadFailed)
@@ -288,7 +304,11 @@ mod tests {
 
         assert!(diagnostic.args().contains(&DiagnosticArg::artifact_path(metadata)));
 
-        assert!(diagnostic.args().contains(&DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::NotFound)));
+        assert!(
+            diagnostic
+                .args()
+                .contains(&DiagnosticArg::io_error_kind(DiagnosticIoErrorKind::NotFound))
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &diagnostics,
@@ -304,7 +324,10 @@ mod tests {
             .unwrap_or_else(|| panic!("test component identity must be valid"));
 
         let decode_cases = [
-            (RuntimeArtifactMetadataDecodeError::Malformed, DiagnosticRuntimeArtifactProblem::MalformedMetadata),
+            (
+                RuntimeArtifactMetadataDecodeError::Malformed,
+                DiagnosticRuntimeArtifactProblem::MalformedMetadata,
+            ),
             (
                 RuntimeArtifactMetadataDecodeError::UnsupportedFormat,
                 DiagnosticRuntimeArtifactProblem::UnsupportedFormat,
@@ -358,7 +381,10 @@ mod tests {
         }
 
         let build_cases = [
-            (RuntimeArtifactBuildError::InvalidNativeTarget, DiagnosticRuntimeArtifactProblem::InvalidNativeTarget),
+            (
+                RuntimeArtifactBuildError::InvalidNativeTarget,
+                DiagnosticRuntimeArtifactProblem::InvalidNativeTarget,
+            ),
             (
                 RuntimeArtifactBuildError::IncompatibleIndexTarget,
                 DiagnosticRuntimeArtifactProblem::IncompatibleIndexTarget,

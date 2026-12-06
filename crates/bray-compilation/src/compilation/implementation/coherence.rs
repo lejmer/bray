@@ -225,12 +225,18 @@ impl Compilation {
         let symbols = self.symbol_graph()?;
         let values = self.semantic_value_store()?;
 
-        let headers =
-            index.headers().into_iter().map(|header| (header.implementation(), header)).collect::<BTreeMap<_, _>>();
+        let headers = index
+            .headers()
+            .into_iter()
+            .map(|header| (header.implementation(), header))
+            .collect::<BTreeMap<_, _>>();
 
         let mut resolved = ResolvedImplementationFamilies::default();
 
-        for family in symbols.implementation_overloads().iter().filter(|family| family.origin() == SymbolOrigin::Source)
+        for family in symbols
+            .implementation_overloads()
+            .iter()
+            .filter(|family| family.origin() == SymbolOrigin::Source)
         {
             cancellation.check()?;
 
@@ -288,8 +294,14 @@ impl Compilation {
                     )
                 })?;
 
-                let Some(implementation) =
-                    bind_family_arm(binding_context, symbols, imported, module.id(), &path, &mut resolved.diagnostics)?
+                let Some(implementation) = bind_family_arm(
+                    binding_context,
+                    symbols,
+                    imported,
+                    module.id(),
+                    &path,
+                    &mut resolved.diagnostics,
+                )?
                 else {
                     continue;
                 };
@@ -408,8 +420,12 @@ fn bind_family_header(
     declaration: &ImplementationOverloadDeclarationSyntax,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<ImplementationFamilyKey>, FactQueryError> {
-    let subject =
-        bind_surface_path(binding_context, module, &declaration.implementation_overload_subject().path(), diagnostics)?;
+    let subject = bind_surface_path(
+        binding_context,
+        module,
+        &declaration.implementation_overload_subject().path(),
+        diagnostics,
+    )?;
 
     let trait_definition = bind_surface_path(binding_context, module, &declaration.trait_path(), diagnostics)?;
 
@@ -566,7 +582,9 @@ fn bind_surface_path(
     path: &bray_syntax::PathSyntax,
     diagnostics: &mut DiagnosticBag,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    let result = binding_context.bind_surface_path(module, path, NameAccess::Local).map_err(binding_query_error)?;
+    let result = binding_context
+        .bind_surface_path(module, path, NameAccess::Local)
+        .map_err(binding_query_error)?;
 
     diagnostics.add_range(result.diagnostics().iter().cloned());
 
@@ -669,7 +687,9 @@ fn coherence_limit_diagnostic(
             },
         );
 
-    diagnostic.with_arg(DiagnosticArg::actual_count(actual)).with_arg(DiagnosticArg::maximum_count(maximum))
+    diagnostic
+        .with_arg(DiagnosticArg::actual_count(actual))
+        .with_arg(DiagnosticArg::maximum_count(maximum))
 }
 
 #[cfg(test)]
@@ -819,7 +839,10 @@ mod tests {
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingImplementationCoherenceLimitExceeded]);
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingImplementationCoherenceLimitExceeded]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -920,7 +943,10 @@ overload Reader(Buffer) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadHeader]);
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingInvalidImplementationOverloadHeader]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -950,7 +976,10 @@ overload Reader(Buffer) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadArm]);
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingInvalidImplementationOverloadArm]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,
@@ -1007,7 +1036,10 @@ overload Buffer(Reader) =
 
         let diagnostics = coherence_diagnostics(&compilation);
 
-        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingInvalidImplementationOverloadArm]);
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingInvalidImplementationOverloadArm]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,

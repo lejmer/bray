@@ -182,7 +182,11 @@ impl DiagnosticName {
     ///
     /// Panics when `kind` has no fixed source spelling.
     pub fn keyword(kind: SyntaxKind) -> Self {
-        Self(kind.fixed_text().unwrap_or_else(|| panic!("{kind:?} has no fixed source spelling")).into())
+        Self(
+            kind.fixed_text()
+                .unwrap_or_else(|| panic!("{kind:?} has no fixed source spelling"))
+                .into(),
+        )
     }
 
     /// Creates a name from test fixture text.
@@ -237,7 +241,10 @@ impl DiagnosticSnippet {
     /// always do.
     pub fn from_source(snapshot: &SourceSnapshot, range: TextRange) -> Self {
         let text = snapshot.text_slice(range).unwrap_or_else(|| {
-            panic!("source range {range:?} must lie on character boundaries of {:?}", snapshot.source_id())
+            panic!(
+                "source range {range:?} must lie on character boundaries of {:?}",
+                snapshot.source_id()
+            )
         });
 
         Self::new(text)

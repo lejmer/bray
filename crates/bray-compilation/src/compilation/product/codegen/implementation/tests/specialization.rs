@@ -24,7 +24,11 @@ use std::collections::{BTreeMap, BTreeSet};
 fn concrete_generic_instances_realize_signatures_and_layouts() {
     let compilation = crate::test_support::compilation(CONCRETE_GENERIC_SOURCE);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
 
@@ -34,8 +38,9 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
-    let semantic =
-        compilation.product_semantics().unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
+    let semantic = compilation
+        .product_semantics()
+        .unwrap_or_else(|error| panic!("test product plan must resolve: {error:?}"));
 
     let roots = compilation
         .product_root_instances(semantic.value(), None, &target, &cancellation)
@@ -59,7 +64,10 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
     assert_eq!(reachability.graph(), reversed_reachability.graph());
 
     for instance in reachability.graph().instances() {
-        assert_eq!(reachability.instance(instance.key()), reversed_reachability.instance(instance.key()));
+        assert_eq!(
+            reachability.instance(instance.key()),
+            reversed_reachability.instance(instance.key())
+        );
     }
 
     let roots: BTreeSet<_> = roots.into_iter().map(|root| root.key().clone()).collect();
@@ -72,7 +80,9 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
             compilation
                 .codegen_partition_compatibility(
                     instance,
-                    reachability.instance(instance.key()).expect("retained instance must be concrete"),
+                    reachability
+                        .instance(instance.key())
+                        .expect("retained instance must be concrete"),
                     &test_product_identity(),
                     &roots,
                     &cancellation,
@@ -131,7 +141,11 @@ fn concrete_generic_instances_realize_signatures_and_layouts() {
             )
             .unwrap_or_else(|error| panic!("alternate-product mappings must realize: {error:?}"));
 
-        for symbol in mappings.symbols().iter().filter(|symbol| symbol.linkage() == CodegenLinkage::Internal) {
+        for symbol in mappings
+            .symbols()
+            .iter()
+            .filter(|symbol| symbol.linkage() == CodegenLinkage::Internal)
+        {
             let alternate = alternate_mappings
                 .symbols()
                 .iter()
@@ -247,7 +261,11 @@ fn library_roots_exclude_members_of_open_generic_containers() {
         ProductKind::Library,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
@@ -280,11 +298,17 @@ fn library_roots_include_public_implementation_fulfillments() {
         ProductKind::Library,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
-    let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbols must resolve: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("test symbols must resolve: {error:?}"));
 
     let fulfillment = symbols
         .trait_callable_fulfillments()
@@ -296,7 +320,9 @@ fn library_roots_include_public_implementation_fulfillments() {
         .unwrap_or_else(|| panic!("trait callable fulfillment must be callable"));
 
     assert!(roots.iter().any(|root| {
-        root.instance().callable_instance().is_some_and(|callable| callable.definition() == fulfillment)
+        root.instance()
+            .callable_instance()
+            .is_some_and(|callable| callable.definition() == fulfillment)
     }));
 }
 
@@ -408,7 +434,11 @@ fn constrained_trait_owned_default_bodies_dispatch_required_members() {
         CompilationOptions::new(WorkerBudget::serial(), ProductKind::Library, SelectedTarget::baseline()),
     ));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
 
@@ -450,11 +480,17 @@ fn concrete_generic_specializations_are_stable_across_store_order() {
     assert_eq!(first, second);
 
     assert!(first.iter().any(|specialization| {
-        specialization.arguments().iter().any(|argument| matches!(argument, CodegenGenericArgument::Type(_)))
+        specialization
+            .arguments()
+            .iter()
+            .any(|argument| matches!(argument, CodegenGenericArgument::Type(_)))
     }));
 
     assert!(first.iter().any(|specialization| {
-        specialization.arguments().iter().any(|argument| matches!(argument, CodegenGenericArgument::Constant(_)))
+        specialization
+            .arguments()
+            .iter()
+            .any(|argument| matches!(argument, CodegenGenericArgument::Constant(_)))
     }));
 }
 
@@ -485,7 +521,11 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
         "}\n",
     ));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let cancellation = CancellationToken::new();
 
@@ -495,10 +535,13 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
         .codegen_target()
         .unwrap_or_else(|error| panic!("test codegen target must validate: {error:?}"));
 
-    let symbols = compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbols must resolve: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("test symbols must resolve: {error:?}"));
 
-    let values =
-        compilation.semantic_value_store().unwrap_or_else(|error| panic!("test values must resolve: {error:?}"));
+    let values = compilation
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("test values must resolve: {error:?}"));
 
     let wrapper = symbols
         .structures()
@@ -515,7 +558,11 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     let target_function = symbols
         .functions()
         .iter()
-        .find(|symbol| symbols.member_name(symbol.id().into()).is_some_and(|name| name.as_str() == "target"))
+        .find(|symbol| {
+            symbols
+                .member_name(symbol.id().into())
+                .is_some_and(|name| name.as_str() == "target")
+        })
         .unwrap_or_else(|| panic!("test target must be declared"));
 
     let boolean_definition = compilation
@@ -528,14 +575,22 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     let wrapper_type = named_test_type(
         values,
         wrapper.id(),
-        wrapper.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+        wrapper
+            .generic_type_parameters()
+            .iter()
+            .copied()
+            .map(GenericParameterSymbolId::Type),
         [GenericArgument::Type(boolean)],
     );
 
     let trait_substitution = test_substitution(
         values,
         conversion.id().into(),
-        conversion.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+        conversion
+            .generic_type_parameters()
+            .iter()
+            .copied()
+            .map(GenericParameterSymbolId::Type),
         [GenericArgument::Type(boolean)],
     );
 
@@ -554,7 +609,11 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     let callable_substitution = test_substitution(
         values,
         target_function.id().into(),
-        target_function.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type),
+        target_function
+            .generic_type_parameters()
+            .iter()
+            .copied()
+            .map(GenericParameterSymbolId::Type),
         [GenericArgument::Type(boolean)],
     );
 
@@ -573,7 +632,8 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
     assert!(
         ConcreteCodegenInstance::try_callable(
             root.key().clone(),
-            root.callable_instance().unwrap_or_else(|| panic!("test root must retain its callable")),
+            root.callable_instance()
+                .unwrap_or_else(|| panic!("test root must retain its callable")),
             CodegenSpecialization::NonGeneric,
             [],
             None,
@@ -608,13 +668,20 @@ fn concrete_generic_instances_retain_exact_implementation_witnesses() {
             .filter(|demand| demand.predecessor().is_none() && demand.instance_target() == Some(&root_key))
             .map(crate::compilation::NativeDemand::reason)
             .collect::<Vec<_>>(),
-        [NativeDemandReason::ExecutableEntry, NativeDemandReason::NativeExport,]
+        [
+            NativeDemandReason::ExecutableEntry,
+            NativeDemandReason::NativeExport,
+        ]
     );
 
-    assert!(matches!(instance.key().witnesses()[0].specialization(), CodegenSpecialization::Generic(_)));
+    assert!(matches!(
+        instance.key().witnesses()[0].specialization(),
+        CodegenSpecialization::Generic(_)
+    ));
 
-    let realization =
-        reachability.instance(instance.key()).unwrap_or_else(|| panic!("test witness payload must be retained"));
+    let realization = reachability
+        .instance(instance.key())
+        .unwrap_or_else(|| panic!("test witness payload must be retained"));
 
     assert_eq!(realization.implementation_witnesses(), [witness]);
 }
@@ -652,8 +719,9 @@ fn test_substitution(
 }
 
 fn perturb_semantic_value_order(compilation: &crate::Compilation) {
-    let values =
-        compilation.semantic_value_store().unwrap_or_else(|error| panic!("semantic values must resolve: {error:?}"));
+    let values = compilation
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("semantic values must resolve: {error:?}"));
 
     let mut ty = values
         .intern_type(TypeData::tuple([]))

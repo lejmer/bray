@@ -78,7 +78,11 @@ impl Compilation {
 
         let mut comparisons = 0;
 
-        for family in symbols.callable_overloads().iter().filter(|family| family.origin() == SymbolOrigin::Source) {
+        for family in symbols
+            .callable_overloads()
+            .iter()
+            .filter(|family| family.origin() == SymbolOrigin::Source)
+        {
             cancellation.check()?;
 
             let expected_context = symbols.containing_symbol(family.id().into()).and_then(callable_family_context);
@@ -283,7 +287,10 @@ impl Compilation {
 
         let may_be_satisfied = self.generic_declaration_may_be_satisfied(generic.value(), cancellation)?;
 
-        let context = self.symbol_graph()?.containing_symbol(callable.into_any()).and_then(callable_family_context);
+        let context = self
+            .symbol_graph()?
+            .containing_symbol(callable.into_any())
+            .and_then(callable_family_context);
 
         let parameter_types = signature
             .value()
@@ -646,7 +653,10 @@ overload choose =
             .callable_overload_diagnostics(&compilation.state.cancellation)
             .unwrap_or_else(|error| panic!("limited overload validation must finish: {error:?}"));
 
-        assert_eq!(diagnostic_kinds(diagnostics), [DiagnosticKind::CheckingCallableOverloadLimitExceeded]);
+        assert_eq!(
+            diagnostic_kinds(diagnostics),
+            [DiagnosticKind::CheckingCallableOverloadLimitExceeded]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             diagnostics,

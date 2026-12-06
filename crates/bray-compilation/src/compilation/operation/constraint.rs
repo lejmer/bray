@@ -22,7 +22,12 @@ pub(super) fn enclosing_generic_constraints(
             *diagnostics = diagnostics.merged(constraints.diagnostics());
 
             result.extend(
-                constraints.value().constraints().iter().copied().map(|constraint| (generic_owner, constraint)),
+                constraints
+                    .value()
+                    .constraints()
+                    .iter()
+                    .copied()
+                    .map(|constraint| (generic_owner, constraint)),
             );
         }
 

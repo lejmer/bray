@@ -17,8 +17,11 @@ use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_REC
 use crate::parser::recovery::RecoverySyntaxSink;
 use crate::parser::state::Parser;
 
-const ASYNC_CAPABLE_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword, SyntaxKind::FinalizeKeyword];
+const ASYNC_CAPABLE_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::AsyncKeyword,
+    SyntaxKind::TrustedKeyword,
+    SyntaxKind::FinalizeKeyword,
+];
 
 const SYNC_LIFECYCLE_MEMBER_START_KINDS: [SyntaxKind; 2] = [SyntaxKind::TrustedKeyword, SyntaxKind::DestructKeyword];
 
@@ -30,17 +33,30 @@ const SCOPE_ENTER_MEMBER_START_KINDS: [SyntaxKind; 5] = [
     SyntaxKind::EnterKeyword,
 ];
 
-const SCOPE_EXIT_MEMBER_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::AsyncKeyword, SyntaxKind::TrustedKeyword, SyntaxKind::ExitKeyword];
+const SCOPE_EXIT_MEMBER_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::AsyncKeyword,
+    SyntaxKind::TrustedKeyword,
+    SyntaxKind::ExitKeyword,
+];
 
-const LIFECYCLE_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const LIFECYCLE_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const LIFECYCLE_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const LIFECYCLE_REQUIREMENT_END_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const LIFECYCLE_REQUIREMENT_END_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum LifecycleResultPolicy {
@@ -631,7 +647,9 @@ mod tests {
             panic!("expected one struct declaration: {declarations:?}");
         };
 
-        let body = declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body"));
+        let body = declaration
+            .struct_body()
+            .unwrap_or_else(|| panic!("test struct must have a body"));
 
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(body.finalizer_member_declarations().count(), 1);
@@ -718,7 +736,10 @@ struct Resource
             panic!("expected one trait declaration: {declarations:?}");
         };
 
-        let requirements = declaration.trait_body().trait_scope_enter_requirement_declarations().collect::<Vec<_>>();
+        let requirements = declaration
+            .trait_body()
+            .trait_scope_enter_requirement_declarations()
+            .collect::<Vec<_>>();
 
         let [requirement] = requirements.as_slice() else {
             panic!("expected one trait scope-enter requirement: {requirements:?}");
@@ -741,7 +762,10 @@ struct Resource
 
     #[test]
     fn parser_parses_trait_implementation_lifecycle_members() {
-        let source = concat!("module main; ", "impl Resource(Scope) { enter() -> Guard {} exit(scope: Guard) {} }");
+        let source = concat!(
+            "module main; ",
+            "impl Resource(Scope) { enter() -> Guard {} exit(scope: Guard) {} }"
+        );
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);

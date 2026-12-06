@@ -477,20 +477,25 @@ fn iteration_subject_type(
         return Ok(source_type);
     };
 
-    values.intern_type(TypeData::Borrow { kind, target: source_type }).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_type(TypeData::Borrow { kind, target: source_type })
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 fn iteration_source(
     unit: &BoundUnit,
     expression: BoundExpressionId,
 ) -> Result<(BoundExpressionId, IterationSourceMode), FactQueryError> {
-    unit.view().expression(expression).and_then(BoundExpression::iteration_source).ok_or_else(|| {
-        SemanticQueryFailure::contract(
-            SemanticQueryContext::Expression { unit: unit.key().clone(), expression },
-            SemanticQueryViolation::Missing(SemanticDataKind::IterationSource),
-        )
-        .into()
-    })
+    unit.view()
+        .expression(expression)
+        .and_then(BoundExpression::iteration_source)
+        .ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Expression { unit: unit.key().clone(), expression },
+                SemanticQueryViolation::Missing(SemanticDataKind::IterationSource),
+            )
+            .into()
+        })
 }
 
 fn iteration_candidate(
@@ -709,11 +714,16 @@ mod tests {
 
         let symbols = compilation.available_compiler_known_symbols();
 
-        assert_eq!(symbols.symbol_implementation(selected.iterate().definition().symbol()), Some(iterate));
+        assert_eq!(
+            symbols.symbol_implementation(selected.iterate().definition().symbol()),
+            Some(iterate)
+        );
 
         assert_eq!(symbols.symbol_implementation(selected.next().definition().symbol()), Some(next));
 
-        let values = compilation.semantic_value_store().expect("selected element retains its semantic values");
+        let values = compilation
+            .semantic_value_store()
+            .expect("selected element retains its semantic values");
 
         let source_type = values.type_data(selected.source_type());
 
@@ -763,8 +773,9 @@ mod tests {
             })
             .expect("mutable cursor receiver type must intern");
 
-        let step =
-            values.intern_type(TypeData::Nullable(selected.element_type())).expect("iterator step type must intern");
+        let step = values
+            .intern_type(TypeData::Nullable(selected.element_type()))
+            .expect("iterator step type must intern");
 
         for (callable, hook, parameter, result) in [
             (selected.iterate(), iterate, receiver, selected.cursor_type()),
@@ -808,9 +819,15 @@ mod tests {
             Err(error) => panic!("mutable subject must be available: {error:?}"),
         };
 
-        assert_eq!(values.type_data(shared), &TypeData::Borrow { kind: BorrowKind::Shared, target: source });
+        assert_eq!(
+            values.type_data(shared),
+            &TypeData::Borrow { kind: BorrowKind::Shared, target: source }
+        );
 
-        assert_eq!(values.type_data(mutable), &TypeData::Borrow { kind: BorrowKind::Mutable, target: source });
+        assert_eq!(
+            values.type_data(mutable),
+            &TypeData::Borrow { kind: BorrowKind::Mutable, target: source }
+        );
 
         assert_eq!(iteration_subject_type(&values, source, IterationSourceMode::Move), Ok(source));
     }
@@ -856,10 +873,18 @@ mod tests {
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingNoApplicableCandidate);
 
         let Some(diagnostic) = diagnostic else {
-            panic!("iteration diagnostics must report unavailable protocols: {:?}", first.diagnostics());
+            panic!(
+                "iteration diagnostics must report unavailable protocols: {:?}",
+                first.diagnostics()
+            );
         };
 
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::selection_kind(DiagnosticSelectionKind::IterationSource)]);
+        assert_eq!(
+            diagnostic.args(),
+            &[DiagnosticArg::selection_kind(
+                DiagnosticSelectionKind::IterationSource
+            )]
+        );
 
         assert_goal_state_diagnostic_kind(first.diagnostics(), DiagnosticKind::CheckingNoApplicableCandidate);
     }
@@ -876,12 +901,17 @@ mod tests {
             "}\n",
         ));
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_callable_body_key(&compilation);
 
-        let bound =
-            compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("range unit must bind: {error:?}"));
+        let bound = compilation
+            .bound_unit(key.clone())
+            .unwrap_or_else(|error| panic!("range unit must bind: {error:?}"));
 
         let range = find_expression(bound.value(), |expression| {
             matches!(
@@ -982,8 +1012,13 @@ mod tests {
             DiagnosticKind::CheckingIncompatibleExpressionType,
         );
 
-        let invalid_type =
-            compilation(concat!("module app;\n", "struct InvalidRange\n", "{\n", "    value: Range<bool>;\n", "}\n",));
+        let invalid_type = compilation(concat!(
+            "module app;\n",
+            "struct InvalidRange\n",
+            "{\n",
+            "    value: Range<bool>;\n",
+            "}\n",
+        ));
 
         assert_goal_state_diagnostic_kind(
             invalid_type.check_diagnostics(),
@@ -993,9 +1028,13 @@ mod tests {
 
     #[test]
     fn empty_literal_ranges_publish_zero_exact_cardinality() {
-        for (bounds, expected) in
-            [("4..4", 0), ("4..0", 0), ("-2..2", 4), ("2..(-2)", 0), ("-2147483648..2147483647", u64::from(u32::MAX))]
-        {
+        for (bounds, expected) in [
+            ("4..4", 0),
+            ("4..0", 0),
+            ("-2..2", 4),
+            ("2..(-2)", 0),
+            ("-2147483648..2147483647", u64::from(u32::MAX)),
+        ] {
             let source = format!(
                 r#"
                 module app;
@@ -1010,12 +1049,17 @@ mod tests {
 
             let compilation = compilation(&source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{bounds}: {:#?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{bounds}: {:#?}",
+                compilation.check_diagnostics()
+            );
 
             let key = source_callable_body_key(&compilation);
 
-            let bound =
-                compilation.bound_unit(key.clone()).unwrap_or_else(|error| panic!("{bounds} must bind: {error:?}"));
+            let bound = compilation
+                .bound_unit(key.clone())
+                .unwrap_or_else(|error| panic!("{bounds} must bind: {error:?}"));
 
             let selection = compilation
                 .iteration_source(key, iteration_expression(bound.value()))
@@ -1206,21 +1250,35 @@ mod tests {
         assert_eq!(selected.iterable_requirement().subject(), subject_type);
         assert_eq!(selected.iterator_requirement().subject(), cursor_type);
 
-        let iterable_witness =
-            binding_context.semantic_values().implementation_instance_data(selected.iterable_witness());
+        let iterable_witness = binding_context
+            .semantic_values()
+            .implementation_instance_data(selected.iterable_witness());
 
-        let iterator_witness =
-            binding_context.semantic_values().implementation_instance_data(selected.iterator_witness());
+        let iterator_witness = binding_context
+            .semantic_values()
+            .implementation_instance_data(selected.iterator_witness());
 
         assert_ne!(iterable_witness.definition(), iterator_witness.definition());
 
-        assert_eq!(selected.iterate_member().definition().symbol().kind(), SymbolKind::TraitCallableMember);
+        assert_eq!(
+            selected.iterate_member().definition().symbol().kind(),
+            SymbolKind::TraitCallableMember
+        );
 
-        assert_eq!(selected.iterate().definition().symbol().kind(), SymbolKind::TraitCallableFulfillment);
+        assert_eq!(
+            selected.iterate().definition().symbol().kind(),
+            SymbolKind::TraitCallableFulfillment
+        );
 
-        assert_eq!(selected.next_member().definition().symbol().kind(), SymbolKind::TraitCallableMember);
+        assert_eq!(
+            selected.next_member().definition().symbol().kind(),
+            SymbolKind::TraitCallableMember
+        );
 
-        assert_eq!(selected.next().definition().symbol().kind(), SymbolKind::TraitCallableFulfillment);
+        assert_eq!(
+            selected.next().definition().symbol().kind(),
+            SymbolKind::TraitCallableFulfillment
+        );
 
         let types = compilation
             .expression_types(key.clone())
@@ -1315,7 +1373,9 @@ mod tests {
                         return BoundWalkControl::Continue;
                     };
 
-                    unit.local_symbols().binding(binding).is_some_and(|binding| binding.name().as_str() == "item")
+                    unit.local_symbols()
+                        .binding(binding)
+                        .is_some_and(|binding| binding.name().as_str() == "item")
                 }
                 _ => false,
             };

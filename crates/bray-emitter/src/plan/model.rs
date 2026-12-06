@@ -126,7 +126,10 @@ impl EmissionPlan {
 
     /// Returns one planned artifact by logical identity.
     pub fn artifact(&self, id: &ArtifactId) -> Option<&PlannedArtifact> {
-        self.artifacts.binary_search_by(|artifact| artifact.id().cmp(id)).ok().map(|index| &self.artifacts[index])
+        self.artifacts
+            .binary_search_by(|artifact| artifact.id().cmp(id))
+            .ok()
+            .map(|index| &self.artifacts[index])
     }
 
     /// Iterates over externally published artifacts in deterministic plan order.
@@ -138,7 +141,9 @@ impl EmissionPlan {
 
     /// Iterates over compiler-private staged artifacts in deterministic plan order.
     pub fn staged_artifacts(&self) -> impl Iterator<Item = &PlannedArtifact> {
-        self.artifacts.iter().filter(|artifact| artifact.destination() == &PlannedArtifactDestination::Stage)
+        self.artifacts
+            .iter()
+            .filter(|artifact| artifact.destination() == &PlannedArtifactDestination::Stage)
     }
 
     /// Returns exact per-unit backend requests in canonical codegen-unit order.

@@ -144,12 +144,17 @@ impl StorageEffect {
     }
 
     pub fn is_ambient(&self) -> bool {
-        matches!(self, Self::Ambient | Self::CapturedCleanup { .. } | Self::UnboundedMutation { ambient: true, .. })
-            || matches!(self, Self::Mutation { kind, .. } if kind.cleanup_type().is_some())
+        matches!(
+            self,
+            Self::Ambient | Self::CapturedCleanup { .. } | Self::UnboundedMutation { ambient: true, .. }
+        ) || matches!(self, Self::Mutation { kind, .. } if kind.cleanup_type().is_some())
     }
 
     pub fn may_reach_all_inputs(&self) -> bool {
-        matches!(self, Self::Unknown | Self::Invocation { .. } | Self::UnboundedMutation { ambient: false, .. })
+        matches!(
+            self,
+            Self::Unknown | Self::Invocation { .. } | Self::UnboundedMutation { ambient: false, .. }
+        )
     }
 
     /// Raw deallocation and owning-buffer release both end a backing lifetime.
@@ -268,9 +273,10 @@ impl StorageEffect {
             Self::Escape(Some(targets)) | Self::BorrowedReach(targets) => {
                 targets.iter().any(|target| retirement.contains(current, target))
             }
-            Self::Invocation { raw, borrowed, .. } => {
-                raw.iter().chain(borrowed.iter()).any(|target| retirement.contains(current, target))
-            }
+            Self::Invocation { raw, borrowed, .. } => raw
+                .iter()
+                .chain(borrowed.iter())
+                .any(|target| retirement.contains(current, target)),
             Self::CapturedCleanup { sources, regions, inline, .. } => sources
                 .iter()
                 .chain(regions.iter())
@@ -364,7 +370,9 @@ impl StorageEffect {
     }
 
     pub fn incomplete_captured_cleanup(effects: &[Self]) -> bool {
-        effects.iter().any(|effect| matches!(effect, Self::CapturedCleanup { complete: false, .. }))
+        effects
+            .iter()
+            .any(|effect| matches!(effect, Self::CapturedCleanup { complete: false, .. }))
     }
 }
 
@@ -382,7 +390,10 @@ pub struct StorageCapturedEffects {
 
 impl StorageCapturedEffects {
     pub fn references(&self, current: &Target, retirement: Retirement) -> bool {
-        self.escaped.iter().chain(&self.borrowed).any(|target| retirement.contains(current, target))
+        self.escaped
+            .iter()
+            .chain(&self.borrowed)
+            .any(|target| retirement.contains(current, target))
             || self
                 .mutations
                 .iter()
@@ -402,8 +413,11 @@ impl StorageCapturedEffects {
         if let Some(changes) = self.cell_changes.as_ref()
             && changes.iter().any(|effect| effect.references(current, retirement))
         {
-            let retained =
-                changes.iter().filter(|effect| !effect.references(current, retirement)).cloned().collect::<Vec<_>>();
+            let retained = changes
+                .iter()
+                .filter(|effect| !effect.references(current, retirement))
+                .cloned()
+                .collect::<Vec<_>>();
 
             self.cell_changes = Some(retained.into());
         }

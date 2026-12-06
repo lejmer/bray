@@ -93,7 +93,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        if !host.entry(entry).is_some_and(|entry| matches!(entry.root(), RootExecution::Asynchronous { .. }))
+        if !host
+            .entry(entry)
+            .is_some_and(|entry| matches!(entry.root(), RootExecution::Asynchronous { .. }))
             || !matches!(
                 self.request.options().runtime_observations(),
                 bray_codegen::RuntimeObservationMode::PerformanceInterval { .. }
@@ -173,16 +175,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let release_status =
             crate::translation::unit::support::extract_value(&self.builder, released, 0)?.into_int_value();
 
-        let release_failed = llvm(
-            self.builder.build_int_compare(
-                IntPredicate::EQ,
-                release_status,
-                release_status
-                    .get_type()
-                    .const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()), false),
-                "product.entry.release_failed",
+        let release_failed = llvm(self.builder.build_int_compare(
+            IntPredicate::EQ,
+            release_status,
+            release_status.get_type().const_int(
+                u64::from(bray_runtime_abi::NativeProductHostStatus::RUNTIME_FAILURE.code()),
+                false,
             ),
-        )?;
+            "product.entry.release_failed",
+        ))?;
 
         let observation = crate::translation::product::control(
             context,
@@ -206,27 +207,41 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "product.cleanup.not_success",
         ))?;
 
-        let not_closed = llvm(self.builder.build_int_compare(
-            IntPredicate::NE,
-            status,
-            status.get_type().const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::CLOSED.code()), false),
-            "product.cleanup.not_closed",
-        ))?;
+        let not_closed = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::NE,
+                status,
+                status
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeProductHostStatus::CLOSED.code()), false),
+                "product.cleanup.not_closed",
+            ),
+        )?;
 
         let failed = llvm(self.builder.build_and(not_success, not_closed, "product.cleanup.failed"))?;
 
-        let pending = llvm(self.builder.build_int_compare(
-            IntPredicate::NE,
-            state,
-            state.get_type().const_int(u64::from(bray_runtime_abi::NativeProductHostState::CLOSED.code()), false),
-            "product.cleanup.pending",
-        ))?;
+        let pending = llvm(
+            self.builder.build_int_compare(
+                IntPredicate::NE,
+                state,
+                state
+                    .get_type()
+                    .const_int(u64::from(bray_runtime_abi::NativeProductHostState::CLOSED.code()), false),
+                "product.cleanup.pending",
+            ),
+        )?;
 
         let failed = llvm(self.builder.build_or(failed, pending, "product.cleanup.incomplete"))?;
 
-        let failed = llvm(self.builder.build_or(failed, release_failed, "product.cleanup.or_release_failed"))?;
+        let failed = llvm(
+            self.builder
+                .build_or(failed, release_failed, "product.cleanup.or_release_failed"),
+        )?;
 
-        let failed = llvm(self.builder.build_int_z_extend(failed, context.i64_type(), "product.cleanup.status"))?;
+        let failed = llvm(
+            self.builder
+                .build_int_z_extend(failed, context.i64_type(), "product.cleanup.status"),
+        )?;
 
         self.host_status = Some(match self.host_status.take() {
             Some(status) => {
@@ -250,8 +265,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(());
         }
 
-        let function =
-            self.module.get_function(bray_runtime_abi::MEMORY_OBSERVATION_BEGIN_SYMBOL).unwrap_or_else(|| {
+        let function = self
+            .module
+            .get_function(bray_runtime_abi::MEMORY_OBSERVATION_BEGIN_SYMBOL)
+            .unwrap_or_else(|| {
                 self.module.add_function(
                     bray_runtime_abi::MEMORY_OBSERVATION_BEGIN_SYMBOL,
                     self.types.context().void_type().fn_type(&[], false),
@@ -338,7 +355,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     fn finish_selected_entry_path(&mut self) -> Result<(), CodegenFailure> {
-        let status = self.host_status.take().unwrap_or_else(|| self.types.context().i64_type().const_int(1, false));
+        let status = self
+            .host_status
+            .take()
+            .unwrap_or_else(|| self.types.context().i64_type().const_int(1, false));
 
         let block = self
             .builder
@@ -374,15 +394,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         &mut self,
         state: &bray_ir::MirTaskTerminalState,
     ) -> Result<(), CodegenFailure> {
-        let frame_context =
-            self.frame_context.expect("checked MIR effect translation requires an established mapping or value");
+        let frame_context = self
+            .frame_context
+            .expect("checked MIR effect translation requires an established mapping or value");
 
         let pointer = self.frame_context_pointer()?;
 
         let state_pointer = llvm(self.builder.build_struct_gep(frame_context, pointer, 0, "frame.state.pointer"))?;
 
         let completion_state = if matches!(state, bray_ir::MirTaskTerminalState::Completed { .. }) {
-            self.unit.frame_descriptor().expect("protected frame retains its descriptor").completion_state()
+            self.unit
+                .frame_descriptor()
+                .expect("protected frame retains its descriptor")
+                .completion_state()
         } else {
             None
         };

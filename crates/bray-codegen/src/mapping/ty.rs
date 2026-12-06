@@ -366,7 +366,9 @@ impl CodegenUnionVariantLayout {
 
     /// Returns the physical layout of one declared payload field.
     pub fn payload_field(&self, field: bray_symbols::UnionPayloadFieldSymbolId) -> Option<&CodegenFieldLayout> {
-        self.fields.iter().find(|layout| layout.reference() == Some(MirFieldReference::UnionPayload(field)))
+        self.fields
+            .iter()
+            .find(|layout| layout.reference() == Some(MirFieldReference::UnionPayload(field)))
     }
 
     /// Returns a represented payload member, including members hidden from source lookup.
@@ -615,7 +617,10 @@ mod tests {
 
         assert_eq!(layout.payload_element(SymbolOrdinal::new(0)), layout.payload_field(field));
 
-        assert_eq!(layout.payload_element(SymbolOrdinal::new(1)), Some(&CodegenFieldLayout::new(None, ty, 24)));
+        assert_eq!(
+            layout.payload_element(SymbolOrdinal::new(1)),
+            Some(&CodegenFieldLayout::new(None, ty, 24))
+        );
 
         assert_eq!(layout.payload_element(SymbolOrdinal::new(2)), None);
         assert_eq!(layout.payload_element(SymbolOrdinal::new(u32::MAX)), None);
@@ -631,9 +636,13 @@ mod tests {
 
         let original = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let backend = values.intern_type(TypeData::Slice(original)).expect("fixture type must be interned");
+        let backend = values
+            .intern_type(TypeData::Slice(original))
+            .expect("fixture type must be interned");
 
-        let alias = values.intern_type(TypeData::Nullable(original)).expect("fixture type must be interned");
+        let alias = values
+            .intern_type(TypeData::Nullable(original))
+            .expect("fixture type must be interned");
 
         let mapping = CodegenTypeMapping::new_unsized(original, CodegenTypeKind::UnsizedTraitView)
             .with_backend_type(backend)

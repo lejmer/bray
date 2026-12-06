@@ -50,10 +50,11 @@ impl Description {
 
         for group in &self.groups {
             for target_name in &group.targets {
-                let target =
-                    self.targets.iter_mut().find(|target| target.target == *target_name).ok_or_else(|| {
-                        format!("OS binding group {} selects unknown target {target_name}", group.name)
-                    })?;
+                let target = self
+                    .targets
+                    .iter_mut()
+                    .find(|target| target.target == *target_name)
+                    .ok_or_else(|| format!("OS binding group {} selects unknown target {target_name}", group.name))?;
 
                 target.usings.extend(group.usings.iter().cloned());
                 target.constants.extend(group.constants.iter().cloned());
@@ -100,7 +101,10 @@ fn validate_group_identities(groups: &[BindingGroupDescription], targets: &[Targ
         let selected = group.targets.iter().map(String::as_str).collect::<BTreeSet<_>>();
 
         if selected.len() != group.targets.len() || selected.len() < 2 {
-            return Err(format!("OS binding group {} must select at least two unique targets", group.name));
+            return Err(format!(
+                "OS binding group {} must select at least two unique targets",
+                group.name
+            ));
         }
 
         if let Some(target) = selected.difference(&target_names).next() {

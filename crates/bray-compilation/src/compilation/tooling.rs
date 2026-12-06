@@ -136,7 +136,10 @@ impl Compilation {
                 return Ok(recovery_or_unavailable(syntax.is_recovered(), None));
             };
 
-            Ok(availability(syntax.is_recovered() || declaration.is_recovered(), declaration.id()))
+            Ok(availability(
+                syntax.is_recovered() || declaration.is_recovered(),
+                declaration.id(),
+            ))
         })
     }
 
@@ -241,7 +244,8 @@ impl Compilation {
             }
         };
 
-        self.references_to(target, cancellation, priority).map(SemanticAvailability::Available)
+        self.references_to(target, cancellation, priority)
+            .map(SemanticAvailability::Available)
     }
 
     /// Returns the checked expression type at a source position.
@@ -302,7 +306,8 @@ impl Compilation {
         };
 
         self.run_semantic_query(cancellation, priority, || {
-            self.bound_unit_for_syntax(source.syntax(), cancellation).map(|bound| bound.map(|(_, result)| result))
+            self.bound_unit_for_syntax(source.syntax(), cancellation)
+                .map(|bound| bound.map(|(_, result)| result))
         })
     }
 
@@ -476,7 +481,10 @@ impl Compilation {
                 candidates.entry(name.as_str().to_owned()).or_insert(symbol.kind());
             }
 
-            Ok(candidates.into_iter().map(|(name, kind)| CompletionCandidate { name, kind }).collect())
+            Ok(candidates
+                .into_iter()
+                .map(|(name, kind)| CompletionCandidate { name, kind })
+                .collect())
         })
     }
 
@@ -544,7 +552,12 @@ impl Compilation {
             references.sort_by_key(|reference| {
                 let syntax = reference.syntax();
 
-                (syntax.source_id(), syntax.full_range().start(), syntax.full_range().end(), syntax.syntax_kind())
+                (
+                    syntax.source_id(),
+                    syntax.full_range().start(),
+                    syntax.full_range().end(),
+                    syntax.syntax_kind(),
+                )
             });
 
             references.dedup_by(|left, right| {
@@ -599,7 +612,10 @@ impl Compilation {
         let declarations = self.product_source_graph()?.declarations();
         let mut references = BTreeMap::<BoundReferenceTarget, Vec<BoundSourceAnchor>>::new();
 
-        for declaration in declarations.declarations().iter().filter(|declaration| declaration.source_id() == source_id)
+        for declaration in declarations
+            .declarations()
+            .iter()
+            .filter(|declaration| declaration.source_id() == source_id)
         {
             cancellation.check()?;
 
@@ -625,9 +641,24 @@ impl Compilation {
                 .iter()
                 .map(|symbol| symbol.id().into())
                 .chain(unit.local_symbols().constants().iter().map(|symbol| symbol.id().into()))
-                .chain(unit.local_symbols().anonymous_callables().iter().map(|symbol| symbol.id().into()))
-                .chain(unit.local_symbols().anonymous_parameters().iter().map(|symbol| symbol.id().into()))
-                .chain(unit.local_symbols().postcondition_results().iter().map(|symbol| symbol.id().into()))
+                .chain(
+                    unit.local_symbols()
+                        .anonymous_callables()
+                        .iter()
+                        .map(|symbol| symbol.id().into()),
+                )
+                .chain(
+                    unit.local_symbols()
+                        .anonymous_parameters()
+                        .iter()
+                        .map(|symbol| symbol.id().into()),
+                )
+                .chain(
+                    unit.local_symbols()
+                        .postcondition_results()
+                        .iter()
+                        .map(|symbol| symbol.id().into()),
+                )
             {
                 let Some(syntax) = unit.local_symbols().syntax_anchor(symbol) else {
                     continue;
@@ -742,7 +773,12 @@ impl Compilation {
 
         let node = self
             .syntax_tree()
-            .find_node(syntax.source_id(), syntax.syntax_kind(), syntax.full_range(), syntax.is_recovered())
+            .find_node(
+                syntax.source_id(),
+                syntax.syntax_kind(),
+                syntax.full_range(),
+                syntax.is_recovered(),
+            )
             .expect("a bound reference retains its source syntax");
 
         BoundSourceAnchor::new(SyntaxAnchor::from_node(&node), origin.source_version())
@@ -898,7 +934,10 @@ impl Compilation {
 
         if let Some(declaration) = declaration_at_syntax(declarations, syntax) {
             let Some(symbol) = self.symbol_graph()?.symbol_for_declaration(declaration.id()) else {
-                return Ok(recovery_or_unavailable(syntax.is_recovered() || declaration.is_recovered(), None));
+                return Ok(recovery_or_unavailable(
+                    syntax.is_recovered() || declaration.is_recovered(),
+                    None,
+                ));
             };
 
             return Ok(availability(
@@ -915,7 +954,11 @@ impl Compilation {
             return self.expression_symbol(bound.value(), expression, syntax, cancellation);
         }
 
-        let local = bound.value().local_symbols().symbol_for_syntax(syntax).map(BoundReferenceTarget::Local);
+        let local = bound
+            .value()
+            .local_symbols()
+            .symbol_for_syntax(syntax)
+            .map(BoundReferenceTarget::Local);
 
         Ok(recovery_or_unavailable(syntax.is_recovered(), local))
     }
@@ -1077,7 +1120,12 @@ fn is_accessible_completion_symbol(
 fn reference_sort_key(reference: &BoundSourceAnchor) -> (SourceId, TextSize, TextSize, bray_syntax::SyntaxKind) {
     let syntax = reference.syntax();
 
-    (syntax.source_id(), syntax.full_range().start(), syntax.full_range().end(), syntax.syntax_kind())
+    (
+        syntax.source_id(),
+        syntax.full_range().start(),
+        syntax.full_range().end(),
+        syntax.syntax_kind(),
+    )
 }
 
 pub(super) fn declaration_for_syntax(
@@ -1094,7 +1142,10 @@ pub(super) fn declaration_for_syntax(
 }
 
 fn declaration_at_syntax(declarations: &DeclarationTable, syntax: SyntaxAnchor) -> Option<&DeclarationRecord> {
-    declarations.declarations().iter().find(|declaration| declaration.syntax_anchor() == syntax)
+    declarations
+        .declarations()
+        .iter()
+        .find(|declaration| declaration.syntax_anchor() == syntax)
 }
 
 fn expression_for_syntax(bound: &BoundUnit, syntax: SyntaxAnchor) -> Option<BoundExpressionId> {
@@ -1108,7 +1159,9 @@ fn expression_for_syntax(bound: &BoundUnit, syntax: SyntaxAnchor) -> Option<Boun
             syntax_contains(anchor, syntax).then_some((expression_id, anchor, origin.synthesized_origin().is_some()))
         })
         .min_by(|left, right| {
-            compare_syntax_ranges(left.1, right.1).then_with(|| left.2.cmp(&right.2)).then_with(|| left.0.cmp(&right.0))
+            compare_syntax_ranges(left.1, right.1)
+                .then_with(|| left.2.cmp(&right.2))
+                .then_with(|| left.0.cmp(&right.0))
         })
         .map(|(expression, _, _)| expression)
 }
@@ -1213,7 +1266,11 @@ mod tests {
 
         assert_eq!(units.len(), 1);
 
-        assert!(units.iter().all(|unit| { unit.value().key().source().syntax().source_id() == SourceId::new(0) }));
+        assert!(
+            units
+                .iter()
+                .all(|unit| { unit.value().key().source().syntax().source_id() == SourceId::new(0) })
+        );
 
         let keys = compilation
             .declared_unit_keys_for_test()
@@ -1221,11 +1278,13 @@ mod tests {
 
         let second_source_keys = keys.iter().filter(|key| key.source().syntax().source_id() == SourceId::new(1));
 
-        assert!(
-            second_source_keys
-                .into_iter()
-                .all(|key| { compilation.state.bound_units.is_published(key).is_ok_and(|published| !published) })
-        );
+        assert!(second_source_keys.into_iter().all(|key| {
+            compilation
+                .state
+                .bound_units
+                .is_published(key)
+                .is_ok_and(|published| !published)
+        }));
     }
 
     #[test]
@@ -1241,7 +1300,12 @@ mod tests {
             .unwrap_or_else(|| panic!("call syntax must be available"));
 
         let declaration = compilation
-            .declaration_at(source_id, position(SOURCE, "func main"), &cancellation, QueryPriority::Interactive)
+            .declaration_at(
+                source_id,
+                position(SOURCE, "func main"),
+                &cancellation,
+                QueryPriority::Interactive,
+            )
             .unwrap_or_else(|error| panic!("declaration query must complete: {error:?}"));
 
         assert!(matches!(declaration, SemanticAvailability::Available(_)));
@@ -1250,7 +1314,10 @@ mod tests {
             .symbol_for_syntax(syntax, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("symbol query must complete: {error:?}"));
 
-        assert!(matches!(symbol, SemanticAvailability::Available(BoundReferenceTarget::Surface(_))));
+        assert!(matches!(
+            symbol,
+            SemanticAvailability::Available(BoundReferenceTarget::Surface(_))
+        ));
 
         let references = compilation
             .references_at(source_id, call_position, &cancellation, QueryPriority::Interactive)
@@ -1302,7 +1369,10 @@ mod tests {
             .symbol_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
             .unwrap_or_else(|error| panic!("local symbol query must complete: {error:?}"));
 
-        assert!(matches!(local_symbol, SemanticAvailability::Available(BoundReferenceTarget::Local(_))));
+        assert!(matches!(
+            local_symbol,
+            SemanticAvailability::Available(BoundReferenceTarget::Local(_))
+        ));
 
         let local_definition = compilation
             .definition_at(source_id, local_position, &cancellation, QueryPriority::Interactive)
@@ -1388,10 +1458,13 @@ mod tests {
             .declared_unit_keys_for_test()
             .unwrap_or_else(|error| panic!("unit keys must be available: {error:?}"));
 
-        assert!(
-            keys.iter()
-                .all(|key| { compilation.state.bound_units.is_published(key).is_ok_and(|published| !published) })
-        );
+        assert!(keys.iter().all(|key| {
+            compilation
+                .state
+                .bound_units
+                .is_published(key)
+                .is_ok_and(|published| !published)
+        }));
     }
 
     #[test]
@@ -1400,7 +1473,12 @@ mod tests {
         let cancellation = CancellationToken::new();
 
         let syntax = compilation
-            .syntax_at(SourceId::new(0), position(SOURCE, "identity(1)"), &cancellation, QueryPriority::Interactive)
+            .syntax_at(
+                SourceId::new(0),
+                position(SOURCE, "identity(1)"),
+                &cancellation,
+                QueryPriority::Interactive,
+            )
             .unwrap_or_else(|error| panic!("syntax query must complete: {error:?}"))
             .unwrap_or_else(|| panic!("call syntax must be available"));
 
@@ -1419,7 +1497,12 @@ mod tests {
         let cancellation = CancellationToken::new();
 
         let symbol = compilation
-            .symbol_at(SourceId::new(0), position(SOURCE, "i32 = identity"), &cancellation, QueryPriority::Interactive)
+            .symbol_at(
+                SourceId::new(0),
+                position(SOURCE, "i32 = identity"),
+                &cancellation,
+                QueryPriority::Interactive,
+            )
             .unwrap_or_else(|error| panic!("type syntax symbol query must complete: {error:?}"));
 
         assert_eq!(symbol, SemanticAvailability::Unavailable);
@@ -1444,7 +1527,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("source diagnostics must complete: {error:?}"));
 
         assert!(
-            source_diagnostics.iter().any(|diagnostic| { diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken })
+            source_diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::SyntaxExpectedToken })
         );
 
         assert!(compilation.state.check_diagnostics.get().is_none());
@@ -1462,7 +1547,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("unit diagnostics must complete: {error:?}"));
 
         assert!(
-            unit_diagnostics.iter().any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
+            unit_diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
         );
 
         assert!(compilation.state.check_diagnostics.get().is_none());
@@ -1472,7 +1559,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("package diagnostics must complete: {error:?}"));
 
         assert!(
-            package_diagnostics.iter().any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
+            package_diagnostics
+                .iter()
+                .any(|diagnostic| { diagnostic.kind() == DiagnosticKind::BindingUnresolvedName })
         );
 
         assert!(compilation.state.check_diagnostics.get().is_some());
@@ -1573,7 +1662,9 @@ mod tests {
             cancellation.cancel();
             gate.release();
 
-            request.join().unwrap_or_else(|_| panic!("cancelled diagnostic query must not panic"))
+            request
+                .join()
+                .unwrap_or_else(|_| panic!("cancelled diagnostic query must not panic"))
         });
 
         assert!(matches!(result, Err(crate::FactQueryError::Cancelled)));
@@ -1591,6 +1682,8 @@ mod tests {
 
         let length = TextSize::try_from(text.len()).unwrap_or_else(|_| panic!("test text length must fit in TextSize"));
 
-        position.checked_add(length).unwrap_or_else(|| panic!("test source position must fit in TextSize"))
+        position
+            .checked_add(length)
+            .unwrap_or_else(|| panic!("test source position must fit in TextSize"))
     }
 }

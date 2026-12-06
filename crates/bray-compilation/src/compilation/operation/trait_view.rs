@@ -81,7 +81,9 @@ impl Compilation {
 
         let constraints = enclosing_generic_constraints(context, owner, diagnostics)?;
 
-        let dispatch = Self::trait_constraint_requirements(&constraints, subject).get(application).copied();
+        let dispatch = Self::trait_constraint_requirements(&constraints, subject)
+            .get(application)
+            .copied();
 
         let constrained = dispatch.is_some();
 
@@ -103,7 +105,10 @@ impl Compilation {
         let mut defaults = Vec::new();
 
         for &member in members {
-            if self.trait_view_signature(context, member, *application, result_type, diagnostics)?.is_none() {
+            if self
+                .trait_view_signature(context, member, *application, result_type, diagnostics)?
+                .is_none()
+            {
                 methods.push(None);
 
                 defaults.extend(view_member(context, member)?.parameters().iter().map(|_| None));
@@ -221,8 +226,9 @@ impl Compilation {
 
             let application = context.semantic_values().trait_application_data(application);
 
-            let MemberLookupResult::Found(member) =
-                context.lookup_member(application.definition().into(), name.as_str()).map_err(binding_query_error)?
+            let MemberLookupResult::Found(member) = context
+                .lookup_member(application.definition().into(), name.as_str())
+                .map_err(binding_query_error)?
             else {
                 return Ok(None);
             };
@@ -256,8 +262,10 @@ impl Compilation {
 
             let members = view_trait(context, application.definition())?.callable_members();
 
-            let slot =
-                members.iter().position(|candidate| *candidate == member).expect("view callable belongs to its trait");
+            let slot = members
+                .iter()
+                .position(|candidate| *candidate == member)
+                .expect("view callable belongs to its trait");
 
             let mut default_base = members.len();
 
@@ -277,7 +285,12 @@ impl Compilation {
                 .with_callable(instance, signature, defaults)
                 .with_trait_view_dispatch(slot, default_base);
 
-            Ok(Some(SemanticResolution::new(expression, result_type, [], Some(SelectedOperation::Member(target)))))
+            Ok(Some(SemanticResolution::new(
+                expression,
+                result_type,
+                [],
+                Some(SelectedOperation::Member(target)),
+            )))
         })()?;
 
         if resolution.is_none() && diagnostics.len() == before {
@@ -298,7 +311,9 @@ impl Compilation {
             bray_symbols::GenericOwnerId::try_new(member.into()).expect("trait member owns its static constraints");
 
         let constraints = context
-            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(owner))
+            .resolve_symbol_query(bray_symbols::SymbolQueryRequest::<bray_symbols::GenericConstraintsQuery>::new(
+                owner,
+            ))
             .map_err(binding_query_error)?;
 
         diagnostics.add_range(constraints.diagnostics().iter().cloned());

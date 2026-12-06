@@ -43,7 +43,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         references.sort_by_key(|reference| {
             let relation = reference.relation();
 
-            let depth = invocation.storage().subject(relation.exit()).map_or(0, |(_, path)| path.steps().len());
+            let depth = invocation
+                .storage()
+                .subject(relation.exit())
+                .map_or(0, |(_, path)| path.steps().len());
 
             (depth, relation.entry().is_some())
         });
@@ -81,10 +84,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     .cloned()
                     .or_else(|| outcomes.map(|outcomes| outcomes.shared_failure(reason)));
 
-                let cells = row.and_then(|row| prefixes.get(&StorageEffectRow::AbnormalCells(reason, row))).cloned();
+                let cells = row
+                    .and_then(|row| prefixes.get(&StorageEffectRow::AbnormalCells(reason, row)))
+                    .cloned();
 
-                let capture = if let Some((_, _, capture)) =
-                    captures.iter().find(|(previous, changes, _)| previous == &effects && changes == &cells)
+                let capture = if let Some((_, _, capture)) = captures
+                    .iter()
+                    .find(|(previous, changes, _)| previous == &effects && changes == &cells)
                 {
                     Option::<std::sync::Arc<_>>::clone(capture)
                 } else {
@@ -125,7 +131,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         failure.failure_entry = None;
 
-        let execution = failure.execution.as_mut().expect("reachable failure retains its admitted execution");
+        let execution = failure
+            .execution
+            .as_mut()
+            .expect("reachable failure retains its admitted execution");
 
         if !self.execution.assume_failure_row(execution, occurrence, row) {
             return None;
@@ -157,11 +166,14 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .and_then(|expression| self.memory.operation(expression))
                 .is_some_and(|operation| crate::memory::execution::commits_buffer_cleanup(operation.kind()));
 
-        let attempt = failure.memory.fail_transition(occurrence, (kind, row), commits_cleanup).map(|captured| {
-            let (performed, retirements) = self.apply_effect_prefix(&mut failure, mutation, &captured);
+        let attempt = failure
+            .memory
+            .fail_transition(occurrence, (kind, row), commits_cleanup)
+            .map(|captured| {
+                let (performed, retirements) = self.apply_effect_prefix(&mut failure, mutation, &captured);
 
-            PerformedFailureEffects { captured, performed, retirements }
-        });
+                PerformedFailureEffects { captured, performed, retirements }
+            });
 
         if let Some(attempt) = &attempt {
             writes.retire_storage(&attempt.retirements);
@@ -329,7 +341,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         assert_eq!(reached, producer, "failure writes retain their selected producer");
 
         let storage = if let Some(site) = producer.local() {
-            self.dependencies.calls().get(&site).expect("local deferred failure retains its call contract").storage()
+            self.dependencies
+                .calls()
+                .get(&site)
+                .expect("local deferred failure retains its call contract")
+                .storage()
         } else {
             &self
                 .dependencies
@@ -359,11 +375,16 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         let execution = state.execution.as_ref().expect("reached failure retains its captured inputs");
 
-        let entry =
-            execution.admitted_call(occurrence).expect("ordinary failure writes retain their admitted call").clone();
+        let entry = execution
+            .admitted_call(occurrence)
+            .expect("ordinary failure writes retain their admitted call")
+            .clone();
 
-        let contracts =
-            self.dependencies.calls().get(&occurrence).expect("ordinary failure writes retain their call contract");
+        let contracts = self
+            .dependencies
+            .calls()
+            .get(&occurrence)
+            .expect("ordinary failure writes retain their call contract");
 
         let mut prepared = contracts.storage().prepared_references(references);
 
@@ -394,7 +415,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         // An alternative with no established writes cannot inherit another branch's publication.
-        self.completions.record(self.block(), mutation, record.completion.unwrap_or_default());
+        self.completions
+            .record(self.block(), mutation, record.completion.unwrap_or_default());
 
         self.publish_retirements(mutation, StorageValueBoundary::Retirement, record.retirements);
     }
@@ -476,9 +498,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         // The addresses belong to the admitted transition.
         self.check_raw_retirements(state, mutation.occurrence(), &effects.mutations);
 
-        state.memory.escape_regions(effects.escaped.iter().cloned(), Some(mutation.occurrence()));
+        state
+            .memory
+            .escape_regions(effects.escaped.iter().cloned(), Some(mutation.occurrence()));
 
-        state.memory.escape_borrowed_regions(effects.borrowed.iter().cloned(), Some(mutation.occurrence()));
+        state
+            .memory
+            .escape_borrowed_regions(effects.borrowed.iter().cloned(), Some(mutation.occurrence()));
 
         let mut performed = EffectPrefix::default();
 
@@ -491,7 +517,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
         }
 
-        state.memory.apply_effects(Some(&effects.mutations), &effects.invalidation, mutation.occurrence());
+        state
+            .memory
+            .apply_effects(Some(&effects.mutations), &effects.invalidation, mutation.occurrence());
 
         if let Some(cells) = &effects.cell_changes {
             let cells = state.memory.checked_cell_changes(cells);
@@ -510,7 +538,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let execution = state.execution.as_mut().expect("reached outcome retains execution facts");
 
-        self.execution.invalidate_observations(execution, mutation, &effects.invalidation);
+        self.execution
+            .invalidate_observations(execution, mutation, &effects.invalidation);
 
         let retirements = state.memory.take_retirements();
 

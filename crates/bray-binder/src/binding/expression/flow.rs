@@ -98,9 +98,10 @@ where
             binder.control_target_of_kinds(&[ControlTargetKind::GeneratorRegion, ControlTargetKind::Block])
         }
         BoundControlTransferKind::Return => binder.control_target_of_kind(ControlTargetKind::Callable),
-        BoundControlTransferKind::Break | BoundControlTransferKind::Continue => {
-            binder.control_target_of_kinds(&[ControlTargetKind::GeneratorIteration, ControlTargetKind::Loop])
-        }
+        BoundControlTransferKind::Break | BoundControlTransferKind::Continue => binder.control_target_of_kinds(&[
+            ControlTargetKind::GeneratorIteration,
+            ControlTargetKind::Loop,
+        ]),
     };
 
     target.map(ControlTarget::syntax)

@@ -136,8 +136,9 @@ fn assert_standard_memory_body_has_no_diagnostic(source: &str, diagnostic: Diagn
 
     let key = source_function_body_key(&compilation, "main");
 
-    let analysis =
-        compilation.storage_flow(key).unwrap_or_else(|error| panic!("storage-flow checking must publish: {error:?}"));
+    let analysis = compilation
+        .storage_flow(key)
+        .unwrap_or_else(|error| panic!("storage-flow checking must publish: {error:?}"));
 
     assert!(analysis.diagnostics().by_kind(diagnostic).next().is_none(), "{analysis:#?}");
 
@@ -179,7 +180,11 @@ fn standard_memory_compilation(source: &str) -> Compilation {
 fn standard_spin_lock_guard_has_verified_non_reporting_cleanup() {
     let compilation = standard_memory_compilation(repository_text!("standard-library/std/src/sync/spin_lock.bray"));
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -257,9 +262,11 @@ fn terminal_destructor_rejects_unknown_foreign_writes_through_receiver() {
 
 #[test]
 fn terminal_destructor_distinguishes_local_address_formation_from_escape() {
-    for (operation, accepted) in
-        [("opaque();", true), ("increment(&mut self.value); opaque();", true), ("publish(pointer); opaque();", false)]
-    {
+    for (operation, accepted) in [
+        ("opaque();", true),
+        ("increment(&mut self.value); opaque();", true),
+        ("publish(pointer); opaque();", false),
+    ] {
         let compilation = standard_memory_compilation(&format!(
             r#"
             trusted module std.test;

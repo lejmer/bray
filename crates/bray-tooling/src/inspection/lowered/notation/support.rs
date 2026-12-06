@@ -152,14 +152,22 @@ pub(super) fn attribute_text<T>(value: &T, name: &str) -> Option<String>
 where
     T: AttributeCollection,
 {
-    value.attributes().iter().find(|attribute| attribute.name == name).map(|attribute| attribute.value.text())
+    value
+        .attributes()
+        .iter()
+        .find(|attribute| attribute.name == name)
+        .map(|attribute| attribute.value.text())
 }
 
 pub(super) fn type_for<'a, T>(value: &'a T, role: &str) -> Option<&'a str>
 where
     T: TypeCollection,
 {
-    value.types().iter().find(|r#type| r#type.role == role).map(|r#type| r#type.r#type.text())
+    value
+        .types()
+        .iter()
+        .find(|r#type| r#type.role == role)
+        .map(|r#type| r#type.r#type.text())
 }
 
 pub(super) fn symbol_for<T>(value: &T, role: &str) -> String
@@ -199,11 +207,16 @@ pub(super) fn cleanup_edge_text_for<T>(value: &T, role: &str) -> String
 where
     T: EdgeCollection,
 {
-    edge_for(value, role).map(cleanup_edge_text).unwrap_or_else(|| "cleanup -> <missing edge>".into())
+    edge_for(value, role)
+        .map(cleanup_edge_text)
+        .unwrap_or_else(|| "cleanup -> <missing edge>".into())
 }
 
 pub(super) fn semantic_text(value: &InspectionMirSemanticValue) -> String {
-    value.text.clone().unwrap_or_else(|| format!("{}#{}", value.value_kind, value.id))
+    value
+        .text
+        .clone()
+        .unwrap_or_else(|| format!("{}#{}", value.value_kind, value.id))
 }
 
 pub(super) fn edge_text(edge: &InspectionMirEdge) -> String {
@@ -328,5 +341,8 @@ pub(in crate::inspection::lowered) fn source_text(source: &InspectionMirSource) 
 }
 
 pub(super) fn value_type(unit: &InspectionMirUnit, value: u32) -> Option<&str> {
-    unit.values.iter().find(|candidate| candidate.id == value).map(|value| value.r#type.text())
+    unit.values
+        .iter()
+        .find(|candidate| candidate.id == value)
+        .map(|value| value.r#type.text())
 }

@@ -63,7 +63,12 @@ fn load_project_graph_with_authority(
         .map(|path| project_path(&path, false, &workspace_manifest_path, Field::WorkspaceOutputRoot))
         .transpose()?;
 
-    let output_root = project_path(&manifest.output_root, false, &workspace_manifest_path, Field::WorkspaceOutputRoot)?;
+    let output_root = project_path(
+        &manifest.output_root,
+        false,
+        &workspace_manifest_path,
+        Field::WorkspaceOutputRoot,
+    )?;
 
     let workspace_package_version = manifest
         .package
@@ -152,7 +157,10 @@ fn load_targets(
     }
 
     for (index, target) in targets.iter().enumerate() {
-        if targets[index + 1..].iter().any(|candidate| candidate.identity() == target.identity()) {
+        if targets[index + 1..]
+            .iter()
+            .any(|candidate| candidate.identity() == target.identity())
+        {
             return Err(ProjectLoadError::duplicate_selection(
                 workspace_manifest_path.to_path_buf(),
                 Field::TargetIdentity,
@@ -180,7 +188,10 @@ fn load_packages(
         ));
     }
 
-    if !selections.iter().any(|selection| matches!(selection.role, crate::manifest::PackageRoleManifest::Root)) {
+    if !selections
+        .iter()
+        .any(|selection| matches!(selection.role, crate::manifest::PackageRoleManifest::Root))
+    {
         return Err(ProjectLoadError::missing_root_package(
             workspace_manifest_path.to_path_buf(),
             Field::WorkspaceRootPackage,
@@ -286,8 +297,9 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
     for package in packages {
         for product in package.products.iter() {
             for dependency in product.dependencies() {
-                let Some(target_package) =
-                    packages.iter().find(|candidate| candidate.identity == *dependency.product().package())
+                let Some(target_package) = packages
+                    .iter()
+                    .find(|candidate| candidate.identity == *dependency.product().package())
                 else {
                     return Err(ProjectLoadError::unknown_dependency_package(
                         package.manifest_path.to_path_buf(),
@@ -296,8 +308,10 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                     ));
                 };
 
-                let Some(target_product) =
-                    target_package.products.iter().find(|candidate| candidate.identity() == dependency.product())
+                let Some(target_product) = target_package
+                    .products
+                    .iter()
+                    .find(|candidate| candidate.identity() == dependency.product())
                 else {
                     return Err(ProjectLoadError::unknown_dependency_product(
                         package.manifest_path.to_path_buf(),
@@ -314,8 +328,10 @@ fn validate_dependencies(packages: &[PendingPackage]) -> Result<(), ProjectLoadE
                     ));
                 }
 
-                if let Some(target) =
-                    dependency.active_targets().iter().find(|target| !target_product.targets().contains(target))
+                if let Some(target) = dependency
+                    .active_targets()
+                    .iter()
+                    .find(|target| !target_product.targets().contains(target))
                 {
                     return Err(ProjectLoadError::dependency_target_unavailable(
                         package.manifest_path.to_path_buf(),

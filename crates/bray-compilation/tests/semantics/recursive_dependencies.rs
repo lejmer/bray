@@ -452,8 +452,14 @@ fn recovered_inline_type_cycles_do_not_expand_reference_demands() {
 #[test]
 fn starting_a_task_transfers_the_future_borrow_until_join_completes() {
     for (body, valid) in [
-        ("let task = work(&value).start(); value.number = 1; try await task.join();", false),
-        ("let task = work(&value).start(); try await task.join(); value.number = 1;", true),
+        (
+            "let task = work(&value).start(); value.number = 1; try await task.join();",
+            false,
+        ),
+        (
+            "let task = work(&value).start(); try await task.join(); value.number = 1;",
+            true,
+        ),
     ] {
         let application = compilation(&format!(
             r#"

@@ -28,8 +28,11 @@ impl ExpressionBinder {
             return self.push_error(binder, Some(syntax));
         };
 
-        let subject_type =
-            binder.unit_view().expression(subject).and_then(BoundExpression::ty).unwrap_or(self.error_type);
+        let subject_type = binder
+            .unit_view()
+            .expression(subject)
+            .and_then(BoundExpression::ty)
+            .unwrap_or(self.error_type);
 
         let pattern = binder.bind_case_pattern(
             self.path_context_for(body_scope, self.path_context.access()),
@@ -117,7 +120,9 @@ impl ExpressionBinder {
         C: BindingQueryContext + ?Sized,
     {
         if let Some(syntax) = syntax
-            && syntax.operator_token().is_some_and(|token| token.kind() == SyntaxKind::AmpersandAmpersandToken)
+            && syntax
+                .operator_token()
+                .is_some_and(|token| token.kind() == SyntaxKind::AmpersandAmpersandToken)
         {
             let mut operands = Vec::new();
             let mut body_scope = scope;
@@ -171,7 +176,11 @@ impl ExpressionBinder {
     {
         let lifetime = BoundBlock::new(binder.source_origin(syntax), [], recovered);
 
-        Ok(binder.unit_mut().tree_mut().push_block(lifetime).map_err(crate::unit::BoundUnitConstructionError::from)?)
+        Ok(binder
+            .unit_mut()
+            .tree_mut()
+            .push_block(lifetime)
+            .map_err(crate::unit::BoundUnitConstructionError::from)?)
     }
 
     pub(super) fn bind_conditional<C>(

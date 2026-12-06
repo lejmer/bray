@@ -95,9 +95,15 @@ impl RecognizedStandardLibraryDeclarations {
             declarations.push(RecognizedStandardLibraryDeclarationMatch { descriptor: descriptor.id(), symbol });
         }
 
-        let descriptor_symbols = declarations.iter().map(|matched| (matched.descriptor(), matched.symbol())).collect();
+        let descriptor_symbols = declarations
+            .iter()
+            .map(|matched| (matched.descriptor(), matched.symbol()))
+            .collect();
 
-        let symbol_descriptors = declarations.iter().map(|matched| (matched.symbol(), matched.descriptor())).collect();
+        let symbol_descriptors = declarations
+            .iter()
+            .map(|matched| (matched.symbol(), matched.descriptor()))
+            .collect();
 
         Self {
             imported,
@@ -260,7 +266,10 @@ mod tests {
         assert_eq!(symbol.origin(), SymbolOrigin::Imported);
         assert_eq!(recognized.imported(), imported.as_ref());
 
-        assert_eq!(recognized.declaration_symbol::<StructSymbolId>(&recognized_key("StandardTruncateTo")), None);
+        assert_eq!(
+            recognized.declaration_symbol::<StructSymbolId>(&recognized_key("StandardTruncateTo")),
+            None
+        );
     }
 
     #[test]
@@ -278,7 +287,9 @@ mod tests {
 
         assert_eq!(
             imported.symbol_by_external_key(&function_key),
-            recognized.declaration_symbol::<FunctionSymbolId>(descriptor.key()).map(AnySymbolId::from)
+            recognized
+                .declaration_symbol::<FunctionSymbolId>(descriptor.key())
+                .map(AnySymbolId::from)
         );
     }
 

@@ -377,24 +377,45 @@ mod tests {
     fn derived_properties_cannot_contradict_machine_properties() {
         let profile = test_target_profile();
 
-        assert_eq!(profile.property(TargetPropertyKind::IdentityArchitecture), TargetPropertyValue::String("x86_64"));
+        assert_eq!(
+            profile.property(TargetPropertyKind::IdentityArchitecture),
+            TargetPropertyValue::String("x86_64")
+        );
 
-        assert_eq!(profile.property(TargetPropertyKind::PointerBits), TargetPropertyValue::Usize(64));
+        assert_eq!(
+            profile.property(TargetPropertyKind::PointerBits),
+            TargetPropertyValue::Usize(64)
+        );
 
-        assert_eq!(profile.property(TargetPropertyKind::EndianLittle), TargetPropertyValue::Boolean(true));
+        assert_eq!(
+            profile.property(TargetPropertyKind::EndianLittle),
+            TargetPropertyValue::Boolean(true)
+        );
 
-        assert_eq!(profile.property(TargetPropertyKind::EndianBig), TargetPropertyValue::Boolean(false));
+        assert_eq!(
+            profile.property(TargetPropertyKind::EndianBig),
+            TargetPropertyValue::Boolean(false)
+        );
 
-        assert_eq!(profile.property(TargetPropertyKind::PlatformDynamicLoading), TargetPropertyValue::Boolean(false));
+        assert_eq!(
+            profile.property(TargetPropertyKind::PlatformDynamicLoading),
+            TargetPropertyValue::Boolean(false)
+        );
     }
 
     #[test]
     fn required_scalar_properties_are_always_available() {
         let profile = test_target_profile();
 
-        assert_eq!(profile.property(TargetPropertyKind::ScalarI32), TargetPropertyValue::Boolean(true));
+        assert_eq!(
+            profile.property(TargetPropertyKind::ScalarI32),
+            TargetPropertyValue::Boolean(true)
+        );
 
-        assert_eq!(profile.property(TargetPropertyKind::ScalarR16), TargetPropertyValue::Boolean(false));
+        assert_eq!(
+            profile.property(TargetPropertyKind::ScalarR16),
+            TargetPropertyValue::Boolean(false)
+        );
     }
 
     #[test]

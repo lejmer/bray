@@ -71,7 +71,10 @@ pub struct AsyncSuspensionPoint {
 impl AsyncSuspensionPoint {
     /// Combines retained subjects from control-flow paths reaching the same selected suspension.
     pub fn merge_path(&mut self, other: &Self) {
-        assert_eq!(self.occurrence, other.occurrence, "merged suspension paths retain the same occurrence");
+        assert_eq!(
+            self.occurrence, other.occurrence,
+            "merged suspension paths retain the same occurrence"
+        );
 
         assert_eq!(self.kind, other.kind, "merged suspension paths retain the same execution kind");
 
@@ -80,7 +83,10 @@ impl AsyncSuspensionPoint {
             self.kind,
             self.deferred_calls.iter().chain(other.deferred_calls.iter()).cloned(),
             self.retained_subjects.iter().chain(other.retained_subjects.iter()).copied(),
-            self.cancellation_broadcast.iter().chain(other.cancellation_broadcast.iter()).copied(),
+            self.cancellation_broadcast
+                .iter()
+                .chain(other.cancellation_broadcast.iter())
+                .copied(),
             self.is_recovered || other.is_recovered,
         );
     }
@@ -240,7 +246,10 @@ impl AsyncStorageRequirement {
 
         let contains = |part: &crate::StorageCleanupPart| {
             part.projections().get(..prefix.len()).is_some_and(|projections| {
-                projections.iter().zip(prefix).all(|(part, projection)| part.projection().contains(*projection))
+                projections
+                    .iter()
+                    .zip(prefix)
+                    .all(|(part, projection)| part.projection().contains(*projection))
             })
         };
 
@@ -360,11 +369,17 @@ impl CheckedAsync {
             || storage_requirements.iter().any(|requirement| {
                 requirement.identity().unit() != unit
                     || requirement.owner().is_some_and(|owner| owner.unit() != unit)
-                    || requirement.parts().is_some_and(|parts| parts.iter().any(|part| !part.is_valid_for(unit)))
+                    || requirement
+                        .parts()
+                        .is_some_and(|parts| parts.iter().any(|part| !part.is_valid_for(unit)))
             })
-            || cleanup_types
-                .iter()
-                .any(|shape| shape.components().into_iter().flatten().any(|projection| !projection.is_valid_for(unit)))
+            || cleanup_types.iter().any(|shape| {
+                shape
+                    .components()
+                    .into_iter()
+                    .flatten()
+                    .any(|projection| !projection.is_valid_for(unit))
+            })
         {
             return Err(AsyncAnalysisBuildError::ForeignUnit);
         }
@@ -376,7 +391,10 @@ impl CheckedAsync {
             return Err(AsyncAnalysisBuildError::DuplicateSuspension);
         }
 
-        if task_operations.windows(2).any(|pair| pair[0].expression() == pair[1].expression()) {
+        if task_operations
+            .windows(2)
+            .any(|pair| pair[0].expression() == pair[1].expression())
+        {
             return Err(AsyncAnalysisBuildError::DuplicateTaskOperation);
         }
 
@@ -550,7 +568,11 @@ mod tests {
         assert_eq!(analysis.storage_requirement(second_identity), Some(&requirements[1]));
 
         for missing_unit in [unit, BoundUnitId::new(8)] {
-            assert!(analysis.storage_requirement(StorageIdentityId::from_slot(missing_unit, 3)).is_none());
+            assert!(
+                analysis
+                    .storage_requirement(StorageIdentityId::from_slot(missing_unit, 3))
+                    .is_none()
+            );
         }
     }
 
@@ -560,7 +582,9 @@ mod tests {
 
         let values = bray_symbols::SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let ty = values.intern_type(bray_symbols::TypeData::tuple([])).expect("fixture type must be interned");
+        let ty = values
+            .intern_type(bray_symbols::TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         for component_unit in [unit, BoundUnitId::new(8)] {
             let projection = crate::StorageCleanupProjection::new(

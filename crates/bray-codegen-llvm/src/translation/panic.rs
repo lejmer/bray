@@ -18,8 +18,9 @@ pub(crate) fn build_failure_branch<'context>(
     failed: BasicBlock<'context>,
     continued: BasicBlock<'context>,
 ) -> Result<(), CodegenFailure> {
-    let branch =
-        builder.build_conditional_branch(condition, failed, continued).map_err(CodegenFailure::backend_library)?;
+    let branch = builder
+        .build_conditional_branch(condition, failed, continued)
+        .map_err(CodegenFailure::backend_library)?;
 
     let weight = context.i32_type();
 
@@ -29,7 +30,9 @@ pub(crate) fn build_failure_branch<'context>(
         weight.const_int(2000, false).into(),
     ]);
 
-    branch.set_metadata(weights, context.get_kind_id("prof")).expect("conditional branches accept branch weights");
+    branch
+        .set_metadata(weights, context.get_kind_id("prof"))
+        .expect("conditional branches accept branch weights");
 
     Ok(())
 }
@@ -40,7 +43,9 @@ pub(crate) fn branch_on_pending_outcome<'context>(
     ty: StructType<'context>,
     storage: PointerValue<'context>,
 ) -> Result<(BasicValueEnum<'context>, BasicBlock<'context>, BasicBlock<'context>), CodegenFailure> {
-    let outcome = builder.build_load(ty, storage, "call.panic.report").map_err(CodegenFailure::backend_library)?;
+    let outcome = builder
+        .build_load(ty, storage, "call.panic.report")
+        .map_err(CodegenFailure::backend_library)?;
 
     let (state, _) = native_run_outcome(builder, outcome)?;
 
@@ -60,7 +65,9 @@ pub(crate) fn branch_on_pending_outcome<'context>(
     let inspect = context.append_basic_block(function, "call.outcome.inspect");
     let cancelled = context.append_basic_block(function, "call.cancelled.propagate");
 
-    let failed = builder.build_not(completed, "call.failed").map_err(CodegenFailure::backend_library)?;
+    let failed = builder
+        .build_not(completed, "call.failed")
+        .map_err(CodegenFailure::backend_library)?;
 
     build_failure_branch(context, builder, failed, inspect, continued)?;
 
@@ -68,7 +75,9 @@ pub(crate) fn branch_on_pending_outcome<'context>(
 
     let cancellation = native_run_state_is(builder, state, NativeRunState::CANCELLED, "call.cancelled")?;
 
-    builder.build_conditional_branch(cancellation, cancelled, propagate).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(cancellation, cancelled, propagate)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(propagate);
 
@@ -87,10 +96,16 @@ pub(crate) fn merge_pending_outcomes<'context>(
     let ty = crate::native::run_outcome_type(context, target);
 
     let load_field = |pointer, index, name| {
-        let field = builder.build_struct_gep(ty, pointer, index, name).map_err(CodegenFailure::backend_library)?;
+        let field = builder
+            .build_struct_gep(ty, pointer, index, name)
+            .map_err(CodegenFailure::backend_library)?;
 
         let value = builder
-            .build_load(ty.get_field_type_at_index(index).expect("native outcome field exists"), field, name)
+            .build_load(
+                ty.get_field_type_at_index(index).expect("native outcome field exists"),
+                field,
+                name,
+            )
             .map_err(CodegenFailure::backend_library)?;
 
         Ok::<_, CodegenFailure>((field, value))
@@ -100,8 +115,12 @@ pub(crate) fn merge_pending_outcomes<'context>(
 
     let (_, second_state) = load_field(secondary, 0, "outcome.second.state")?;
 
-    let first_panicked =
-        native_run_state_is(builder, first_state.into_int_value(), NativeRunState::PANICKED, "outcome.first.panicked")?;
+    let first_panicked = native_run_state_is(
+        builder,
+        first_state.into_int_value(),
+        NativeRunState::PANICKED,
+        "outcome.first.panicked",
+    )?;
 
     let second_completed = native_run_state_is(
         builder,
@@ -128,18 +147,23 @@ pub(crate) fn merge_pending_outcomes<'context>(
         .build_select(keep_first, first_payload, second_payload, "outcome.payload")
         .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_store(payload, selected).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(payload, selected)
+        .map_err(CodegenFailure::backend_library)?;
 
     let first_report = builder
         .build_struct_gep(ty, destination, 2, "outcome.first.report")
         .map_err(CodegenFailure::backend_library)?;
 
-    let second_report =
-        builder.build_struct_gep(ty, secondary, 2, "outcome.second.report").map_err(CodegenFailure::backend_library)?;
+    let second_report = builder
+        .build_struct_gep(ty, secondary, 2, "outcome.second.report")
+        .map_err(CodegenFailure::backend_library)?;
 
     suppress_report_slot(module, context, builder, target, runtime_abi, first_report, second_report)?;
 
-    builder.build_store(secondary, ty.const_zero()).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(secondary, ty.const_zero())
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(())
 }
@@ -165,7 +189,9 @@ pub(crate) fn suppress_report_slot<'context>(
     // An empty incident owns nothing, so the retained report is already complete.
     let owned = report_slot_has_ownership(context, builder, incident)?;
 
-    builder.build_conditional_branch(owned, suppress, finished).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(owned, suppress, finished)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(suppress);
 
@@ -182,7 +208,9 @@ pub(crate) fn suppress_report_slot<'context>(
         "report.suppression",
     )?;
 
-    builder.build_unconditional_branch(finished).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_unconditional_branch(finished)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(finished);
 
@@ -211,7 +239,10 @@ pub(crate) fn clear_report_slot<'context>(
             .build_struct_gep(ty, report, index, "report.ownership.clear")
             .map_err(CodegenFailure::backend_library)?;
 
-        let zero = ty.get_field_type_at_index(index).expect("report ownership field exists").const_zero();
+        let zero = ty
+            .get_field_type_at_index(index)
+            .expect("report ownership field exists")
+            .const_zero();
 
         builder.build_store(field, zero).map_err(CodegenFailure::backend_library)?;
     }
@@ -229,16 +260,21 @@ pub(crate) fn clear_outcome_slot<'context>(
     let ty = crate::native::run_outcome_type(context, target);
 
     for index in [0, 1] {
-        let field =
-            builder.build_struct_gep(ty, outcome, index, "outcome.clear").map_err(CodegenFailure::backend_library)?;
+        let field = builder
+            .build_struct_gep(ty, outcome, index, "outcome.clear")
+            .map_err(CodegenFailure::backend_library)?;
 
-        let zero = ty.get_field_type_at_index(index).expect("native outcome field exists").const_zero();
+        let zero = ty
+            .get_field_type_at_index(index)
+            .expect("native outcome field exists")
+            .const_zero();
 
         builder.build_store(field, zero).map_err(CodegenFailure::backend_library)?;
     }
 
-    let report =
-        builder.build_struct_gep(ty, outcome, 2, "outcome.report.clear").map_err(CodegenFailure::backend_library)?;
+    let report = builder
+        .build_struct_gep(ty, outcome, 2, "outcome.report.clear")
+        .map_err(CodegenFailure::backend_library)?;
 
     clear_report_slot(context, builder, report)
 }
@@ -287,7 +323,9 @@ pub(crate) fn report_has_ownership<'context>(
         }
         .map_err(CodegenFailure::backend_library)?;
 
-        present = builder.build_or(present, owned, "report.has_ownership").map_err(CodegenFailure::backend_library)?;
+        present = builder
+            .build_or(present, owned, "report.has_ownership")
+            .map_err(CodegenFailure::backend_library)?;
     }
 
     Ok(present)
@@ -319,7 +357,9 @@ pub(crate) fn require_runtime_success<'context>(
         )
         .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_conditional_branch(success, succeeded, failed).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(success, succeeded, failed)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(failed);
     crate::native::call_void_intrinsic(module, context, builder, "llvm.trap")?;
@@ -395,12 +435,16 @@ mod tests {
                         .into_struct_value();
                 }
 
-                let slot = builder.build_alloca(report, "incident.slot").expect("incident has stack storage");
+                let slot = builder
+                    .build_alloca(report, "incident.slot")
+                    .expect("incident has stack storage");
 
                 builder.build_store(slot, incident).expect("incident slot is writable");
 
-                let retained =
-                    wrapper.get_nth_param(0).expect("wrapper receives the retained report").into_pointer_value();
+                let retained = wrapper
+                    .get_nth_param(0)
+                    .expect("wrapper receives the retained report")
+                    .into_pointer_value();
 
                 super::suppress_report_slot(
                     &module,
@@ -417,7 +461,9 @@ mod tests {
 
                 module.verify().expect("report suppression is valid LLVM");
 
-                machine.run_passes(&module, "default<O2>").expect("report suppression optimizes");
+                machine
+                    .run_passes(&module, "default<O2>")
+                    .expect("report suppression optimizes");
 
                 let body = wrapper.print_to_string().to_string();
 

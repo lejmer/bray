@@ -146,7 +146,12 @@ fn native_demand_inventory_is_stable_for_imports_exports_and_static_lifecycle() 
         );
     }
 
-    assert!(serial.units.iter().any(|unit| { unit.packages.iter().any(|package| package == "example.dependency") }));
+    assert!(
+        serial
+            .units
+            .iter()
+            .any(|unit| { unit.packages.iter().any(|package| package == "example.dependency") })
+    );
 
     let hosted = profiled_product(
         concat!(
@@ -212,7 +217,10 @@ fn native_preparation_is_deterministic_across_worker_budgets() {
     assert_eq!(serial.product_host(), parallel.product_host());
     assert_eq!(serial.static_instances(), parallel.static_instances());
 
-    assert_eq!(generated_artifacts(&serial_backend, &serial), generated_artifacts(&parallel_backend, &parallel));
+    assert_eq!(
+        generated_artifacts(&serial_backend, &serial),
+        generated_artifacts(&parallel_backend, &parallel)
+    );
 }
 
 #[test]
@@ -306,7 +314,10 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
         let second = plan(&second_compilation);
 
         let identities = |plan: &crate::compilation::product::codegen::NativeProductPlan| {
-            plan.units().iter().map(|unit| unit.key().content_identity()).collect::<Vec<_>>()
+            plan.units()
+                .iter()
+                .map(|unit| unit.key().content_identity())
+                .collect::<Vec<_>>()
         };
 
         assert_eq!(native_partition_recipe(&first), native_partition_recipe(&second));
@@ -334,7 +345,10 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
             );
         }
 
-        assert_eq!(generated_artifacts(&first_backend, &first), generated_artifacts(&second_backend, &second),);
+        assert_eq!(
+            generated_artifacts(&first_backend, &first),
+            generated_artifacts(&second_backend, &second),
+        );
 
         let profile = first_compilation.selected_target().target().profile().clone();
 
@@ -376,8 +390,12 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
 
             let path = generation.artifact_path(artifact.id()).expect("artifact path must resolve");
 
-            std::fs::read(path.parent().expect("artifact must have a generation directory").join("manifest.json"))
-                .expect("generation manifest must be readable")
+            std::fs::read(
+                path.parent()
+                    .expect("artifact must have a generation directory")
+                    .join("manifest.json"),
+            )
+            .expect("generation manifest must be readable")
         };
 
         assert_eq!(publish(&first_compilation, &first), publish(&second_compilation, &second));
@@ -396,7 +414,10 @@ fn fresh_native_plans_ignore_unrelated_semantic_interning() {
 
             assert_ne!(identities(&first), identities(&changed));
 
-            assert_ne!(generated_artifacts(&first_backend, &first), generated_artifacts(&changed_backend, &changed),);
+            assert_ne!(
+                generated_artifacts(&first_backend, &first),
+                generated_artifacts(&changed_backend, &changed),
+            );
         }
     }
 }
@@ -433,8 +454,11 @@ fn native_preparation_rejects_an_already_cancelled_request() {
 
 fn native_partition_recipe(
     plan: &crate::compilation::product::codegen::NativeProductPlan,
-) -> Vec<(Vec<bray_codegen::CodegenInstanceKey>, bray_codegen::CodegenWork, Option<bray_codegen::CodegenOversizedUnit>)>
-{
+) -> Vec<(
+    Vec<bray_codegen::CodegenInstanceKey>,
+    bray_codegen::CodegenWork,
+    Option<bray_codegen::CodegenOversizedUnit>,
+)> {
     plan.units()
         .iter()
         .map(|unit| {
@@ -521,7 +545,11 @@ fn profiled_product<const N: usize>(
     let compilation = crate::Compilation::load_with_codegen(request, codegen)
         .unwrap_or_else(|error| panic!("profiled library must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let archive = TemporaryFile::write("libbray_runtime.a", b"!<arch>\n");
 
@@ -530,9 +558,12 @@ fn profiled_product<const N: usize>(
         ProductKind::Library => None,
     };
 
-    let required_capabilities = runtime
-        .as_ref()
-        .map_or_else(Vec::new, |_| vec![RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane]);
+    let required_capabilities = runtime.as_ref().map_or_else(Vec::new, |_| {
+        vec![
+            RuntimeCapability::CooperativeExecution,
+            RuntimeCapability::MainThreadLane,
+        ]
+    });
 
     compilation
         .native_product_plan(
@@ -548,9 +579,15 @@ fn profiled_product<const N: usize>(
 }
 
 fn native_profile(compilation: &crate::Compilation) -> bray_profile::CompilationProfileNativeCodegen {
-    let report = compilation.profile_report().unwrap_or_else(|| panic!("native compilation profile must exist"));
+    let report = compilation
+        .profile_report()
+        .unwrap_or_else(|| panic!("native compilation profile must exist"));
 
-    report.validate().unwrap_or_else(|error| panic!("native compilation profile must validate: {error:?}"));
+    report
+        .validate()
+        .unwrap_or_else(|error| panic!("native compilation profile must validate: {error:?}"));
 
-    report.native_codegen.unwrap_or_else(|| panic!("native compilation profile must retain its inventory"))
+    report
+        .native_codegen
+        .unwrap_or_else(|| panic!("native compilation profile must retain its inventory"))
 }

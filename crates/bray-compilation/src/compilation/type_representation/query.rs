@@ -191,7 +191,13 @@ impl Compilation {
             .map(|field| self.union_payload_definition(binding_context, *field, diagnostics))
             .collect::<Result<Vec<_>, _>>()?;
 
-        Ok(DeclaredUnionVariant::new(variant, span, payload, directives.value().clone(), record.is_recovered()))
+        Ok(DeclaredUnionVariant::new(
+            variant,
+            span,
+            payload,
+            directives.value().clone(),
+            record.is_recovered(),
+        ))
     }
 
     fn union_payload_definition(
@@ -249,7 +255,9 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         &self,
         subject: NamedTypeSymbolId,
     ) -> CheckerQueryResult<DiagnosticResult<DeclaredTypeDefinition>> {
-        self.compilation.declared_type_definition(subject, self.cancellation).map_err(checker_query_error)
+        self.compilation
+            .declared_type_definition(subject, self.cancellation)
+            .map_err(checker_query_error)
     }
 
     fn imported_type_representation(
@@ -267,8 +275,10 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             .imported_symbol_skeleton_result_with_cancellation(self.cancellation)
             .map_err(checker_query_error)?;
 
-        let Some(address) =
-            imported.value().as_ref().and_then(|symbols| symbols.imported_semantic_address(subject.into_any()))
+        let Some(address) = imported
+            .value()
+            .as_ref()
+            .and_then(|symbols| symbols.imported_semantic_address(subject.into_any()))
         else {
             return Ok(DiagnosticResult::without_diagnostics(None));
         };
@@ -312,7 +322,9 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
         &self,
         expression: DeclarationExpressionTemplate,
     ) -> CheckerQueryResult<DiagnosticResult<Option<u64>>> {
-        let ty = self.representation_type(RepresentationRole::ScalarUsize).map_err(checker_query_error)?;
+        let ty = self
+            .representation_type(RepresentationRole::ScalarUsize)
+            .map_err(checker_query_error)?;
 
         let occurrence = ConstantExpressionOccurrence::new(
             ConstantExpressionOccurrenceKey::new(expression.owner(), expression.syntax()),
@@ -383,7 +395,13 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
             panic!("integer_type_for_role requires retained checked input: role.integer_representation()")
         });
 
-        let target_width = self.compilation.selected_target().target().profile().machine().pointer_width_bits();
+        let target_width = self
+            .compilation
+            .selected_target()
+            .target()
+            .profile()
+            .machine()
+            .pointer_width_bits();
 
         Ok(RepresentationIntegerType::new(ty, representation, target_width))
     }
@@ -395,7 +413,9 @@ impl TypeRepresentationContext for CompilationTypeRepresentationContext<'_> {
 
 impl CompilationTypeRepresentationContext<'_> {
     fn representation_type(&self, role: RepresentationRole) -> Result<TypeId, FactQueryError> {
-        let Some(definition) = self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role)
+        let Some(definition) = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
         else {
             panic!(
                 "A required compiler-known representation is unavailable for the selected target. in representation_type, role: {:?}",
@@ -436,7 +456,11 @@ mod tests {
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare one structure");
         };
 
@@ -466,7 +490,14 @@ mod tests {
             package_identity(),
             vec![
                 source_input(
-                    concat!("module app.memory;\n", "\n", "struct Storage\n", "{\n", "    value: u8;\n", "}\n",),
+                    concat!(
+                        "module app.memory;\n",
+                        "\n",
+                        "struct Storage\n",
+                        "{\n",
+                        "    value: u8;\n",
+                        "}\n",
+                    ),
                     0,
                 ),
                 source_input(
@@ -505,12 +536,22 @@ struct Buffer
 
     #[test]
     fn inline_recursive_products_report_representation_diagnostics() {
-        let compilation =
-            compilation(concat!("module app;\n", "\n", "struct Node\n", "{\n", "    next: Node;\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "\n",
+            "struct Node\n",
+            "{\n",
+            "    next: Node;\n",
+            "}\n",
+        ));
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare one structure");
         };
 
@@ -521,7 +562,10 @@ struct Buffer
         assert!(!result.value().has_finite_size());
         assert!(result.value().is_recovered());
 
-        assert_eq!(diagnostic_kinds(result.diagnostics()), [DiagnosticKind::CheckingRecursiveTypeRepresentation]);
+        assert_eq!(
+            diagnostic_kinds(result.diagnostics()),
+            [DiagnosticKind::CheckingRecursiveTypeRepresentation]
+        );
 
         let diagnostic = result
             .diagnostics()
@@ -556,7 +600,9 @@ struct Buffer
 
         let diagnostics = compilation.check_diagnostics();
 
-        let cycles = diagnostics.by_kind(DiagnosticKind::CheckingRecursiveTypeRepresentation).collect::<Vec<_>>();
+        let cycles = diagnostics
+            .by_kind(DiagnosticKind::CheckingRecursiveTypeRepresentation)
+            .collect::<Vec<_>>();
 
         let [cycle] = cycles.as_slice() else {
             panic!("mutual recursion must publish one canonical cycle: {cycles:?}");
@@ -603,7 +649,11 @@ struct Buffer
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare Outer");
         };
 
@@ -624,7 +674,13 @@ struct Buffer
             .find(|diagnostic| diagnostic.kind() == DiagnosticKind::CheckingTypeRepresentationRecursionLimitExceeded)
             .unwrap_or_else(|| panic!("recursion limit diagnostic must be present"));
 
-        assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_count(2), DiagnosticArg::maximum_count(1),]);
+        assert_eq!(
+            diagnostic.args(),
+            &[
+                DiagnosticArg::actual_count(2),
+                DiagnosticArg::maximum_count(1),
+            ]
+        );
 
         assert_goal_state_diagnostic_kind(
             result.diagnostics(),
@@ -663,7 +719,12 @@ struct Buffer
         assert!(result.value().union_tag_type().is_some());
 
         assert_eq!(
-            result.value().union_tags().iter().map(|tag| tag.value().to_u64()).collect::<Vec<_>>(),
+            result
+                .value()
+                .union_tags()
+                .iter()
+                .map(|tag| tag.value().to_u64())
+                .collect::<Vec<_>>(),
             [Some(1), Some(2)]
         );
     }
@@ -695,7 +756,12 @@ struct Buffer
         assert!(result.value().union_tag_type().is_some());
 
         assert_eq!(
-            result.value().union_tags().iter().map(|tag| tag.value().to_u64()).collect::<Vec<_>>(),
+            result
+                .value()
+                .union_tags()
+                .iter()
+                .map(|tag| tag.value().to_u64())
+                .collect::<Vec<_>>(),
             [Some(0), Some(1)]
         );
     }
@@ -720,12 +786,22 @@ struct Buffer
 
     #[test]
     fn owned_indirection_breaks_recursive_storage_cycles() {
-        let compilation =
-            compilation(concat!("module app;\n", "\n", "struct Node\n", "{\n", "    next: box[Heap] Node;\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "\n",
+            "struct Node\n",
+            "{\n",
+            "    next: box[Heap] Node;\n",
+            "}\n",
+        ));
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare one structure");
         };
 
@@ -739,8 +815,14 @@ struct Buffer
 
     #[test]
     fn invalid_layout_contracts_flow_into_package_check_diagnostics() {
-        let compilation =
-            compilation(concat!("module app;\n", "\n", "@layout(transparent)\n", "struct Empty\n", "{\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "\n",
+            "@layout(transparent)\n",
+            "struct Empty\n",
+            "{\n",
+            "}\n",
+        ));
 
         assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
@@ -796,38 +878,55 @@ struct Buffer
 
         let kinds = diagnostic_kinds(compilation.check_diagnostics());
 
-        assert_eq!(kinds.iter().filter(|kind| **kind == DiagnosticKind::CheckingInvalidLayoutDirective).count(), 3);
+        assert_eq!(
+            kinds
+                .iter()
+                .filter(|kind| **kind == DiagnosticKind::CheckingInvalidLayoutDirective)
+                .count(),
+            3
+        );
 
         assert_goal_state_diagnostic_kind(
             compilation.check_diagnostics(),
             DiagnosticKind::CheckingInvalidLayoutDirective,
         );
 
-        assert!(compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingInvalidLayoutDirective).any(
-            |diagnostic| {
-                diagnostic
-                    .related_locations()
-                    .iter()
-                    .any(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
-            }
-        ));
+        assert!(
+            compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::CheckingInvalidLayoutDirective)
+                .any(|diagnostic| {
+                    diagnostic
+                        .related_locations()
+                        .iter()
+                        .any(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
+                })
+        );
 
-        assert!(compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingInvalidLayoutDirective).any(
-            |diagnostic| {
-                diagnostic
-                    .related_locations()
-                    .iter()
-                    .filter(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
-                    .count()
-                    == 2
-            }
-        ));
+        assert!(
+            compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::CheckingInvalidLayoutDirective)
+                .any(|diagnostic| {
+                    diagnostic
+                        .related_locations()
+                        .iter()
+                        .filter(|location| location.kind() == DiagnosticRelatedLocationKind::FirstDirective)
+                        .count()
+                        == 2
+                })
+        );
     }
 
     #[test]
     fn dynamically_sized_members_report_the_exact_storage_problem() {
-        let compilation =
-            compilation(concat!("module app;\n", "struct Buffer\n", "{\n", "    values: [i32];\n", "}\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "struct Buffer\n",
+            "{\n",
+            "    values: [i32];\n",
+            "}\n",
+        ));
 
         assert_goal_state_diagnostic_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidStoredType);
     }
@@ -925,7 +1024,11 @@ struct Buffer
 
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let Some(structure) = symbols.structures().iter().find(|symbol| symbol.origin() == SymbolOrigin::Source) else {
+        let Some(structure) = symbols
+            .structures()
+            .iter()
+            .find(|symbol| symbol.origin() == SymbolOrigin::Source)
+        else {
             panic!("test source must declare one structure");
         };
 
@@ -995,7 +1098,10 @@ struct Buffer
             .declared_type_representation(subject)
             .unwrap_or_else(|error| panic!("generic representation must check: {error:?}"));
 
-        assert_eq!(diagnostic_kinds(result.diagnostics()), [DiagnosticKind::CheckingInvalidCopyContract]);
+        assert_eq!(
+            diagnostic_kinds(result.diagnostics()),
+            [DiagnosticKind::CheckingInvalidCopyContract]
+        );
 
         assert_eq!(result.value().copy_contract(), DeclaredCopyContract::Absent);
     }

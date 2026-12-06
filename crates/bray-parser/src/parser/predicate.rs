@@ -10,8 +10,12 @@ use super::module::MODULE_ITEM_START_KINDS;
 use super::separated::{SeparatedListSpec, SeparatedListSyntaxSink, separated_list_recovery_kinds};
 use super::state::Parser;
 
-const PREDICATE_DECLARATION_START_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::TrustedKeyword, SyntaxKind::PredicateKeyword];
+const PREDICATE_DECLARATION_START_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::PublicKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::TrustedKeyword,
+    SyntaxKind::PredicateKeyword,
+];
 
 const PREDICATE_PARAMETER_LIST_TERMINATORS: [SyntaxKind; 5] = [
     SyntaxKind::CloseParenToken,
@@ -32,8 +36,11 @@ const PREDICATE_PARAMETER_TYPE_BOUNDARY_KINDS: [SyntaxKind; 6] = [
     SyntaxKind::EndOfFileToken,
 ];
 
-const PREDICATE_BODY_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const PREDICATE_BODY_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_predicate_declaration(&mut self) -> PredicateDeclarationSyntax {
@@ -266,7 +273,10 @@ mod tests {
             panic!("expected one predicate declaration: {declarations:?}");
         };
 
-        let parameters = declaration.predicate_parameter_list().predicate_parameters().collect::<Vec<_>>();
+        let parameters = declaration
+            .predicate_parameter_list()
+            .predicate_parameters()
+            .collect::<Vec<_>>();
 
         let [parameter] = parameters.as_slice() else {
             panic!("expected one predicate parameter: {parameters:?}");
@@ -304,7 +314,10 @@ mod tests {
         assert_eq!(parameter.skipped_syntax().count(), 0);
         assert!(declaration.equals_token().is_some());
 
-        assert_eq!(declaration.expression().map(|expression| expression.full_text()), Some(String::from("value > 0")));
+        assert_eq!(
+            declaration.expression().map(|expression| expression.full_text()),
+            Some(String::from("value > 0"))
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -414,7 +427,10 @@ mod tests {
         assert_eq!(required_predicate.full_text(), "trusted predicate ready(); ");
 
         assert_eq!(
-            required_predicate.trait_predicate_member_modifiers().trusted_token().map(|token| token.kind()),
+            required_predicate
+                .trait_predicate_member_modifiers()
+                .trusted_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::TrustedKeyword)
         );
 

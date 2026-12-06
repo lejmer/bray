@@ -39,7 +39,10 @@ impl<'symbols> ImportedPathRoot<'symbols> {
         let consumed_components = package_identity.as_str().split('.').count();
 
         if consumed_components > components.len()
-            || !package_identity.as_str().split('.').eq(components[..consumed_components].iter().copied())
+            || !package_identity
+                .as_str()
+                .split('.')
+                .eq(components[..consumed_components].iter().copied())
         {
             return None;
         }

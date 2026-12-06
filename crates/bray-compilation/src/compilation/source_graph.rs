@@ -60,7 +60,12 @@ pub(super) fn source_declaration_module_parts(
     declarations
         .module_parts()
         .iter()
-        .flat_map(|part| part.declarations().iter().copied().map(move |declaration| (declaration, part.id())))
+        .flat_map(|part| {
+            part.declarations()
+                .iter()
+                .copied()
+                .map(move |declaration| (declaration, part.id()))
+        })
         .collect()
 }
 
@@ -117,7 +122,11 @@ impl Compilation {
 
         let selected = merge_selected_declaration_chunks(
             chunks,
-            |part| contribution_gates.get(&part.syntax_anchor()).is_some_and(ModuleContributionGate::is_enabled),
+            |part| {
+                contribution_gates
+                    .get(&part.syntax_anchor())
+                    .is_some_and(ModuleContributionGate::is_enabled)
+            },
             |declaration| {
                 self.product_kind() == ProductKind::Test
                     || declaration.kind() != DeclarationKind::Function
@@ -133,7 +142,12 @@ impl Compilation {
 
         let diagnostics = gate_diagnostics.merged(&declaration_diagnostics);
 
-        Ok(ProductSourceGraph::new(self.product_kind(), declarations, contribution_gates, diagnostics))
+        Ok(ProductSourceGraph::new(
+            self.product_kind(),
+            declarations,
+            contribution_gates,
+            diagnostics,
+        ))
     }
 }
 
@@ -329,7 +343,14 @@ mod tests {
         let library = source_graph(&library);
 
         assert_eq!(library.declarations().module_parts().len(), 1);
-        assert!(library.diagnostics().by_kind(DiagnosticKind::DeclarationConflictingModuleVisibility).next().is_none());
+
+        assert!(
+            library
+                .diagnostics()
+                .by_kind(DiagnosticKind::DeclarationConflictingModuleVisibility)
+                .next()
+                .is_none()
+        );
 
         let test = source_graph(&test);
 
@@ -337,7 +358,10 @@ mod tests {
 
         assert_eq!(test.declarations().module_parts()[0].surface().visibility(), None);
 
-        assert_eq!(test.declarations().module_parts()[1].surface().visibility(), Some(SyntaxKind::InternalKeyword));
+        assert_eq!(
+            test.declarations().module_parts()[1].surface().visibility(),
+            Some(SyntaxKind::InternalKeyword)
+        );
 
         assert!(
             test.diagnostics()
@@ -366,7 +390,10 @@ mod tests {
         for diagnostic in [second, third] {
             assert_eq!(diagnostic.kind(), DiagnosticKind::CheckingDuplicateModuleContributionDirective);
 
-            assert_eq!(diagnostic.args(), &[DiagnosticArg::actual_syntax_kind(SyntaxKind::TestDirective)]);
+            assert_eq!(
+                diagnostic.args(),
+                &[DiagnosticArg::actual_syntax_kind(SyntaxKind::TestDirective)]
+            );
         }
 
         assert_eq!(second.related_locations().len(), 1);
@@ -403,7 +430,11 @@ mod tests {
     }
 
     fn has_declaration(graph: &ProductSourceGraph, name: &str) -> bool {
-        graph.declarations().declarations().iter().any(|declaration| declaration_name(declaration.name()) == Some(name))
+        graph
+            .declarations()
+            .declarations()
+            .iter()
+            .any(|declaration| declaration_name(declaration.name()) == Some(name))
     }
 
     fn has_discovered_declaration(compilation: &crate::Compilation, name: &str) -> bool {
@@ -419,10 +450,16 @@ mod tests {
     }
 
     fn source_graph(compilation: &crate::Compilation) -> &ProductSourceGraph {
-        compilation.product_source_graph().unwrap_or_else(|error| panic!("test source graph must build: {error:?}"))
+        compilation
+            .product_source_graph()
+            .unwrap_or_else(|error| panic!("test source graph must build: {error:?}"))
     }
 
     fn source_function_count(graph: &bray_symbols::SymbolGraph) -> usize {
-        graph.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source).count()
+        graph
+            .functions()
+            .iter()
+            .filter(|function| function.origin() == SymbolOrigin::Source)
+            .count()
     }
 }

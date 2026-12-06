@@ -25,9 +25,13 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
         count: usize,
         ty: TypeId,
     ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
-        self.budget.try_charge_elements(count).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_elements(count)
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
-        self.budget.try_charge_expansion(count).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_expansion(count)
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         Ok(self.intern_value(ty, ConstantValueKind::array(std::iter::repeat_n(value, count))))
     }
@@ -122,7 +126,9 @@ impl<C: CheckerRequestContext + ?Sized> TemplateEvaluator<'_, C> {
             panic!("checked array transform receives its array value");
         };
 
-        self.budget.try_charge_elements(elements.len()).map_err(TemplateEvaluationFailure::Diagnostic)?;
+        self.budget
+            .try_charge_elements(elements.len())
+            .map_err(TemplateEvaluationFailure::Diagnostic)?;
 
         let mut converted = Vec::with_capacity(elements.len());
         let first = template_index(element.raw());

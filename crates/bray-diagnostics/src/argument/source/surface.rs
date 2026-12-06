@@ -3,7 +3,10 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an expected declaration-visibility argument.
     pub const fn expected_visibility(visibility: DiagnosticVisibility) -> Self {
-        Self::new(DiagnosticArgName::ExpectedVisibility, DiagnosticArgValue::Visibility(visibility))
+        Self::new(
+            DiagnosticArgName::ExpectedVisibility,
+            DiagnosticArgValue::Visibility(visibility),
+        )
     }
 
     /// Creates an actual declaration-visibility argument.

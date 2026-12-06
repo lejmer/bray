@@ -52,10 +52,12 @@ impl BodyBehaviorBuilder {
         self.capabilities.extend(behavior.capabilities().iter().copied());
 
         if current_lane {
-            self.execution_requirements.extend(behavior.execution_requirements().iter().copied());
+            self.execution_requirements
+                .extend(behavior.execution_requirements().iter().copied());
         }
 
-        self.lifecycle_obligations.extend(behavior.lifecycle_obligations().iter().copied());
+        self.lifecycle_obligations
+            .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
@@ -70,7 +72,10 @@ impl BodyBehaviorBuilder {
         context: &CompilationBindingContext<'_>,
     ) -> Result<(), FactQueryError> {
         self.effects.extend(
-            behavior.effects().iter().map(|requirement| CallableEffectRequirement::new(requirement.declaration())),
+            behavior
+                .effects()
+                .iter()
+                .map(|requirement| CallableEffectRequirement::new(requirement.declaration())),
         );
 
         self.capabilities.extend(
@@ -84,7 +89,8 @@ impl BodyBehaviorBuilder {
             self.trusted_capabilities.entry(obligation.declaration()).or_default();
         }
 
-        self.lifecycle_obligations.extend(behavior.lifecycle_obligations().iter().copied());
+        self.lifecycle_obligations
+            .extend(behavior.lifecycle_obligations().iter().copied());
 
         self.static_dependencies.extend(
             static_dependencies_from_contract(context, behavior.dependency_contract()).map_err(binding_query_error)?,
@@ -129,8 +135,11 @@ impl BodyBehaviorBuilder {
 pub(in crate::compilation) type CurrentLaneCallRequirements =
     Vec<(Option<BoundSourceAnchor>, BTreeSet<CallableExecutionRequirement>)>;
 
-type DirectTrustedCapabilityUses =
-    (BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>, DiagnosticBag, bool);
+type DirectTrustedCapabilityUses = (
+    BTreeMap<TrustedCapabilitySymbolId, BTreeSet<BoundSourceAnchor>>,
+    DiagnosticBag,
+    bool,
+);
 
 impl Compilation {
     /// Returns normalized effects and obligations for one checked semantic body.
@@ -208,7 +217,10 @@ impl Compilation {
 
             // A Bray implementation owns its uses clause even across an interface or catalog.
             // Intrinsics and foreign ABI calls remain direct uses of trusted authority.
-            if self.available_compiler_known_symbols().symbol_implementation(callable.into_any()).is_none()
+            if self
+                .available_compiler_known_symbols()
+                .symbol_implementation(callable.into_any())
+                .is_none()
                 && has_bray_implementation(&binding_context, callable)?
             {
                 continue;
@@ -259,7 +271,10 @@ impl Compilation {
                         record_trusted_capability_use(
                             &mut capabilities,
                             call.source(),
-                            behavior.trusted_capabilities().iter().map(|requirement| *requirement.capability()),
+                            behavior
+                                .trusted_capabilities()
+                                .iter()
+                                .map(|requirement| *requirement.capability()),
                         );
                     }
                 }
@@ -304,8 +319,10 @@ impl Compilation {
 
             if current_lane
                 && key.kind() == bray_bound_tree::BoundUnitKind::CallableBody
-                && let Some(callable) =
-                    self.symbol_graph()?.symbol_for_key(key.declared_owner()).and_then(CallableSymbolId::try_from_any)
+                && let Some(callable) = self
+                    .symbol_graph()?
+                    .symbol_for_key(key.declared_owner())
+                    .and_then(CallableSymbolId::try_from_any)
             {
                 let declared =
                     bind_declared_execution_requirements(&binding_context, callable).map_err(binding_query_error)?;
@@ -355,7 +372,10 @@ impl Compilation {
             builder.finish(
                 root,
                 root_bound.result().value().unit(),
-                self.unwind_behavior(root.clone(), cancellation)?.result().value().current_run_cancellation(),
+                self.unwind_behavior(root.clone(), cancellation)?
+                    .result()
+                    .value()
+                    .current_run_cancellation(),
             ),
             diagnostics,
         ))
@@ -612,13 +632,16 @@ fn runtime_default_subject(
     binding_context: &CompilationBindingContext<'_>,
     provider: AnySymbolId,
 ) -> Result<AnySymbolId, FactQueryError> {
-    binding_context.runtime_default_subject(provider).map_err(binding_query_error)?.ok_or_else(|| {
-        SemanticQueryFailure::contract(
-            SemanticQueryContext::Symbol(provider),
-            SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
-        )
-        .into()
-    })
+    binding_context
+        .runtime_default_subject(provider)
+        .map_err(binding_query_error)?
+        .ok_or_else(|| {
+            SemanticQueryFailure::contract(
+                SemanticQueryContext::Symbol(provider),
+                SemanticQueryViolation::Missing(SemanticDataKind::Symbol),
+            )
+            .into()
+        })
 }
 
 fn record_trusted_capability_use(
@@ -763,12 +786,18 @@ mod tests {
             .body_behavior(key.clone())
             .unwrap_or_else(|error| panic!("body behavior must publish: {error:?}"));
 
-        let body =
-            compilation.async_analysis(key).unwrap_or_else(|error| panic!("body semantics must publish: {error:?}"));
+        let body = compilation
+            .async_analysis(key)
+            .unwrap_or_else(|error| panic!("body semantics must publish: {error:?}"));
 
         assert!(behavior.diagnostics().is_empty());
 
-        assert_eq!(body.diagnostics().by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable).count(), 1);
+        assert_eq!(
+            body.diagnostics()
+                .by_kind(DiagnosticKind::CheckingAwaitOutsideAsyncCallable)
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -874,8 +903,9 @@ mod tests {
 
         let key = source_callable_body_key(&compilation);
 
-        let behavior =
-            compilation.body_behavior(key).unwrap_or_else(|error| panic!("called behavior must summarize: {error:?}"));
+        let behavior = compilation
+            .body_behavior(key)
+            .unwrap_or_else(|error| panic!("called behavior must summarize: {error:?}"));
 
         assert!(behavior.value().trusted_capabilities().is_empty());
     }
@@ -918,7 +948,10 @@ mod tests {
     #[test]
     fn imported_foreign_calls_still_require_direct_trusted_authority() {
         for (declaration, expected) in [
-            ("func main()", Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable)),
+            (
+                "func main()",
+                Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
+            ),
             ("trusted func main()", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
             ("trusted func main() uses(foreign_call)", None),
         ] {
@@ -939,7 +972,10 @@ mod tests {
     #[test]
     fn intrinsic_calls_still_require_direct_trusted_authority() {
         for (declaration, expected) in [
-            ("func main()", Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable)),
+            (
+                "func main()",
+                Some(DiagnosticKind::CheckingTrustedCapabilityRequiresTrustedCallable),
+            ),
             ("trusted func main()", Some(DiagnosticKind::CheckingUndeclaredTrustedCapability)),
             ("trusted func main() uses(manual_alloc)", None),
         ] {
@@ -1057,8 +1093,9 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         let awaited = async_caller_compilation("    await delayed();\n");
         let awaited_key = source_callable_body_key(&awaited);
 
-        let direct_await =
-            awaited.body_behavior(awaited_key).unwrap_or_else(|error| panic!("direct await must summarize: {error:?}"));
+        let direct_await = awaited
+            .body_behavior(awaited_key)
+            .unwrap_or_else(|error| panic!("direct await must summarize: {error:?}"));
 
         assert!(direct_await.value().trusted_capabilities().is_empty());
     }
@@ -1109,7 +1146,11 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
                 body = body,
             ));
 
-            assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{body}: {:?}",
+                compilation.check_diagnostics()
+            );
 
             let behavior = compilation
                 .body_behavior(crate::test_support::source_function_body_key(&compilation, "caller"))
@@ -1174,7 +1215,9 @@ trusted func native_abi_wrapper() -> i32 uses(foreign_call)
         };
 
         assert_eq!(
-            compilation.available_compiler_known_symbols().symbol_implementation(requirement.declaration()),
+            compilation
+                .available_compiler_known_symbols()
+                .symbol_implementation(requirement.declaration()),
             Some(expected)
         );
     }

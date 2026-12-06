@@ -189,7 +189,8 @@ impl EvaluationBudget {
     }
 
     pub(super) fn charge_step(&mut self, expression: BoundExpressionId) -> Result<(), EvaluationFailure> {
-        self.try_charge_step().map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+        self.try_charge_step()
+            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn charge_elements(
@@ -197,7 +198,8 @@ impl EvaluationBudget {
         expression: BoundExpressionId,
         count: usize,
     ) -> Result<(), EvaluationFailure> {
-        self.try_charge_elements(count).map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+        self.try_charge_elements(count)
+            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn charge_literal(
@@ -205,7 +207,8 @@ impl EvaluationBudget {
         expression: BoundExpressionId,
         bytes: usize,
     ) -> Result<(), EvaluationFailure> {
-        self.try_charge_literal(bytes).map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+        self.try_charge_literal(bytes)
+            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn charge_expansion(
@@ -213,7 +216,8 @@ impl EvaluationBudget {
         expression: BoundExpressionId,
         count: usize,
     ) -> Result<(), EvaluationFailure> {
-        self.try_charge_expansion(count).map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+        self.try_charge_expansion(count)
+            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn charge_usage(
@@ -221,11 +225,17 @@ impl EvaluationBudget {
         expression: BoundExpressionId,
         usage: &ConstantEvaluationUsage,
     ) -> Result<(), EvaluationFailure> {
-        self.try_charge_usage(usage).map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
+        self.try_charge_usage(usage)
+            .map_err(|diagnostic| EvaluationFailure::Source { expression, diagnostic })
     }
 
     pub(super) fn try_charge_step(&mut self) -> Result<(), ConstantDiagnostic> {
-        charge(&mut self.remaining_steps, self.maximum_steps, 1, ConstantLimitKind::EvaluationSteps)
+        charge(
+            &mut self.remaining_steps,
+            self.maximum_steps,
+            1,
+            ConstantLimitKind::EvaluationSteps,
+        )
     }
 
     pub(super) fn try_charge_elements(&mut self, count: usize) -> Result<(), ConstantDiagnostic> {
@@ -258,7 +268,12 @@ impl EvaluationBudget {
     pub(super) fn try_charge_usage(&mut self, usage: &ConstantEvaluationUsage) -> Result<(), ConstantDiagnostic> {
         self.targets = self.targets.union(usage.targets());
 
-        charge(&mut self.remaining_steps, self.maximum_steps, usage.steps(), ConstantLimitKind::EvaluationSteps)?;
+        charge(
+            &mut self.remaining_steps,
+            self.maximum_steps,
+            usage.steps(),
+            ConstantLimitKind::EvaluationSteps,
+        )?;
 
         charge(
             &mut self.remaining_elements,
@@ -373,7 +388,10 @@ mod tests {
             (ConstantEvaluationUsage::new(4, 0, 0), ConstantLimitKind::EvaluationSteps),
             (ConstantEvaluationUsage::new(0, 4, 0), ConstantLimitKind::AggregateElements),
             (ConstantEvaluationUsage::new(0, 0, 4), ConstantLimitKind::LiteralBytes),
-            (ConstantEvaluationUsage::new(0, 0, 0).with_expansions(4), ConstantLimitKind::ExpandedElements),
+            (
+                ConstantEvaluationUsage::new(0, 0, 0).with_expansions(4),
+                ConstantLimitKind::ExpandedElements,
+            ),
         ];
 
         for (usage, expected) in cases {
@@ -386,8 +404,10 @@ mod tests {
 
     #[test]
     fn remaining_limits_preserve_noncumulative_policies() {
-        let limits =
-            ConstantEvaluationLimits::new(8, 9, 10).with_expansions(13).with_integer_bits(11).with_call_depth(12);
+        let limits = ConstantEvaluationLimits::new(8, 9, 10)
+            .with_expansions(13)
+            .with_integer_bits(11)
+            .with_call_depth(12);
 
         let mut budget = EvaluationBudget::from_limits(limits);
 

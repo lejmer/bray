@@ -8,7 +8,13 @@ pub(crate) fn lease_type<'context>(context: &'context Context, target: &CodegenT
     let integer = crate::native::pointer_integer_type(context, target);
 
     context.struct_type(
-        &[integer.into(), integer.into(), integer.into(), context.i64_type().into(), integer.into()],
+        &[
+            integer.into(),
+            integer.into(),
+            integer.into(),
+            context.i64_type().into(),
+            integer.into(),
+        ],
         false,
     )
 }
@@ -16,7 +22,14 @@ pub(crate) fn lease_type<'context>(context: &'context Context, target: &CodegenT
 pub(crate) fn descriptor_type<'context>(context: &'context Context, target: &CodegenTarget) -> StructType<'context> {
     let integer = crate::native::pointer_integer_type(context, target);
 
-    context.struct_type(&[context.i8_type().array_type(32).into(), integer.into(), integer.into()], false)
+    context.struct_type(
+        &[
+            context.i8_type().array_type(32).into(),
+            integer.into(),
+            integer.into(),
+        ],
+        false,
+    )
 }
 
 pub(crate) fn descriptor_value<'context>(
@@ -107,8 +120,9 @@ pub(crate) fn bundle<'context>(
         .build_insert_value(span_type.get_undef(), descriptors, 0, "cleanup.span.pointer")
         .map_err(CodegenFailure::backend_library)?;
 
-    let span =
-        builder.build_insert_value(span, count, 1, "cleanup.span.count").map_err(CodegenFailure::backend_library)?;
+    let span = builder
+        .build_insert_value(span, count, 1, "cleanup.span.count")
+        .map_err(CodegenFailure::backend_library)?;
 
     let bundle_type = context.struct_type(&[count.get_type().into(), span_type.into()], false);
 
@@ -137,7 +151,9 @@ pub(crate) fn storage_descriptor<'context>(
         .symbol(&bray_codegen::CodegenSymbolKey::CleanupStorage(instance.clone()))
         .expect("concrete frame backing must have a mapped descriptor");
 
-    module.get_global(mapping.name().as_str()).expect("concrete frame backing descriptor must have been declared")
+    module
+        .get_global(mapping.name().as_str())
+        .expect("concrete frame backing descriptor must have been declared")
 }
 
 /// Native callback outcomes provide the storage for their own cleanup collection.
@@ -155,7 +171,9 @@ pub(crate) fn begin_collection<'context>(
         bray_runtime_interface::RuntimeAbiRole::CleanupShieldEnter,
     )?;
 
-    builder.build_call(shield, &[], "").map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder
+        .build_call(shield, &[], "")
+        .map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     let ty = crate::native::run_outcome_type(types.context(), types.target());
 
@@ -187,7 +205,9 @@ pub(crate) fn publish_collection<'context>(
         bray_runtime_interface::RuntimeAbiRole::CleanupShieldLeave,
     )?;
 
-    builder.build_call(shield, &[], "").map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder
+        .build_call(shield, &[], "")
+        .map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     let ty = context.i32_type();
 
@@ -212,12 +232,19 @@ pub(crate) fn publish_collection<'context>(
             .map_err(bray_codegen::CodegenFailure::backend_library)?;
 
         native = builder
-            .build_select(matches, ty.const_int(u64::from(terminal.code()), false), native, "cleanup.native.state")
+            .build_select(
+                matches,
+                ty.const_int(u64::from(terminal.code()), false),
+                native,
+                "cleanup.native.state",
+            )
             .map_err(bray_codegen::CodegenFailure::backend_library)?
             .into_int_value();
     }
 
-    builder.build_store(state, native).map_err(bray_codegen::CodegenFailure::backend_library)?;
+    builder
+        .build_store(state, native)
+        .map_err(bray_codegen::CodegenFailure::backend_library)?;
 
     Ok(())
 }

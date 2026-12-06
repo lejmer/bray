@@ -392,8 +392,10 @@ mod tests {
         result_type.push_path(identifier_path(snapshot, 10, 15));
 
         result.push_arrow_token(
-            token(SyntaxKind::ArrowToken, 7, 9)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(9), TextSize::new(10)))]),
+            token(SyntaxKind::ArrowToken, 7, 9).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(9),
+                TextSize::new(10),
+            ))]),
         );
 
         result.push_type_expression(result_type.build());

@@ -59,10 +59,16 @@ pub(super) fn imported_path_prefix(
         && let Some(path) = ModulePathKey::try_new(package.identity().as_str().split('.'))
         && let Some(module) = root.symbols().module_by_path(root.package(), &path)
     {
-        return (module_name_lookup(module, access, None, Some(root.symbols())), root.consumed_components());
+        return (
+            module_name_lookup(module, access, None, Some(root.symbols())),
+            root.consumed_components(),
+        );
     }
 
-    (MemberLookupResult::Found(ResolvedName::Surface(root.package().into())), root.consumed_components())
+    (
+        MemberLookupResult::Found(ResolvedName::Surface(root.package().into())),
+        root.consumed_components(),
+    )
 }
 
 pub(super) fn next_module_prefix(
@@ -171,7 +177,11 @@ pub(super) fn compiler_known_module_for_imported(
 
     let package_components = package.identity().as_str().split('.');
 
-    let qualified = module.path().segments().take(package_components.clone().count()).eq(package_components.clone());
+    let qualified = module
+        .path()
+        .segments()
+        .take(package_components.clone().count())
+        .eq(package_components.clone());
 
     let path = if qualified {
         module.path().clone()
@@ -180,7 +190,9 @@ pub(super) fn compiler_known_module_for_imported(
             .expect("compiler-known module path is nonempty")
     };
 
-    symbols.module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), &path).map(ModuleSymbol::id)
+    symbols
+        .module_by_path(ModuleOwnerId::from(symbols.compiler_known_environment().id()), &path)
+        .map(ModuleSymbol::id)
 }
 
 pub(super) fn compiler_known_module_for_owner(
@@ -276,7 +288,9 @@ pub(super) fn path_references(path: &PathSyntax) -> Option<Vec<NameReference>> {
         return None;
     }
 
-    path.identifier_tokens().map(|token| token_reference(path.source(), token)).collect()
+    path.identifier_tokens()
+        .map(|token| token_reference(path.source(), token))
+        .collect()
 }
 
 pub(crate) fn token_reference(source: &SourceSnapshot, token: SyntaxToken) -> Option<NameReference> {

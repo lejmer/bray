@@ -161,7 +161,11 @@ fn qualified_union_case_and_generic_constructor_defaults_export() {
         "#,
     );
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let bundle = export(&compilation);
 
@@ -298,8 +302,9 @@ fn defaulted_call_member_access_infers_source_and_imported_receivers() {
                 let diagnostics = consumer.check_diagnostics();
 
                 if diagnostics.has_errors() {
-                    failures
-                        .push(format!("imported={imported}, annotated={annotated}, direct={direct}: {diagnostics:?}"));
+                    failures.push(format!(
+                        "imported={imported}, annotated={annotated}, direct={direct}: {diagnostics:?}"
+                    ));
                 }
             }
         }

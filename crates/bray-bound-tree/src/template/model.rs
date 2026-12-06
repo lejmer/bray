@@ -146,8 +146,14 @@ define_stable_requirement!(
     CheckedTemplateEffect,
     "One checked effect required or produced while evaluating a template."
 );
-define_stable_requirement!(CheckedTemplateCapability, "One checked capability required while evaluating a template.");
-define_stable_requirement!(CheckedTemplateTrustedObligation, "One checked trusted obligation retained by a template.");
+define_stable_requirement!(
+    CheckedTemplateCapability,
+    "One checked capability required while evaluating a template."
+);
+define_stable_requirement!(
+    CheckedTemplateTrustedObligation,
+    "One checked trusted obligation retained by a template."
+);
 define_stable_requirement!(
     CheckedTemplateExecutionRequirement,
     "One checked execution-lane predicate required while evaluating a template."
@@ -219,7 +225,10 @@ impl<I: SemanticIds> CheckedTemplateExecution<I> {
         self.current_run_cancellation
     }
 }
-define_stable_requirement!(CheckedTemplateWitness, "One selected implementation required by a checked template.");
+define_stable_requirement!(
+    CheckedTemplateWitness,
+    "One selected implementation required by a checked template."
+);
 
 /// Portable checked behavior retained at a declaration boundary.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, SemanticValue)]
@@ -378,7 +387,10 @@ impl<I: SemanticIds> CheckedTemplateNode<I> {
     pub const fn with_unsigned_integer_bits(mut self, bits: Option<std::num::NonZeroU8>) -> Self {
         self.unsigned_integer_bits = bits;
 
-        assert!(self.has_supported_integer_bits(), "u64 value bounds require at most 64 unsigned bits");
+        assert!(
+            self.has_supported_integer_bits(),
+            "u64 value bounds require at most 64 unsigned bits"
+        );
 
         self
     }
@@ -552,7 +564,11 @@ mod tests {
             [0, 1].map(|id| AnySymbolId::Function(FunctionSymbolId::from_symbol_id(SymbolId::new(id))));
 
         let repeated: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [CheckedTemplateEffect::new(second), CheckedTemplateEffect::new(first), CheckedTemplateEffect::new(first)],
+            [
+                CheckedTemplateEffect::new(second),
+                CheckedTemplateEffect::new(first),
+                CheckedTemplateEffect::new(first),
+            ],
             [
                 CheckedTemplateCapability::new(second),
                 CheckedTemplateCapability::new(first),
@@ -571,7 +587,11 @@ mod tests {
                 ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [LifecycleObligationKind::Joining, LifecycleObligationKind::Destruction, LifecycleObligationKind::Joining],
+            [
+                LifecycleObligationKind::Joining,
+                LifecycleObligationKind::Destruction,
+                LifecycleObligationKind::Joining,
+            ],
             dependencies,
             dependencies,
             [
@@ -582,17 +602,35 @@ mod tests {
         );
 
         let canonical: CheckedTemplateBehavior = CheckedTemplateBehavior::new(
-            [CheckedTemplateEffect::new(first), CheckedTemplateEffect::new(second)],
-            [CheckedTemplateCapability::new(first), CheckedTemplateCapability::new(second)],
-            [CheckedTemplateTrustedObligation::new(second), CheckedTemplateTrustedObligation::new(first)],
+            [
+                CheckedTemplateEffect::new(first),
+                CheckedTemplateEffect::new(second),
+            ],
+            [
+                CheckedTemplateCapability::new(first),
+                CheckedTemplateCapability::new(second),
+            ],
+            [
+                CheckedTemplateTrustedObligation::new(second),
+                CheckedTemplateTrustedObligation::new(first),
+            ],
             CheckedTemplateExecution::new(
-                [CheckedTemplateExecutionRequirement::new(first), CheckedTemplateExecutionRequirement::new(second)],
+                [
+                    CheckedTemplateExecutionRequirement::new(first),
+                    CheckedTemplateExecutionRequirement::new(second),
+                ],
                 bray_symbols::CurrentRunCancellation::MayEnter,
             ),
-            [LifecycleObligationKind::Destruction, LifecycleObligationKind::Joining],
+            [
+                LifecycleObligationKind::Destruction,
+                LifecycleObligationKind::Joining,
+            ],
             dependencies,
             dependencies,
-            [CheckedTemplateWitness::new(first), CheckedTemplateWitness::new(second)],
+            [
+                CheckedTemplateWitness::new(first),
+                CheckedTemplateWitness::new(second),
+            ],
         );
 
         assert_eq!(repeated, canonical);

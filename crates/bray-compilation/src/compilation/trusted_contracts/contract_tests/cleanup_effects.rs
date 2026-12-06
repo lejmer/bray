@@ -188,7 +188,9 @@ fn memory_evidence_uses_the_same_cleanup_state_as_authority() {
             .iter()
             .find(|decision| {
                 matches!(
-                    flow.value().checked_memory_operation(decision.expression()).map(|operation| operation.kind()),
+                    flow.value()
+                        .checked_memory_operation(decision.expression())
+                        .map(|operation| operation.kind()),
                     Some(bray_bound_tree::CheckedMemoryOperationKind::UninitMove { .. })
                 )
             })
@@ -214,7 +216,11 @@ fn cleanup_guarantees_reach_following_blocks_and_replacement() {
             "executes(total)",
             true,
         ),
-        ("let mut value: Producer = { tag = 0 }; value = { tag = 0 }; observe();", "executes(total)", true),
+        (
+            "let mut value: Producer = { tag = 0 }; value = { tag = 0 }; observe();",
+            "executes(total)",
+            true,
+        ),
         ("{ let value: Producer = { tag = 0 }; } observe();", "", true),
         (
             "{ let value: Producer = { tag = 0 }; } { let other: Interference = { tag = 0 }; } observe();",
@@ -266,9 +272,11 @@ fn backing_release_revokes_destructor_guarantees() {
     // The destructor's completed call includes its receiver's remaining fields.
     // Its trusted postcondition is an author promise for that completion. Releasing
     // the enclosing box happens afterward and must revoke the ambient promise.
-    for (payload, owner, valid) in
-        [("u8", "Producer", true), ("box[Heap] u8", "Producer", true), ("u8", "box[Heap] Producer", false)]
-    {
+    for (payload, owner, valid) in [
+        ("u8", "Producer", true),
+        ("box[Heap] u8", "Producer", true),
+        ("u8", "box[Heap] Producer", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -502,7 +510,9 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
     .map(|(name, nullable_boundaries)| {
         let key = source_function_body_key(&application, name);
 
-        let lowered = application.lowered_unit(key.clone()).expect("fixture callable reaches lowering");
+        let lowered = application
+            .lowered_unit(key.clone())
+            .expect("fixture callable reaches lowering");
 
         (name, nullable_boundaries, key, lowered)
     });
@@ -527,8 +537,9 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
 
     for (name, nullable_boundaries, key, _) in cases {
         if nullable_boundaries.is_none() {
-            let dependencies =
-                application.dependency_contracts(key.clone()).expect("the installer has checked lifecycle contracts");
+            let dependencies = application
+                .dependency_contracts(key.clone())
+                .expect("the installer has checked lifecycle contracts");
 
             let finalizer = dependencies
                 .value()
@@ -551,7 +562,10 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
         let observed = summary.effects().iter().filter(|effect| atomic(effect)).collect::<Vec<_>>();
 
         if name == "dispose_empty_child" {
-            assert!(observed.is_empty(), "the empty child performs no destructor effects: {summary:#?}");
+            assert!(
+                observed.is_empty(),
+                "the empty child performs no destructor effects: {summary:#?}"
+            );
 
             continue;
         }
@@ -569,17 +583,29 @@ fn conditional_cleanup_keeps_the_address_written_by_its_finalizer() {
             panic!("{name} performs one atomic store through the installed descriptor: {summary:#?}");
         };
 
-        assert_eq!(reference.subject_root(), DependencySubjectRoot::Parameter(SymbolOrdinal::new(0)));
+        assert_eq!(
+            reference.subject_root(),
+            DependencySubjectRoot::Parameter(SymbolOrdinal::new(0))
+        );
 
         let Some(nullable_boundaries) = nullable_boundaries else {
-            assert!(reference.projections().is_empty(), "the installed child uses the caller's reference");
+            assert!(
+                reference.projections().is_empty(),
+                "the installed child uses the caller's reference"
+            );
 
             continue;
         };
 
         let field = match (nullable_boundaries, reference.projections()) {
             (0, [DependencyProjection::ProductField(field)])
-            | (1, [DependencyProjection::NullableValue, DependencyProjection::ProductField(field)])
+            | (
+                1,
+                [
+                    DependencyProjection::NullableValue,
+                    DependencyProjection::ProductField(field),
+                ],
+            )
             | (
                 2,
                 [
@@ -654,7 +680,11 @@ fn finalizer_address_guarantee_expires_with_the_backing_storage() {
 
     let live = crate::test_support::source_function_lowering(&application, "before_backing_ends");
 
-    assert!(live.value().is_some() && !live.diagnostics().has_errors(), "{:?}", live.diagnostics());
+    assert!(
+        live.value().is_some() && !live.diagnostics().has_errors(),
+        "{:?}",
+        live.diagnostics()
+    );
 
     let expired = crate::test_support::source_function_lowering(&application, "after_backing_ends");
 
@@ -719,7 +749,10 @@ fn consuming_cleanup_retains_only_proven_external_borrow_identity() {
 #[test]
 #[ignore = "tier:proof"]
 fn generic_cleanup_effects_specialize_through_forwarding() {
-    for (argument, valid) in [("forward<u32>(7)", true), ("forward<Writer>(Writer { value = &word })", false)] {
+    for (argument, valid) in [
+        ("forward<u32>(7)", true),
+        ("forward<Writer>(Writer { value = &word })", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -913,7 +946,10 @@ fn borrowed_accessor_does_not_prepare_its_referents_cleanup() {
 
 #[test]
 fn opaque_cleanup_preserves_independent_owner_authority() {
-    for cleanup in ["let task = work().start();", r#"let report = catch { panic("failure"); };"#] {
+    for cleanup in [
+        "let task = work().start();",
+        r#"let report = catch { panic("failure"); };"#,
+    ] {
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -964,7 +1000,10 @@ fn conditional_cleanup_requires_authority_for_the_selected_payload() {
             ("let owner: Owner? = Owner { marker = Marker {} };", false),
             ("let owner = pair();", true),
             ("let mut owner = pair(); owner.operation = none;", true),
-            ("let mut owner = pair(); owner.operation = none; owner.code = 0; update(&mut owner);", true),
+            (
+                "let mut owner = pair(); owner.operation = none; owner.code = 0; update(&mut owner);",
+                true,
+            ),
         ] {
             let application = compilation(&format!(
                 r#"

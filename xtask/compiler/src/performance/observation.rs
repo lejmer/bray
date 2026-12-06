@@ -27,7 +27,15 @@ pub(crate) fn verify_no_memory_work(executable: &Path, linker_map: &Path, output
 pub(crate) fn time_empty_program(executable: &Path, output: &Path, iteration: u32) -> Result<u64, String> {
     let digest = super::command::expected_output_digest(super::corpus::ExpectedOutput::Empty)?;
 
-    execute_timing_sample(executable, executable, output, output, iteration, &digest, ExpectedSideEffects::None)
+    execute_timing_sample(
+        executable,
+        executable,
+        output,
+        output,
+        iteration,
+        &digest,
+        ExpectedSideEffects::None,
+    )
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -139,8 +147,12 @@ fn execute_observed(
 
     let recorded = read(&observation_path)?;
 
-    fs::remove_file(&observation_path)
-        .map_err(|error| format!("could not remove performance observation {}: {error}", observation_path.display()))?;
+    fs::remove_file(&observation_path).map_err(|error| {
+        format!(
+            "could not remove performance observation {}: {error}",
+            observation_path.display()
+        )
+    })?;
 
     Ok(recorded)
 }
@@ -174,7 +186,9 @@ fn read(path: &Path) -> Result<RecordedExecution, String> {
 
     for record in &mut chunks {
         let value = u64::from_le_bytes(
-            record[1..].try_into().map_err(|_| "performance observation record is truncated".to_owned())?,
+            record[1..]
+                .try_into()
+                .map_err(|_| "performance observation record is truncated".to_owned())?,
         );
 
         match record[0] {
@@ -222,9 +236,10 @@ fn require_observation_symbols(linker_map: &Path, kind: ObservationKind) -> Resu
     let symbols = linked_symbols(linker_map)?;
 
     let required: &[&str] = match kind {
-        ObservationKind::Timing => {
-            &[bray_runtime_abi::PERFORMANCE_INTERVAL_BEGIN_SYMBOL, bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL]
-        }
+        ObservationKind::Timing => &[
+            bray_runtime_abi::PERFORMANCE_INTERVAL_BEGIN_SYMBOL,
+            bray_runtime_abi::PERFORMANCE_INTERVAL_END_SYMBOL,
+        ],
         ObservationKind::Memory => &[bray_runtime_abi::MEMORY_OBSERVATION_BEGIN_SYMBOL],
     };
 
@@ -333,7 +348,11 @@ mod tests {
         let cases = [
             vec![7; 9],
             vec![ALLOCATION_RECORD; 1],
-            [record(CONTROLLED_DURATION_RECORD, 1), record(CONTROLLED_DURATION_RECORD, 2)].concat(),
+            [
+                record(CONTROLLED_DURATION_RECORD, 1),
+                record(CONTROLLED_DURATION_RECORD, 2),
+            ]
+            .concat(),
         ];
 
         for records in cases {

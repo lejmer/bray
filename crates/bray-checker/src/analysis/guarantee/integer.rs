@@ -20,13 +20,19 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return true;
         };
 
-        let limits = [(BoundOperator::GreaterEqual, range.minimum), (BoundOperator::LessEqual, range.maximum)];
+        let limits = [
+            (BoundOperator::GreaterEqual, range.minimum),
+            (BoundOperator::LessEqual, range.maximum),
+        ];
 
-        limits.into_iter().filter_map(|(operator, limit)| Some((operator, limit?))).all(|(operator, limit)| {
-            let condition = ExecutionCondition::operation(operator, vec![value.clone(), integer(limit, ty)]);
+        limits
+            .into_iter()
+            .filter_map(|(operator, limit)| Some((operator, limit?)))
+            .all(|(operator, limit)| {
+                let condition = ExecutionCondition::operation(operator, vec![value.clone(), integer(limit, ty)]);
 
-            state.ordinary_proof().proves(&condition)
-        })
+                state.ordinary_proof().proves(&condition)
+            })
     }
 
     /// The value of an operand. Only its type is known when nothing else is.
@@ -41,6 +47,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
     }
 
     pub(super) fn expression_type(&self, expression: BoundExpressionId) -> TypeId {
-        self.semantics.types().expression(expression).expect("a checked expression has a type").ty()
+        self.semantics
+            .types()
+            .expression(expression)
+            .expect("a checked expression has a type")
+            .ty()
     }
 }

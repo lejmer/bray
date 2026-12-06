@@ -159,12 +159,14 @@ impl Compilation {
                     }
                 }
 
-                Ok((matches!(required, ExecutionObligation::Observation | ExecutionObligation::Termination)
-                    && contract.evidence.iter().any(|proof| {
-                        Some(proof.obligation) == portable_imported_obligation(required)
-                            && proof.origin == CallableExecutionOrigin::CheckedBody
-                    }))
-                .then_some(required))
+                Ok(
+                    (matches!(required, ExecutionObligation::Observation | ExecutionObligation::Termination)
+                        && contract.evidence.iter().any(|proof| {
+                            Some(proof.obligation) == portable_imported_obligation(required)
+                                && proof.origin == CallableExecutionOrigin::CheckedBody
+                        }))
+                    .then_some(required),
+                )
             }
             ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => Ok(Some(required)),
             ExecutionObligation::Postcondition(ExecutionClauseId::Source(_) | ExecutionClauseId::TotalEntry { .. }) => {

@@ -5,7 +5,10 @@ impl DiagnosticArg {
     pub fn input_index(input_index: usize) -> Option<Self> {
         let input_index = u64::try_from(input_index).ok()?;
 
-        Some(Self::new(DiagnosticArgName::InputIndex, DiagnosticArgValue::InputIndex(input_index)))
+        Some(Self::new(
+            DiagnosticArgName::InputIndex,
+            DiagnosticArgValue::InputIndex(input_index),
+        ))
     }
 
     /// Creates the ordinal of one native link input.

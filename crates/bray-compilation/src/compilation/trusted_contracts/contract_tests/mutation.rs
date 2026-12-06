@@ -6,7 +6,11 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
     for (mutation, observed, valid) in [
         ("", "access.lease", true),
         ("access.payload = none;", "access.lease", true),
-        ("let value = trusted std.memory.take_nullable<u64>(&mut access.payload);", "access.lease", true),
+        (
+            "let value = trusted std.memory.take_nullable<u64>(&mut access.payload);",
+            "access.lease",
+            true,
+        ),
         ("access.lease = other;", "access.lease", false),
         ("selected = other;", "selected", false),
     ] {
@@ -82,7 +86,11 @@ fn sibling_writes_preserve_stored_shared_reference_evidence() {
 
 #[test]
 fn sibling_mutation_preserves_a_returned_component_witness() {
-    for (mutation, valid) in [("", true), ("access.payload = 1;", true), ("access.lease.active = false;", false)] {
+    for (mutation, valid) in [
+        ("", true),
+        ("access.payload = 1;", true),
+        ("access.lease.active = false;", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -275,12 +283,14 @@ fn replacement_guarantees_follow_the_remaining_partition() {
 
 #[test]
 fn input_postconditions_retain_the_complete_owner_after_replacement() {
-    for (input, replacement, subject) in
-        [("Parent", "replace_child(&mut parent)", "parent.child"), ("Child", "replace_root(&mut parent)", "parent")]
-    {
-        for (output, expression, valid) in
-            [("Child", subject.to_owned(), true), ("Marker", format!("{subject}.marker"), false)]
-        {
+    for (input, replacement, subject) in [
+        ("Parent", "replace_child(&mut parent)", "parent.child"),
+        ("Child", "replace_root(&mut parent)", "parent"),
+    ] {
+        for (output, expression, valid) in [
+            ("Child", subject.to_owned(), true),
+            ("Marker", format!("{subject}.marker"), false),
+        ] {
             let source = format!(
                 r#"
                 trusted module app;
@@ -326,9 +336,10 @@ fn input_postconditions_retain_the_complete_owner_after_replacement() {
 
 #[test]
 fn field_mutation_preserves_only_independent_carrier_observations() {
-    for (ty, result, input, valid) in
-        [("Marker", "&result.marker", "&guard.marker", true), ("Guard", "&result", "guard", false)]
-    {
+    for (ty, result, input, valid) in [
+        ("Marker", "&result.marker", "&guard.marker", true),
+        ("Guard", "&result", "guard", false),
+    ] {
         for mutation in [
             "guard.payload = true;",
             "if flag { guard.payload = true; }",

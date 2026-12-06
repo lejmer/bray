@@ -221,7 +221,9 @@ mod tests {
 
         let completed = runtime.run(QueryPriority::Interactive, || {
             runtime
-                .complete_batch([1], &cancellation, |_| runtime.current_priority().map(BatchWork::<u32, _>::leaf))
+                .complete_batch([1], &cancellation, |_| {
+                    runtime.current_priority().map(BatchWork::<u32, _>::leaf)
+                })
                 .map_err(BatchCompletionError::into_fact_query_error)
         });
 
@@ -253,7 +255,10 @@ mod tests {
         let visited = Mutex::new(Vec::new());
 
         let result = runtime.complete_batch([1], &cancellation, |key| {
-            visited.lock().unwrap_or_else(|_| panic!("visited work must remain available")).push(*key);
+            visited
+                .lock()
+                .unwrap_or_else(|_| panic!("visited work must remain available"))
+                .push(*key);
 
             cancellation.cancel();
 
@@ -262,7 +267,10 @@ mod tests {
 
         assert!(matches!(result, Err(BatchCompletionError::Cancelled)));
 
-        assert_eq!(*visited.lock().unwrap_or_else(|_| panic!("visited work must remain available")), [1]);
+        assert_eq!(
+            *visited.lock().unwrap_or_else(|_| panic!("visited work must remain available")),
+            [1]
+        );
     }
 
     #[test]

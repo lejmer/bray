@@ -73,7 +73,11 @@ fn bind_static_instance_template(
     };
 
     let thread_local = directives.as_ref().and_then(|directives| {
-        directives.value().directives().iter().find(|directive| directive.kind() == DirectiveKind::ThreadLocal)
+        directives
+            .value()
+            .directives()
+            .iter()
+            .find(|directive| directive.kind() == DirectiveKind::ThreadLocal)
     });
 
     let source_duration = if thread_local.is_some() {
@@ -195,8 +199,10 @@ fn static_initializer_behavior(
         return Ok((duration, dependency_contract, Vec::new(), Vec::new(), Vec::new()));
     }
 
-    if let Some(key) =
-        context.compilation().static_initializer_key(declaration).map_err(super::super::binding::binder_error)?
+    if let Some(key) = context
+        .compilation()
+        .static_initializer_key(declaration)
+        .map_err(super::super::binding::binder_error)?
     {
         let checked = checked_source_expression(context, key.clone())?;
 
@@ -205,7 +211,11 @@ fn static_initializer_behavior(
             .body_behavior_with_cancellation(key.clone(), context.cancellation())
             .map_err(super::super::binding::binder_error)?;
 
-        *diagnostics = DiagnosticBag::merged_all([diagnostics, &checked.diagnostics, behavior.result().diagnostics()]);
+        *diagnostics = DiagnosticBag::merged_all([
+            diagnostics,
+            &checked.diagnostics,
+            behavior.result().diagnostics(),
+        ]);
 
         let semantics = context
             .compilation()
@@ -220,7 +230,10 @@ fn static_initializer_behavior(
                         && reference.closed_instance().is_none()
             )
         }) {
-            diagnostics.add(static_source_diagnostic(&key, DiagnosticKind::CheckingStaticSpecializationDivergence));
+            diagnostics.add(static_source_diagnostic(
+                &key,
+                DiagnosticKind::CheckingStaticSpecializationDivergence,
+            ));
         }
 
         let dependency_contract = extend_dependency_contract_with_statics(
@@ -289,7 +302,12 @@ fn static_initializer_behavior(
             template.behavior().result_dependencies(),
         ),
         template.behavior().lifecycle_obligations().to_vec(),
-        template.behavior().witnesses().iter().map(|witness| *witness.declaration()).collect(),
+        template
+            .behavior()
+            .witnesses()
+            .iter()
+            .map(|witness| *witness.declaration())
+            .collect(),
         lifecycle_dependencies,
     ))
 }
@@ -319,8 +337,10 @@ fn static_type_lifecycle_dependencies(
     let mut dependencies = Vec::new();
 
     for lifecycle in surface.value().lifecycle_members() {
-        if !matches!(lifecycle.slot(), TypeAssociatedLifecycleSlot::Finalizer | TypeAssociatedLifecycleSlot::Destructor)
-        {
+        if !matches!(
+            lifecycle.slot(),
+            TypeAssociatedLifecycleSlot::Finalizer | TypeAssociatedLifecycleSlot::Destructor
+        ) {
             continue;
         }
 
@@ -363,13 +383,18 @@ fn validate_static_lifecycle_graph(
         return Ok(Vec::new());
     }
 
-    let Some(key) =
-        context.compilation().static_initializer_key(declaration).map_err(super::super::binding::binder_error)?
+    let Some(key) = context
+        .compilation()
+        .static_initializer_key(declaration)
+        .map_err(super::super::binding::binder_error)?
     else {
         return Ok(Vec::new());
     };
 
-    Ok(vec![static_source_diagnostic(&key, DiagnosticKind::CheckingStaticLifecycleCycle)])
+    Ok(vec![static_source_diagnostic(
+        &key,
+        DiagnosticKind::CheckingStaticLifecycleCycle,
+    )])
 }
 
 fn static_lifecycle_is_cyclic(
@@ -418,7 +443,11 @@ fn raw_static_lifecycle_dependencies(
     let declared_type =
         context.resolve_symbol_query(SymbolQueryRequest::<StaticDeclaredTypeQuery>::new(declaration))?;
 
-    dependencies.extend(static_type_lifecycle_dependencies(context, declared_type.value(), &mut diagnostics)?);
+    dependencies.extend(static_type_lifecycle_dependencies(
+        context,
+        declared_type.value(),
+        &mut diagnostics,
+    )?);
 
     dependencies.sort_unstable();
     dependencies.dedup();
@@ -447,7 +476,9 @@ fn with_initializer_carriers(
     // The static template owns the initialization requirements and returned authority together.
     values
         .intern_dependency_contract_template(
-            dependency.clone().with_captured_values(result.captured_values().iter().cloned()),
+            dependency
+                .clone()
+                .with_captured_values(result.captured_values().iter().cloned()),
         )
         .expect("checked static initializer summaries belong to the same semantic store")
 }
@@ -535,8 +566,11 @@ mod tests {
 
     #[test]
     fn static_initializer_retains_a_shared_product_static_dependency() {
-        let compilation =
-            compilation(concat!("module app;\n", "static Root: i32 = 1;\n", "static Alias: &i32 = &Root;\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "static Root: i32 = 1;\n",
+            "static Alias: &i32 = &Root;\n",
+        ));
 
         let symbols = symbol_graph(&compilation);
 
@@ -555,7 +589,11 @@ mod tests {
             .static_instance_template(*alias)
             .unwrap_or_else(|error| panic!("dependent static template must publish: {error:?}"));
 
-        assert!(template.diagnostics().is_empty(), "unexpected diagnostics: {:?}", template.diagnostics());
+        assert!(
+            template.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            template.diagnostics()
+        );
 
         let values = compilation
             .semantic_value_store()
@@ -596,7 +634,9 @@ mod tests {
                 .iter()
                 .find(|symbol| {
                     symbol.origin() == bray_symbols::SymbolOrigin::Source
-                        && symbols.member_name(symbol.id().into()).is_some_and(|member| member.as_str() == name)
+                        && symbols
+                            .member_name(symbol.id().into())
+                            .is_some_and(|member| member.as_str() == name)
                 })
                 .expect("the fixture declares the selected static")
                 .id()
@@ -688,7 +728,11 @@ mod tests {
             "}\n",
         ));
 
-        assert!(readable.check_diagnostics().is_empty(), "unexpected diagnostics: {:?}", readable.check_diagnostics());
+        assert!(
+            readable.check_diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            readable.check_diagnostics()
+        );
 
         let mutation = compilation(concat!(
             "module app;\n",
@@ -724,7 +768,11 @@ mod tests {
             .static_instance_template(declaration)
             .unwrap_or_else(|error| panic!("static template must publish: {error:?}"));
 
-        assert!(template.diagnostics().is_empty(), "unexpected diagnostics: {:?}", template.diagnostics());
+        assert!(
+            template.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            template.diagnostics()
+        );
     }
 
     #[test]
@@ -760,20 +808,29 @@ mod tests {
         assert!(!template.diagnostics().has_errors());
 
         assert_eq!(
-            diagnostics_of_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression,)
-                .len(),
+            diagnostics_of_kind(
+                compilation.check_diagnostics(),
+                DiagnosticKind::CheckingInvalidConstantExpression,
+            )
+            .len(),
             1
         );
     }
 
     #[test]
     fn static_initializer_reports_direct_static_value_reads() {
-        let compilation =
-            compilation(concat!("module app;\n", "static Root: i32 = 1;\n", "static Copy: i32 = Root;\n",));
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "static Root: i32 = 1;\n",
+            "static Copy: i32 = Root;\n",
+        ));
 
         assert_eq!(
-            diagnostics_of_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingInvalidConstantExpression,)
-                .len(),
+            diagnostics_of_kind(
+                compilation.check_diagnostics(),
+                DiagnosticKind::CheckingInvalidConstantExpression,
+            )
+            .len(),
             1
         );
     }
@@ -1016,8 +1073,11 @@ mod tests {
         ));
 
         assert_eq!(
-            diagnostics_of_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingStaticConstraintUnsatisfied,)
-                .len(),
+            diagnostics_of_kind(
+                compilation.check_diagnostics(),
+                DiagnosticKind::CheckingStaticConstraintUnsatisfied,
+            )
+            .len(),
             1
         );
 
@@ -1029,10 +1089,11 @@ mod tests {
 
     #[test]
     fn static_lifecycle_dependencies_report_cycles() {
-        let compilation =
-            compilation(
-                concat!("module app;\n", "static First: &i32 = &Second;\n", "static Second: &i32 = &First;\n",),
-            );
+        let compilation = compilation(concat!(
+            "module app;\n",
+            "static First: &i32 = &Second;\n",
+            "static Second: &i32 = &First;\n",
+        ));
 
         assert_eq!(
             diagnostics_of_kind(compilation.check_diagnostics(), DiagnosticKind::CheckingStaticLifecycleCycle,).len(),

@@ -44,12 +44,17 @@ mod tests {
 
     #[test]
     fn parser_parses_assertion_expressions() {
-        let cases = [("assert(ok);", "assert(ok)", 1), ("assert(ok, message);", "assert(ok, message)", 2)];
+        let cases = [
+            ("assert(ok);", "assert(ok)", 1),
+            ("assert(ok, message);", "assert(ok, message)", 2),
+        ];
 
         for (source_text, expected_text, expected_expression_count) in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
-            let assertion = expression.primary_expression().and_then(|primary| primary.assertion_expressions().next());
+            let assertion = expression
+                .primary_expression()
+                .and_then(|primary| primary.assertion_expressions().next());
 
             let assertion = match assertion {
                 Some(assertion) => assertion,

@@ -64,8 +64,11 @@ type ConcreteReachabilityParts = (
     Arc<[super::codegen::NativeDemand]>,
     BTreeMap<CodegenInstanceKey, super::codegen::reuse::SelectedNativeUnit>,
 );
-type ConcreteStaticSelection =
-    (StaticInstanceKey, CodegenSpecialization, Vec<(CodegenImplementationWitness, ImplementationInstanceId)>);
+type ConcreteStaticSelection = (
+    StaticInstanceKey,
+    CodegenSpecialization,
+    Vec<(CodegenImplementationWitness, ImplementationInstanceId)>,
+);
 
 impl ConcreteCodegenReachability {
     pub(super) fn new(
@@ -173,7 +176,9 @@ impl ConcreteCodegenInstance {
         let identities: Vec<_> = witnesses.iter().map(|(identity, _)| identity.clone()).collect();
 
         let contextual_self_identity = contextual_self_witness.and_then(|selected| {
-            witnesses.iter().find_map(|(identity, witness)| (*witness == selected).then_some(identity))
+            witnesses
+                .iter()
+                .find_map(|(identity, witness)| (*witness == selected).then_some(identity))
         });
 
         if key.specialization() != &specialization
@@ -363,7 +368,9 @@ impl ConcreteCodegenInstance {
     }
 
     pub(super) fn static_declaration(&self) -> Option<bray_symbols::StaticSymbolId> {
-        self.static_initializer.as_ref().map(|instance| instance.template().declaration())
+        self.static_initializer
+            .as_ref()
+            .map(|instance| instance.template().declaration())
     }
 
     pub(super) fn static_instance(&self) -> Option<&StaticInstanceKey> {
@@ -648,7 +655,9 @@ impl Compilation {
         target: &CodegenTarget,
         cancellation: &CancellationToken,
     ) -> Result<ConcreteCodegenCallee, CodegenPreparationError> {
-        let dispatch = demand.trait_dispatch().expect("generic callable demand retains checked dispatch");
+        let dispatch = demand
+            .trait_dispatch()
+            .expect("generic callable demand retains checked dispatch");
 
         let owner_substitution = owner.substitution().expect("generic dispatch retains its owner substitution");
 
@@ -662,8 +671,9 @@ impl Compilation {
         let subject = requirement.subject();
         let application = requirement.trait_application();
 
-        let subject =
-            values.substitute_type(subject, owner_substitution).map_err(FactQueryError::SemanticValueStore)?;
+        let subject = values
+            .substitute_type(subject, owner_substitution)
+            .map_err(FactQueryError::SemanticValueStore)?;
 
         let application = values
             .substitute_trait_application(application, owner_substitution)
@@ -679,7 +689,10 @@ impl Compilation {
             self.concrete_codegen_demand_witnesses(demand.witnesses(), Some(owner_substitution), contextual_self)?;
 
         let witness = self.concrete_codegen_matching_witness(
-            witnesses.iter().copied().chain(owner.implementation_witnesses().iter().copied()),
+            witnesses
+                .iter()
+                .copied()
+                .chain(owner.implementation_witnesses().iter().copied()),
             requirement,
             cancellation,
         )?;
@@ -861,7 +874,11 @@ impl Compilation {
 
         let mut requirements = Vec::new();
 
-        for generic_owner in [Some(symbol), implementation].into_iter().flatten().filter_map(GenericOwnerId::try_new) {
+        for generic_owner in [Some(symbol), implementation]
+            .into_iter()
+            .flatten()
+            .filter_map(GenericOwnerId::try_new)
+        {
             requirements.extend(self.concrete_codegen_constraint_requirements(
                 generic_owner,
                 callable.substitution(),
@@ -872,7 +889,10 @@ impl Compilation {
         let mut forwarded = Vec::new();
 
         for requirement in requirements {
-            let available = direct_witnesses.iter().copied().chain(owner.implementation_witnesses().iter().copied());
+            let available = direct_witnesses
+                .iter()
+                .copied()
+                .chain(owner.implementation_witnesses().iter().copied());
 
             let witness = self.concrete_codegen_requirement_witness(available, requirement, cancellation)?;
 
@@ -918,12 +938,15 @@ impl Compilation {
     ) -> Result<ImplementationInstanceId, CodegenPreparationError> {
         let available = available.into_iter().collect::<Vec<_>>();
 
-        let context = self.checker_context(cancellation)?.with_implementation_witnesses(available.iter().copied());
+        let context = self
+            .checker_context(cancellation)?
+            .with_implementation_witnesses(available.iter().copied());
 
         let mut normalizer = bray_checker::TypeNormalizer::new(&context, None);
 
-        let subject =
-            normalizer.normalize_type(requirement.subject()).map_err(super::realization::codegen_checker_error)?;
+        let subject = normalizer
+            .normalize_type(requirement.subject())
+            .map_err(super::realization::codegen_checker_error)?;
 
         let application = normalizer
             .normalize_trait_application(requirement.trait_application())
@@ -983,7 +1006,9 @@ impl Compilation {
                 continue;
             };
 
-            let subject = values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?;
+            let subject = values
+                .substitute_type(subject, substitution)
+                .map_err(FactQueryError::SemanticValueStore)?;
 
             let application = values
                 .substitute_trait_application(application, substitution)
@@ -1080,7 +1105,9 @@ impl Compilation {
         )
         .map_err(|cause| ProductQueryFailure::GenericSubstitution { substitution: Some(substitution), cause })?;
 
-        let realized = values.intern_generic_substitution(realized).map_err(FactQueryError::SemanticValueStore)?;
+        let realized = values
+            .intern_generic_substitution(realized)
+            .map_err(FactQueryError::SemanticValueStore)?;
 
         Ok(realized)
     }
@@ -1102,8 +1129,10 @@ impl Compilation {
             TargetSizedIntegerType::Usize => bray_compiler_known::RepresentationRole::ScalarUsize,
         };
 
-        let definition =
-            self.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role).ok_or_else(|| {
+        let definition = self
+            .available_compiler_known_symbols()
+            .representation_symbol::<StructSymbolId>(role)
+            .ok_or_else(|| {
                 ProductQueryFailure::missing(
                     ProductQueryContext::CompilerKnownRepresentation(role),
                     ProductDataKind::CompilerKnownRepresentation,

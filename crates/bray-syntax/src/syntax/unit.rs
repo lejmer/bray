@@ -836,8 +836,9 @@ mod tests {
             .with_leading_trivia([leading])
             .with_trailing_trivia([trailing]);
 
-        let source_unit =
-            SourceUnitSyntax::builder(snapshot).tokens([token, SyntaxToken::end_of_file(TextSize::new(13))]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .tokens([token, SyntaxToken::end_of_file(TextSize::new(13))])
+            .build();
 
         assert_eq!(source_unit.full_text_from(source_unit.source().text()), "  func// tail");
 
@@ -854,8 +855,9 @@ mod tests {
         let missing = SyntaxToken::missing(SyntaxKind::SemicolonToken, TextSize::new(4));
         let eof = SyntaxToken::end_of_file(TextSize::new(4));
 
-        let source_unit =
-            SourceUnitSyntax::builder(snapshot).tokens([token.clone(), missing.clone(), eof.clone()]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .tokens([token.clone(), missing.clone(), eof.clone()])
+            .build();
 
         let tokens = source_unit.tokens().collect::<Vec<_>>();
 
@@ -871,8 +873,10 @@ mod tests {
 
         let func = func_keyword_with_trailing_space();
 
-        let skipped_token = SyntaxToken::invalid(TextRange::new(TextSize::new(5), TextSize::new(6)))
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]);
+        let skipped_token =
+            SyntaxToken::invalid(TextRange::new(TextSize::new(5), TextSize::new(6))).with_trailing_trivia([
+                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
+            ]);
 
         let main = SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(7), TextSize::new(11)));
 
@@ -890,7 +894,10 @@ mod tests {
         assert_eq!(source_unit.full_text(), "func @ main");
         assert!(source_unit.is_recovered());
 
-        assert_eq!(source_unit.tokens().collect::<Vec<_>>(), [func, skipped_token.clone(), main, eof]);
+        assert_eq!(
+            source_unit.tokens().collect::<Vec<_>>(),
+            [func, skipped_token.clone(), main, eof]
+        );
 
         let [skipped] = skipped_syntax.as_slice() else {
             panic!("expected one skipped-syntax node: {skipped_syntax:?}");
@@ -953,8 +960,10 @@ mod tests {
         let declaration = source_unit_module_declaration(snapshot.clone());
         let eof = SyntaxToken::end_of_file(TextSize::new(12));
 
-        let source_unit =
-            SourceUnitSyntax::builder(snapshot).source_unit_module_declaration(declaration).tokens([eof]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .source_unit_module_declaration(declaration)
+            .tokens([eof])
+            .build();
 
         let declaration = match source_unit.source_unit_module_declaration() {
             Some(declaration) => declaration,
@@ -978,8 +987,10 @@ mod tests {
         let declaration = block_module_declaration(snapshot.clone());
         let eof = SyntaxToken::end_of_file(TextSize::new(14));
 
-        let source_unit =
-            SourceUnitSyntax::builder(snapshot).block_module_declaration(declaration).tokens([eof]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .block_module_declaration(declaration)
+            .tokens([eof])
+            .build();
 
         let block_declarations = source_unit.block_module_declarations().collect::<Vec<_>>();
 
@@ -1062,7 +1073,10 @@ mod tests {
         let declaration = constant_declaration(snapshot.clone());
         let eof = SyntaxToken::end_of_file(TextSize::new(23));
 
-        let source_unit = SourceUnitSyntax::builder(snapshot).constant_declaration(declaration).tokens([eof]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .constant_declaration(declaration)
+            .tokens([eof])
+            .build();
 
         let declarations = source_unit.constant_declarations().collect::<Vec<_>>();
 
@@ -1084,7 +1098,10 @@ mod tests {
         let declaration = function_declaration(snapshot.clone());
         let eof = SyntaxToken::end_of_file(TextSize::new(14));
 
-        let source_unit = SourceUnitSyntax::builder(snapshot).function_declaration(declaration).tokens([eof]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .function_declaration(declaration)
+            .tokens([eof])
+            .build();
 
         let declarations = source_unit.function_declarations().collect::<Vec<_>>();
 
@@ -1107,7 +1124,10 @@ mod tests {
         let declaration = trait_declaration(snapshot.clone());
         let eof = SyntaxToken::end_of_file(TextSize::new(16));
 
-        let source_unit = SourceUnitSyntax::builder(snapshot).trait_declaration(declaration).tokens([eof]).build();
+        let source_unit = SourceUnitSyntax::builder(snapshot)
+            .trait_declaration(declaration)
+            .tokens([eof])
+            .build();
 
         let declarations = source_unit.trait_declarations().collect::<Vec<_>>();
 
@@ -1125,8 +1145,10 @@ mod tests {
 
     #[test]
     fn source_units_expose_implementation_declaration_children() {
-        let snapshot =
-            test_snapshot("syntax-test", "impl Point {} impl Point(Equatable) {} impl PointEq = Point(Equatable) {}");
+        let snapshot = test_snapshot(
+            "syntax-test",
+            "impl Point {} impl Point(Equatable) {} impl PointEq = Point(Equatable) {}",
+        );
 
         let inherent = inherent_implementation_declaration(snapshot.clone(), 0, true);
         let unnamed = unnamed_trait_implementation_declaration(snapshot.clone(), 14, true);
@@ -1313,7 +1335,9 @@ mod tests {
     #[test]
     #[should_panic]
     fn source_units_reject_token_streams_without_eof() {
-        let _ = SourceUnitSyntax::builder(test_snapshot("syntax-test", "func")).tokens(Vec::new()).build();
+        let _ = SourceUnitSyntax::builder(test_snapshot("syntax-test", "func"))
+            .tokens(Vec::new())
+            .build();
     }
 
     fn assert_node_kind(node: &impl SyntaxNode, kind: SyntaxKind) {
@@ -1364,11 +1388,14 @@ mod tests {
         let mut builder = UsingDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
         builder.push_using_keyword(
-            SyntaxToken::new(SyntaxKind::UsingKeyword, TextRange::new(TextSize::new(start), TextSize::new(start + 5)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(start + 5),
-                    TextSize::new(start + 6),
-                ))]),
+            SyntaxToken::new(
+                SyntaxKind::UsingKeyword,
+                TextRange::new(TextSize::new(start), TextSize::new(start + 5)),
+            )
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(start + 5),
+                TextSize::new(start + 6),
+            ))]),
         );
 
         builder.push_path(identifier_path(snapshot, start + 6, start + 10));
@@ -1391,11 +1418,14 @@ mod tests {
         let mut builder = ExportDeclarationSyntax::builder(snapshot.clone(), TextSize::new(start));
 
         builder.push_export_keyword(
-            SyntaxToken::new(SyntaxKind::ExportKeyword, TextRange::new(TextSize::new(start), TextSize::new(start + 6)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                    TextSize::new(start + 6),
-                    TextSize::new(start + 7),
-                ))]),
+            SyntaxToken::new(
+                SyntaxKind::ExportKeyword,
+                TextRange::new(TextSize::new(start), TextSize::new(start + 6)),
+            )
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(start + 6),
+                TextSize::new(start + 7),
+            ))]),
         );
 
         builder.push_path(identifier_path(snapshot, start + 7, start + 10));
@@ -1451,12 +1481,18 @@ mod tests {
 
         builder.push_trait_keyword(
             SyntaxToken::new(SyntaxKind::TraitKeyword, TextRange::new(TextSize::ZERO, TextSize::new(5)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6)))]),
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                    TextSize::new(5),
+                    TextSize::new(6),
+                ))]),
         );
 
         builder.push_identifier_token(
             SyntaxToken::new(SyntaxKind::IdentifierToken, TextRange::new(TextSize::new(6), TextSize::new(13)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(13), TextSize::new(14)))]),
+                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                    TextSize::new(13),
+                    TextSize::new(14),
+                ))]),
         );
 
         builder.push_trait_body(trait_body(snapshot));
@@ -1534,8 +1570,14 @@ mod tests {
         ));
 
         builder.push_close_paren_token(
-            SyntaxToken::new(SyntaxKind::CloseParenToken, TextRange::new(TextSize::new(10), TextSize::new(11)))
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(11), TextSize::new(12)))]),
+            SyntaxToken::new(
+                SyntaxKind::CloseParenToken,
+                TextRange::new(TextSize::new(10), TextSize::new(11)),
+            )
+            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(11),
+                TextSize::new(12),
+            ))]),
         );
 
         builder.build()
@@ -1562,11 +1604,14 @@ mod tests {
     }
 
     fn module_keyword_at(start: u32) -> SyntaxToken {
-        SyntaxToken::new(SyntaxKind::ModuleKeyword, TextRange::new(TextSize::new(start), TextSize::new(start + 6)))
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
-                TextSize::new(start + 6),
-                TextSize::new(start + 7),
-            ))])
+        SyntaxToken::new(
+            SyntaxKind::ModuleKeyword,
+            TextRange::new(TextSize::new(start), TextSize::new(start + 6)),
+        )
+        .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+            TextSize::new(start + 6),
+            TextSize::new(start + 7),
+        ))])
     }
 
     fn module_body_at(snapshot: SourceSnapshot, start: u32) -> ModuleBodySyntax {

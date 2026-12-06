@@ -25,7 +25,10 @@ impl InterfaceSemantics {
 
         for outcome in contract.captured_values() {
             if !outcome.bindings.windows(2).all(|pair| pair[0].0 < pair[1].0)
-                || !outcome.report_payloads.windows(2).all(|pair| pair[0].destination < pair[1].destination)
+                || !outcome
+                    .report_payloads
+                    .windows(2)
+                    .all(|pair| pair[0].destination < pair[1].destination)
                 || outcome
                     .report_payloads
                     .iter()
@@ -181,7 +184,9 @@ impl InterfaceSemantics {
                     });
 
                 if ordinal.is_none() {
-                    return Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference));
+                    return Err(crate::semantic::codec::invalid_value(
+                        crate::InterfaceValidationField::Reference,
+                    ));
                 }
             }
         }
@@ -195,7 +200,12 @@ impl InterfaceSemantics {
         inputs: usize,
         surface: &PackageInterfaceSurface,
     ) -> Result<(), InterfaceValidationError> {
-        for guard in contract.failure_outcomes().into_iter().flatten().filter_map(|outcome| outcome.guard) {
+        for guard in contract
+            .failure_outcomes()
+            .into_iter()
+            .flatten()
+            .filter_map(|outcome| outcome.guard)
+        {
             self.validate_execution_term(guard, inputs, false, surface)?;
         }
 
@@ -204,7 +214,11 @@ impl InterfaceSemantics {
                 self.validate_execution_term(guard, inputs, true, surface)?;
             }
 
-            for support in outcome.carriers.iter().filter_map(bray_symbols::DependencyWitnessCarrier::support) {
+            for support in outcome
+                .carriers
+                .iter()
+                .filter_map(bray_symbols::DependencyWitnessCarrier::support)
+            {
                 for owner in support.owner_subjects() {
                     if matches!(owner.subject_root(), DependencySubjectRoot::Parameter(ordinal)
                         if ordinal.to_index().is_none_or(|index| index >= inputs))
@@ -219,11 +233,13 @@ impl InterfaceSemantics {
             }
         }
 
-        let bindings = contract
-            .captured_values()
-            .iter()
-            .flat_map(|row| row.bindings.iter())
-            .chain(contract.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter()));
+        let bindings = contract.captured_values().iter().flat_map(|row| row.bindings.iter()).chain(
+            contract
+                .failure_outcomes()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.writes.iter()),
+        );
 
         for (destination, value) in bindings {
             if matches!(destination.subject_root(), DependencySubjectRoot::Parameter(ordinal)
@@ -292,7 +308,10 @@ impl InterfaceSemantics {
 fn validate_captured_projection(
     projection: &DependencyProjection<crate::InterfaceIds>,
 ) -> Result<(), InterfaceValidationError> {
-    if matches!(projection, DependencyProjection::AnyElement | DependencyProjection::AddressTarget) {
+    if matches!(
+        projection,
+        DependencyProjection::AnyElement | DependencyProjection::AddressTarget
+    ) {
         return Err(invalid());
     }
 

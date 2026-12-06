@@ -175,7 +175,10 @@ impl StorageAddressValue {
 
     /// Whether arithmetic has lost the addressed offset within its allocation.
     pub fn is_displaced(&self) -> bool {
-        matches!(self.knowledge, AddressKnowledge::DisplacedValues | AddressKnowledge::DisplacedRegions)
+        matches!(
+            self.knowledge,
+            AddressKnowledge::DisplacedValues | AddressKnowledge::DisplacedRegions
+        )
     }
 
     /// Whether the targets only bound the possible addressed region.
@@ -260,7 +263,10 @@ impl StorageAddressValue {
     /// Installs the new incarnation in a descriptor's reached alternatives.
     pub(super) fn commit_producers(&mut self) {
         if self.targets.iter().any(Target::is_staged) {
-            self.targets = std::mem::take(&mut self.targets).into_iter().map(Target::commit_producer).collect();
+            self.targets = std::mem::take(&mut self.targets)
+                .into_iter()
+                .map(Target::commit_producer)
+                .collect();
         }
     }
 
@@ -600,14 +606,20 @@ impl StorageValueBinding {
 
     /// Visits actual address knowledge and carried address bounds.
     pub fn references(&self) -> impl Iterator<Item = &StorageAddressValue> {
-        self.address.iter().chain(self.address_bounds.iter()).chain(self.owned_backing.as_deref())
+        self.address
+            .iter()
+            .chain(self.address_bounds.iter())
+            .chain(self.owned_backing.as_deref())
     }
 
     /// Visits conservative alternatives, preferring a complete actual address value.
     pub fn possible_references(&self) -> impl Iterator<Item = &StorageAddressValue> {
         let known = self.address.as_ref().is_some_and(StorageAddressValue::is_value_set);
 
-        self.address.iter().chain(self.address_bounds.iter().filter(move |_| !known)).filter(|_| !self.no_payload)
+        self.address
+            .iter()
+            .chain(self.address_bounds.iter().filter(move |_| !known))
+            .filter(|_| !self.no_payload)
     }
 
     /// Reached regions carried by an owner or reference value.
@@ -626,7 +638,10 @@ impl StorageValueBinding {
         let mut complete = !self.unknown_dependencies()
             && (references.peek().is_some()
                 || !self.observations.iter().any(|kind| {
-                    matches!(kind, crate::StorageObservationKind::Address | crate::StorageObservationKind::Reference(_))
+                    matches!(
+                        kind,
+                        crate::StorageObservationKind::Address | crate::StorageObservationKind::Reference(_)
+                    )
                 }));
 
         for reference in references {
@@ -676,7 +691,10 @@ impl StorageValueBinding {
             return Some(Vec::new());
         }
 
-        Some(StorageMutationTarget::reference(self.address.as_ref(), self.reference_regions()?))
+        Some(StorageMutationTarget::reference(
+            self.address.as_ref(),
+            self.reference_regions()?,
+        ))
     }
 
     /// Visits address components for conservative incarnation and knowledge updates.

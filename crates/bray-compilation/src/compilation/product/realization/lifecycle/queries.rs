@@ -65,7 +65,11 @@ impl Compilation {
             return Ok(selected);
         };
 
-        let checked = self.unwind_behavior(body, cancellation)?.result().value().current_run_cancellation();
+        let checked = self
+            .unwind_behavior(body, cancellation)?
+            .result()
+            .value()
+            .current_run_cancellation();
 
         Ok(selected.with_checked_cancellation(checked))
     }
@@ -109,14 +113,20 @@ impl Compilation {
         };
 
         let [parameter] = signature.parameters() else {
-            panic!("checked storage operation {member:?} retains one parameter, got {:?}", signature.parameters());
+            panic!(
+                "checked storage operation {member:?} retains one parameter, got {:?}",
+                signature.parameters()
+            );
         };
 
         let selected = LifecycleCallable {
             callable: *callable,
             abi: callable_type.abi(),
             phase_behaviors: std::sync::Arc::new(
-                callable_type.phase_behaviors().clone().with_signature_cancellation(callable_type.abi()),
+                callable_type
+                    .phase_behaviors()
+                    .clone()
+                    .with_signature_cancellation(callable_type.abi()),
             ),
             receiver: parameter.ty(),
             result: bray_bound_tree::BoundCallResult::Immediate(signature.result()),

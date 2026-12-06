@@ -24,7 +24,10 @@ impl Lowerer<'_> {
         source: MirSourceAnchor,
         requirement: bray_symbols::ImplementationRequirementKey,
         methods: &[Option<bray_bound_tree::MemberTarget>],
-        defaults: &[Option<(bray_bound_tree::MemberTarget, bray_symbols::CallableParameterDefaultProviderSymbolId)>],
+        defaults: &[Option<(
+            bray_bound_tree::MemberTarget,
+            bray_symbols::CallableParameterDefaultProviderSymbolId,
+        )>],
     ) -> Result<LoweredExpression, LoweringError> {
         let values = self.input.semantic_values();
 
@@ -47,7 +50,9 @@ impl Lowerer<'_> {
         let operand = borrowed.value.expect("view formation retains its concrete storage borrow");
 
         let selection = |method: &bray_bound_tree::MemberTarget| {
-            let signature = method.callable_signature().expect("view entries retain checked callable signatures");
+            let signature = method
+                .callable_signature()
+                .expect("view entries retain checked callable signatures");
 
             let data = values.type_data(signature.callable_type());
 
@@ -57,7 +62,9 @@ impl Lowerer<'_> {
 
             MirCallableSelection::new(
                 MirCallableReference::new(
-                    method.callable_instance().expect("view entry retains its selected implementation"),
+                    method
+                        .callable_instance()
+                        .expect("view entry retains its selected implementation"),
                     callable.abi(),
                 ),
                 method.trait_dispatch(),
@@ -68,12 +75,18 @@ impl Lowerer<'_> {
 
         let entries = methods
             .iter()
-            .map(|method| method.as_ref().map(|method| bray_ir::MirTraitViewEntry::Callable(selection(method))))
+            .map(|method| {
+                method
+                    .as_ref()
+                    .map(|method| bray_ir::MirTraitViewEntry::Callable(selection(method)))
+            })
             .chain(defaults.iter().map(|entry| {
-                entry.as_ref().map(|(method, provider)| bray_ir::MirTraitViewEntry::DefaultValue {
-                    callable: selection(method),
-                    provider: *provider,
-                })
+                entry
+                    .as_ref()
+                    .map(|(method, provider)| bray_ir::MirTraitViewEntry::DefaultValue {
+                        callable: selection(method),
+                        provider: *provider,
+                    })
             }))
             .collect::<Vec<_>>();
 
@@ -238,8 +251,12 @@ impl Lowerer<'_> {
             panic!("view default retains its table slot")
         };
 
-        let slot =
-            SymbolOrdinal::new(defaults.raw().checked_add(ordinal).expect("view default slot fits its checked table"));
+        let slot = SymbolOrdinal::new(
+            defaults
+                .raw()
+                .checked_add(ordinal)
+                .expect("view default slot fits its checked table"),
+        );
 
         let values = self.input.semantic_values();
         let byte = self.representation_type(RepresentationRole::ScalarU8)?;
@@ -284,7 +301,9 @@ impl Lowerer<'_> {
             observed_pointer,
         )?;
 
-        *arguments.first_mut().expect("view provider retains its receiver-first observed input") = receiver;
+        *arguments
+            .first_mut()
+            .expect("view provider retains its receiver-first observed input") = receiver;
 
         Ok(MirCallTarget::Indirect {
             callee: function,

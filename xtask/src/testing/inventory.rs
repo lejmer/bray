@@ -52,7 +52,9 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
             let tier = if ignored.contains(&name) {
                 let short_name = name.rsplit("::").next().expect("test has a name");
 
-                tags.get(short_name).copied().ok_or_else(|| format!("ignored compiler test {name} needs a tier tag"))?
+                tags.get(short_name)
+                    .copied()
+                    .ok_or_else(|| format!("ignored compiler test {name} needs a tier tag"))?
             } else {
                 Tier::Fast
             };
@@ -74,7 +76,9 @@ pub(super) fn inventory(root: &Path, profile: &str) -> Result<Vec<SelectedTest>,
 fn list(root: &Path, executable: &str, ignored: bool) -> Result<std::collections::BTreeSet<String>, String> {
     let mut command = std::process::Command::new(executable);
 
-    command.current_dir(root.join("crates/bray-compilation")).args(["--list", "--format", "terse"]);
+    command
+        .current_dir(root.join("crates/bray-compilation"))
+        .args(["--list", "--format", "terse"]);
 
     if ignored {
         command.arg("--ignored");
@@ -84,7 +88,10 @@ fn list(root: &Path, executable: &str, ignored: bool) -> Result<std::collections
 
     let text = String::from_utf8(output.stdout).map_err(|error| format!("invalid test list: {error}"))?;
 
-    Ok(text.lines().filter_map(|line| line.strip_suffix(": test").map(str::to_owned)).collect())
+    Ok(text
+        .lines()
+        .filter_map(|line| line.strip_suffix(": test").map(str::to_owned))
+        .collect())
 }
 
 pub(super) fn select(tests: Vec<SelectedTest>, options: &Options) -> Vec<SelectedTest> {

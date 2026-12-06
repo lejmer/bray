@@ -23,8 +23,12 @@ impl ValueInputs {
         let root = storage.root_identity(source)?;
         let producer = storage.identity(root)?.definition_occurrence()?;
 
-        let projections =
-            storage.resolved_projections(source)?.iter().chain(path.projections().iter()).copied().collect::<Vec<_>>();
+        let projections = storage
+            .resolved_projections(source)?
+            .iter()
+            .chain(path.projections().iter())
+            .copied()
+            .collect::<Vec<_>>();
 
         let projections = crate::storage::dependency_projections(request, &projections)?;
 
@@ -85,7 +89,8 @@ impl ValueInputs {
             if let BoundExpression::Structured(value) = expression
                 && value.kind() == BoundStructuredExpressionKind::Borrow
             {
-                self.borrowed.insert(id, value.operands().iter().map(|operand| (*operand, Vec::new())).collect());
+                self.borrowed
+                    .insert(id, value.operands().iter().map(|operand| (*operand, Vec::new())).collect());
             }
 
             if let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
@@ -111,7 +116,10 @@ impl ValueInputs {
                             target => panic!("implicit construction input has unexpected conversion {target:?}"),
                         };
 
-                        self.projections.entry(id).or_default().insert(projection, (*expression, suffix));
+                        self.projections
+                            .entry(id)
+                            .or_default()
+                            .insert(projection, (*expression, suffix));
                     }
                 }
             }

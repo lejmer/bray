@@ -217,7 +217,9 @@ impl NativeUnitSummary {
     ) -> Self {
         let provided = provided.into_iter().collect::<std::collections::BTreeSet<_>>();
 
-        let references = references.into_iter().filter(|reference| !provided.contains(reference.identity()));
+        let references = references
+            .into_iter()
+            .filter(|reference| !provided.contains(reference.identity()));
 
         // Reference filtering borrows the provider set until both inventories are collected.
         Self::opaque_with_providers(provided.iter().cloned(), references)
@@ -276,8 +278,9 @@ impl NativeArchiveMember {
     ) -> Self {
         let provided = sorted_unique_shared_slice(provided);
 
-        let references =
-            references.into_iter().filter(|reference| provided.binary_search(reference.identity()).is_err());
+        let references = references
+            .into_iter()
+            .filter(|reference| provided.binary_search(reference.identity()).is_err());
 
         Self {
             references: sorted_unique_shared_slice(references),
@@ -446,8 +449,15 @@ mod tests {
             roots: [].into(),
         };
 
-        let defined = summary.defined_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
-        let fallback = summary.fallback_symbols().filter_map(NativeSymbolIdentity::name).collect::<Vec<_>>();
+        let defined = summary
+            .defined_symbols()
+            .filter_map(NativeSymbolIdentity::name)
+            .collect::<Vec<_>>();
+
+        let fallback = summary
+            .fallback_symbols()
+            .filter_map(NativeSymbolIdentity::name)
+            .collect::<Vec<_>>();
 
         assert_eq!(defined, ["physical"]);
         assert_eq!(fallback, ["provider"]);
@@ -457,12 +467,24 @@ mod tests {
     fn payload_names_follow_target_object_and_archive_formats() {
         let id = NativeContentDigest::new([7; 32]);
 
-        assert_eq!(NativeUnitKind::Object.file_name(id, NativeTarget::X86_64WindowsMsvc), format!("{id}.obj"));
+        assert_eq!(
+            NativeUnitKind::Object.file_name(id, NativeTarget::X86_64WindowsMsvc),
+            format!("{id}.obj")
+        );
 
-        assert_eq!(NativeUnitKind::Object.file_name(id, NativeTarget::X86_64LinuxGnu), format!("{id}.o"));
+        assert_eq!(
+            NativeUnitKind::Object.file_name(id, NativeTarget::X86_64LinuxGnu),
+            format!("{id}.o")
+        );
 
-        assert_eq!(NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64WindowsMsvc), format!("{id}.lib"));
+        assert_eq!(
+            NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64WindowsMsvc),
+            format!("{id}.lib")
+        );
 
-        assert_eq!(NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64LinuxGnu), format!("lib{id}.a"));
+        assert_eq!(
+            NativeUnitKind::OpaqueArchive.file_name(id, NativeTarget::X86_64LinuxGnu),
+            format!("lib{id}.a")
+        );
     }
 }

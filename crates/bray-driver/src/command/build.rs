@@ -468,16 +468,32 @@ mod tests {
             DriverBackend::Llvm,
             bray_compilation::BuildConfiguration::Development,
             None,
-            [RuntimeCapability::Reactor, RuntimeCapability::CooperativeExecution, RuntimeCapability::Reactor].into(),
+            [
+                RuntimeCapability::Reactor,
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::Reactor,
+            ]
+            .into(),
             "out".into(),
             false,
-            [TargetOutputKind::StaticLibrary, TargetOutputKind::StaticLibrary].into(),
-            [DriverInspectionArtifact::BackendIr, DriverInspectionArtifact::BackendIr].into(),
+            [
+                TargetOutputKind::StaticLibrary,
+                TargetOutputKind::StaticLibrary,
+            ]
+            .into(),
+            [
+                DriverInspectionArtifact::BackendIr,
+                DriverInspectionArtifact::BackendIr,
+            ]
+            .into(),
         );
 
         assert_eq!(
             configuration.required_capabilities(),
-            &[RuntimeCapability::CooperativeExecution, RuntimeCapability::Reactor,]
+            &[
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::Reactor,
+            ]
         );
 
         assert_eq!(configuration.artifacts(), &[TargetOutputKind::StaticLibrary]);

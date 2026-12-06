@@ -389,7 +389,9 @@ where
         );
     };
 
-    let application = request.semantic_values().trait_application_data(required.requirement().trait_application());
+    let application = request
+        .semantic_values()
+        .trait_application_data(required.requirement().trait_application());
 
     let callable_symbol = evidence.callable().definition().symbol();
 
@@ -435,9 +437,15 @@ fn signature_matches(
     result: TypeId,
     receiver_mode: ReceiverMode,
 ) -> bool {
-    signature.receiver().is_some_and(|receiver| receiver.ty() == receiver_type && receiver.mode() == receiver_mode)
+    signature
+        .receiver()
+        .is_some_and(|receiver| receiver.ty() == receiver_type && receiver.mode() == receiver_mode)
         && signature.result() == result
-        && signature.parameters().iter().map(|parameter| parameter.ty()).eq(parameter_types.iter().copied())
+        && signature
+            .parameters()
+            .iter()
+            .map(|parameter| parameter.ty())
+            .eq(parameter_types.iter().copied())
 }
 
 fn custom_slice_parameter_types<C>(
@@ -447,7 +455,9 @@ fn custom_slice_parameter_types<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let application = request.semantic_values().trait_application_data(requirement.trait_application());
+    let application = request
+        .semantic_values()
+        .trait_application_data(requirement.trait_application());
 
     let substitution = request.semantic_values().generic_substitution_data(application.substitution());
 
@@ -503,13 +513,19 @@ mod tests {
             panic!("test source expression must be committed");
         };
 
-        assert!(implementation_selections_match(&fixture.operation, std::slice::from_ref(&fixture.implementation)));
+        assert!(implementation_selections_match(
+            &fixture.operation,
+            std::slice::from_ref(&fixture.implementation)
+        ));
 
         assert!(compiler_known_operations_match(
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(fixture.source, ExpressionTypeStatus::Valid)],
+            &[ExpressionTypeResult::new(
+                fixture.source,
+                ExpressionTypeStatus::Valid
+            )],
             std::slice::from_ref(&fixture.contract)
         ));
 
@@ -540,7 +556,10 @@ mod tests {
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(fixture.source, ExpressionTypeStatus::Valid)],
+            &[ExpressionTypeResult::new(
+                fixture.source,
+                ExpressionTypeStatus::Valid
+            )],
             &[wrong_contract]
         ));
 
@@ -555,7 +574,10 @@ mod tests {
             request,
             &fixture.operation,
             source_expression,
-            &[ExpressionTypeResult::new(fixture.source, ExpressionTypeStatus::Valid)],
+            &[ExpressionTypeResult::new(
+                fixture.source,
+                ExpressionTypeStatus::Valid
+            )],
             &[wrong_role]
         ));
     }
@@ -619,7 +641,11 @@ mod tests {
 
         let signature = CallableSignature::new(
             source_element,
-            Some(ReceiverParameterSignature::new(receiver, source_element, ReceiverMode::Consuming)),
+            Some(ReceiverParameterSignature::new(
+                receiver,
+                source_element,
+                ReceiverMode::Consuming,
+            )),
             [],
             target_element,
         );

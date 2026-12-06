@@ -5,7 +5,12 @@ use bray_diagnostics::DiagnosticKind;
 fn task_cleanup_revokes_preceding_guarantees() {
     for (state, initializer, pending, valid) in [
         ("Marker", "Marker {}", "let pending = unrelated().start();", true),
-        ("core.atomic.Atomic<u64>", "core.atomic.initialize<u64>(0)", "let pending = change(&state).start();", false),
+        (
+            "core.atomic.Atomic<u64>",
+            "core.atomic.initialize<u64>(0)",
+            "let pending = change(&state).start();",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -57,9 +62,11 @@ fn task_cleanup_revokes_preceding_guarantees() {
             let source_id = source_function_body_key(&compilation, "caller").source().syntax().source_id();
 
             assert!(
-                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                    crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "observe(&state)")
-                }),
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "observe(&state)")
+                    }),
                 "cleanup of the reachable child must invalidate the later observation: {diagnostics:#?}"
             );
         }
@@ -68,7 +75,11 @@ fn task_cleanup_revokes_preceding_guarantees() {
 
 #[test]
 fn loop_cleanup_keeps_independent_complete_carriers() {
-    for operation in ["opaque();", "_ = take<T>(&mut pending);", "await suspend();"] {
+    for operation in [
+        "opaque();",
+        "_ = take<T>(&mut pending);",
+        "await suspend();",
+    ] {
         let application = compilation(&format!(
             r#"
             trusted module app;
@@ -241,12 +252,18 @@ fn opaque_drivers_retain_the_borrows_held_by_deferred_values() {
         let diagnostics = application.check_diagnostics();
 
         assert!(
-            diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType).next().is_none(),
+            diagnostics
+                .by_kind(bray_diagnostics::DiagnosticKind::CheckingIncompatibleExpressionType)
+                .next()
+                .is_none(),
             "{parameter}: {diagnostics:?}"
         );
 
         assert!(
-            diagnostics.by_kind(bray_diagnostics::DiagnosticKind::CheckingCannotInferExpressionType).next().is_none(),
+            diagnostics
+                .by_kind(bray_diagnostics::DiagnosticKind::CheckingCannotInferExpressionType)
+                .next()
+                .is_none(),
             "{parameter}: {diagnostics:?}"
         );
 
@@ -332,18 +349,30 @@ fn task_cleanup_retains_loans_until_the_task_is_consumed() {
         ("let task = work(&value).start(); try await task.join(); value = 1;", true),
         ("{ let task = work(&value).start(); opaque(); } value = 1;", true),
         ("let task = work(&value).start(); try await task.cancel(); value = 1;", true),
-        ("let task = work(&value).start(); if flag { try await task.join(); } value = 1;", false),
+        (
+            "let task = work(&value).start(); if flag { try await task.join(); } value = 1;",
+            false,
+        ),
         (
             "let task = work(&value).start(); if flag { try await task.join(); } else { try await task.cancel(); } value = 1;",
             true,
         ),
-        ("let owner = { let task = work(&value).start(); yield Holder { task = task }; }; opaque(); value = 1;", false),
-        ("{ let owner = Holder { task = work(&value).start() }; opaque(); } value = 1;", true),
+        (
+            "let owner = { let task = work(&value).start(); yield Holder { task = task }; }; opaque(); value = 1;",
+            false,
+        ),
+        (
+            "{ let owner = Holder { task = work(&value).start() }; opaque(); } value = 1;",
+            true,
+        ),
         (
             "let mut task = work(&previous).start(); task = work(&value).start(); previous = 1; try await task.join();",
             true,
         ),
-        ("let mut task = work(&previous).start(); task = work(&value).start(); value = 1;", false),
+        (
+            "let mut task = work(&previous).start(); task = work(&value).start(); value = 1;",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -390,11 +419,20 @@ fn task_observation_preserves_witnesses_frozen_by_the_task_loans() {
 
     for (body, valid) in [
         ("let task = owner.shared_work().start(); try await task.join();", true),
-        (&format!("let task = owner.shared_work().start(); match await task.join() {{ {outcomes} }}"), true),
-        (&format!("let task = owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"), true),
+        (
+            &format!("let task = owner.shared_work().start(); match await task.join() {{ {outcomes} }}"),
+            true,
+        ),
+        (
+            &format!("let task = owner.shared_work().start(); match await task.cancel() {{ {outcomes} }}"),
+            true,
+        ),
         ("await owner.mutable_work();", true),
         ("let task = owner.mutable_work().start(); try await task.join();", true),
-        (&format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"), false),
+        (
+            &format!("let task = owner.mutable_work().start(); match await task.cancel() {{ {outcomes} }}"),
+            false,
+        ),
         (
             "expose(&owner); let task = ambient_work().start(); let view = &owner; try await task.join(); observe(view);",
             false,

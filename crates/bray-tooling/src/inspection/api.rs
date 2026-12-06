@@ -231,7 +231,10 @@ fn lowered_inspection_failure(error: LoweredInspectionRenderError) -> Diagnostic
 fn report_detail(reason: &'static str, report: &serde_json::Error) -> DiagnosticInspectionFailureDetail {
     inspection_detail(
         reason,
-        [DiagnosticFailureField::new("report", DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(report)))],
+        [DiagnosticFailureField::new(
+            "report",
+            DiagnosticFailureValue::Foreign(DiagnosticForeignText::of(report)),
+        )],
     )
 }
 
@@ -243,13 +246,22 @@ fn type_error_detail(error: super::types::TypeInspectionError) -> DiagnosticInsp
     match error {
         super::types::TypeInspectionError::Depth => inspection_detail(
             "inspection_resource_limit",
-            [key_field("resource", "type_depth"), natural_field("maximum", super::types::MAXIMUM_TYPE_DEPTH)],
+            [
+                key_field("resource", "type_depth"),
+                natural_field("maximum", super::types::MAXIMUM_TYPE_DEPTH),
+            ],
         ),
     }
 }
 
 fn capacity_detail(resource: &'static str, actual: usize) -> DiagnosticInspectionFailureDetail {
-    inspection_detail("inspection_resource_limit", [key_field("resource", resource), natural_field("actual", actual)])
+    inspection_detail(
+        "inspection_resource_limit",
+        [
+            key_field("resource", resource),
+            natural_field("actual", actual),
+        ],
+    )
 }
 
 fn inspection_detail<const N: usize>(

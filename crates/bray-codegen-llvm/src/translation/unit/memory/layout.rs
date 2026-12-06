@@ -103,7 +103,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return self.allocation_layout_error(result, 1);
         }
 
-        let tail = llvm(self.builder.build_int_mul(count, integer.const_int(stride, false), "memory.layout.tail"))?;
+        let tail = llvm(
+            self.builder
+                .build_int_mul(count, integer.const_int(stride, false), "memory.layout.tail"),
+        )?;
 
         if integer.get_bit_width() > 64 {
             return Err(CodegenFailure::UnsupportedTarget);
@@ -122,7 +125,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.types.context().bool_type().const_int(1, false)
         };
 
-        let bytes = llvm(self.builder.build_int_add(tail, integer.const_int(base, false), "memory.layout.bytes"))?;
+        let bytes = llvm(
+            self.builder
+                .build_int_add(tail, integer.const_int(base, false), "memory.layout.bytes"),
+        )?;
 
         if status_only {
             let BasicTypeEnum::IntType(status_type) = self.types.map(result)? else {
@@ -164,14 +170,18 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         variant: usize,
     ) -> Result<bray_symbols::TypeId, CodegenFailure> {
-        let mapping =
-            self.type_mapping(ty).expect("checked MIR memory translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(ty)
+            .expect("checked MIR memory translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { variants, .. } = mapping.kind() else {
             panic!("checked MIR memory translation violated an established compiler contract");
         };
 
-        let [field] = variants.get(variant).map(bray_codegen::CodegenUnionVariantLayout::fields).unwrap_or_default()
+        let [field] = variants
+            .get(variant)
+            .map(bray_codegen::CodegenUnionVariantLayout::fields)
+            .unwrap_or_default()
         else {
             panic!("checked MIR memory translation violated an established compiler contract");
         };

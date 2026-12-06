@@ -135,7 +135,10 @@ impl ExpressionBinder {
             return Ok(subject);
         };
 
-        self.push(binder, BoundExpression::Name(name.with_generic_argument_list(SyntaxAnchor::from_node(syntax))))
+        self.push(
+            binder,
+            BoundExpression::Name(name.with_generic_argument_list(SyntaxAnchor::from_node(syntax))),
+        )
     }
 
     pub(super) fn bind_call<C>(
@@ -195,7 +198,9 @@ impl ExpressionBinder {
         for argument in syntax.arguments() {
             let expression = self.bind_expression(binder, scope, Some(&argument.expression()))?;
 
-            let name = argument.identifier_token().and_then(|token| symbol_name(argument.source(), &token));
+            let name = argument
+                .identifier_token()
+                .and_then(|token| symbol_name(argument.source(), &token));
 
             arguments.push(BoundArgument::new(expression, name, argument.is_recovered()));
         }

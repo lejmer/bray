@@ -50,8 +50,10 @@ pub(super) fn render_line(
 
 /// Renders one retained inspection kind below the finished product line.
 pub(super) fn render_inspection_line(messages: BuildProgressMessageRenderer, subject: &str, path: &str) -> String {
-    render_plain_line(messages.fields(BuildProgressLineKind::Inspection), ProgressVisualState::Complete, |field| {
-        match field {
+    render_plain_line(
+        messages.fields(BuildProgressLineKind::Inspection),
+        ProgressVisualState::Complete,
+        |field| match field {
             ProgressField::Operation => Some(messages.operation(BuildProgressOperation::Retained).to_owned()),
             ProgressField::Subject => Some(subject.to_owned()),
             ProgressField::Path => Some(path.to_owned()),
@@ -60,8 +62,8 @@ pub(super) fn render_inspection_line(messages: BuildProgressMessageRenderer, sub
             | ProgressField::Count
             | ProgressField::Detail
             | ProgressField::Duration => None,
-        }
-    })
+        },
+    )
 }
 
 const fn visual_state(status: BuildProgressStatus) -> ProgressVisualState {

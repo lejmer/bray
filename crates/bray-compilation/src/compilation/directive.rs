@@ -12,7 +12,12 @@ pub(super) fn first_directive(directives: &DirectiveSurface, kind: DirectiveKind
 }
 
 pub(super) fn directives_of_kind(directives: &DirectiveSurface, kind: DirectiveKind) -> Vec<DirectiveTemplate> {
-    directives.directives().iter().filter(|directive| directive.kind() == kind).cloned().collect()
+    directives
+        .directives()
+        .iter()
+        .filter(|directive| directive.kind() == kind)
+        .cloned()
+        .collect()
 }
 
 pub(super) fn bare_directive_argument_name(

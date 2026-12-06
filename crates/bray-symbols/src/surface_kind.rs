@@ -43,8 +43,10 @@ pub(crate) enum DeclarationSurfaceKind {
 }
 
 pub(crate) fn declaration_symbol_kind(declaration: DeclarationSurfaceKind, owner: SymbolKind) -> SymbolKind {
-    let trait_implementation =
-        matches!(owner, SymbolKind::UnnamedTraitImplementation | SymbolKind::NamedTraitImplementation);
+    let trait_implementation = matches!(
+        owner,
+        SymbolKind::UnnamedTraitImplementation | SymbolKind::NamedTraitImplementation
+    );
 
     match declaration {
         DeclarationSurfaceKind::Constant if trait_implementation => SymbolKind::TraitConstantFulfillment,
@@ -95,7 +97,9 @@ pub(crate) fn declaration_symbol_kind(declaration: DeclarationSurfaceKind, owner
 
 /// Resolves the exact ordinary symbol category represented by a catalog declaration surface.
 pub fn catalog_declaration_symbol_kind(declaration: CatalogDeclarationKind, owner: SymbolKind) -> Option<SymbolKind> {
-    DeclarationSurfaceKind::try_from(declaration).ok().map(|declaration| declaration_symbol_kind(declaration, owner))
+    DeclarationSurfaceKind::try_from(declaration)
+        .ok()
+        .map(|declaration| declaration_symbol_kind(declaration, owner))
 }
 
 impl TryFrom<CatalogDeclarationKind> for DeclarationSurfaceKind {

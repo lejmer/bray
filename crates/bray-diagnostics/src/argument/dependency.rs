@@ -3,12 +3,18 @@ use super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates an unavailable dependency subject category argument.
     pub const fn dependency_subject_kind(kind: DiagnosticDependencySubjectKind) -> Self {
-        Self::new(DiagnosticArgName::DependencySubjectKind, DiagnosticArgValue::DependencySubjectKind(kind))
+        Self::new(
+            DiagnosticArgName::DependencySubjectKind,
+            DiagnosticArgValue::DependencySubjectKind(kind),
+        )
     }
 
     /// Creates an unavailable dependency requirement category argument.
     pub const fn dependency_requirement_kind(kind: DiagnosticDependencyRequirementKind) -> Self {
-        Self::new(DiagnosticArgName::DependencyRequirementKind, DiagnosticArgValue::DependencyRequirementKind(kind))
+        Self::new(
+            DiagnosticArgName::DependencyRequirementKind,
+            DiagnosticArgValue::DependencyRequirementKind(kind),
+        )
     }
 }
 

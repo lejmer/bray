@@ -418,7 +418,10 @@ mod tests {
     fn role_catalog_carries_bootstrap_availability_and_capability_requirements() {
         assert_eq!(
             RuntimeAbiRole::MainThreadLaneStartup.required_capabilities(),
-            [crate::RuntimeCapability::CooperativeExecution, crate::RuntimeCapability::MainThreadLane],
+            [
+                crate::RuntimeCapability::CooperativeExecution,
+                crate::RuntimeCapability::MainThreadLane
+            ],
         );
 
         assert_eq!(
@@ -434,13 +437,22 @@ mod tests {
 
         assert_eq!(binding.dotted_path(), "bray.runtime.bootstrap.runtime_initialization");
 
-        assert_eq!(RuntimeAbiRole::SynchronousRootExecution.service_class(), Some(RuntimeServiceClass::Host),);
+        assert_eq!(
+            RuntimeAbiRole::SynchronousRootExecution.service_class(),
+            Some(RuntimeServiceClass::Host),
+        );
 
-        assert_eq!(RuntimeAbiRole::RootExecution.service_class(), Some(RuntimeServiceClass::Execution),);
+        assert_eq!(
+            RuntimeAbiRole::RootExecution.service_class(),
+            Some(RuntimeServiceClass::Execution),
+        );
 
         assert!(!RuntimeAbiRole::TestEntrySelection.available_to_product());
 
-        assert_eq!(RuntimeAbiRole::FrameResume.implementation(), super::RuntimeRoleImplementation::CompilerLowering);
+        assert_eq!(
+            RuntimeAbiRole::FrameResume.implementation(),
+            super::RuntimeRoleImplementation::CompilerLowering
+        );
     }
 
     #[test]
@@ -470,12 +482,18 @@ mod tests {
 
         assert_eq!(
             contract.effects(),
-            [RuntimeRoleContractEffect::TransferFrame, RuntimeRoleContractEffect::PublishWork]
+            [
+                RuntimeRoleContractEffect::TransferFrame,
+                RuntimeRoleContractEffect::PublishWork
+            ]
         );
 
         assert_eq!(
             RuntimeAbiRole::RootExecution.contract().effects(),
-            [RuntimeRoleContractEffect::EstablishRootRun, RuntimeRoleContractEffect::TransferFrame,]
+            [
+                RuntimeRoleContractEffect::EstablishRootRun,
+                RuntimeRoleContractEffect::TransferFrame,
+            ]
         );
     }
 }

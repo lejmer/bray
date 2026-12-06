@@ -275,7 +275,9 @@ impl BoundUnitKey {
 
     /// Creates a key for an anonymous callable nested in another semantic unit.
     pub fn anonymous_callable(enclosing: BoundUnitKey, source: BoundSourceAnchor) -> Self {
-        Self(Arc::new(BoundUnitKeyData::AnonymousCallable(AnonymousCallableUnitKey::new(enclosing, source))))
+        Self(Arc::new(BoundUnitKeyData::AnonymousCallable(AnonymousCallableUnitKey::new(
+            enclosing, source,
+        ))))
     }
 
     /// Creates a key for a parameter, field, or payload runtime default.
@@ -289,21 +291,36 @@ impl BoundUnitKey {
     ///
     /// Returns `None` when the owner category cannot define a constant template.
     pub fn constant_template(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
-        Self::declared(BoundUnitKind::ConstantTemplate, BoundUnitKeyData::ConstantTemplate, owner, source)
+        Self::declared(
+            BoundUnitKind::ConstantTemplate,
+            BoundUnitKeyData::ConstantTemplate,
+            owner,
+            source,
+        )
     }
 
     /// Creates a key for a constant expression embedded in a declaration surface.
     ///
     /// Returns `None` when the owner cannot contain source-backed constant expressions.
     pub fn embedded_constant(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
-        Self::declared(BoundUnitKind::EmbeddedConstant, BoundUnitKeyData::EmbeddedConstant, owner, source)
+        Self::declared(
+            BoundUnitKind::EmbeddedConstant,
+            BoundUnitKeyData::EmbeddedConstant,
+            owner,
+            source,
+        )
     }
 
     /// Creates a key for a predicate definition.
     ///
     /// Returns `None` when the owner category cannot define a predicate.
     pub fn predicate_definition(owner: SymbolKey, source: BoundSourceAnchor) -> Option<Self> {
-        Self::declared(BoundUnitKind::PredicateDefinition, BoundUnitKeyData::PredicateDefinition, owner, source)
+        Self::declared(
+            BoundUnitKind::PredicateDefinition,
+            BoundUnitKeyData::PredicateDefinition,
+            owner,
+            source,
+        )
     }
 
     /// Creates a key for a declaration constraint expression.
@@ -432,7 +449,10 @@ mod tests {
 
     #[test]
     fn declared_and_nested_keys_preserve_exact_categories() {
-        let body = valid_key(BoundUnitKey::callable_body(symbol_key(SymbolKind::Function, 3), source_anchor()));
+        let body = valid_key(BoundUnitKey::callable_body(
+            symbol_key(SymbolKind::Function, 3),
+            source_anchor(),
+        ));
 
         let nested = BoundUnitKey::anonymous_callable(body.clone(), source_anchor());
 
@@ -456,7 +476,10 @@ mod tests {
                 valid_key(BoundUnitKey::callable_body(symbol_key(SymbolKind::Function, 0), source)),
                 BoundUnitKind::CallableBody,
             ),
-            (valid_key(BoundUnitKey::runtime_default(runtime_default_key(1), source)), BoundUnitKind::RuntimeDefault),
+            (
+                valid_key(BoundUnitKey::runtime_default(runtime_default_key(1), source)),
+                BoundUnitKind::RuntimeDefault,
+            ),
             (
                 valid_key(BoundUnitKey::constant_template(symbol_key(SymbolKind::Constant, 2), source)),
                 BoundUnitKind::ConstantTemplate,
@@ -470,7 +493,10 @@ mod tests {
                 BoundUnitKind::Constraint,
             ),
             (
-                valid_key(BoundUnitKey::contract_clause(symbol_key(SymbolKind::CallableContract, 5), source)),
+                valid_key(BoundUnitKey::contract_clause(
+                    symbol_key(SymbolKind::CallableContract, 5),
+                    source,
+                )),
                 BoundUnitKind::ContractClause,
             ),
         ];
@@ -487,9 +513,15 @@ mod tests {
 
         assert_eq!(BoundUnitKey::callable_body(symbol_key(SymbolKind::Constant, 0), source), None);
 
-        assert_eq!(BoundUnitKey::runtime_default(symbol_key(SymbolKind::CallableParameter, 1), source), None);
+        assert_eq!(
+            BoundUnitKey::runtime_default(symbol_key(SymbolKind::CallableParameter, 1), source),
+            None
+        );
 
-        assert_eq!(BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Function, 2), source), None);
+        assert_eq!(
+            BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Function, 2), source),
+            None
+        );
     }
 
     #[test]
@@ -503,7 +535,10 @@ mod tests {
 
         let first = valid_key(BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Predicate, 4), source));
 
-        let next = valid_key(BoundUnitKey::predicate_definition(symbol_key(SymbolKind::Predicate, 4), next_source));
+        let next = valid_key(BoundUnitKey::predicate_definition(
+            symbol_key(SymbolKind::Predicate, 4),
+            next_source,
+        ));
 
         assert_ne!(first, next);
     }

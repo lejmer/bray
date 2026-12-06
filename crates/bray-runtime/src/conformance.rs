@@ -206,8 +206,9 @@ impl RuntimeConformance for BrayRuntime {
 
         let after = Arc::as_ptr(&task);
 
-        let RunOutcome::Completed(result) =
-            task.take_outcome().unwrap_or_else(|error| panic!("task outcome must be available: {error:?}"))
+        let RunOutcome::Completed(result) = task
+            .take_outcome()
+            .unwrap_or_else(|error| panic!("task outcome must be available: {error:?}"))
         else {
             panic!("task must complete normally");
         };
@@ -218,7 +219,8 @@ impl RuntimeConformance for BrayRuntime {
     fn capture_task_panic(&self) -> bool {
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::panicking());
 
-        task.resume().unwrap_or_else(|error| panic!("task panic must be captured: {error:?}"));
+        task.resume()
+            .unwrap_or_else(|error| panic!("task panic must be captured: {error:?}"));
 
         matches!(task.take_outcome(), Ok(RunOutcome::Panicked(_)))
     }
@@ -226,7 +228,8 @@ impl RuntimeConformance for BrayRuntime {
     fn resolve_unobserved_result(&self, value: i32) -> bool {
         let task = TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(value));
 
-        task.resume().unwrap_or_else(|error| panic!("unobserved task must complete: {error:?}"));
+        task.resume()
+            .unwrap_or_else(|error| panic!("unobserved task must complete: {error:?}"));
 
         let resolved = Cell::new(None);
 
@@ -272,10 +275,13 @@ impl RuntimeConformance for BrayRuntime {
 
         task.request_cancellation();
 
-        let task_snapshot = task.snapshot().unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
+        let task_snapshot = task
+            .snapshot()
+            .unwrap_or_else(|error| panic!("task snapshot must succeed: {error:?}"));
 
-        let scheduler_snapshot =
-            scheduler.snapshot().unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
+        let scheduler_snapshot = scheduler
+            .snapshot()
+            .unwrap_or_else(|error| panic!("scheduler snapshot must succeed: {error:?}"));
 
         let [scheduled] = scheduler_snapshot.tasks() else {
             panic!("scheduler snapshot must contain one task");
@@ -297,7 +303,10 @@ impl RuntimeConformance for BrayRuntime {
         let runtime = runtime_thread();
 
         let scheduler = Scheduler::new_observed(
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MigratableLanes,
+            ],
             runtime.runtime().id(),
             SchedulerLimits::new(nonzero(4), nonzero(4)),
         )
@@ -319,12 +328,18 @@ impl RuntimeConformance for BrayRuntime {
 
         let first_wake = first_registration.wake_handle();
 
-        let first_queued = first_wake.wake().unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
+        let first_queued = first_wake
+            .wake()
+            .unwrap_or_else(|error| panic!("first task must wake: {error:?}"));
 
-        let duplicate_coalesced =
-            !first_wake.wake().unwrap_or_else(|error| panic!("duplicate wake must coalesce: {error:?}"));
+        let duplicate_coalesced = !first_wake
+            .wake()
+            .unwrap_or_else(|error| panic!("duplicate wake must coalesce: {error:?}"));
 
-        second_registration.wake_handle().wake().unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
+        second_registration
+            .wake_handle()
+            .wake()
+            .unwrap_or_else(|error| panic!("second task must wake: {error:?}"));
 
         self.record_cost(|costs| costs.scheduler_dispatches += 1);
 
@@ -362,7 +377,8 @@ impl RuntimeConformance for BrayRuntime {
 
         task.request_cancellation();
 
-        task.resume().unwrap_or_else(|error| panic!("cancelled task must terminate: {error:?}"));
+        task.resume()
+            .unwrap_or_else(|error| panic!("cancelled task must terminate: {error:?}"));
 
         JoinCancellationObservation {
             outcome: task
@@ -394,7 +410,10 @@ impl RuntimeConformance for BrayRuntime {
             TaskControlBlock::start(crate::test_support::admit_task(), TestFrame::completing(2))
         });
 
-        child.snapshot().unwrap_or_else(|error| panic!("child snapshot must succeed: {error:?}")).start_site()
+        child
+            .snapshot()
+            .unwrap_or_else(|error| panic!("child snapshot must succeed: {error:?}"))
+            .start_site()
     }
 
     fn reject_missing_lane_capability(&self) -> Option<RuntimeCapability> {
@@ -407,7 +426,12 @@ impl RuntimeConformance for BrayRuntime {
         );
 
         let error = scheduler
-            .register_task(task.id(), task.execution_state(), runtime.runtime().id(), task.cancellation_context())
+            .register_task(
+                task.id(),
+                task.execution_state(),
+                runtime.runtime().id(),
+                task.cancellation_context(),
+            )
             .err();
 
         match error {
@@ -433,7 +457,9 @@ impl RuntimeConformance for BrayRuntime {
 
         second_registration.wake_handle().wake().expect("second task wakes");
 
-        let running = scheduler.take_ready(runtime.runtime(), [cooperative_lane()]).expect("first dispatch succeeds");
+        let running = scheduler
+            .take_ready(runtime.runtime(), [cooperative_lane()])
+            .expect("first dispatch succeeds");
 
         let bounded = running.is_some()
             && scheduler
@@ -525,7 +551,10 @@ fn runtime_thread() -> RuntimeThreadScope {
 
 fn scheduler(main_thread: bray_platform::RuntimeThreadId, task_limit: usize) -> Scheduler {
     Scheduler::new(
-        [RuntimeCapability::CooperativeExecution, RuntimeCapability::MigratableLanes],
+        [
+            RuntimeCapability::CooperativeExecution,
+            RuntimeCapability::MigratableLanes,
+        ],
         main_thread,
         SchedulerLimits::new(nonzero(task_limit), nonzero(4)),
     )

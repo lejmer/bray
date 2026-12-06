@@ -122,8 +122,11 @@ impl LinkerDriver for SystemLinkerDriver {
             None
         };
 
-        let additional_environment: Vec<_> =
-            optimization.as_ref().map(OptimizationReportRequest::environment).into_iter().collect();
+        let additional_environment: Vec<_> = optimization
+            .as_ref()
+            .map(OptimizationReportRequest::environment)
+            .into_iter()
+            .collect();
 
         let invocation = match invocation(&self.configuration, plan, arguments, &additional_environment) {
             Ok(invocation) => invocation,
@@ -217,7 +220,10 @@ fn thin_lto_cache_arguments(
             "/lldltocachepolicy:cache_size_bytes=1073741824".into(),
         ],
         SystemLinkerFamily::AppleCompiler => {
-            vec!["-Wl,-cache_path_lto".into(), format!("-Wl,{}", root.display()).into()]
+            vec![
+                "-Wl,-cache_path_lto".into(),
+                format!("-Wl,{}", root.display()).into(),
+            ]
         }
         SystemLinkerFamily::Gnu
         | SystemLinkerFamily::Microsoft
@@ -287,9 +293,18 @@ mod tests {
         let path = Path::new("reports/application.map");
 
         let cases = [
-            (SystemLinkerFamily::Gnu, vec![OsString::from("-Map"), path.as_os_str().to_owned()]),
-            (SystemLinkerFamily::Microsoft, vec![OsString::from("/map:reports/application.map")]),
-            (SystemLinkerFamily::Apple, vec![OsString::from("-map"), path.as_os_str().to_owned()]),
+            (
+                SystemLinkerFamily::Gnu,
+                vec![OsString::from("-Map"), path.as_os_str().to_owned()],
+            ),
+            (
+                SystemLinkerFamily::Microsoft,
+                vec![OsString::from("/map:reports/application.map")],
+            ),
+            (
+                SystemLinkerFamily::Apple,
+                vec![OsString::from("-map"), path.as_os_str().to_owned()],
+            ),
             (
                 SystemLinkerFamily::GnuCompiler,
                 vec![
@@ -310,7 +325,10 @@ mod tests {
             ),
             (
                 SystemLinkerFamily::MicrosoftCompiler,
-                vec![OsString::from("-Xlinker"), OsString::from("/map:reports/application.map")],
+                vec![
+                    OsString::from("-Xlinker"),
+                    OsString::from("/map:reports/application.map"),
+                ],
             ),
             (
                 SystemLinkerFamily::AppleCompiler,
@@ -357,7 +375,10 @@ mod tests {
 
         assert_eq!(
             thin_lto_cache_arguments(SystemLinkerFamily::AppleCompiler, root, None),
-            [OsString::from("-Wl,-cache_path_lto"), OsString::from("-Wl,cache/thin-lto"),]
+            [
+                OsString::from("-Wl,-cache_path_lto"),
+                OsString::from("-Wl,cache/thin-lto"),
+            ]
         );
 
         for family in [
@@ -392,7 +413,10 @@ mod tests {
             "active_workers": 2
         }"#;
 
-        let host = Arc::new(RecordingExternalToolHost::writing_with_optimization_report(output.path(), report));
+        let host = Arc::new(RecordingExternalToolHost::writing_with_optimization_report(
+            output.path(),
+            report,
+        ));
 
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
@@ -416,8 +440,9 @@ mod tests {
 
         let outcome = driver.link(&plan, &|| false);
 
-        let optimization =
-            outcome.optimization().unwrap_or_else(|| panic!("successful ThinLTO link must publish its report"));
+        let optimization = outcome
+            .optimization()
+            .unwrap_or_else(|| panic!("successful ThinLTO link must publish its report"));
 
         assert_eq!(optimization.imported_functions(), 7);
         assert_eq!(optimization.eliminated_bytes(), 128);
@@ -440,7 +465,10 @@ mod tests {
         let input = TemporaryFile::write("main.bc", b"bitcode");
         let output = TestOutput::new("application.stage");
 
-        let host = Arc::new(RecordingExternalToolHost::writing_with_optimization_report(output.path(), b"{}"));
+        let host = Arc::new(RecordingExternalToolHost::writing_with_optimization_report(
+            output.path(),
+            b"{}",
+        ));
 
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
@@ -506,8 +534,10 @@ mod tests {
         let input = TemporaryFile::write("main.bc", b"bitcode");
         let output = TestOutput::new("application.stage");
 
-        let host =
-            Arc::new(RecordingExternalToolHost::writing_with_incomplete_optimization_report(output.path(), b"partial"));
+        let host = Arc::new(RecordingExternalToolHost::writing_with_incomplete_optimization_report(
+            output.path(),
+            b"partial",
+        ));
 
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
@@ -550,9 +580,24 @@ mod tests {
     #[test]
     fn thin_lto_report_identity_covers_every_supported_lld_flavor() {
         for (family, architecture, format, expected_driver) in [
-            (SystemLinkerFamily::GnuCompiler, TargetArchitecture::X86_64, ObjectFormat::Elf, "elf"),
-            (SystemLinkerFamily::MicrosoftCompiler, TargetArchitecture::X86_64, ObjectFormat::Coff, "coff"),
-            (SystemLinkerFamily::AppleCompiler, TargetArchitecture::Aarch64, ObjectFormat::MachO, "macho"),
+            (
+                SystemLinkerFamily::GnuCompiler,
+                TargetArchitecture::X86_64,
+                ObjectFormat::Elf,
+                "elf",
+            ),
+            (
+                SystemLinkerFamily::MicrosoftCompiler,
+                TargetArchitecture::X86_64,
+                ObjectFormat::Coff,
+                "coff",
+            ),
+            (
+                SystemLinkerFamily::AppleCompiler,
+                TargetArchitecture::Aarch64,
+                ObjectFormat::MachO,
+                "macho",
+            ),
         ] {
             let input = TemporaryFile::write("main.bc", b"bitcode");
             let output = TestOutput::new("application.stage");
@@ -576,8 +621,10 @@ mod tests {
                 }}"#,
             );
 
-            let host =
-                Arc::new(RecordingExternalToolHost::writing_with_optimization_report(output.path(), report.as_bytes()));
+            let host = Arc::new(RecordingExternalToolHost::writing_with_optimization_report(
+                output.path(),
+                report.as_bytes(),
+            ));
 
             let identity = driver_identity(LinkerDriverKind::System);
             let target = target(architecture, format);
@@ -600,8 +647,9 @@ mod tests {
 
             let outcome = driver.link(&plan, &|| false);
 
-            let optimization =
-                outcome.optimization().unwrap_or_else(|| panic!("{expected_driver} must publish ThinLTO telemetry"));
+            let optimization = outcome
+                .optimization()
+                .unwrap_or_else(|| panic!("{expected_driver} must publish ThinLTO telemetry"));
 
             assert_eq!(optimization.driver(), expected_driver);
         }
@@ -615,14 +663,22 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Elf);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
         let driver = SystemLinkerDriver::try_new(
             identity,
             configuration(
                 SystemLinkerFamily::Gnu,
-                [(OsString::from("Z_VAR"), OsString::from("last")), (OsString::from("A_VAR"), OsString::from("first"))],
+                [
+                    (OsString::from("Z_VAR"), OsString::from("last")),
+                    (OsString::from("A_VAR"), OsString::from("first")),
+                ],
             ),
             Arc::clone(&host) as Arc<dyn ExternalToolHost>,
         )
@@ -645,11 +701,20 @@ mod tests {
 
         assert_eq!(invocation.program(), Path::new("toolchain/system-linker"));
 
-        assert_eq!(invocation.arguments(), [OsString::from(format!("@{}.bray-link.rsp", output.path().display()))]);
+        assert_eq!(
+            invocation.arguments(),
+            [OsString::from(format!(
+                "@{}.bray-link.rsp",
+                output.path().display()
+            ))]
+        );
 
         assert_eq!(
             invocation.environment(),
-            [(OsString::from("A_VAR"), OsString::from("first")), (OsString::from("Z_VAR"), OsString::from("last")),]
+            [
+                (OsString::from("A_VAR"), OsString::from("first")),
+                (OsString::from("Z_VAR"), OsString::from("last")),
+            ]
         );
 
         assert_eq!(invocation.current_directory(), Some(Path::new("toolchain")));
@@ -677,11 +742,19 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
-        let driver =
-            system_driver(identity, SystemLinkerFamily::Microsoft, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
+        let driver = system_driver(
+            identity,
+            SystemLinkerFamily::Microsoft,
+            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+        );
 
         assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
 
@@ -730,10 +803,19 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::Aarch64, ObjectFormat::MachO);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
-        let driver = system_driver(identity, SystemLinkerFamily::Apple, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
+        let driver = system_driver(
+            identity,
+            SystemLinkerFamily::Apple,
+            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+        );
 
         assert!(matches!(driver.link(&plan, &|| false).status(), LinkStatus::Complete(_)));
 
@@ -753,10 +835,19 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Coff);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
-        let driver = system_driver(identity, SystemLinkerFamily::Gnu, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
+        let driver = system_driver(
+            identity,
+            SystemLinkerFamily::Gnu,
+            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+        );
 
         assert_eq!(
             driver.link(&plan, &|| false).status(),
@@ -775,8 +866,13 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Elf);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
         let failed = system_driver(
             identity.clone(),
@@ -789,7 +885,10 @@ mod tests {
             ))),
         );
 
-        assert_eq!(failed.link(&plan, &|| false).status(), &LinkStatus::Failed(LinkFailure::Invocation));
+        assert_eq!(
+            failed.link(&plan, &|| false).status(),
+            &LinkStatus::Failed(LinkFailure::Invocation)
+        );
 
         let cancelled = system_driver(
             identity,
@@ -834,10 +933,19 @@ mod tests {
         let identity = driver_identity(LinkerDriverKind::System);
         let target = target(TargetArchitecture::X86_64, ObjectFormat::Elf);
 
-        let plan =
-            executable_plan(&identity, target, input.path(), output.path(), crate::LinkStartupMode::ExplicitInputs);
+        let plan = executable_plan(
+            &identity,
+            target,
+            input.path(),
+            output.path(),
+            crate::LinkStartupMode::ExplicitInputs,
+        );
 
-        let driver = system_driver(identity, SystemLinkerFamily::Gnu, Arc::clone(&host) as Arc<dyn ExternalToolHost>);
+        let driver = system_driver(
+            identity,
+            SystemLinkerFamily::Gnu,
+            Arc::clone(&host) as Arc<dyn ExternalToolHost>,
+        );
 
         assert_eq!(driver.link(&plan, &|| true).status(), &LinkStatus::Cancelled);
 
@@ -919,7 +1027,9 @@ mod tests {
 
         builder.set_entry_point(host.native_entry().clone());
 
-        builder.finish().unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
+        builder
+            .finish()
+            .unwrap_or_else(|error| panic!("test link plan must be valid: {error:?}"))
     }
 
     fn configuration(

@@ -37,8 +37,9 @@ pub(super) fn with_references<C: CheckerRequestContext + ?Sized>(
                 let values = request.semantic_values();
                 let signature = call.callable_type();
 
-                let receiver =
-                    call.receiver().map(|receiver| bray_bound_tree::SelectedInput::Receiver(receiver).ty(values));
+                let receiver = call
+                    .receiver()
+                    .map(|receiver| bray_bound_tree::SelectedInput::Receiver(receiver).ty(values));
 
                 let requirement = call
                     .resolution()
@@ -105,10 +106,23 @@ fn result_retains_inputs<C: CheckerRequestContext + ?Sized>(
     invocation: bray_bound_tree::BoundExecutionSite,
     template: &bray_symbols::DependencyContractTemplateData,
 ) -> bool {
-    request.trusted_contracts().and_then(|contracts| contracts.calls.get(&invocation)).is_some_and(|contract| {
-        contract.witness_subjects.iter().any(|(_, subject)| subject.observes_completion_result())
-            || contract.address_subjects.iter().any(|subject| subject.subject.observes_completion_result())
-    }) || template.captured_values().iter().any(|row| !row.carriers.is_empty() || !row.ownership.is_empty())
+    request
+        .trusted_contracts()
+        .and_then(|contracts| contracts.calls.get(&invocation))
+        .is_some_and(|contract| {
+            contract
+                .witness_subjects
+                .iter()
+                .any(|(_, subject)| subject.observes_completion_result())
+                || contract
+                    .address_subjects
+                    .iter()
+                    .any(|subject| subject.subject.observes_completion_result())
+        })
+        || template
+            .captured_values()
+            .iter()
+            .any(|row| !row.carriers.is_empty() || !row.ownership.is_empty())
         || template
             .captured_values()
             .iter()
@@ -174,18 +188,28 @@ pub(super) fn with_reference_inputs<C: CheckerRequestContext + ?Sized>(
         .flatten()
         .chain(contracts.deferred_result_cleanup().into_iter().flatten());
 
-    let roots = [DependencySubjectRoot::Result, DependencySubjectRoot::Receiver].into_iter().chain(
-        (0..contracts.input_count()).map(|ordinal| {
-            DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
-                u32::try_from(ordinal).expect("checked invocation arity fits its parameter ordinals"),
-            ))
-        }),
-    );
+    let roots = [
+        DependencySubjectRoot::Result,
+        DependencySubjectRoot::Receiver,
+    ]
+    .into_iter()
+    .chain((0..contracts.input_count()).map(|ordinal| {
+        DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(
+            u32::try_from(ordinal).expect("checked invocation arity fits its parameter ordinals"),
+        ))
+    }));
 
-    let execution = contracts.deferred_template().into_iter().flat_map(|contract| contract.requirement_subjects());
+    let execution = contracts
+        .deferred_template()
+        .into_iter()
+        .flat_map(|contract| contract.requirement_subjects());
+
     let storage = prepare_call_storage(request, template, cleanup, execution, roots, None, &mut input_type)?;
 
-    Ok(contracts.with_captured_outcomes(template).with_storage(storage).with_retained_inputs(retained_inputs))
+    Ok(contracts
+        .with_captured_outcomes(template)
+        .with_storage(storage)
+        .with_retained_inputs(retained_inputs))
 }
 
 pub(crate) fn prepare_call_storage<'a, C: CheckerRequestContext + ?Sized>(
@@ -222,7 +246,12 @@ pub(crate) fn prepare_call_storage<'a, C: CheckerRequestContext + ?Sized>(
     for subject in template
         .reference_subjects()
         .chain(additional_subjects)
-        .chain(effects.iter().copied().flat_map(bray_symbols::DependencyStorageEffect::subjects))
+        .chain(
+            effects
+                .iter()
+                .copied()
+                .flat_map(bray_symbols::DependencyStorageEffect::subjects),
+        )
         .collect::<std::collections::BTreeSet<_>>()
     {
         if let Some(prepared) = input(subject)? {
@@ -303,7 +332,13 @@ fn prepare_write_paths(
         .captured_values()
         .iter()
         .flat_map(|row| row.bindings.iter())
-        .chain(template.failure_outcomes().into_iter().flatten().flat_map(|row| row.writes.iter()))
+        .chain(
+            template
+                .failure_outcomes()
+                .into_iter()
+                .flatten()
+                .flat_map(|row| row.writes.iter()),
+        )
         .map(|(subject, _)| subject)
         .filter(|subject| subject.subject_root() != DependencySubjectRoot::Result)
         .collect::<std::collections::BTreeSet<_>>();
@@ -320,11 +355,17 @@ fn prepare_write_paths(
                     return None;
                 };
 
-                return Some((subject.clone(), (target, path.with_terminal_borrows(&[(BorrowKind::Mutable, target)]))));
+                return Some((
+                    subject.clone(),
+                    (target, path.with_terminal_borrows(&[(BorrowKind::Mutable, target)])),
+                ));
             }
 
             (matches!(path.steps().first(), Some(ReadBorrow { mode: BorrowKind::Mutable, .. }))
-                && !path.steps().iter().any(|step| matches!(step, ReadBorrow { mode: BorrowKind::Shared, .. })))
+                && !path
+                    .steps()
+                    .iter()
+                    .any(|step| matches!(step, ReadBorrow { mode: BorrowKind::Shared, .. })))
             .then(|| (subject.clone(), (*ty, path.clone())))
         })
         .collect()
@@ -357,7 +398,11 @@ pub(crate) fn prepare_effect_paths<'a, C: CheckerRequestContext + ?Sized>(
             && bray_bound_tree::StorageProjection::remains_in_allocation(&projections)
             && !projections.contains(&bray_bound_tree::StorageProjection::AddressTarget)
         {
-            paths.insert(effect.clone(), bray_bound_tree::StorageReferencePath::new(projections.into(), [].into()));
+            paths.insert(
+                effect.clone(),
+                bray_bound_tree::StorageReferencePath::new(projections.into(), [].into()),
+            );
+
             continue;
         }
 
@@ -581,8 +626,10 @@ fn returned_values<C: CheckerRequestContext + ?Sized>(
                 .expect("checked owning return retains its output component type");
         }
 
-        let borrowed =
-            matches!(request.semantic_values().type_data(output_type), bray_symbols::TypeData::Borrow { .. });
+        let borrowed = matches!(
+            request.semantic_values().type_data(output_type),
+            bray_symbols::TypeData::Borrow { .. }
+        );
 
         let (root, path) =
             returned_input_path(request, transfer.input(), (!borrowed).then_some(output_type), &mut input_type)?;

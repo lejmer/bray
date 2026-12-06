@@ -195,8 +195,10 @@ pub(crate) fn assemble_sections(
     identity: PackageInterfaceIdentity,
     language_revision: InterfaceLanguageRevision,
 ) -> Result<InterfaceArtifact, InterfaceValidationError> {
-    let stored_sections =
-        sections.iter().map(StoredArtifactSection::try_from_decoded).collect::<Result<Vec<_>, _>>()?;
+    let stored_sections = sections
+        .iter()
+        .map(StoredArtifactSection::try_from_decoded)
+        .collect::<Result<Vec<_>, _>>()?;
 
     assemble_stored_sections(&stored_sections, identity, language_revision)
 }
@@ -206,17 +208,21 @@ fn assemble_stored_sections(
     identity: PackageInterfaceIdentity,
     language_revision: InterfaceLanguageRevision,
 ) -> Result<InterfaceArtifact, InterfaceValidationError> {
-    let payload_length =
-        stored_sections.iter().try_fold(0_usize, |total, section| total.checked_add(section.payload.len()));
+    let payload_length = stored_sections
+        .iter()
+        .try_fold(0_usize, |total, section| total.checked_add(section.payload.len()));
 
     let directory_length =
-        stored_sections.len().checked_mul(DirectoryEntry::LENGTH).ok_or(InterfaceValidationError::Malformed {
-            context: crate::InterfaceValidationContext::Directory,
-            cause: crate::InterfaceMalformedCause::RangeOverflow {
-                offset: stored_sections.len() as u64,
-                length: DirectoryEntry::LENGTH as u64,
-            },
-        })?;
+        stored_sections
+            .len()
+            .checked_mul(DirectoryEntry::LENGTH)
+            .ok_or(InterfaceValidationError::Malformed {
+                context: crate::InterfaceValidationContext::Directory,
+                cause: crate::InterfaceMalformedCause::RangeOverflow {
+                    offset: stored_sections.len() as u64,
+                    length: DirectoryEntry::LENGTH as u64,
+                },
+            })?;
 
     let directory_offset = InterfaceHeader::LENGTH
         .checked_add(payload_length.ok_or(InterfaceValidationError::Malformed {
@@ -234,13 +240,15 @@ fn assemble_stored_sections(
             },
         })?;
 
-    let file_length = directory_offset.checked_add(directory_length).ok_or(InterfaceValidationError::Malformed {
-        context: crate::InterfaceValidationContext::Artifact,
-        cause: crate::InterfaceMalformedCause::RangeOverflow {
-            offset: directory_offset as u64,
-            length: directory_length as u64,
-        },
-    })?;
+    let file_length = directory_offset
+        .checked_add(directory_length)
+        .ok_or(InterfaceValidationError::Malformed {
+            context: crate::InterfaceValidationContext::Artifact,
+            cause: crate::InterfaceMalformedCause::RangeOverflow {
+                offset: directory_offset as u64,
+                length: directory_length as u64,
+            },
+        })?;
 
     let mut encoder = WireEncoder::new();
 
@@ -275,13 +283,15 @@ fn assemble_stored_sections(
         encoder.write_bytes(&section.payload);
 
         payload_offset =
-            payload_offset.checked_add(section.payload.len()).ok_or(InterfaceValidationError::Malformed {
-                context: crate::InterfaceValidationContext::Section(section.tag),
-                cause: crate::InterfaceMalformedCause::RangeOverflow {
-                    offset: payload_offset as u64,
-                    length: section.payload.len() as u64,
-                },
-            })?;
+            payload_offset
+                .checked_add(section.payload.len())
+                .ok_or(InterfaceValidationError::Malformed {
+                    context: crate::InterfaceValidationContext::Section(section.tag),
+                    cause: crate::InterfaceMalformedCause::RangeOverflow {
+                        offset: payload_offset as u64,
+                        length: section.payload.len() as u64,
+                    },
+                })?;
     }
 
     for entry in &entries {
@@ -384,7 +394,9 @@ fn finish_hashes(
 
     let content_hash = compute_content_hash(
         &decoded.header,
-        entries.iter().filter_map(|entry| entry.tag().map(|tag| (tag, entry.decoded_length(), entry.content_hash()))),
+        entries
+            .iter()
+            .filter_map(|entry| entry.tag().map(|tag| (tag, entry.decoded_length(), entry.content_hash()))),
     );
 
     bytes[InterfaceHeader::CONTENT_HASH_OFFSET..InterfaceHeader::CONTENT_HASH_OFFSET + 32]
@@ -410,7 +422,14 @@ fn finish_hashes(
         entries.len(),
     )?;
 
-    Ok(InterfaceArtifact::new(identity, bytes, byte_len, section_count, content_hash, artifact_hash))
+    Ok(InterfaceArtifact::new(
+        identity,
+        bytes,
+        byte_len,
+        section_count,
+        content_hash,
+        artifact_hash,
+    ))
 }
 
 fn usize_to_u64(
@@ -583,7 +602,11 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let decoded = vec![0x5a; 4096];
 
-        let sections = [EncodedArtifactSection::new(InterfaceSectionTag::Strings, 1, decoded.clone())];
+        let sections = [EncodedArtifactSection::new(
+            InterfaceSectionTag::Strings,
+            1,
+            decoded.clone(),
+        )];
 
         let artifact = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
             .unwrap_or_else(|error| panic!("compressed section must assemble: {error:?}"));
@@ -608,7 +631,11 @@ mod tests {
         let bundle = package_interface_export_bundle();
         let decoded = vec![0x5a; 4096];
 
-        let sections = [EncodedArtifactSection::new(InterfaceSectionTag::Strings, 1, decoded.clone())];
+        let sections = [EncodedArtifactSection::new(
+            InterfaceSectionTag::Strings,
+            1,
+            decoded.clone(),
+        )];
 
         let compressed = assemble_sections(&sections, bundle.surface().identity().clone(), bundle.language_revision())
             .unwrap_or_else(|error| panic!("compressed section must assemble: {error:?}"));

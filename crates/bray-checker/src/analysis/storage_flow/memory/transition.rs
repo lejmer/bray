@@ -67,7 +67,10 @@ impl State {
     fn tracks_locations(&self, address: &AddressValue) -> bool {
         // Logical-only admission must retain already prepared reference values. Keep
         // every alternative when physical tracking is needed, so weak writes stay weak.
-        address.targets.iter().any(|target| target.storage_path().is_none() || self.has_addressed_storage(target))
+        address
+            .targets
+            .iter()
+            .any(|target| target.storage_path().is_none() || self.has_addressed_storage(target))
     }
 
     #[cfg(test)]
@@ -311,7 +314,10 @@ impl State {
 
         self.may_have_report_values |= value.report_dependencies().is_some();
 
-        Arc::make_mut(&mut self.values).entry(Target { previous: true, ..target }).or_default().merge(&value);
+        Arc::make_mut(&mut self.values)
+            .entry(Target { previous: true, ..target })
+            .or_default()
+            .merge(&value);
     }
 
     pub(super) fn remember_retired_contents(&mut self, target: Target, mut contents: Contents) {
@@ -604,7 +610,11 @@ impl State {
         origin: BoundExpressionId,
         proven: Option<bool>,
     ) -> MemoryOperationStatus {
-        if source.into_iter().chain(destination).any(|pointer| self.invalidated_capture(pointer)) {
+        if source
+            .into_iter()
+            .chain(destination)
+            .any(|pointer| self.invalidated_capture(pointer))
+        {
             return MemoryOperationStatus::InvalidatedAllocation;
         }
 
@@ -649,7 +659,9 @@ impl State {
         origin: BoundExecutionSite,
     ) {
         self.contents.entry(target.clone()).or_default().retire(origin);
-        self.retirements.insert((target, bray_bound_tree::StorageValueRetirement::Backing));
+
+        self.retirements
+            .insert((target, bray_bound_tree::StorageValueRetirement::Backing));
     }
 
     #[cfg(test)]
@@ -671,7 +683,10 @@ impl State {
     }
 
     fn outstanding_storage<'a>(&'a self, targets: &'a [Target]) -> impl Iterator<Item = &'a Contents> + 'a {
-        targets.iter().filter_map(|target| self.contents.get(target)).filter(|contents| !contents.pending.is_empty())
+        targets
+            .iter()
+            .filter_map(|target| self.contents.get(target))
+            .filter(|contents| !contents.pending.is_empty())
     }
 
     pub(in crate::analysis::storage_flow) fn retirement_discharges<'a>(
@@ -679,15 +694,17 @@ impl State {
         target: &'a Target,
         occurrence: Option<BoundExecutionSite>,
     ) -> impl Iterator<Item = StorageDischarge> + 'a {
-        self.retirement_payloads(target, occurrence).iter().flat_map(move |(cell, contents)| {
-            contents
-                .consumed_types()
-                .filter(move |_| {
-                    cell.is_exact()
-                        && self.target_relationship(target, cell) != bray_bound_tree::StorageRelationship::Disjoint
-                })
-                .map(move |ty| StorageDischarge { cell: cell.clone(), ty })
-        })
+        self.retirement_payloads(target, occurrence)
+            .iter()
+            .flat_map(move |(cell, contents)| {
+                contents
+                    .consumed_types()
+                    .filter(move |_| {
+                        cell.is_exact()
+                            && self.target_relationship(target, cell) != bray_bound_tree::StorageRelationship::Disjoint
+                    })
+                    .map(move |ty| StorageDischarge { cell: cell.clone(), ty })
+            })
     }
 
     /// Retains the actual duties not transferred before this reached retirement.
@@ -745,5 +762,7 @@ impl State {
 }
 
 fn captured_address(pointer: Option<&ValueBinding>) -> AddressValue {
-    pointer.and_then(ValueBinding::captured_reference).unwrap_or_else(AddressValue::unknown)
+    pointer
+        .and_then(ValueBinding::captured_reference)
+        .unwrap_or_else(AddressValue::unknown)
 }

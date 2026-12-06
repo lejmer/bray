@@ -51,13 +51,18 @@ fn fix_sources(paths: &[PathBuf]) -> Result<usize, String> {
         })
         .collect::<Vec<Result<usize, String>>>();
 
-    results.into_iter().try_fold(0, |total, result| result.map(|count| total + count))
+    results
+        .into_iter()
+        .try_fold(0, |total, result| result.map(|count| total + count))
 }
 
 fn replace_source(path: &Path, contents: &[u8]) -> io::Result<()> {
     let permissions = std::fs::metadata(path)?.permissions();
 
-    let directory = path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let directory = path
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
 
     let mut temporary = tempfile::NamedTempFile::new_in(directory)?;
 
@@ -193,13 +198,17 @@ mod tests {
                 .expect("fixture permissions must be updated");
         }
 
-        let permissions = std::fs::metadata(&path).expect("fixture metadata must be readable").permissions();
+        let permissions = std::fs::metadata(&path)
+            .expect("fixture metadata must be readable")
+            .permissions();
 
         super::replace_source(&path, b"replacement").expect("fixture source replacement must succeed");
 
         assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"replacement");
 
-        let replaced = std::fs::metadata(&path).expect("fixture metadata must be readable").permissions();
+        let replaced = std::fs::metadata(&path)
+            .expect("fixture metadata must be readable")
+            .permissions();
 
         // Windows permissions also carry inherited attributes such as the indexing hint,
         // which a new file does not keep. Only the access permissions must survive.
@@ -220,9 +229,17 @@ mod tests {
 
         assert!(super::replace_source(&blocked, b"replacement").is_err());
 
-        assert_eq!(std::fs::read(blocked.join("retained")).expect("fixture contents must be readable"), b"original");
+        assert_eq!(
+            std::fs::read(blocked.join("retained")).expect("fixture contents must be readable"),
+            b"original"
+        );
 
-        assert_eq!(std::fs::read_dir(directory.path()).expect("fixture directory entries must be readable").count(), 2);
+        assert_eq!(
+            std::fs::read_dir(directory.path())
+                .expect("fixture directory entries must be readable")
+                .count(),
+            2
+        );
     }
 
     #[cfg(windows)]
@@ -238,18 +255,33 @@ mod tests {
 
         std::fs::write(&path, "original").expect("fixture contents must be written");
 
-        let permissions = std::fs::metadata(&path).expect("fixture metadata must be readable").permissions();
+        let permissions = std::fs::metadata(&path)
+            .expect("fixture metadata must be readable")
+            .permissions();
 
-        let lock =
-            OpenOptions::new().read(true).share_mode(FILE_SHARE_READ).open(&path).expect("fixture file must open");
+        let lock = OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ)
+            .open(&path)
+            .expect("fixture file must open");
 
         assert!(super::replace_source(&path, b"replacement").is_err());
 
         assert_eq!(std::fs::read(&path).expect("fixture contents must be readable"), b"original");
 
-        assert_eq!(std::fs::metadata(&path).expect("fixture metadata must be readable").permissions(), permissions);
+        assert_eq!(
+            std::fs::metadata(&path)
+                .expect("fixture metadata must be readable")
+                .permissions(),
+            permissions
+        );
 
-        assert_eq!(std::fs::read_dir(directory.path()).expect("fixture directory entries must be readable").count(), 1);
+        assert_eq!(
+            std::fs::read_dir(directory.path())
+                .expect("fixture directory entries must be readable")
+                .count(),
+            1
+        );
 
         drop(lock);
     }

@@ -250,7 +250,12 @@ impl Compilation {
                 }
 
                 if let Some(protocol) = protocol {
-                    let roles = [ExecutionObligation::Observation, ExecutionObligation::Termination].into_iter().chain(
+                    let roles = [
+                        ExecutionObligation::Observation,
+                        ExecutionObligation::Termination,
+                    ]
+                    .into_iter()
+                    .chain(
                         (protocol == bray_compiler_known::CompilerKnownIterationRole::IteratorNext)
                             .then_some(ExecutionObligation::FiniteIteration),
                     );
@@ -329,7 +334,9 @@ impl Compilation {
                     && self.declares_constant_callable(definition, cancellation)?
                 {
                     for property in [ExecutionProperty::Pure, ExecutionProperty::Total] {
-                        proofs.entry((anchor, ExecutionObligation::Property(property, None))).or_default();
+                        proofs
+                            .entry((anchor, ExecutionObligation::Property(property, None)))
+                            .or_default();
                     }
                 }
 
@@ -348,8 +355,10 @@ impl Compilation {
 
                     // Checked memory semantics own intrinsic output witnesses. This export
                     // certifies execution properties, not arbitrary source postconditions.
-                    for post in
-                        domain.postconditions.iter().filter(|_| origin != CallableExecutionOrigin::CompilerIntrinsic)
+                    for post in domain
+                        .postconditions
+                        .iter()
+                        .filter(|_| origin != CallableExecutionOrigin::CompilerIntrinsic)
                     {
                         proofs
                             .entry((
@@ -588,8 +597,10 @@ impl Compilation {
                 post_index += 1;
                 post_terms.push((post, term));
 
-                mapping
-                    .insert(ExecutionObligation::Postcondition(source.into()), PortableObligation::Postcondition(post));
+                mapping.insert(
+                    ExecutionObligation::Postcondition(source.into()),
+                    PortableObligation::Postcondition(post),
+                );
             }
 
             let total = PortableObligation::Property(ExecutionProperty::Total, Some(ordinal));

@@ -98,7 +98,9 @@ pub(super) fn cache_identity(
 }
 
 pub(crate) fn standard_library_directory(root: &Path, target: NativeTarget) -> PathBuf {
-    xtask::workspace::cargo_target(root).join("runtime-bootstrap-standard-library").join(target.as_str())
+    xtask::workspace::cargo_target(root)
+        .join("runtime-bootstrap-standard-library")
+        .join(target.as_str())
 }
 
 /// Builds the trusted bootstrap and its selected native dependencies for a Rust host.
@@ -248,7 +250,10 @@ pub(super) fn build_runtime_components(
     build_components(
         root,
         target,
-        &[(BrayRuntimeComponent::Bootstrap, bootstrap), (BrayRuntimeComponent::Observation, observation)],
+        &[
+            (BrayRuntimeComponent::Bootstrap, bootstrap),
+            (BrayRuntimeComponent::Observation, observation),
+        ],
         inspections,
     )
 }
@@ -270,7 +275,12 @@ fn inspection_directory(
         .map(|candidate| candidate.name())
         .ok_or_else(|| format!("runtime project does not support target {}", identity.as_str()))?;
 
-    Ok(graph.output_root().beneath(workspace).join(target_name).join("release").join(component.package()))
+    Ok(graph
+        .output_root()
+        .beneath(workspace)
+        .join(target_name)
+        .join("release")
+        .join(component.package()))
 }
 
 fn build_components(
@@ -342,7 +352,11 @@ fn build_component(
 ) -> Result<(), String> {
     let (package, product) = selected_product(graph, target, component)?;
 
-    let sources = product.sources().iter().map(|source| source.beneath(workspace)).collect::<Vec<_>>();
+    let sources = product
+        .sources()
+        .iter()
+        .map(|source| source.beneath(workspace))
+        .collect::<Vec<_>>();
 
     let selected = bray_compilation::SelectedTarget::for_native(target);
 
@@ -429,7 +443,11 @@ fn selected_product(
             && package.identity().as_str() == component.package()
             && identity.name() == component.product())
         .then(|| {
-            package.products().iter().find(|product| product.identity() == identity).map(|product| (package, product))
+            package
+                .products()
+                .iter()
+                .find(|product| product.identity() == identity)
+                .map(|product| (package, product))
         })?
     });
 
@@ -437,7 +455,11 @@ fn selected_product(
 }
 
 fn bootstrap_runtime_dependencies() -> [NativeLinkRequirement; 2] {
-    [super::command::RuntimeArchiveKind::Host, super::command::RuntimeArchiveKind::Callback].map(|kind| {
+    [
+        super::command::RuntimeArchiveKind::Host,
+        super::command::RuntimeArchiveKind::Callback,
+    ]
+    .map(|kind| {
         NativeLinkRequirement::new(
             NonEmptySharedStr::try_new(kind.archive_stem()).expect("runtime archive names must be non-empty"),
             NativeLinkKind::System,
@@ -463,10 +485,14 @@ fn publish_outputs(product: &ProjectProduct, output: &Path, archive_destination:
             TargetOutputKind::StaticLibrary => archive_destination.to_path_buf(),
             TargetOutputKind::PackageInterface
             | TargetOutputKind::PackageImplementation
-            | TargetOutputKind::PackageNativeImplementation => archive_destination
-                .parent()
-                .unwrap_or_else(|| Path::new(""))
-                .join(artifact.path().file_name().ok_or_else(|| "bootstrap output has no file name".to_owned())?),
+            | TargetOutputKind::PackageNativeImplementation => {
+                archive_destination.parent().unwrap_or_else(|| Path::new("")).join(
+                    artifact
+                        .path()
+                        .file_name()
+                        .ok_or_else(|| "bootstrap output has no file name".to_owned())?,
+                )
+            }
             unsupported => {
                 return Err(format!("bootstrap manifest requests unsupported output {unsupported:?}"));
             }

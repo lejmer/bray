@@ -76,7 +76,12 @@ impl CodegenUnitKey {
 
     /// Returns the package, source, linkage, and visibility class of one definition.
     pub fn compatibility(&self, instance: &CodegenInstanceKey) -> Option<&CodegenPartitionCompatibility> {
-        self.0.recipe.instances.binary_search(instance).ok().map(|index| &self.0.recipe.compatibilities[index])
+        self.0
+            .recipe
+            .instances
+            .binary_search(instance)
+            .ok()
+            .map(|index| &self.0.recipe.compatibilities[index])
     }
 
     /// Returns deterministic estimated generation work.
@@ -106,12 +111,22 @@ impl CodegenUnitKey {
 
     /// Returns exact generated-definition dependencies for one named instance.
     pub fn dependencies(&self, instance: &CodegenInstanceKey) -> Option<&[CodegenInstanceDependency]> {
-        self.0.recipe.instances.binary_search(instance).ok().map(|index| self.0.recipe.dependencies[index].as_ref())
+        self.0
+            .recipe
+            .instances
+            .binary_search(instance)
+            .ok()
+            .map(|index| self.0.recipe.dependencies[index].as_ref())
     }
 
     /// Returns the MIR unit identity used by one named concrete instance.
     pub fn mir_unit(&self, instance: &CodegenInstanceKey) -> Option<MirUnitId> {
-        self.0.recipe.instances.binary_search(instance).ok().map(|index| self.0.recipe.mir_units[index])
+        self.0
+            .recipe
+            .instances
+            .binary_search(instance)
+            .ok()
+            .map(|index| self.0.recipe.mir_units[index])
     }
 }
 
@@ -230,16 +245,20 @@ impl CodegenUnit {
 
         let dependencies = shared_slice(instances.iter().map(|instance| Arc::from(instance.dependencies())));
 
-        let estimated_work = instances
-            .iter()
-            .fold(CodegenWork::new(0), |work, instance| work.saturating_add(partition_policy.estimate(instance)));
+        let estimated_work = instances.iter().fold(CodegenWork::new(0), |work, instance| {
+            work.saturating_add(partition_policy.estimate(instance))
+        });
 
         let oversized = if estimated_work > partition_policy.upper_bound() {
             if !indivisible {
                 return Err(CodegenUnitBuildError::WorkBoundExceeded);
             }
 
-            Some(CodegenOversizedUnit::indivisible(instances.len(), estimated_work, partition_policy.upper_bound()))
+            Some(CodegenOversizedUnit::indivisible(
+                instances.len(),
+                estimated_work,
+                partition_policy.upper_bound(),
+            ))
         } else {
             None
         };

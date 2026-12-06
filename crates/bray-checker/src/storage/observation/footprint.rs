@@ -57,8 +57,10 @@ impl Footprint {
         let shape = cached_shape(request, ty, &mut self.shapes, complete)?;
         let mut sources = Vec::new();
 
-        for (path, reached) in
-            shape.whole_sources.iter().filter(|(path, _)| !path.is_empty() && StoragePath::inline_projections(path))
+        for (path, reached) in shape
+            .whole_sources
+            .iter()
+            .filter(|(path, _)| !path.is_empty() && StoragePath::inline_projections(path))
         {
             let projections = std::sync::Arc::from(path.as_slice());
 
@@ -80,7 +82,11 @@ impl Footprint {
     pub(crate) fn reference_shape(&self, ty: TypeId) -> (bool, Vec<&[StorageProjection]>) {
         let shape = self.shapes.get(&ty).expect("assignment target shape is prepared");
 
-        let candidates = shape.references.iter().map(|(path, _)| path.as_slice()).collect::<BTreeSet<_>>();
+        let candidates = shape
+            .references
+            .iter()
+            .map(|(path, _)| path.as_slice())
+            .collect::<BTreeSet<_>>();
 
         let mut slots = Vec::<&[StorageProjection]>::new();
 
@@ -130,7 +136,9 @@ impl Footprint {
             if let bray_bound_tree::StorageAccessRoot::Storage(root) = access.root()
                 && access.projections().is_empty()
                 && !self.owned_observations.contains_key(&root)
-                && storage.identity(root).is_some_and(|identity| identity.is_invocation_owned(storage.kind()))
+                && storage
+                    .identity(root)
+                    .is_some_and(|identity| identity.is_invocation_owned(storage.kind()))
                 && storage.storage_type(root).is_some_and(|ty| {
                     crate::representation::reference_kind(request, ty)
                         == Some(bray_symbols::DependencyReferenceKind::Address)
@@ -140,7 +148,10 @@ impl Footprint {
             {
                 // This owned slot is a protocol witness for the current entry.
                 // Keeping its address value grants no unowned pointee permission.
-                self.owned_observations.entry(root).or_default().push((StoragePath::root(root), Observation::Identity));
+                self.owned_observations
+                    .entry(root)
+                    .or_default()
+                    .push((StoragePath::root(root), Observation::Identity));
             }
 
             let ty = request.semantic_values().unborrowed_type(access.reached_type());
@@ -150,7 +161,10 @@ impl Footprint {
                 TypeData::Nullable(_) | TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }
             ) && let Some(path) = storage.logical_path(access_id)
             {
-                self.discriminants.entry(path.root).or_insert_with(BTreeSet::new).insert(path.clone());
+                self.discriminants
+                    .entry(path.root)
+                    .or_insert_with(BTreeSet::new)
+                    .insert(path.clone());
             }
 
             if let bray_bound_tree::StorageAccessRoot::Storage(root) = access.root()
@@ -200,7 +214,10 @@ impl Footprint {
             .iter()
             .filter(|plan| plan.purpose() == bray_bound_tree::StorageAccessPurpose::Assignment)
         {
-            let ty = storage.access(plan.access()).expect("assignment retains its checked destination").reached_type();
+            let ty = storage
+                .access(plan.access())
+                .expect("assignment retains its checked destination")
+                .reached_type();
 
             cached_shape(request, ty, &mut self.shapes, complete_reference_types)?;
         }
@@ -265,9 +282,15 @@ impl Footprint {
             })
         });
 
-        let values = borrowed.map(|(_, _, values)| values).or_else(|| self.owned_observations.get(&path.root));
+        let values = borrowed
+            .map(|(_, _, values)| values)
+            .or_else(|| self.owned_observations.get(&path.root));
 
-        values.into_iter().flatten().filter(|(observed, _)| path.contains(observed)).map(|(path, kind)| (path, *kind))
+        values
+            .into_iter()
+            .flatten()
+            .filter(|(observed, _)| path.contains(observed))
+            .map(|(path, kind)| (path, *kind))
     }
 
     /// Tag-free stores, with whether they also preserve unrelated identities.
@@ -275,7 +298,10 @@ impl Footprint {
         let shape = self.shapes.get(&ty)?;
 
         (shape.is_reference_free()
-            && !shape.observations.iter().any(|(_, observation)| *observation == Observation::Discriminant))
+            && !shape
+                .observations
+                .iter()
+                .any(|(_, observation)| *observation == Observation::Discriminant))
         .then_some(
             shape.complete_value
                 && shape
@@ -355,7 +381,11 @@ pub(crate) fn prepare<C: CheckerRequestContext + ?Sized>(
                     .2
                     .push((path, Observation::Mutable));
             } else if identity.is_invocation_owned(storage.kind()) {
-                footprint.owned_observations.entry(root).or_default().push((path, Observation::Mutable));
+                footprint
+                    .owned_observations
+                    .entry(root)
+                    .or_default()
+                    .push((path, Observation::Mutable));
             }
         }
 
@@ -530,7 +560,10 @@ impl Footprint {
                 {
                     // A write to a sibling can reach the containing value without
                     // changing this inline slot or the loan stored in it.
-                    self.owned_observations.entry(root).or_default().push((path, Observation::Identity));
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
+                        .push((path, Observation::Identity));
                 }
 
                 None
@@ -560,7 +593,10 @@ impl Footprint {
             }
             Observation::Discriminant => {
                 if borrowed.is_none() && owned {
-                    self.owned_observations.entry(root).or_default().push((path.clone(), Observation::Discriminant));
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
+                        .push((path.clone(), Observation::Discriminant));
                 }
 
                 if let Some((reference, kind, ty)) = borrowed {
@@ -591,7 +627,10 @@ impl Footprint {
                         .2
                         .push((path.clone(), *observation));
                 } else if owned {
-                    self.owned_observations.entry(root).or_default().push((path.clone(), *observation));
+                    self.owned_observations
+                        .entry(root)
+                        .or_default()
+                        .push((path.clone(), *observation));
                 }
 
                 // Atomic operations cannot change ordinary inline values
@@ -774,7 +813,9 @@ pub(crate) fn restrict(invalidation: StorageInvalidation, frame: &StorageInvalid
 
             accesses.retain(|_, paths| {
                 paths.retain(|path| {
-                    !stable_values.iter().any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
+                    !stable_values
+                        .iter()
+                        .any(|(stable, kind)| kind.is_immutable_inline() && stable.contains(path))
                 });
 
                 !paths.is_empty()

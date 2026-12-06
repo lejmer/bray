@@ -111,12 +111,24 @@ fn build_descriptors(inventory: &'static CatalogSourceInventory, validated: Vali
     let role_registry = CompilerKnownCatalogRoleRegistry::from_descriptors(
         &compiler_known_declarations,
         &compiler_known_values,
-        validated.compiler_known_declarations.iter().enumerate().filter_map(|(index, declaration)| {
-            Some((declaration.iteration_role?, CompilerKnownDeclarationId::try_from_index(index)?))
-        }),
-        validated.compiler_known_declarations.iter().enumerate().filter_map(|(index, declaration)| {
-            Some((declaration.operation_role?, CompilerKnownDeclarationId::try_from_index(index)?, declaration.kind))
-        }),
+        validated
+            .compiler_known_declarations
+            .iter()
+            .enumerate()
+            .filter_map(|(index, declaration)| {
+                Some((declaration.iteration_role?, CompilerKnownDeclarationId::try_from_index(index)?))
+            }),
+        validated
+            .compiler_known_declarations
+            .iter()
+            .enumerate()
+            .filter_map(|(index, declaration)| {
+                Some((
+                    declaration.operation_role?,
+                    CompilerKnownDeclarationId::try_from_index(index)?,
+                    declaration.kind,
+                ))
+            }),
     );
 
     record_construction_mismatch(
@@ -330,8 +342,10 @@ fn validate_descriptor_count(
     diagnostics: &mut Vec<CatalogDiagnostic>,
 ) {
     if u32::try_from(count).is_err() {
-        diagnostics
-            .push(CatalogDiagnostic::new(anchor, CatalogDiagnosticKind::DescriptorLimitExceeded { domain, count }));
+        diagnostics.push(CatalogDiagnostic::new(
+            anchor,
+            CatalogDiagnosticKind::DescriptorLimitExceeded { domain, count },
+        ));
     }
 }
 
@@ -373,11 +387,16 @@ impl HasAnchor for ValidatedValue {
 }
 
 fn first_anchor<T: HasAnchor>(inventory: &'static CatalogSourceInventory, items: &[T]) -> CatalogSourceAnchor {
-    items.first().map_or_else(|| first_inventory_anchor(inventory), HasAnchor::anchor)
+    items
+        .first()
+        .map_or_else(|| first_inventory_anchor(inventory), HasAnchor::anchor)
 }
 
 fn first_inventory_anchor(inventory: &'static CatalogSourceInventory) -> CatalogSourceAnchor {
-    let source = inventory.sources().first().map_or(super::CatalogSourceId::new(0), |source| source.id());
+    let source = inventory
+        .sources()
+        .first()
+        .map_or(super::CatalogSourceId::new(0), |source| source.id());
 
     CatalogSourceAnchor { source, range: bray_source::TextRange::EMPTY }
 }
@@ -504,7 +523,10 @@ mod tests {
 
         assert_eq!(implementation.kind(), CatalogDeclarationKind::NamedTraitImplementation);
 
-        assert_eq!(implementation_item.owner(), CompilerKnownDeclarationOwner::Declaration(implementation.id()));
+        assert_eq!(
+            implementation_item.owner(),
+            CompilerKnownDeclarationOwner::Declaration(implementation.id())
+        );
 
         assert_eq!(memory_copy.implementation_hook(), Some(ImplementationHook::MemoryCopy));
 
@@ -540,8 +562,10 @@ mod tests {
 
         assert_eq!(task_cancel.implementation_hook(), Some(ImplementationHook::TaskCancel));
 
-        let Some(core_memory) =
-            catalog.compiler_known_scopes().iter().find(|scope| scope.key().as_str() == "CoreMemory")
+        let Some(core_memory) = catalog
+            .compiler_known_scopes()
+            .iter()
+            .find(|scope| scope.key().as_str() == "CoreMemory")
         else {
             panic!("core memory scope should exist");
         };
@@ -592,7 +616,10 @@ mod tests {
 
         let read = &catalog.compiler_known_declarations()[1];
 
-        assert_eq!(read.owner(), CompilerKnownDeclarationOwner::Declaration(crate::CompilerKnownDeclarationId::new(2)));
+        assert_eq!(
+            read.owner(),
+            CompilerKnownDeclarationOwner::Declaration(crate::CompilerKnownDeclarationId::new(2))
+        );
 
         assert_eq!(read.kind(), CatalogDeclarationKind::Function);
         assert_eq!(read.availability_rule(), AvailabilityRule::RawMemory);
@@ -645,7 +672,10 @@ mod tests {
 
         let declaration = &catalog.recognized_standard_library_declarations()[0];
 
-        assert_eq!(declaration.identity(), &RecognizedStandardLibraryDeclarationIdentity::Ordinal(7));
+        assert_eq!(
+            declaration.identity(),
+            &RecognizedStandardLibraryDeclarationIdentity::Ordinal(7)
+        );
     }
 
     #[test]
@@ -791,9 +821,15 @@ mod tests {
             CatalogDiagnosticKind::DuplicateField { field: CatalogField::Operation }
         )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::DuplicateKey { .. })));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::DuplicateKey { .. }
+        )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnknownMetadata { .. })));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::UnknownMetadata { .. }
+        )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
@@ -998,9 +1034,15 @@ mod tests {
             Err(diagnostics) => diagnostics,
         };
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnknownOwner)));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::UnknownOwner
+        )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::OwnershipCycle)));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::OwnershipCycle
+        )));
 
         assert!(contains_kind(&diagnostics, |kind| matches!(
             kind,
@@ -1041,11 +1083,20 @@ mod tests {
             CatalogDiagnosticKind::UnsupportedScopeLocation { .. }
         )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::UnsupportedEntry { .. })));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::UnsupportedEntry { .. }
+        )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::RecognizedRepresentation)));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::RecognizedRepresentation
+        )));
 
-        assert!(contains_kind(&diagnostics, |kind| matches!(kind, CatalogDiagnosticKind::RecognizedOperationRole)));
+        assert!(contains_kind(&diagnostics, |kind| matches!(
+            kind,
+            CatalogDiagnosticKind::RecognizedOperationRole
+        )));
     }
 
     struct BrayFragmentValidator;
@@ -1073,7 +1124,11 @@ mod tests {
                 result.diagnostics()
             );
 
-            assert!(!result.is_recovered(), "{} contains recovered declaration syntax", source.relative_path());
+            assert!(
+                !result.is_recovered(),
+                "{} contains recovered declaration syntax",
+                source.relative_path()
+            );
 
             let Some(declaration) = result.declaration() else {
                 panic!("catalog surface should contain one declaration");
@@ -1103,7 +1158,11 @@ mod tests {
                 result.diagnostics()
             );
 
-            assert!(!result.is_recovered(), "{} contains recovered type syntax in {text:?}", source.relative_path(),);
+            assert!(
+                !result.is_recovered(),
+                "{} contains recovered type syntax in {text:?}",
+                source.relative_path(),
+            );
 
             Ok(())
         }
@@ -1158,8 +1217,10 @@ mod tests {
         catalog: &'catalog crate::CompilerKnownCatalog,
         key: &str,
     ) -> &'catalog crate::CompilerKnownDeclarationDescriptor {
-        let Some(declaration) =
-            catalog.compiler_known_declarations().iter().find(|declaration| declaration.key().as_str() == key)
+        let Some(declaration) = catalog
+            .compiler_known_declarations()
+            .iter()
+            .find(|declaration| declaration.key().as_str() == key)
         else {
             panic!("representative declaration should exist: {key}");
         };
@@ -1176,7 +1237,12 @@ mod tests {
             surface: CatalogDeclarationSurface,
             _context: CatalogSurfaceContext,
         ) -> Result<CatalogDeclarationKind, CatalogDiagnostics> {
-            let text = surface.anchor().range().slice_str(source.text()).unwrap_or_default().trim_start();
+            let text = surface
+                .anchor()
+                .range()
+                .slice_str(source.text())
+                .unwrap_or_default()
+                .trim_start();
 
             if text.starts_with("struct") {
                 Ok(CatalogDeclarationKind::Struct)
@@ -1234,13 +1300,33 @@ mod tests {
     );
 
     const ORDERED_SOURCES: [CatalogSource; 2] = [
-        CatalogSource::new(CatalogSourceId::new(0), CatalogKind::CompilerKnown, "catalog/test/a.braydef", ORDER_A),
-        CatalogSource::new(CatalogSourceId::new(1), CatalogKind::CompilerKnown, "catalog/test/b.braydef", ORDER_B),
+        CatalogSource::new(
+            CatalogSourceId::new(0),
+            CatalogKind::CompilerKnown,
+            "catalog/test/a.braydef",
+            ORDER_A,
+        ),
+        CatalogSource::new(
+            CatalogSourceId::new(1),
+            CatalogKind::CompilerKnown,
+            "catalog/test/b.braydef",
+            ORDER_B,
+        ),
     ];
 
     const REVERSED_SOURCES: [CatalogSource; 2] = [
-        CatalogSource::new(CatalogSourceId::new(0), CatalogKind::CompilerKnown, "catalog/test/b.braydef", ORDER_B),
-        CatalogSource::new(CatalogSourceId::new(1), CatalogKind::CompilerKnown, "catalog/test/a.braydef", ORDER_A),
+        CatalogSource::new(
+            CatalogSourceId::new(0),
+            CatalogKind::CompilerKnown,
+            "catalog/test/b.braydef",
+            ORDER_B,
+        ),
+        CatalogSource::new(
+            CatalogSourceId::new(1),
+            CatalogKind::CompilerKnown,
+            "catalog/test/a.braydef",
+            ORDER_A,
+        ),
     ];
 
     static ORDERED_INVENTORY: CatalogSourceInventory = CatalogSourceInventory { sources: &ORDERED_SOURCES };

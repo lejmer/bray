@@ -104,7 +104,11 @@ pub(super) fn solve_fixed_point_with<D: FixedPointDomain>(
     cancellation: &dyn Cancellation,
     mut transfer_settled: Option<impl FnMut(&AnalysisBlock, D::State) -> D::State>,
 ) -> FixedPointOutcome<FixedPointResult<D::State>> {
-    let mut states = graph.blocks().iter().map(|block| Some(domain.initial(block))).collect::<Vec<_>>();
+    let mut states = graph
+        .blocks()
+        .iter()
+        .map(|block| Some(domain.initial(block)))
+        .collect::<Vec<_>>();
 
     let mut outputs = std::iter::repeat_with(|| None).take(graph.blocks().len()).collect::<Vec<_>>();
 
@@ -178,7 +182,12 @@ pub(super) fn solve_fixed_point_with<D: FixedPointDomain>(
         for edge_id in traversal_edges(block, domain.direction()) {
             let edge = graph.edge(*edge_id).expect("scheduled successor edge belongs to its graph");
 
-            enqueue(traversal_target(edge, domain.direction()), &mut worklist, graph, domain.direction());
+            enqueue(
+                traversal_target(edge, domain.direction()),
+                &mut worklist,
+                graph,
+                domain.direction(),
+            );
         }
     }
 
@@ -423,7 +432,9 @@ mod tests {
 
             fn can_consume_settled_output(&self, source: &AnalysisBlock, edge: &AnalysisEdge) -> bool {
                 edge.id() != self.disabled
-                    && self.graph.is_last_successor(source, edge, |successor| successor != self.disabled)
+                    && self
+                        .graph
+                        .is_last_successor(source, edge, |successor| successor != self.disabled)
             }
 
             fn propagate_settled_output(
@@ -477,8 +488,16 @@ mod tests {
                 AnalysisBlock::new(
                     block(slot),
                     [],
-                    edges.iter().filter(|edge| edge.target() == block(slot)).map(|edge| edge.id()).collect::<Vec<_>>(),
-                    edges.iter().filter(|edge| edge.source() == block(slot)).map(|edge| edge.id()).collect::<Vec<_>>(),
+                    edges
+                        .iter()
+                        .filter(|edge| edge.target() == block(slot))
+                        .map(|edge| edge.id())
+                        .collect::<Vec<_>>(),
+                    edges
+                        .iter()
+                        .filter(|edge| edge.source() == block(slot))
+                        .map(|edge| edge.id())
+                        .collect::<Vec<_>>(),
                 )
             })
             .collect::<Vec<_>>();
@@ -489,7 +508,11 @@ mod tests {
             blocks,
             edges,
             [],
-            [AnalysisExit::new(block(4), AnalysisExitKind::NormalFallthrough, exit_source(unit).into())],
+            [AnalysisExit::new(
+                block(4),
+                AnalysisExitKind::NormalFallthrough,
+                exit_source(unit).into(),
+            )],
             Default::default(),
         );
 
@@ -616,10 +639,23 @@ mod tests {
         ControlFlowGraph::new(
             unit,
             first,
-            [AnalysisBlock::new(first, [], [], [edge]), AnalysisBlock::new(second, [], [edge], [])],
-            [AnalysisEdge::new(edge, first, second, AnalysisEdgeKind::Sequential, None)],
+            [
+                AnalysisBlock::new(first, [], [], [edge]),
+                AnalysisBlock::new(second, [], [edge], []),
+            ],
+            [AnalysisEdge::new(
+                edge,
+                first,
+                second,
+                AnalysisEdgeKind::Sequential,
+                None,
+            )],
             [],
-            [AnalysisExit::new(second, AnalysisExitKind::NormalFallthrough, exit_source(unit).into())],
+            [AnalysisExit::new(
+                second,
+                AnalysisExitKind::NormalFallthrough,
+                exit_source(unit).into(),
+            )],
             Default::default(),
         )
     }
@@ -639,9 +675,19 @@ mod tests {
             unit,
             block,
             [AnalysisBlock::new(block, [], [edge], [edge])],
-            [AnalysisEdge::new(edge, block, block, AnalysisEdgeKind::LoopBack, None)],
+            [AnalysisEdge::new(
+                edge,
+                block,
+                block,
+                AnalysisEdgeKind::LoopBack,
+                None,
+            )],
             [],
-            [AnalysisExit::new(block, AnalysisExitKind::Divergence, exit_source(unit).into())],
+            [AnalysisExit::new(
+                block,
+                AnalysisExitKind::Divergence,
+                exit_source(unit).into(),
+            )],
             [(block, exit_source(unit))].into(),
         )
     }

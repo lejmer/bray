@@ -75,9 +75,15 @@ mod tests {
 
     #[test]
     fn overloadable_operators_map_to_closed_compiler_known_roles() {
-        assert_eq!(unary_operation_role(BoundOperator::Subtract), Some(CompilerKnownOperationRole::UnaryNegate));
+        assert_eq!(
+            unary_operation_role(BoundOperator::Subtract),
+            Some(CompilerKnownOperationRole::UnaryNegate)
+        );
 
-        assert_eq!(unary_operation_role(BoundOperator::BitwiseNot), Some(CompilerKnownOperationRole::UnaryBitNot));
+        assert_eq!(
+            unary_operation_role(BoundOperator::BitwiseNot),
+            Some(CompilerKnownOperationRole::UnaryBitNot)
+        );
 
         assert_eq!(unary_operation_role(BoundOperator::Add), None);
         assert_eq!(unary_operation_role(BoundOperator::LogicalNot), None);

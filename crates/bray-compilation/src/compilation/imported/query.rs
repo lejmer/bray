@@ -42,7 +42,8 @@ impl super::super::Compilation {
         &self,
         interface: ImportedInterfaceId,
     ) -> Option<&DiagnosticResult<Option<PackageInterfaceSurface>>> {
-        self.loaded_dependency_interface(interface).map(LoadedDependencyInterface::result)
+        self.loaded_dependency_interface(interface)
+            .map(LoadedDependencyInterface::result)
     }
 
     /// Returns the deterministic imported identity skeleton.
@@ -114,9 +115,11 @@ impl super::super::Compilation {
 
     /// Returns diagnostics owned by all selected compiled dependency interfaces.
     pub fn imported_diagnostics(&self) -> &DiagnosticBag {
-        self.evaluate_query(CompilationFactKey::ImportedDiagnostics, &self.state.imported_diagnostics, || {
-            self.compute_imported_diagnostics()
-        })
+        self.evaluate_query(
+            CompilationFactKey::ImportedDiagnostics,
+            &self.state.imported_diagnostics,
+            || self.compute_imported_diagnostics(),
+        )
     }
 
     fn loaded_dependency_interface(&self, interface: ImportedInterfaceId) -> Option<&LoadedDependencyInterface> {
@@ -199,7 +202,11 @@ impl super::super::Compilation {
                 continue;
             };
 
-            loaded.push(LoadedInterfaceSurface::new(interface, validated.header().content_hash(), surface));
+            loaded.push(LoadedInterfaceSurface::new(
+                interface,
+                validated.header().content_hash(),
+                surface,
+            ));
         }
 
         let diagnostics = DiagnosticBag::merged_all(diagnostics);
@@ -230,8 +237,9 @@ impl super::super::Compilation {
             ));
         }
 
-        let first_symbol =
-            u32::try_from(graph.next_symbol_index()).map(SymbolId::new).unwrap_or_else(|_| SymbolId::new(u32::MAX));
+        let first_symbol = u32::try_from(graph.next_symbol_index())
+            .map(SymbolId::new)
+            .unwrap_or_else(|_| SymbolId::new(u32::MAX));
 
         cancellation.check()?;
 
@@ -347,7 +355,9 @@ impl super::super::Compilation {
 
         cancellation.check()?;
 
-        Ok(DiagnosticResult::without_diagnostics(graph.symbol_semantics(owner, key.kind()).into()))
+        Ok(DiagnosticResult::without_diagnostics(
+            graph.symbol_semantics(owner, key.kind()).into(),
+        ))
     }
 
     fn compute_selected_imported_semantic_graph(
@@ -383,7 +393,8 @@ impl super::super::Compilation {
             }
         };
 
-        self.intern_imported_semantics(key.interface(), input, decoded, skeleton, cancellation).map(Some)
+        self.intern_imported_semantics(key.interface(), input, decoded, skeleton, cancellation)
+            .map(Some)
     }
 
     pub(super) fn intern_imported_semantics(
@@ -455,7 +466,11 @@ impl super::super::Compilation {
                 return Ok(None);
             };
 
-            interfaces.push(LoadedInterfaceSurface::new(interface, validated.header().content_hash(), surface));
+            interfaces.push(LoadedInterfaceSurface::new(
+                interface,
+                validated.header().content_hash(),
+                surface,
+            ));
         }
 
         Ok(Some(interfaces))
@@ -513,7 +528,9 @@ fn load_dependency_interface(
                 DiagnosticKind::InterfacePackageIdentityMismatch,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&input.package())))
+            .with_arg(DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(
+                &input.package(),
+            )))
             .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
                 &surface.identity().package(),
             ))),
@@ -530,7 +547,9 @@ fn load_dependency_interface(
                 DiagnosticKind::InterfaceProductIdentityMismatch,
                 SeverityKind::Error,
             )
-            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(&input.product())))
+            .with_arg(DiagnosticArg::expected_product_identity(bray_diagnostics::DiagnosticName::of(
+                &input.product(),
+            )))
             .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
                 &surface.identity().product(),
             ))),
@@ -552,13 +571,17 @@ fn dependency_graph_capacity_diagnostics(
     contextual_dependency_diagnostic(
         compilation,
         None,
-        Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::InterfaceSymbolCapacityExceeded, SeverityKind::Error)
-            .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
-                &compilation.package_identity(),
-            )))
-            .with_arg(DiagnosticArg::interface_limit(limit))
-            .with_arg(DiagnosticArg::actual_count(actual))
-            .with_arg(DiagnosticArg::maximum_count(maximum)),
+        Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::InterfaceSymbolCapacityExceeded,
+            SeverityKind::Error,
+        )
+        .with_arg(DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(
+            &compilation.package_identity(),
+        )))
+        .with_arg(DiagnosticArg::interface_limit(limit))
+        .with_arg(DiagnosticArg::actual_count(actual))
+        .with_arg(DiagnosticArg::maximum_count(maximum)),
     )
 }
 
@@ -606,13 +629,17 @@ fn imported_symbol_diagnostic(
     let (kind, args, primary, related) = match error {
         ImportedSymbolConstructionError::DuplicatePackage { package, first, duplicate } => (
             DiagnosticKind::InterfaceDuplicatePackage,
-            vec![DiagnosticArg::actual_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
+            vec![DiagnosticArg::actual_package_identity(
+                bray_diagnostics::DiagnosticName::of(&package),
+            )],
             Some(duplicate),
             Some(first),
         ),
         ImportedSymbolConstructionError::MissingDependency { importing, package } => (
             DiagnosticKind::InterfaceMissingDependency,
-            vec![DiagnosticArg::expected_package_identity(bray_diagnostics::DiagnosticName::of(&package))],
+            vec![DiagnosticArg::expected_package_identity(
+                bray_diagnostics::DiagnosticName::of(&package),
+            )],
             Some(importing),
             None,
         ),
@@ -663,7 +690,9 @@ fn imported_symbol_diagnostic(
         ),
         ImportedSymbolConstructionError::CompilerKnownExportTarget { importing, key } => (
             DiagnosticKind::InterfaceCompilerDeclarationExported,
-            vec![DiagnosticArg::interface_symbol_identity(bray_symbols::diagnostic_symbol_identity(&key))],
+            vec![DiagnosticArg::interface_symbol_identity(
+                bray_symbols::diagnostic_symbol_identity(&key),
+            )],
             Some(importing),
             None,
         ),
@@ -686,15 +715,19 @@ fn imported_symbol_diagnostic(
 
             (
                 DiagnosticKind::InterfaceSymbolGraphInvalid,
-                vec![DiagnosticArg::interface_symbol_graph_problem(interface_symbol_graph_problem(error))],
+                vec![DiagnosticArg::interface_symbol_graph_problem(
+                    interface_symbol_graph_problem(error),
+                )],
                 primary,
                 related,
             )
         }
     };
 
-    let diagnostic =
-        args.into_iter().fold(Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error), Diagnostic::with_arg);
+    let diagnostic = args.into_iter().fold(
+        Diagnostic::new(DiagnosticId::new(0), kind, SeverityKind::Error),
+        Diagnostic::with_arg,
+    );
 
     (diagnostic, primary, related)
 }
@@ -912,7 +945,10 @@ mod tests {
 
         assert!(skeleton.value().is_none());
 
-        assert_eq!(diagnostic_kinds(compilation.imported_diagnostics()), [DiagnosticKind::InterfaceInvalidMagic]);
+        assert_eq!(
+            diagnostic_kinds(compilation.imported_diagnostics()),
+            [DiagnosticKind::InterfaceInvalidMagic]
+        );
 
         assert!(diagnostic_kinds(compilation.check_diagnostics()).contains(&DiagnosticKind::InterfaceInvalidMagic));
     }
@@ -943,7 +979,10 @@ mod tests {
 
         assert!(compilation.dependency_interfaces().is_empty());
 
-        assert_eq!(diagnostic_kinds(compilation.source_diagnostics()), [DiagnosticKind::PackageArtifactReadFailed]);
+        assert_eq!(
+            diagnostic_kinds(compilation.source_diagnostics()),
+            [DiagnosticKind::PackageArtifactReadFailed]
+        );
     }
 
     #[test]
@@ -992,7 +1031,10 @@ mod tests {
 
         let malformed_diagnostics = malformed.source_diagnostics();
 
-        assert_eq!(diagnostic_kinds(malformed_diagnostics), [DiagnosticKind::StandardLibraryManifestInvalid]);
+        assert_eq!(
+            diagnostic_kinds(malformed_diagnostics),
+            [DiagnosticKind::StandardLibraryManifestInvalid]
+        );
 
         let malformed_diagnostic = bray_testing::single_diagnostic(malformed_diagnostics);
 
@@ -1035,7 +1077,9 @@ mod tests {
 
         assert_eq!(
             unavailable_diagnostic.args(),
-            [DiagnosticArg::target_triple(bray_testing::diagnostic_name(selected_target_name))]
+            [DiagnosticArg::target_triple(bray_testing::diagnostic_name(
+                selected_target_name
+            ))]
         );
 
         bray_testing::assert_goal_state_diagnostic(unavailable_diagnostic);
@@ -1065,7 +1109,12 @@ mod tests {
             )
         )));
 
-        assert!(mismatch_diagnostic.args().iter().any(|arg| arg.name() == DiagnosticArgName::FilePath));
+        assert!(
+            mismatch_diagnostic
+                .args()
+                .iter()
+                .any(|arg| arg.name() == DiagnosticArgName::FilePath)
+        );
 
         bray_testing::assert_goal_state_diagnostic(mismatch_diagnostic);
     }
@@ -1121,7 +1170,10 @@ mod tests {
             .dependency_interface_result(package_interface)
             .unwrap_or_else(|| panic!("selected dependency interface must have a result"));
 
-        assert_eq!(diagnostic_kinds(package_result.diagnostics()), [DiagnosticKind::InterfacePackageIdentityMismatch]);
+        assert_eq!(
+            diagnostic_kinds(package_result.diagnostics()),
+            [DiagnosticKind::InterfacePackageIdentityMismatch]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             package_result.diagnostics(),
@@ -1148,7 +1200,10 @@ mod tests {
             .dependency_interface_result(product_interface)
             .unwrap_or_else(|| panic!("selected dependency interface must have a result"));
 
-        assert_eq!(diagnostic_kinds(product_result.diagnostics()), [DiagnosticKind::InterfaceProductIdentityMismatch]);
+        assert_eq!(
+            diagnostic_kinds(product_result.diagnostics()),
+            [DiagnosticKind::InterfaceProductIdentityMismatch]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             product_result.diagnostics(),
@@ -1158,13 +1213,25 @@ mod tests {
 
     #[test]
     fn interface_handles_ignore_dependency_input_order() {
-        let forward = compilation([dependency("example.alpha", "main"), dependency("example.beta", "test")]);
+        let forward = compilation([
+            dependency("example.alpha", "main"),
+            dependency("example.beta", "test"),
+        ]);
 
-        let reversed = compilation([dependency("example.beta", "test"), dependency("example.alpha", "main")]);
+        let reversed = compilation([
+            dependency("example.beta", "test"),
+            dependency("example.alpha", "main"),
+        ]);
 
-        assert_eq!(interface_id(&forward, "example.alpha", "main"), interface_id(&reversed, "example.alpha", "main"));
+        assert_eq!(
+            interface_id(&forward, "example.alpha", "main"),
+            interface_id(&reversed, "example.alpha", "main")
+        );
 
-        assert_eq!(interface_id(&forward, "example.beta", "test"), interface_id(&reversed, "example.beta", "test"));
+        assert_eq!(
+            interface_id(&forward, "example.beta", "test"),
+            interface_id(&reversed, "example.beta", "test")
+        );
     }
 
     #[test]
@@ -1266,10 +1333,14 @@ mod tests {
 
         assert!(Arc::ptr_eq(&signatures[0], &signatures[1]));
 
-        assert!(matches!(signatures[0].value().as_ref(), [ImportedSemanticRecord::CallableSignature(_)]));
+        assert!(matches!(
+            signatures[0].value().as_ref(),
+            [ImportedSemanticRecord::CallableSignature(_)]
+        ));
 
-        let interface_index =
-            interface.to_index().unwrap_or_else(|| panic!("test interface ID must fit the host index"));
+        let interface_index = interface
+            .to_index()
+            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
 
         assert!(
             compilation.state.imported_semantic_graphs[interface_index].get().is_none(),
@@ -1316,12 +1387,16 @@ mod tests {
         // decodes no semantic graph either.
         assert!(!compilation.imported_diagnostics().has_errors());
 
-        let interface_index =
-            interface.to_index().unwrap_or_else(|| panic!("test interface ID must fit the host index"));
+        let interface_index = interface
+            .to_index()
+            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
 
         assert!(compilation.state.imported_semantic_graphs[interface_index].get().is_none());
 
-        assert!(matches!(state(fixture.defined_predicate_owner), PredicateDefinitionState::Defined(_)));
+        assert!(matches!(
+            state(fixture.defined_predicate_owner),
+            PredicateDefinitionState::Defined(_)
+        ));
     }
 
     #[test]
@@ -1372,8 +1447,9 @@ mod tests {
         assert_eq!(implementation.constraints().len(), 1);
         assert_eq!(implementation.target_dependencies().len(), 1);
 
-        let interface_index =
-            interface.to_index().unwrap_or_else(|| panic!("test interface ID must fit the host index"));
+        let interface_index = interface
+            .to_index()
+            .unwrap_or_else(|| panic!("test interface ID must fit the host index"));
 
         assert!(compilation.state.imported_semantic_graphs[interface_index].get().is_none());
     }
@@ -1649,7 +1725,10 @@ mod tests {
 
     #[test]
     fn identical_interface_failures_retain_dependency_provenance() {
-        let compilation = compilation([dependency("example.alpha", "main"), dependency("example.beta", "test")]);
+        let compilation = compilation([
+            dependency("example.alpha", "main"),
+            dependency("example.beta", "test"),
+        ]);
 
         let diagnostics = compilation.imported_diagnostics();
 
@@ -1666,7 +1745,13 @@ mod tests {
 
         assert_eq!(diagnostics.len(), 2);
 
-        assert_eq!(paths, [PathBuf::from("example.alpha-main.brayi"), PathBuf::from("example.beta-test.brayi"),]);
+        assert_eq!(
+            paths,
+            [
+                PathBuf::from("example.alpha-main.brayi"),
+                PathBuf::from("example.beta-test.brayi"),
+            ]
+        );
     }
 
     fn compilation(dependencies: impl IntoIterator<Item = DependencyInterfaceInput>) -> Compilation {
@@ -1730,8 +1815,12 @@ mod tests {
 
         let interface_path = interface.beneath(root);
 
-        fs::create_dir_all(interface_path.parent().unwrap_or_else(|| panic!("interface must have a parent")))
-            .unwrap_or_else(|error| panic!("target directory must be created: {error}"));
+        fs::create_dir_all(
+            interface_path
+                .parent()
+                .unwrap_or_else(|| panic!("interface must have a parent")),
+        )
+        .unwrap_or_else(|error| panic!("target directory must be created: {error}"));
 
         fs::write(interface_path, actual_interface)
             .unwrap_or_else(|error| panic!("interface must be written: {error}"));

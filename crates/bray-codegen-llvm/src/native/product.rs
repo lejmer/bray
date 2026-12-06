@@ -52,9 +52,13 @@ pub(crate) fn invoke_product_control<'context>(
         context.i8_type().array_type(32).const_zero().into(),
     ]);
 
-    let destination = builder.build_alloca(ty, "product.observation").map_err(CodegenFailure::backend_library)?;
+    let destination = builder
+        .build_alloca(ty, "product.observation")
+        .map_err(CodegenFailure::backend_library)?;
 
-    let key = builder.build_ptr_to_int(descriptor, usize, "product.key").map_err(CodegenFailure::backend_library)?;
+    let key = builder
+        .build_ptr_to_int(descriptor, usize, "product.key")
+        .map_err(CodegenFailure::backend_library)?;
 
     let runtime = super::declare_runtime_function(module, context, target, RuntimeAbiRole::ProductHostControl)?;
 
@@ -75,19 +79,33 @@ pub(crate) fn invoke_product_control<'context>(
     let completed = context.append_basic_block(function, "product.observed");
 
     let success = builder
-        .build_int_compare(inkwell::IntPredicate::EQ, status, context.i32_type().const_zero(), "product.succeeded")
+        .build_int_compare(
+            inkwell::IntPredicate::EQ,
+            status,
+            context.i32_type().const_zero(),
+            "product.succeeded",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_conditional_branch(success, completed, failed).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_conditional_branch(success, completed, failed)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(failed);
 
-    let mut failure_status =
-        context.i32_type().const_int(u64::from(NativeProductHostStatus::RUNTIME_FAILURE.code()), false);
+    let mut failure_status = context
+        .i32_type()
+        .const_int(u64::from(NativeProductHostStatus::RUNTIME_FAILURE.code()), false);
 
     for (native, host) in [
-        (NativeRuntimeStatus::IDENTITY_EXHAUSTED, NativeProductHostStatus::IDENTITY_EXHAUSTED),
-        (NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE, NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE),
+        (
+            NativeRuntimeStatus::IDENTITY_EXHAUSTED,
+            NativeProductHostStatus::IDENTITY_EXHAUSTED,
+        ),
+        (
+            NativeRuntimeStatus::OUTGOING_STORAGE_UNAVAILABLE,
+            NativeProductHostStatus::OUTGOING_STORAGE_UNAVAILABLE,
+        ),
     ] {
         let matches = builder
             .build_int_compare(
@@ -114,9 +132,13 @@ pub(crate) fn invoke_product_control<'context>(
         .map_err(CodegenFailure::backend_library)?
         .into_struct_value();
 
-    builder.build_store(destination, failure).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(destination, failure)
+        .map_err(CodegenFailure::backend_library)?;
 
-    builder.build_unconditional_branch(completed).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_unconditional_branch(completed)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.position_at_end(completed);
 

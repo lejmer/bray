@@ -110,8 +110,13 @@ pub fn reconstruct_with_edits(
 
     let retained_storages = retained_storages(unit, &retained_blocks, &retained_operations, terminators);
 
-    let mut mappings =
-        build_mappings(unit, &retained_blocks, &retained_operations, &retained_storages, &retained_values);
+    let mut mappings = build_mappings(
+        unit,
+        &retained_blocks,
+        &retained_operations,
+        &retained_storages,
+        &retained_values,
+    );
 
     mappings.aliases = value_aliases.clone();
 
@@ -130,12 +135,20 @@ fn retained_blocks(
     let mut pending = vec![unit.entry()];
 
     if let Some(descriptor) = unit.frame_descriptor() {
-        pending.extend(descriptor.states().iter().flat_map(|state| [state.entry(), state.retention().broadcast()]));
+        pending.extend(
+            descriptor
+                .states()
+                .iter()
+                .flat_map(|state| [state.entry(), state.retention().broadcast()]),
+        );
     }
 
     if let Some(continuation) = unit.cleanup_continuation() {
         pending.extend(
-            continuation.entries().iter().flat_map(|entry| [entry.handoff(), entry.ordinary(), entry.abandoned()]),
+            continuation
+                .entries()
+                .iter()
+                .flat_map(|entry| [entry.handoff(), entry.ordinary(), entry.abandoned()]),
         );
     }
 
@@ -149,14 +162,20 @@ pub fn reachable_blocks(
     entries: impl IntoIterator<Item = MirBlockId>,
     handoffs: &BTreeMap<MirBlockId, Vec<MirBlockId>>,
 ) -> BTreeSet<MirBlockId> {
-    reachable_with_edits(unit, entries.into_iter().collect(), &BTreeMap::new(), &BTreeSet::new(), handoffs)
-        .into_iter()
-        .enumerate()
-        .filter(|&(_index, retained)| retained)
-        .map(|(index, _retained)| {
-            MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated block slot fits u32"))
-        })
-        .collect()
+    reachable_with_edits(
+        unit,
+        entries.into_iter().collect(),
+        &BTreeMap::new(),
+        &BTreeSet::new(),
+        handoffs,
+    )
+    .into_iter()
+    .enumerate()
+    .filter(|&(_index, retained)| retained)
+    .map(|(index, _retained)| {
+        MirBlockId::from_slot(unit.unit(), u32::try_from(index).expect("allocated block slot fits u32"))
+    })
+    .collect()
 }
 
 fn reachable_with_edits(
@@ -391,7 +410,11 @@ fn rebuild_unit(
                 let commit = push_operation(unit, mappings, operation_owners, &mut builder, stop, Some(value.ty()))?
                     .expect("operation defining a surviving MIR value must be retained");
 
-                assert_eq!(commit.result(), Some(expected), "MIR operation result reconstruction order changed");
+                assert_eq!(
+                    commit.result(),
+                    Some(expected),
+                    "MIR operation result reconstruction order changed"
+                );
 
                 next_operation = stop + 1;
             }
@@ -445,11 +468,17 @@ fn operation_owners(unit: &MirUnit) -> Vec<MirBlockId> {
         for operation in body.operations() {
             let index = local_index(unit, operation.unit(), operation.to_index(), owners.len(), "operation");
 
-            assert!(owners[index].replace(block).is_none(), "MIR operation must belong to exactly one block");
+            assert!(
+                owners[index].replace(block).is_none(),
+                "MIR operation must belong to exactly one block"
+            );
         }
     }
 
-    owners.into_iter().map(|owner| owner.expect("every MIR operation must belong to a block")).collect()
+    owners
+        .into_iter()
+        .map(|owner| owner.expect("every MIR operation must belong to a block"))
+        .collect()
 }
 
 fn push_operations_before(
@@ -572,8 +601,11 @@ mod tests {
 
         let dead = dead.expect("test unit must contain an unreachable branch");
 
-        let old_live_storage =
-            unit.storages_with_ids().nth(1).expect("test unit must contain live storage after dead storage").0;
+        let old_live_storage = unit
+            .storages_with_ids()
+            .nth(1)
+            .expect("test unit must contain live storage after dead storage")
+            .0;
 
         let old_live_operation = unit
             .operations_with_ids()
@@ -591,7 +623,10 @@ mod tests {
         assert_eq!(reconstructed.storages().len(), 1);
         assert_eq!(mappings.block(dead), None);
 
-        assert_eq!(mappings.storage(old_live_storage), reconstructed.storages_with_ids().next().map(|pair| pair.0));
+        assert_eq!(
+            mappings.storage(old_live_storage),
+            reconstructed.storages_with_ids().next().map(|pair| pair.0)
+        );
 
         assert_eq!(
             mappings.operation(old_live_operation),
@@ -676,11 +711,13 @@ mod tests {
             operand: MirOperand::Immediate { value: MirImmediateValue::Boolean(false), ty },
         };
 
-        let first =
-            builder.push_operation(entry, source.clone(), operation.clone(), Some(ty)).expect("first result must fit");
+        let first = builder
+            .push_operation(entry, source.clone(), operation.clone(), Some(ty))
+            .expect("first result must fit");
 
-        let second =
-            builder.push_operation(entry, source.clone(), operation, Some(ty)).expect("second result must fit");
+        let second = builder
+            .push_operation(entry, source.clone(), operation, Some(ty))
+            .expect("second result must fit");
 
         builder.set_terminator(
             entry,
@@ -788,8 +825,17 @@ mod tests {
 
         let mut operands = [None; MAX_INLINE_ASSEMBLY_OPERANDS];
 
-        operands[0] =
-            Some(InlineAssemblyOperand::new(InlineAssemblyOperandKind::Label, ty, None, None, None, None, None, 0, 5));
+        operands[0] = Some(InlineAssemblyOperand::new(
+            InlineAssemblyOperandKind::Label,
+            ty,
+            None,
+            None,
+            None,
+            None,
+            None,
+            0,
+            5,
+        ));
 
         let contract =
             InlineAssemblyContract::try_new(constant, constant, constant, constant, constant, operands, 1, "", "label")
@@ -843,7 +889,11 @@ mod tests {
         let external_resume = push_block(&mut builder, source.clone(), MirBlockKind::Ordinary);
         let broadcast = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
-        builder.set_terminator(broadcast, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            broadcast,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let cancellation = push_block(&mut builder, source.clone(), MirBlockKind::CleanupBroadcast);
 
@@ -898,7 +948,11 @@ mod tests {
             )),
         );
 
-        builder.set_terminator(lifecycle, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            lifecycle,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let completion = builder
             .push_storage(source.clone(), MirStorageKind::FrameCompletion, ty)
@@ -1026,7 +1080,11 @@ mod tests {
 
         push_store(&mut builder, body, source.clone(), live_storage, ty);
 
-        builder.set_terminator(entry, source.clone(), MirTerminatorKind::Goto(MirEdge::new(header, [immediate(ty)])));
+        builder.set_terminator(
+            entry,
+            source.clone(),
+            MirTerminatorKind::Goto(MirEdge::new(header, [immediate(ty)])),
+        );
 
         builder.set_terminator(
             header,
@@ -1086,7 +1144,9 @@ mod tests {
         source: crate::MirSourceAnchor,
         kind: MirBlockKind,
     ) -> crate::MirBlockId {
-        builder.push_block(source, kind).unwrap_or_else(|error| panic!("test block must be valid: {error:?}"))
+        builder
+            .push_block(source, kind)
+            .unwrap_or_else(|error| panic!("test block must be valid: {error:?}"))
     }
 
     fn assert_round_trip(unit: MirUnit) {

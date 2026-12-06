@@ -123,7 +123,12 @@ impl NativeCallback {
     pub(crate) fn resources(identity: usize) -> Arc<Resources> {
         let callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        Arc::clone(&callbacks.get(&identity).expect("Source retains its admitted native context").resources)
+        Arc::clone(
+            &callbacks
+                .get(&identity)
+                .expect("Source retains its admitted native context")
+                .resources,
+        )
     }
 
     pub(crate) fn publish(self) {
@@ -156,7 +161,10 @@ impl NativeCallback {
                 let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
                 if callbacks.len() < callbacks.capacity() {
-                    assert!(callbacks.insert(identity, binding).is_none(), "a live callback allocation is unique");
+                    assert!(
+                        callbacks.insert(identity, binding).is_none(),
+                        "a live callback allocation is unique"
+                    );
 
                     return Ok(Self { identity });
                 }
@@ -170,7 +178,9 @@ impl NativeCallback {
                 callbacks.len().checked_add(1).ok_or(NativeRuntimeStatus::RUNTIME_FAILURE)?
             };
 
-            prepared.try_reserve(required).map_err(|_| NativeRuntimeStatus::RUNTIME_FAILURE)?;
+            prepared
+                .try_reserve(required)
+                .map_err(|_| NativeRuntimeStatus::RUNTIME_FAILURE)?;
         }
     }
 
@@ -179,10 +189,14 @@ impl NativeCallback {
     pub(crate) fn retain_timer(&self) -> NativeEventCallback {
         let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let binding = callbacks.get_mut(&self.identity).expect("the native owner retains its event callback");
+        let binding = callbacks
+            .get_mut(&self.identity)
+            .expect("the native owner retains its event callback");
 
-        binding.descriptors =
-            binding.descriptors.checked_add(1).expect("retained event descriptors remain representable");
+        binding.descriptors = binding
+            .descriptors
+            .checked_add(1)
+            .expect("retained event descriptors remain representable");
 
         NativeEventCallback { context: self.identity, call: invoke_timer }
     }
@@ -193,7 +207,9 @@ impl Drop for NativeCallback {
         let removed = {
             let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-            let binding = callbacks.get_mut(&self.identity).expect("the native callback owner releases once");
+            let binding = callbacks
+                .get_mut(&self.identity)
+                .expect("the native callback owner releases once");
 
             binding.native_owner = false;
 
@@ -249,9 +265,14 @@ fn release(context: usize) {
     let removed = {
         let mut callbacks = CALLBACKS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-        let binding = callbacks.get_mut(&context).expect("Source releases a retained event descriptor");
+        let binding = callbacks
+            .get_mut(&context)
+            .expect("Source releases a retained event descriptor");
 
-        binding.descriptors = binding.descriptors.checked_sub(1).expect("Source releases each descriptor once");
+        binding.descriptors = binding
+            .descriptors
+            .checked_sub(1)
+            .expect("Source releases each descriptor once");
 
         if binding.descriptors != 0 {
             return;

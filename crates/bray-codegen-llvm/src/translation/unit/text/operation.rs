@@ -70,7 +70,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let one = self.pointer_integer_type().const_int(1, false);
 
-        llvm(self.builder.build_atomicrmw(inkwell::AtomicRMWBinOp::Add, owner, one, AtomicOrdering::Monotonic))?;
+        llvm(
+            self.builder
+                .build_atomicrmw(inkwell::AtomicRMWBinOp::Add, owner, one, AtomicOrdering::Monotonic),
+        )?;
 
         llvm(self.builder.build_unconditional_branch(done))?;
 
@@ -82,8 +85,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     fn text_utf8(&mut self, operation: &MirTextOperation) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let (data, length) = self.only_string_view(operation)?;
 
-        let result =
-            operation.result_type().expect("checked MIR text translation requires an established mapping or value");
+        let result = operation
+            .result_type()
+            .expect("checked MIR text translation requires an established mapping or value");
 
         self.construct_positional_product(result, &[data.into(), length.into()])
     }
@@ -163,7 +167,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             AtomicOrdering::AcquireRelease,
         ))?;
 
-        let last = llvm(self.builder.build_int_compare(IntPredicate::EQ, previous, one, "string.last_owner"))?;
+        let last = llvm(
+            self.builder
+                .build_int_compare(IntPredicate::EQ, previous, one, "string.last_owner"),
+        )?;
 
         llvm(self.builder.build_conditional_branch(last, deallocate, done))?;
 
@@ -179,8 +186,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let helpers = self.operation_helpers(operation_id)?;
         let mut helpers = helpers.iter();
 
-        let helper =
-            next_helper(&mut helpers, &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate));
+        let helper = next_helper(
+            &mut helpers,
+            &MirHelperReference::StandardLibrary(MirStandardLibraryHelper::MemoryDeallocate),
+        );
 
         let arguments = [owner.into(), bytes.into(), alignment.into()];
 
@@ -236,8 +245,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         value: BasicValueEnum<'context>,
         ty: bray_symbols::TypeId,
     ) -> Result<(PointerValue<'context>, IntValue<'context>, PointerValue<'context>), CodegenFailure> {
-        let mapping =
-            self.type_mapping(ty).expect("checked MIR text translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(ty)
+            .expect("checked MIR text translation requires an established mapping or value");
 
         let CodegenTypeKind::Pointer { target, .. } = mapping.kind() else {
             return self.string_parts(value, ty);
@@ -325,8 +335,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     ) -> Result<BasicValueEnum<'context>, CodegenFailure> {
         let result = result.expect("checked MIR text translation requires an established mapping or value");
 
-        let mapping =
-            self.type_mapping(result).expect("checked MIR text translation requires an established mapping or value");
+        let mapping = self
+            .type_mapping(result)
+            .expect("checked MIR text translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, variants } = mapping.kind() else {
             panic!("checked MIR text translation violated an established compiler contract");
@@ -368,13 +379,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR text translation violated an established compiler contract");
         };
 
-        llvm(self.builder.build_store(
-            storage,
-            integer_constant(
-                tag_type,
-                variant.tag().expect("checked MIR text translation requires an established mapping or value"),
+        llvm(
+            self.builder.build_store(
+                storage,
+                integer_constant(
+                    tag_type,
+                    variant
+                        .tag()
+                        .expect("checked MIR text translation requires an established mapping or value"),
+                ),
             ),
-        ))?;
+        )?;
 
         if let Some(payload) = payload {
             let field = variant
@@ -392,8 +407,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn result_string_type(&self, result: bray_symbols::TypeId) -> bray_symbols::TypeId {
-        let mapping =
-            self.type_mapping(result).unwrap_or_else(|| panic!("text result type {result:?} has no codegen mapping"));
+        let mapping = self
+            .type_mapping(result)
+            .unwrap_or_else(|| panic!("text result type {result:?} has no codegen mapping"));
 
         let CodegenTypeKind::Union { variants, .. } = mapping.kind() else {
             panic!("text result type {result:?} must be a union, got {:?}", mapping.kind());
@@ -408,7 +424,8 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
     }
 
     pub(super) fn string_type(&self, ty: bray_symbols::TypeId) -> bool {
-        self.type_mapping(ty).is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::String))
+        self.type_mapping(ty)
+            .is_some_and(|mapping| mapping.behavior() == Some(CodegenTypeBehavior::String))
     }
 
     fn text_aggregate_fields(
@@ -416,8 +433,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         ty: bray_symbols::TypeId,
         count: usize,
     ) -> std::sync::Arc<[bray_codegen::CodegenFieldLayout]> {
-        let mapping =
-            self.type_mapping(ty).unwrap_or_else(|| panic!("text aggregate type {ty:?} has no codegen mapping"));
+        let mapping = self
+            .type_mapping(ty)
+            .unwrap_or_else(|| panic!("text aggregate type {ty:?} has no codegen mapping"));
 
         let CodegenTypeKind::Aggregate(fields) = mapping.kind() else {
             panic!("text aggregate type {ty:?} maps to {:?}", mapping.kind());

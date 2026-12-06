@@ -66,7 +66,10 @@ mod tests {
     fn parser_parses_array_generators_and_generator_block_items() {
         let cases = [
             ("[each item in items { yield item; }];", "[each item in items { yield item; }]"),
-            ("{ value; each item in items { yield item; } };", "{ value; each item in items { yield item; } }"),
+            (
+                "{ value; each item in items { yield item; } };",
+                "{ value; each item in items { yield item; } }",
+            ),
         ];
 
         for (source_text, expected_text) in cases {
@@ -80,14 +83,20 @@ mod tests {
 
     #[test]
     fn parser_recovers_bad_generator_tail_tokens_before_closing_delimiters() {
-        let cases = ["{ each item in items { yield item; } === };", "[each item in items { yield item; } ===];"];
+        let cases = [
+            "{ each item in items { yield item; } === };",
+            "[each item in items { yield item; } ===];",
+        ];
 
         for source_text in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
             let skipped = generator_skipped_texts(&expression);
 
-            assert!(skipped.iter().any(|skipped_syntax| skipped_syntax.contains("===")), "{source_text}: {skipped:?}");
+            assert!(
+                skipped.iter().any(|skipped_syntax| skipped_syntax.contains("===")),
+                "{source_text}: {skipped:?}"
+            );
 
             assert_eq!(
                 diagnostic_kinds(&diagnostics),
@@ -102,7 +111,9 @@ mod tests {
             return false;
         };
 
-        primary.array_expressions().any(|array| array.generator_iteration_expressions().next().is_some())
+        primary
+            .array_expressions()
+            .any(|array| array.generator_iteration_expressions().next().is_some())
             || primary
                 .block_expression()
                 .is_some_and(|block| block.block_items().any(|item| item.generator_iteration_expression().is_some()))

@@ -128,11 +128,17 @@ impl GeneratorIterationLowerer<'_> {
                 boolean,
             )?;
 
-            let item = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let item = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+            let join = self
+                .builder
+                .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-            let output = self.builder.push_block_parameter(join, Self::retained_source(&source), result)?;
+            let output = self
+                .builder
+                .push_block_parameter(join, Self::retained_source(&source), result)?;
 
             self.builder.set_terminator(
                 block,
@@ -140,7 +146,13 @@ impl GeneratorIterationLowerer<'_> {
                 MirTerminatorKind::Branch {
                     condition: available,
                     then_edge: MirEdge::new(item, []),
-                    else_edge: MirEdge::new(join, [Self::immediate_operand(result, MirImmediateValue::NullableAbsent)]),
+                    else_edge: MirEdge::new(
+                        join,
+                        [Self::immediate_operand(
+                            result,
+                            MirImmediateValue::NullableAbsent,
+                        )],
+                    ),
                 },
             );
 
@@ -173,12 +185,15 @@ impl GeneratorIterationLowerer<'_> {
 
         let slice = self.values.intern_type(TypeData::Slice(element))?;
 
-        let borrowed = self.values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: slice })?;
+        let borrowed = self
+            .values
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: slice })?;
 
         let generator = self.values.intern_type(TypeData::Generator(element))?;
 
-        let generator_borrow =
-            self.values.intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: generator })?;
+        let generator_borrow = self
+            .values
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Shared, target: generator })?;
 
         let owner = cursor.project(
             MirProjectionKind::Field(MirFieldReference::Struct(self.generator_field("GeneratorSharedCursorValues"))),
@@ -225,11 +240,17 @@ impl GeneratorIterationLowerer<'_> {
             boolean,
         )?;
 
-        let item = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let item = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let join = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let join = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let output = self.builder.push_block_parameter(join, Self::retained_source(&source), result)?;
+        let output = self
+            .builder
+            .push_block_parameter(join, Self::retained_source(&source), result)?;
 
         let absent = Self::immediate_operand(result, MirImmediateValue::NullableAbsent);
 
@@ -243,9 +264,10 @@ impl GeneratorIterationLowerer<'_> {
             },
         );
 
-        let element_place = values
-            .project(MirProjectionKind::Dereference, slice)
-            .project(MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(&index))), element);
+        let element_place = values.project(MirProjectionKind::Dereference, slice).project(
+            MirProjectionKind::Index(MirOperand::Copy(Self::retained_place(&index))),
+            element,
+        );
 
         let present =
             self.push_nullable_present(item, Self::retained_source(&source), MirOperand::Copy(element_place), result)?;
@@ -308,7 +330,9 @@ impl GeneratorIterationLowerer<'_> {
 
         let slice = self.values.intern_type(TypeData::Slice(element))?;
 
-        let borrowed = self.values.intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: slice })?;
+        let borrowed = self
+            .values
+            .intern_type(TypeData::Borrow { kind: BorrowKind::Mutable, target: slice })?;
 
         let values = self.generator_memory_value(
             block,
@@ -342,9 +366,13 @@ impl GeneratorIterationLowerer<'_> {
 
         let half = self.materialize_synthetic_place(block, Self::retained_source(&source), half, integer)?;
 
-        let header = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let header = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let index = self.builder.push_block_parameter(header, Self::retained_source(&source), integer)?;
+        let index = self
+            .builder
+            .push_block_parameter(header, Self::retained_source(&source), integer)?;
 
         let index = self.materialize_synthetic_place(
             header,
@@ -355,9 +383,13 @@ impl GeneratorIterationLowerer<'_> {
 
         let index = MirOperand::Copy(index);
 
-        let body = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let body = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
-        let done = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+        let done = self
+            .builder
+            .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
         self.builder.set_terminator(
             block,
@@ -455,7 +487,8 @@ impl GeneratorIterationLowerer<'_> {
             integer,
         )?;
 
-        self.builder.set_terminator(body, source, MirTerminatorKind::Goto(MirEdge::new(header, [next])));
+        self.builder
+            .set_terminator(body, source, MirTerminatorKind::Goto(MirEdge::new(header, [next])));
 
         Ok(done)
     }
@@ -463,7 +496,9 @@ impl GeneratorIterationLowerer<'_> {
     fn generator_field(&self, name: &str) -> StructFieldSymbolId {
         let key = CompilerKnownDeclarationKey::try_new(name).expect("generator field uses a catalog key");
 
-        self.symbols.declaration_symbol(&key).expect("selected generator cursor retains its catalog fields")
+        self.symbols
+            .declaration_symbol(&key)
+            .expect("selected generator cursor retains its catalog fields")
     }
 
     fn push_typed_value_operation(
@@ -475,7 +510,9 @@ impl GeneratorIterationLowerer<'_> {
     ) -> Result<MirOperand, LoweringError> {
         let commit = self.builder.push_operation(block, source, operation, Some(ty))?;
 
-        Ok(MirOperand::Value(commit.result().expect("typed generator operation produces a value")))
+        Ok(MirOperand::Value(
+            commit.result().expect("typed generator operation produces a value"),
+        ))
     }
 
     fn materialize_synthetic_place(
@@ -485,7 +522,9 @@ impl GeneratorIterationLowerer<'_> {
         value: MirOperand,
         ty: TypeId,
     ) -> Result<MirPlace, LoweringError> {
-        let storage = self.builder.push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, ty)?;
+        let storage = self
+            .builder
+            .push_storage(source.clone(), bray_ir::MirStorageKind::Temporary, ty)?;
 
         let place = MirPlace::new(storage, [], ty);
 
@@ -640,7 +679,11 @@ pub fn lower_generator_callable(
             _ => panic!("generator callable synthesis requires its selected generator operation"),
         };
 
-        builder.set_terminator(completed, source, MirTerminatorKind::Return { value: Some(value), report: None });
+        builder.set_terminator(
+            completed,
+            source,
+            MirTerminatorKind::Return { value: Some(value), report: None },
+        );
 
         Ok(builder.finish(entry))
     };

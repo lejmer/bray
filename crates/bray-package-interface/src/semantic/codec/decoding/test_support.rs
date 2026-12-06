@@ -31,7 +31,9 @@ impl Resolver {
     }
 
     pub(super) fn replace_symbol(&mut self, id: bray_symbols::InterfaceSymbolId, symbol: AnySymbolId) {
-        let index = id.to_index().unwrap_or_else(|| panic!("test symbol ID must fit the host index"));
+        let index = id
+            .to_index()
+            .unwrap_or_else(|| panic!("test symbol ID must fit the host index"));
 
         self.symbols[index] = symbol;
     }
@@ -64,7 +66,10 @@ impl crate::InterfaceSymbolResolver for Resolver {
 }
 
 pub(super) fn owned_section_views(sections: &[OwnedSection]) -> Vec<ValidatedInterfaceSection<'_>> {
-    sections.iter().map(|(tag, count, payload)| ValidatedInterfaceSection::for_test(*tag, *count, payload)).collect()
+    sections
+        .iter()
+        .map(|(tag, count, payload)| ValidatedInterfaceSection::for_test(*tag, *count, payload))
+        .collect()
 }
 
 pub(super) fn encoded_section_views(sections: &[EncodedSemanticSection]) -> Vec<ValidatedInterfaceSection<'_>> {
@@ -75,7 +80,10 @@ pub(super) fn encoded_section_views(sections: &[EncodedSemanticSection]) -> Vec<
 }
 
 pub(super) fn owned_sections(sections: &[EncodedSemanticSection]) -> Vec<OwnedSection> {
-    sections.iter().map(|section| (section.tag(), section.record_count(), section.payload().to_vec())).collect()
+    sections
+        .iter()
+        .map(|section| (section.tag(), section.record_count(), section.payload().to_vec()))
+        .collect()
 }
 
 pub(super) fn record_range(payload: &[u8], table_index: usize, record_index: usize) -> Range<usize> {
@@ -188,9 +196,15 @@ fn table_range(payload: &[u8], table_index: usize) -> Range<usize> {
 fn read_u32(bytes: &[u8], offset: usize) -> u32 {
     let end = offset + 4;
 
-    let bytes = bytes.get(offset..end).unwrap_or_else(|| panic!("test record framing must be complete"));
+    let bytes = bytes
+        .get(offset..end)
+        .unwrap_or_else(|| panic!("test record framing must be complete"));
 
-    u32::from_le_bytes(bytes.try_into().unwrap_or_else(|_| panic!("test record scalar must be complete")))
+    u32::from_le_bytes(
+        bytes
+            .try_into()
+            .unwrap_or_else(|_| panic!("test record scalar must be complete")),
+    )
 }
 
 pub(super) fn interface_surface(
@@ -201,7 +215,11 @@ pub(super) fn interface_surface(
     let (_, records) = public_symbol_records(&package, symbols);
 
     let dependencies = dependencies.into_iter().map(|dependency| {
-        InterfaceDependency::new(dependency, product_identity("dependency"), InterfaceContentHash::from_bytes([1; 32]))
+        InterfaceDependency::new(
+            dependency,
+            product_identity("dependency"),
+            InterfaceContentHash::from_bytes([1; 32]),
+        )
     });
 
     build_package_interface_surface(package_interface_identity(package), dependencies, records, [], [])

@@ -36,7 +36,10 @@ pub(in crate::compilation::foreign) fn callable_surface(
     signature: &CallableSignatureTemplate,
 ) -> Result<CallableBoundarySurface, FactQueryError> {
     let parameters = signature.parameter_type_templates(values).unwrap_or_else(|cause| {
-        panic!("foreign CallableSignature construction failed: function={:?}, cause={:?}", function, cause)
+        panic!(
+            "foreign CallableSignature construction failed: function={:?}, cause={:?}",
+            function, cause
+        )
     });
 
     let (abi, trust, execution, variadic) = match signature.callable_type() {
@@ -104,8 +107,11 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
 
     if !abi.supports_execution(callable.execution) {
         diagnostics.add(
-            source_diagnostic(anchor, bray_diagnostics::DiagnosticKind::CheckingForeignCallableExecutionUnsupported)
-                .with_arg(DiagnosticArg::callable_abi(diagnostic_callable_abi(abi))),
+            source_diagnostic(
+                anchor,
+                bray_diagnostics::DiagnosticKind::CheckingForeignCallableExecutionUnsupported,
+            )
+            .with_arg(DiagnosticArg::callable_abi(diagnostic_callable_abi(abi))),
         );
     }
 
@@ -117,7 +123,10 @@ pub(in crate::compilation::foreign) fn validate_callable_surface(
             || syntax.callable_body_block_expression().is_some()
             || syntax.function_modifiers().const_token().is_some()
             || syntax.function_modifiers().async_token().is_some()
-            || syntax.parameter_list().parameters().any(|parameter| parameter.equals_token().is_some()))
+            || syntax
+                .parameter_list()
+                .parameters()
+                .any(|parameter| parameter.equals_token().is_some()))
     {
         diagnostics.add(source_diagnostic(
             anchor,
@@ -290,8 +299,11 @@ fn platform_service_signature_diagnostic(
     anchor: bray_declarations::SyntaxAnchor,
     problem: bray_diagnostics::DiagnosticPlatformServiceSignatureProblem,
 ) -> bray_diagnostics::Diagnostic {
-    source_diagnostic(anchor, bray_diagnostics::DiagnosticKind::CheckingPlatformServiceSignatureMismatch)
-        .with_arg(DiagnosticArg::platform_service_signature_problem(problem))
+    source_diagnostic(
+        anchor,
+        bray_diagnostics::DiagnosticKind::CheckingPlatformServiceSignatureMismatch,
+    )
+    .with_arg(DiagnosticArg::platform_service_signature_problem(problem))
 }
 
 const fn diagnostic_platform_abi_type(
@@ -462,7 +474,11 @@ fn resolve_template_type(
 
     diagnostics.extend(constants.diagnostics().iter().cloned());
 
-    Ok(bray_checker::resolve_type_expression_template(compilation.semantic_value_store()?, template, constants.value()))
+    Ok(bray_checker::resolve_type_expression_template(
+        compilation.semantic_value_store()?,
+        template,
+        constants.value(),
+    ))
 }
 
 fn type_has_representation(
@@ -532,16 +548,25 @@ pub(in crate::compilation) enum AbiField {
     PointerStruct(&'static [AbiField]),
 }
 
-const BYTE_SPAN_FIELDS: &[AbiField] =
-    &[AbiField::Pointer(RepresentationRole::ScalarU8), AbiField::Scalar(RepresentationRole::ScalarU64)];
+const BYTE_SPAN_FIELDS: &[AbiField] = &[
+    AbiField::Pointer(RepresentationRole::ScalarU8),
+    AbiField::Scalar(RepresentationRole::ScalarU64),
+];
 
-const SPAN_LIST_FIELDS: &[AbiField] =
-    &[AbiField::PointerStruct(BYTE_SPAN_FIELDS), AbiField::Scalar(RepresentationRole::ScalarU64)];
+const SPAN_LIST_FIELDS: &[AbiField] = &[
+    AbiField::PointerStruct(BYTE_SPAN_FIELDS),
+    AbiField::Scalar(RepresentationRole::ScalarU64),
+];
 
-const ENVIRONMENT_ENTRY_FIELDS: &[AbiField] = &[AbiField::Struct(BYTE_SPAN_FIELDS), AbiField::Struct(BYTE_SPAN_FIELDS)];
+const ENVIRONMENT_ENTRY_FIELDS: &[AbiField] = &[
+    AbiField::Struct(BYTE_SPAN_FIELDS),
+    AbiField::Struct(BYTE_SPAN_FIELDS),
+];
 
-const ENVIRONMENT_LIST_FIELDS: &[AbiField] =
-    &[AbiField::PointerStruct(ENVIRONMENT_ENTRY_FIELDS), AbiField::Scalar(RepresentationRole::ScalarU64)];
+const ENVIRONMENT_LIST_FIELDS: &[AbiField] = &[
+    AbiField::PointerStruct(ENVIRONMENT_ENTRY_FIELDS),
+    AbiField::Scalar(RepresentationRole::ScalarU64),
+];
 
 const CHILD_REQUEST_FIELDS: &[AbiField] = &[
     AbiField::Struct(BYTE_SPAN_FIELDS),
@@ -787,7 +812,11 @@ fn validate_foreign_type(
     }
 
     let diagnostic = source_diagnostic(anchor, bray_diagnostics::DiagnosticKind::CheckingForeignAbiTypeUnsupported)
-        .with_arg(DiagnosticArg::actual_type(template_diagnostic_type(compilation, template, cancellation)?))
+        .with_arg(DiagnosticArg::actual_type(template_diagnostic_type(
+            compilation,
+            template,
+            cancellation,
+        )?))
         .with_arg(DiagnosticArg::callable_abi(diagnostic_callable_abi(abi)));
 
     diagnostics.add(diagnostic);
@@ -905,8 +934,20 @@ fn named_type_is_supported(
     let representation = compilation.declared_type_representation_with_cancellation(definition, cancellation)?;
 
     let target = match abi {
-        CallableAbi::C => compilation.selected_target().target().profile().properties().abis().c_contract(),
-        CallableAbi::System => compilation.selected_target().target().profile().properties().abis().system_contract(),
+        CallableAbi::C => compilation
+            .selected_target()
+            .target()
+            .profile()
+            .properties()
+            .abis()
+            .c_contract(),
+        CallableAbi::System => compilation
+            .selected_target()
+            .target()
+            .profile()
+            .properties()
+            .abis()
+            .system_contract(),
         CallableAbi::Bray => None,
     };
 
@@ -1072,8 +1113,9 @@ mod tests {
             .semantic_value_store()
             .unwrap_or_else(|error| panic!("semantic values must resolve: {error:?}"));
 
-        let invalid =
-            values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("error type must intern: {error:?}"));
+        let invalid = values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("error type must intern: {error:?}"));
 
         let signature = CallableSignatureTemplate::new(
             TypeExpressionTemplate::Resolved(invalid),

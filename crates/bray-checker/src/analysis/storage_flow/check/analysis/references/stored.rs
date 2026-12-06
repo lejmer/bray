@@ -7,7 +7,11 @@ use bray_symbols::DependencySubjectRoot;
 
 pub(super) type StorageAnchors = std::collections::BTreeMap<
     (crate::analysis::storage_flow::memory::Place, bool),
-    Vec<(crate::analysis::storage_flow::memory::Place, Vec<bray_bound_tree::StorageProjection>, bool)>,
+    Vec<(
+        crate::analysis::storage_flow::memory::Place,
+        Vec<bray_bound_tree::StorageProjection>,
+        bool,
+    )>,
 >;
 
 impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
@@ -32,7 +36,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 _ => continue,
             };
 
-            anchors.entry((producer.clone(), allocated)).or_default().push((owner.clone(), projections, true));
+            anchors
+                .entry((producer.clone(), allocated))
+                .or_default()
+                .push((owner.clone(), projections, true));
         }
 
         for (slot, target, exact, bounds) in exit.targets() {
@@ -70,14 +77,22 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if let Some((owner_ty, _)) = crate::storage::reference_path(self.request, ty, owner.into(), None)? {
                     let owner_ty = self.request.semantic_values().unborrowed_type(owner_ty);
 
-                    if self.input.raw_buffers.get(&owner_ty).is_some_and(|fields| fields.pointer == pointer) {
+                    if self
+                        .input
+                        .raw_buffers
+                        .get(&owner_ty)
+                        .is_some_and(|fields| fields.pointer == pointer)
+                    {
                         anchor.projections = owner.into();
                         owned = true;
                     }
                 }
             }
 
-            anchors.entry((allocation.clone(), true)).or_default().push((anchor, projections.to_vec(), owned));
+            anchors
+                .entry((allocation.clone(), true))
+                .or_default()
+                .push((anchor, projections.to_vec(), owned));
         }
 
         Ok(anchors)
@@ -100,12 +115,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return state.memory.reference_locations(values, target, path, None);
         }
 
-        assert_eq!(root, DependencySubjectRoot::Result, "an operand's route starts at its admitted capture");
+        assert_eq!(
+            root,
+            DependencySubjectRoot::Result,
+            "an operand's route starts at its admitted capture"
+        );
 
         let result = Target::storage(self.invocation_result(occurrence)?);
 
         if output {
-            state.memory.staged_reference_locations(occurrence, values, &result, &result, path)
+            state
+                .memory
+                .staged_reference_locations(occurrence, values, &result, &result, path)
         } else {
             state.memory.reference_locations(values, result, path, None)
         }

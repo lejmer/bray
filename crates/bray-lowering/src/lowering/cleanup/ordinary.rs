@@ -151,7 +151,8 @@ impl Lowerer<'_> {
                 let ty = self.representation_type(RepresentationRole::PanicReport)?;
 
                 let storage =
-                    self.builder.push_storage(Self::retained_source(source), MirStorageKind::Temporary, ty)?;
+                    self.builder
+                        .push_storage(Self::retained_source(source), MirStorageKind::Temporary, ty)?;
 
                 let report = MirPlace::new(storage, [], ty);
 
@@ -204,13 +205,21 @@ impl Lowerer<'_> {
             return Ok(None);
         };
 
-        let continuations = self.cleanup_continuations.as_mut().expect("ordinary cleanup retains its continuations");
+        let continuations = self
+            .cleanup_continuations
+            .as_mut()
+            .expect("ordinary cleanup retains its continuations");
 
         let destroy =
             failed_finalizer.map(|place| CleanupStep::destroy_after_finalizer(place, self.cleanup_occurrence, source));
 
-        let panicked = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
-        let cancelled = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let panicked = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+
+        let cancelled = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         continuations.push(CleanupContinuation {
             failures: [panicked, cancelled],
@@ -232,7 +241,10 @@ impl Lowerer<'_> {
         following: &[ScheduledCleanup<'_>],
         continuation: CleanupContinuation,
     ) -> Result<(), LoweringError> {
-        let report = ordinary.report.as_ref().expect("finalizer continuation retains the failed scope's report");
+        let report = ordinary
+            .report
+            .as_ref()
+            .expect("finalizer continuation retains the failed scope's report");
 
         self.connect_cleanup_failure(
             source,
@@ -270,9 +282,10 @@ impl Lowerer<'_> {
 
         let (panic, panic_depth) = match catch {
             Some((block, depth)) => (CleanupDestination::Goto(block), depth),
-            None if self.input.unit_kind().protected_frame().is_some() => {
-                (CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Panicked(report.ty()))?), 0)
-            }
+            None if self.input.unit_kind().protected_frame().is_some() => (
+                CleanupDestination::Goto(self.terminal_state_block(source, TerminalState::Panicked(report.ty()))?),
+                0,
+            ),
             None => (CleanupDestination::PropagatePanic, 0),
         };
 
@@ -286,7 +299,13 @@ impl Lowerer<'_> {
 
         for (possible, block, failure, destination, depth) in [
             (can_panic, panicked, CleanupFailure::Panic(move_report()), panic, panic_depth),
-            (can_cancel, cancelled, CleanupFailure::Cancellation(Some(move_report())), cancellation, 0),
+            (
+                can_cancel,
+                cancelled,
+                CleanupFailure::Cancellation(Some(move_report())),
+                cancellation,
+                0,
+            ),
         ] {
             if !possible {
                 self.set_terminator(block, Self::retained_source(source), MirTerminatorKind::Unreachable)?;
@@ -310,7 +329,8 @@ impl Lowerer<'_> {
             let parameters = depth == 0 && ordinary.coverage == ParameterScopeCleanup::Locals;
 
             let newly_exited = if depth < ordinary.broadcast_depth {
-                self.input.cleanup_plans(&self.active_scopes[..ordinary.broadcast_depth], depth, ordinary.exit)
+                self.input
+                    .cleanup_plans(&self.active_scopes[..ordinary.broadcast_depth], depth, ordinary.exit)
             } else if parameters {
                 self.input.cleanup_plans(&self.active_scopes[..1], 0, ordinary.exit)
             } else {
@@ -391,8 +411,10 @@ impl Lowerer<'_> {
             }
         }
 
-        let completed_report =
-            outcome.as_ref().map(|outcome| outcome.incoming_report(&mut self.builder, source)).transpose()?;
+        let completed_report = outcome
+            .as_ref()
+            .map(|outcome| outcome.incoming_report(&mut self.builder, source))
+            .transpose()?;
 
         let (completed, mut value) = crate::continuation::check_call_outcome(
             &mut self.builder,

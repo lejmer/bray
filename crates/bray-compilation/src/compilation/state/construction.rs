@@ -106,7 +106,11 @@ impl Compilation {
 
                     if input.package() == &package_identity {
                         native_implementations.extend(
-                            input.implementation_input().into_iter().chain(input.native_implementations()).cloned(),
+                            input
+                                .implementation_input()
+                                .into_iter()
+                                .chain(input.native_implementations())
+                                .cloned(),
                         );
                     } else if !dependency_interfaces.iter().any(|dependency| {
                         dependency.package() == input.package() && dependency.product() == input.product()
@@ -118,7 +122,10 @@ impl Compilation {
                 }
                 Err(error) => Some(crate::compilation::imported::standard_library_diagnostics(
                     error,
-                    &resolver.root().path().join(bray_standard_library::STANDARD_LIBRARY_MANIFEST_FILE_NAME),
+                    &resolver
+                        .root()
+                        .path()
+                        .join(bray_standard_library::STANDARD_LIBRARY_MANIFEST_FILE_NAME),
                 )),
             }
         } else {
@@ -289,8 +296,9 @@ impl Compilation {
         let cache = self.state.source_unit_syntax.get(source_id.to_index()?)?;
 
         Some(self.evaluate_query(CompilationFactKey::SourceUnitSyntax(source_id), cache, || {
-            let snapshot =
-                self.source(source_id).unwrap_or_else(|| panic!("source query cache should match source store"));
+            let snapshot = self
+                .source(source_id)
+                .unwrap_or_else(|| panic!("source query cache should match source store"));
 
             let result = parse_source_unit(snapshot);
 
@@ -350,28 +358,32 @@ impl Compilation {
 
     /// Returns the merged declaration-discovery result for this compilation.
     pub fn declaration_table_result(&self) -> &DeclarationTableResult {
-        self.evaluate_query(CompilationFactKey::DeclarationTable, &self.state.declaration_table_result, || {
-            let source_ids = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
+        self.evaluate_query(
+            CompilationFactKey::DeclarationTable,
+            &self.state.declaration_table_result,
+            || {
+                let source_ids = self.sources().iter().map(SourceSnapshot::source_id).collect::<Vec<_>>();
 
-            let chunks = self.map_queries(source_ids.len(), |index| {
-                match self.declaration_chunk(source_ids[index]) {
-                    // The merge owns its input chunks after scheduled work completes.
-                    Some(chunk) => chunk.clone(),
-                    None => panic!("declaration chunk cache should match source store"),
+                let chunks = self.map_queries(source_ids.len(), |index| {
+                    match self.declaration_chunk(source_ids[index]) {
+                        // The merge owns its input chunks after scheduled work completes.
+                        Some(chunk) => chunk.clone(),
+                        None => panic!("declaration chunk cache should match source store"),
+                    }
+                });
+
+                let result = merge_declaration_chunks(chunks.iter());
+
+                if let Some(profile) = self.state.fact_runtime.profile() {
+                    profile.record_metric(
+                        crate::profile::ProfileMetricKind::Declarations,
+                        u64::try_from(result.table().declarations().len()).unwrap_or(u64::MAX),
+                    );
                 }
-            });
 
-            let result = merge_declaration_chunks(chunks.iter());
-
-            if let Some(profile) = self.state.fact_runtime.profile() {
-                profile.record_metric(
-                    crate::profile::ProfileMetricKind::Declarations,
-                    u64::try_from(result.table().declarations().len()).unwrap_or(u64::MAX),
-                );
-            }
-
-            result
-        })
+                result
+            },
+        )
     }
 
     pub(in crate::compilation) fn map_queries<T>(
@@ -417,17 +429,21 @@ impl Compilation {
     }
 
     pub(in crate::compilation) fn discovery_symbol_graph(&self) -> Result<&SymbolGraph, FactQueryError> {
-        self.evaluate_frozen_query(CompilationFactKey::DiscoverySymbolGraph, &self.state.discovery_symbol_graph, || {
-            let provider = Arc::clone(self.compiler_known_provider());
+        self.evaluate_frozen_query(
+            CompilationFactKey::DiscoverySymbolGraph,
+            &self.state.discovery_symbol_graph,
+            || {
+                let provider = Arc::clone(self.compiler_known_provider());
 
-            SymbolGraph::build_source_with_provider(
-                self.package_identity().clone(),
-                self.declaration_table(),
-                self.syntax_tree(),
-                provider,
-            )
-            .map_err(FactQueryError::from)
-        })
+                SymbolGraph::build_source_with_provider(
+                    self.package_identity().clone(),
+                    self.declaration_table(),
+                    self.syntax_tree(),
+                    provider,
+                )
+                .map_err(FactQueryError::from)
+            },
+        )
         .as_ref()
         .map_err(Clone::clone)
     }
@@ -516,7 +532,11 @@ impl Compilation {
     where
         T: std::hash::Hash + Send + Sync + 'static,
     {
-        let priority = self.state.fact_runtime.current_priority()?.unwrap_or(crate::QueryPriority::Normal);
+        let priority = self
+            .state
+            .fact_runtime
+            .current_priority()?
+            .unwrap_or(crate::QueryPriority::Normal);
 
         self.unit_query_with_priority(cache, semantic_key, key, cancellation, priority, compute)
     }
@@ -564,7 +584,10 @@ fn load_source_inputs(
         let diagnostic_context = SourceInputDiagnosticContext::from_input(source_index, &source_input);
 
         if !source_identities.insert(source_input.identity()) {
-            diagnostics.add(duplicate_source_input_diagnostic(next_diagnostic_id(&diagnostics)?, diagnostic_context));
+            diagnostics.add(duplicate_source_input_diagnostic(
+                next_diagnostic_id(&diagnostics)?,
+                diagnostic_context,
+            ));
 
             continue;
         }
@@ -574,7 +597,11 @@ fn load_source_inputs(
             Err(error) => {
                 let stops_loading = matches!(error, SourceLoadError::TooManySources { .. });
 
-                diagnostics.add(source_load_diagnostic(next_diagnostic_id(&diagnostics)?, diagnostic_context, error));
+                diagnostics.add(source_load_diagnostic(
+                    next_diagnostic_id(&diagnostics)?,
+                    diagnostic_context,
+                    error,
+                ));
 
                 if stops_loading {
                     break;
@@ -607,9 +634,9 @@ fn record_source_metrics(profile: &crate::profile::ProfileSession, sources: &Sou
         u64::try_from(sources.len()).unwrap_or(u64::MAX),
     );
 
-    let source_bytes = sources
-        .iter()
-        .fold(0_u64, |total, source| total.saturating_add(u64::try_from(source.text().len()).unwrap_or(u64::MAX)));
+    let source_bytes = sources.iter().fold(0_u64, |total, source| {
+        total.saturating_add(u64::try_from(source.text().len()).unwrap_or(u64::MAX))
+    });
 
     profile.record_metric(crate::profile::ProfileMetricKind::SourceBytes, source_bytes);
 }
@@ -652,10 +679,16 @@ mod tests {
 
         assert_eq!(
             diagnostic.args(),
-            &[DiagnosticArg::new(DiagnosticArgName::SourceCount, DiagnosticArgValue::SourceCount(0))]
+            &[DiagnosticArg::new(
+                DiagnosticArgName::SourceCount,
+                DiagnosticArgValue::SourceCount(0)
+            )]
         );
 
-        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceInputRequired)]);
+        assert_eq!(
+            diagnostic.notes(),
+            &[DiagnosticNote::new(DiagnosticNoteKind::SourceInputRequired)]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             compilation.source_diagnostics(),
@@ -673,7 +706,10 @@ mod tests {
         let ordinary = Compilation::load(ordinary_request)
             .unwrap_or_else(|error| panic!("ordinary request should load: {error:?}"));
 
-        assert_eq!(diagnostic_kinds(ordinary.source_diagnostics()), [DiagnosticKind::RequestReservedPackageIdentity]);
+        assert_eq!(
+            diagnostic_kinds(ordinary.source_diagnostics()),
+            [DiagnosticKind::RequestReservedPackageIdentity]
+        );
 
         let standard_library = PackageIdentity::try_new("std")
             .unwrap_or_else(|| panic!("standard library package identity must be valid"));
@@ -719,7 +755,10 @@ mod tests {
 
         let request = CompilationRequest::with_options(
             package_identity(),
-            vec![source_input("module first\n", 1), source_input("module second\n", 2)],
+            vec![
+                source_input("module first\n", 1),
+                source_input("module second\n", 2),
+            ],
             options.clone(),
         );
 
@@ -953,11 +992,20 @@ mod tests {
 
         assert!(first.provider().declaration_symbols().len() > first.declarations().len());
 
-        for key in ["TargetReal16", "TargetReal128", "TargetComplex32", "TargetComplex256"] {
+        for key in [
+            "TargetReal16",
+            "TargetReal128",
+            "TargetComplex32",
+            "TargetComplex256",
+        ] {
             assert_eq!(first.declaration_symbol::<StructSymbolId>(&declaration_key(key)), None);
         }
 
-        assert!(first.declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy")).is_some());
+        assert!(
+            first
+                .declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy"))
+                .is_some()
+        );
     }
 
     #[test]
@@ -991,12 +1039,26 @@ mod tests {
 
         let key = declaration_key("TargetReal16");
 
-        assert_eq!(portable.available_compiler_known_symbols().declaration_symbol::<StructSymbolId>(&key), None);
+        assert_eq!(
+            portable
+                .available_compiler_known_symbols()
+                .declaration_symbol::<StructSymbolId>(&key),
+            None
+        );
 
-        assert!(real16.available_compiler_known_symbols().declaration_symbol::<StructSymbolId>(&key).is_some());
+        assert!(
+            real16
+                .available_compiler_known_symbols()
+                .declaration_symbol::<StructSymbolId>(&key)
+                .is_some()
+        );
 
         assert_eq!(
-            portable.available_compiler_known_symbols().provider().declaration_symbols().len(),
+            portable
+                .available_compiler_known_symbols()
+                .provider()
+                .declaration_symbols()
+                .len(),
             real16.available_compiler_known_symbols().provider().declaration_symbols().len()
         );
     }
@@ -1057,8 +1119,13 @@ mod tests {
         assert!(compilation.state.declaration_table_result.get().is_none());
 
         assert_eq!(
-            compilation.state.fact_runtime.dependencies(&CompilationFactKey::DeclarationChunk(SourceId::new(0))),
-            Ok(Some(vec![CompilationFactKey::SourceUnitSyntax(SourceId::new(0))].into_boxed_slice()))
+            compilation
+                .state
+                .fact_runtime
+                .dependencies(&CompilationFactKey::DeclarationChunk(SourceId::new(0))),
+            Ok(Some(
+                vec![CompilationFactKey::SourceUnitSyntax(SourceId::new(0))].into_boxed_slice()
+            ))
         );
 
         let second = match compilation.declaration_chunk(SourceId::new(0)) {
@@ -1084,7 +1151,10 @@ mod tests {
         assert!(compilation.state.check_diagnostics.get().is_none());
 
         assert_eq!(
-            compilation.state.fact_runtime.dependencies(&CompilationFactKey::DeclarationTable),
+            compilation
+                .state
+                .fact_runtime
+                .dependencies(&CompilationFactKey::DeclarationTable),
             Ok(Some(
                 vec![
                     CompilationFactKey::DeclarationChunk(SourceId::new(0)),
@@ -1122,15 +1192,24 @@ mod tests {
     fn declaration_diagnostics_flow_into_check_diagnostics() {
         let compilation = match Compilation::load_sources(
             package_identity(),
-            vec![source_input("module core; struct Point {} struct Point {}", 0)],
+            vec![source_input(
+                "module core; struct Point {} struct Point {}",
+                0,
+            )],
         ) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),
         };
 
-        assert_eq!(diagnostic_kinds(compilation.declaration_diagnostics()), [DiagnosticKind::DeclarationDuplicateName]);
+        assert_eq!(
+            diagnostic_kinds(compilation.declaration_diagnostics()),
+            [DiagnosticKind::DeclarationDuplicateName]
+        );
 
-        assert_eq!(diagnostic_kinds(compilation.check_diagnostics()), [DiagnosticKind::DeclarationDuplicateName]);
+        assert_eq!(
+            diagnostic_kinds(compilation.check_diagnostics()),
+            [DiagnosticKind::DeclarationDuplicateName]
+        );
     }
 
     #[test]
@@ -1178,12 +1257,15 @@ mod tests {
 
         assert!(result.is_ok());
 
-        let dependencies =
-            match compilation.state.fact_runtime.input_dependencies(&CompilationFactKey::CheckedControlFlow(key)) {
-                Ok(Some(dependencies)) => dependencies,
-                Ok(None) => panic!("checked control flow must publish its dependencies"),
-                Err(error) => panic!("checked control-flow dependencies must be readable: {error:?}"),
-            };
+        let dependencies = match compilation
+            .state
+            .fact_runtime
+            .input_dependencies(&CompilationFactKey::CheckedControlFlow(key))
+        {
+            Ok(Some(dependencies)) => dependencies,
+            Ok(None) => panic!("checked control flow must publish its dependencies"),
+            Err(error) => panic!("checked control-flow dependencies must be readable: {error:?}"),
+        };
 
         assert!(!dependencies.contains(&CompilationInputKey::SelectedTarget));
     }
@@ -1371,7 +1453,10 @@ mod tests {
             Err(error) => panic!("test symbol graph must build: {error:?}"),
         };
 
-        let Some(constant) = symbols.constants().iter().find(|constant| constant.origin() == SymbolOrigin::Source)
+        let Some(constant) = symbols
+            .constants()
+            .iter()
+            .find(|constant| constant.origin() == SymbolOrigin::Source)
         else {
             panic!("test symbol graph must contain one source constant");
         };

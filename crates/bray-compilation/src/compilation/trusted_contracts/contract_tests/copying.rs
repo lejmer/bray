@@ -128,7 +128,11 @@ const COPIED_SCALAR_SOURCE: &str = r#"
 fn copied_scalar_result_preserves_ordinary_value() {
     let compilation = compilation(COPIED_SCALAR_SOURCE);
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -263,7 +267,10 @@ fn direct_value_copy_cannot_rebind_borrowed_field_authority() {
 
 #[test]
 fn vacuous_conditional_guarantees_do_not_restrict_ordinary_copies() {
-    for guarantee in ["when(flag) { ensures(trusted live(&result)) }", "ensures(!flag || trusted live(&result))"] {
+    for guarantee in [
+        "when(flag) { ensures(trusted live(&result)) }",
+        "ensures(!flag || trusted live(&result))",
+    ] {
         for (argument, copy, valid) in [
             ("false", "let copy = value;", true),
             ("true", "let copy = value;", false),
@@ -304,7 +311,10 @@ fn vacuous_conditional_guarantees_do_not_restrict_ordinary_copies() {
 
 #[test]
 fn output_authority_copy_checks_follow_current_completion_guards() {
-    for guarantee in ["when(flag) { ensures(trusted live(value)) }", "ensures(!flag || trusted live(value))"] {
+    for guarantee in [
+        "when(flag) { ensures(trusted live(value)) }",
+        "ensures(!flag || trusted live(value))",
+    ] {
         let compilation = compilation(&format!(
             r#"
             trusted module app;
@@ -325,11 +335,17 @@ fn output_authority_copy_checks_follow_current_completion_guards() {
         "#
         ));
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{guarantee}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{guarantee}: {:?}",
+            compilation.check_diagnostics()
+        );
     }
 
-    for (comparison, expected) in [("!=", None), ("==", Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven))]
-    {
+    for (comparison, expected) in [
+        ("!=", None),
+        ("==", Some(DiagnosticKind::CheckingTrustedWitnessTransferNotProven)),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -400,7 +416,10 @@ fn copying_a_structural_owner_cannot_duplicate_nested_authority() {
 #[test]
 fn aggregate_copy_checks_apply_to_the_transferred_component() {
     for (body, valid) in [
-        ("let number: u8 = 0; let pair = (owner(), number); let (value, copied) = pair;", false),
+        (
+            "let number: u8 = 0; let pair = (owner(), number); let (value, copied) = pair;",
+            false,
+        ),
         ("let number: u8 = 0; let (value, copied) = (owner(), number);", true),
         ("let values: [Owner; 1] = [owner()]; let copy = values;", false),
         ("let number: u8 = 0; let pair = (owner(), number); let copied = pair.1;", true),
@@ -547,7 +566,11 @@ fn a_completion_status_can_be_copied_without_copying_the_output_authority() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]

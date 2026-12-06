@@ -14,7 +14,11 @@ fn formats_discard_shorthand_and_preserves_its_comments() {
 
     assert!(output.text().contains("_ = first();"), "{}", output.text());
 
-    assert!(output.text().contains("_ /* reason */ = trusted second();"), "{}", output.text());
+    assert!(
+        output.text().contains("_ /* reason */ = trusted second();"),
+        "{}",
+        output.text()
+    );
 
     assert!(output.text().contains("let _: i32 = third();"), "{}", output.text());
 
@@ -185,11 +189,19 @@ fn separates_multiline_block_items_from_adjacent_items() {
         output.text()
     );
 
-    assert!(output.text().contains("    let second = 2;\n\n    assert("), "{}", output.text());
+    assert!(
+        output.text().contains("    let second = 2;\n\n    assert("),
+        "{}",
+        output.text()
+    );
 
     assert!(output.text().contains("    );\n\n    let third = 3;"), "{}", output.text());
 
-    assert!(output.text().contains("    let third = 3;\n\n    let fourth = compute("), "{}", output.text());
+    assert!(
+        output.text().contains("    let third = 3;\n\n    let fourth = compute("),
+        "{}",
+        output.text()
+    );
 
     let second = formatted_with_width(output.text(), 48);
 
@@ -630,7 +642,11 @@ fn spaces_parenthesized_return_expressions() {
 
     let output = formatted(source);
 
-    assert!(output.text().contains("return (trusted self.take(value)).is_present();"), "{}", output.text());
+    assert!(
+        output.text().contains("return (trusted self.take(value)).is_present();"),
+        "{}",
+        output.text()
+    );
 
     assert_valid_and_idempotent(&output);
 }
@@ -724,7 +740,11 @@ fn separates_overloads_from_following_declarations_in_every_valid_scope() {
 
     let output = formatted(source);
 
-    assert!(output.text().contains("    module_fast\n}\n\nfunc module_after() {}"), "{}", output.text());
+    assert!(
+        output.text().contains("    module_fast\n}\n\nfunc module_after() {}"),
+        "{}",
+        output.text()
+    );
 
     assert!(
         output.text().contains(concat!(
@@ -740,13 +760,9 @@ fn separates_overloads_from_following_declarations_in_every_valid_scope() {
     );
 
     assert!(
-        output.text().contains(concat!("        draw_fast\n", "    }\n", "\n", "    func type_after() {}",)),
-        "{}",
-        output.text()
-    );
-
-    assert!(
-        output.text().contains(concat!("        circle_area\n", "    }\n", "\n", "    func union_after() {}",)),
+        output
+            .text()
+            .contains(concat!("        draw_fast\n", "    }\n", "\n", "    func type_after() {}",)),
         "{}",
         output.text()
     );
@@ -754,18 +770,35 @@ fn separates_overloads_from_following_declarations_in_every_valid_scope() {
     assert!(
         output
             .text()
-            .contains(concat!("        paint_basic\n", "    }\n", "\n", "    func implementation_after() {}",)),
+            .contains(concat!("        circle_area\n", "    }\n", "\n", "    func union_after() {}",)),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        output.text().contains(concat!(
+            "        paint_basic\n",
+            "    }\n",
+            "\n",
+            "    func implementation_after() {}",
+        )),
         "{}",
         output.text()
     );
 
     assert_valid_and_idempotent(&output);
 
-    let block_module =
-        formatted(concat!("module app.nested{", "overload nested_choice={nested_fast}", "func nested_after(){}", "}",));
+    let block_module = formatted(concat!(
+        "module app.nested{",
+        "overload nested_choice={nested_fast}",
+        "func nested_after(){}",
+        "}",
+    ));
 
     assert!(
-        block_module.text().contains(concat!("        nested_fast\n", "    }\n", "\n", "    func nested_after() {}",)),
+        block_module
+            .text()
+            .contains(concat!("        nested_fast\n", "    }\n", "\n", "    func nested_after() {}",)),
         "{}",
         block_module.text()
     );
@@ -789,7 +822,12 @@ fn formatting_is_idempotent_across_representative_grammar() {
         let first = formatted(source);
         let second = formatted(first.text());
 
-        assert!(first.changed(), "{source}: {:?}", parse_source_unit(&test_source_snapshot(source)).diagnostics());
+        assert!(
+            first.changed(),
+            "{source}: {:?}",
+            parse_source_unit(&test_source_snapshot(source)).diagnostics()
+        );
+
         assert_eq!(second.text(), first.text(), "{source}");
         assert!(!second.changed(), "{source}");
     }
@@ -799,9 +837,18 @@ fn formatting_is_idempotent_across_representative_grammar() {
 fn repository_programs_remain_valid_and_idempotent() {
     let sources = [
         ("hello_world", include_str!("../../../examples/hello_world/src/main.bray")),
-        ("control_flow", include_str!("../../../xtask/fixtures/native-execution/control-flow.bray")),
-        ("half_open_range", include_str!("../../../xtask/fixtures/native-execution/half-open-range.bray")),
-        ("memory_layout", include_str!("../../../xtask/fixtures/native-execution/memory-layout.bray")),
+        (
+            "control_flow",
+            include_str!("../../../xtask/fixtures/native-execution/control-flow.bray"),
+        ),
+        (
+            "half_open_range",
+            include_str!("../../../xtask/fixtures/native-execution/half-open-range.bray"),
+        ),
+        (
+            "memory_layout",
+            include_str!("../../../xtask/fixtures/native-execution/memory-layout.bray"),
+        ),
     ];
 
     for (name, source) in sources {
@@ -815,7 +862,10 @@ fn repository_programs_remain_valid_and_idempotent() {
             parsed.diagnostics()
         );
 
-        assert!(!parsed.source_unit().is_recovered(), "formatted repository program {name} required recovery");
+        assert!(
+            !parsed.source_unit().is_recovered(),
+            "formatted repository program {name} required recovery"
+        );
 
         assert!(!formatted(output.text()).changed());
     }
@@ -853,10 +903,19 @@ fn preserves_comment_text_and_positions_comments_deterministically() {
 
     assert_eq!(lines.first(), Some(&"// file header"));
     assert!(lines.contains(&"module app; /* module note */"), "{}", output.text());
-    assert!(lines.windows(2).any(|lines| lines == ["/// adds values", "@test // directive note"]), "{}", output.text());
 
     assert!(
-        lines.iter().any(|line| line.contains("/* right value */") && line.contains("right: i32")),
+        lines
+            .windows(2)
+            .any(|lines| lines == ["/// adds values", "@test // directive note"]),
+        "{}",
+        output.text()
+    );
+
+    assert!(
+        lines
+            .iter()
+            .any(|line| line.contains("/* right value */") && line.contains("right: i32")),
         "{}",
         output.text()
     );
@@ -1526,8 +1585,13 @@ fn formats_generic_delimiters_prefix_operators_and_inline_collections() {
 
 #[test]
 fn separates_binary_operators_from_prefix_operands() {
-    let source =
-        concat!("module app;", "func main(){", "let borrowed=left& &right;", "let negated=left+ -right;", "}",);
+    let source = concat!(
+        "module app;",
+        "func main(){",
+        "let borrowed=left& &right;",
+        "let negated=left+ -right;",
+        "}",
+    );
 
     let output = formatted(source);
 
@@ -1590,7 +1654,11 @@ fn removes_trailing_commas_when_lists_flatten() {
 
     let output = formatted(source);
 
-    assert!(output.text().contains("layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>"));
+    assert!(
+        output
+            .text()
+            .contains("layout_of<T>(count: usize) -> Result<MemoryLayout, MemoryLayoutError>")
+    );
 
     assert!(!formatted(output.text()).changed());
 }
@@ -1723,7 +1791,10 @@ func check()
 
                     assert_eq!(syntax_tokens(&source), syntax_tokens(output.text()));
 
-                    assert_eq!(formatted_with_configuration(output.text(), &configuration).text(), output.text(),);
+                    assert_eq!(
+                        formatted_with_configuration(output.text(), &configuration).text(),
+                        output.text(),
+                    );
                 }
             }
         }
@@ -1771,11 +1842,18 @@ func build()
 
                     assert!(output.text().contains("[.Variant, .Variant]"), "{}", output.text());
 
-                    assert!(output.text().contains(&format!("return{word_gap}.Variant")), "{}", output.text());
+                    assert!(
+                        output.text().contains(&format!("return{word_gap}.Variant")),
+                        "{}",
+                        output.text()
+                    );
 
                     assert_eq!(syntax_tokens(source), syntax_tokens(output.text()));
 
-                    assert_eq!(formatted_with_configuration(output.text(), &configuration).text(), output.text());
+                    assert_eq!(
+                        formatted_with_configuration(output.text(), &configuration).text(),
+                        output.text()
+                    );
                 }
             }
         }
@@ -1842,7 +1920,11 @@ fn keeps_simple_match_arm_bodies_inline_when_they_fit() {
 
     assert!(output.text().contains("case _\n        {"), "{}", output.text());
 
-    assert!(output.text().contains("        }\n        case 3 { return; }"), "{}", output.text());
+    assert!(
+        output.text().contains("        }\n        case 3 { return; }"),
+        "{}",
+        output.text()
+    );
 
     assert!(!formatted(output.text()).changed());
 
@@ -1885,13 +1967,21 @@ fn keeps_empty_blocks_inline_only_when_they_fit() {
 
     let narrow = formatted_with_width("module app; func check() { if extraordinarily_long_condition { } }", 39);
 
-    assert!(narrow.text().contains("if extraordinarily_long_condition\n    {\n    }"), "{}", narrow.text());
+    assert!(
+        narrow.text().contains("if extraordinarily_long_condition\n    {\n    }"),
+        "{}",
+        narrow.text()
+    );
 
     assert!(!formatted_with_width(narrow.text(), 39).changed());
 
     let commented = formatted("module app; func documented() { // Keep this comment.\n }");
 
-    assert!(commented.text().contains("func documented()\n{ // Keep this comment.\n}"), "{}", commented.text());
+    assert!(
+        commented.text().contains("func documented()\n{ // Keep this comment.\n}"),
+        "{}",
+        commented.text()
+    );
 }
 
 #[test]
@@ -2462,7 +2552,11 @@ fn declaration_contract_clauses_use_continuation_lines() {
 
     assert!(output.text().lines().all(|line| line.len() <= 120));
 
-    assert!(output.text().contains(") -> DataPointer<Target>\n    uses(layout_reinterpret);"));
+    assert!(
+        output
+            .text()
+            .contains(") -> DataPointer<Target>\n    uses(layout_reinterpret);")
+    );
 
     assert!(output.text().contains("impl Buffer<T>\n    with(T: Copyable) {}"));
 
@@ -2474,7 +2568,10 @@ fn empty_and_comment_only_sources_report_syntax_errors() {
     for source in ["", " \t\r\n", "// retained"] {
         let result = format_text(source, &FormatterConfiguration::default());
 
-        assert!(matches!(result, Err(FormatTextError::SyntaxErrors(_))), "{source:?}: {result:?}");
+        assert!(
+            matches!(result, Err(FormatTextError::SyntaxErrors(_))),
+            "{source:?}: {result:?}"
+        );
     }
 }
 
@@ -2484,7 +2581,10 @@ fn standard_input_text_returns_formatted_output_without_filesystem_state() {
 
     assert!(output.changed());
 
-    assert_eq!(output.text(), concat!("module editor;\n", "\n", "func main()\n", "{\n", "    return;\n", "}\n",));
+    assert_eq!(
+        output.text(),
+        concat!("module editor;\n", "\n", "func main()\n", "{\n", "    return;\n", "}\n",)
+    );
 }
 
 #[test]
@@ -2494,14 +2594,21 @@ fn editor_text_preserves_utf8_byte_order_mark() {
     assert!(output.changed());
     assert!(output.text().starts_with('\u{feff}'));
 
-    assert_eq!(output.text().trim_start_matches('\u{feff}'), "module editor;\n\nfunc main() {}\n");
+    assert_eq!(
+        output.text().trim_start_matches('\u{feff}'),
+        "module editor;\n\nfunc main() {}\n"
+    );
 }
 
 #[test]
 fn standard_input_bytes_preserve_bom_and_report_invalid_utf8() {
     let configuration = FormatterConfiguration::default();
 
-    let output = match format_bytes(b"\xef\xbb\xbfmodule editor;func main(){}", SourceOrigin::stdin(), &configuration) {
+    let output = match format_bytes(
+        b"\xef\xbb\xbfmodule editor;func main(){}",
+        SourceOrigin::stdin(),
+        &configuration,
+    ) {
         Ok(output) => output,
         Err(error) => panic!("BOM input should format: {error:?}"),
     };
@@ -2510,7 +2617,10 @@ fn standard_input_bytes_preserve_bom_and_report_invalid_utf8() {
 
     let error = format_bytes(&[b'm', 0xff, b'x'], SourceOrigin::stdin(), &configuration);
 
-    assert!(matches!(error, Err(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })), "{error:?}");
+    assert!(
+        matches!(error, Err(FormatBytesError::InvalidUtf8 { valid_up_to: 1 })),
+        "{error:?}"
+    );
 }
 
 #[test]
@@ -2573,7 +2683,11 @@ fn keeps_boxed_match_pattern_closers_together() {
         let input = source.replace('\n', ending);
         let output = formatted(&input);
 
-        assert!(output.text().contains(&format!("        }}){ending}        {{")), "{}", output.text());
+        assert!(
+            output.text().contains(&format!("        }}){ending}        {{")),
+            "{}",
+            output.text()
+        );
 
         assert_eq!(syntax_tokens(&input), syntax_tokens(output.text()));
         assert_valid_and_idempotent(&output);
@@ -2590,7 +2704,15 @@ fn syntax_tokens(source: &str) -> Vec<(bray_syntax::SyntaxKind, String)> {
         .source_unit()
         .tokens()
         .filter(|token| token.is_present())
-        .map(|token| (token.kind(), token.text(source).expect("parsed token must be covered by its source").to_owned()))
+        .map(|token| {
+            (
+                token.kind(),
+                token
+                    .text(source)
+                    .expect("parsed token must be covered by its source")
+                    .to_owned(),
+            )
+        })
         .collect()
 }
 

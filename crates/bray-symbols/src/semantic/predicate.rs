@@ -504,7 +504,9 @@ impl<I: SemanticIds> CallableContractSet<I> {
             clauses.iter().filter_map(|clause| clause.predicate()).collect::<Vec<_>>()
         };
 
-        clauses.iter().all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
+        clauses
+            .iter()
+            .all(|(clauses, kind)| clauses.iter().all(|clause| clause.kind == *kind))
             && self.phase_behaviors
                 == self.phase_behaviors.clone().with_predicates(
                     predicates(&self.invocation_preconditions),
@@ -654,12 +656,17 @@ mod tests {
         assert!(contract.invocation_behavior().predicate_guarantees().is_empty());
 
         assert_eq!(
-            contract.deferred_execution_behavior().expect("async body phase").predicate_guarantees(),
+            contract
+                .deferred_execution_behavior()
+                .expect("async body phase")
+                .predicate_guarantees(),
             [predicate],
         );
 
         assert_eq!(
-            contract.deferred_execution_behavior().map(CallablePhaseBehavior::current_run_cancellation),
+            contract
+                .deferred_execution_behavior()
+                .map(CallablePhaseBehavior::current_run_cancellation),
             Some(CurrentRunCancellation::MayEnter)
         );
     }
@@ -671,9 +678,11 @@ mod tests {
             .empty_dependency_contract_template()
             .expect("fixture `empty_dependency_contract_template` call must succeed");
 
-        for domain in
-            [super::PredicateDomain::Value, super::PredicateDomain::Trusted, super::PredicateDomain::Execution]
-        {
+        for domain in [
+            super::PredicateDomain::Value,
+            super::PredicateDomain::Trusted,
+            super::PredicateDomain::Execution,
+        ] {
             let predicate: PredicateSemanticSummary =
                 PredicateSemanticSummary::new(dependencies).with_condition(None, domain);
 
@@ -687,7 +696,10 @@ mod tests {
                 }
                 .with_predicates([predicate], []);
 
-                assert_eq!(phases.invocation().has_runtime_requirements(), domain == super::PredicateDomain::Value);
+                assert_eq!(
+                    phases.invocation().has_runtime_requirements(),
+                    domain == super::PredicateDomain::Value
+                );
 
                 assert!(!phases.invocation().may_unwind());
 

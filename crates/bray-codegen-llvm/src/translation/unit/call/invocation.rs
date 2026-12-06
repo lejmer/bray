@@ -61,7 +61,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut arguments = Vec::new();
 
         if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
-            panic!("direct call argument count {} does not match signature {signature:?}", semantic_arguments.len());
+            panic!(
+                "direct call argument count {} does not match signature {signature:?}",
+                semantic_arguments.len()
+            );
         }
 
         let result_storage =
@@ -137,7 +140,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let mut arguments = Vec::new();
 
         if !call_argument_count_is_valid(signature, semantic_arguments.len()) {
-            panic!("indirect call argument count {} does not match signature {signature:?}", semantic_arguments.len());
+            panic!(
+                "indirect call argument count {} does not match signature {signature:?}",
+                semantic_arguments.len()
+            );
         }
 
         let result_storage =
@@ -224,7 +230,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         match signature.result() {
             CodegenResultMapping::Void => Ok(None),
             CodegenResultMapping::Direct { ty, coercion, .. } => {
-                let value = call.try_as_basic_value().basic().expect("direct calls must produce a basic value");
+                let value = call
+                    .try_as_basic_value()
+                    .basic()
+                    .expect("direct calls must produce a basic value");
 
                 match coercion {
                     Some(coercion) => self.decode_abi_result(value, *ty, coercion).map(Some),

@@ -288,7 +288,10 @@ fn unexpected_symbol_category(query: SymbolCompletionQuery, expected: SemanticSy
 }
 
 fn unsupported_symbol_query(query: SymbolCompletionQuery) -> FactQueryError {
-    symbol_query_contract(query, SemanticQueryViolation::Unsupported(SemanticDataKind::SymbolQuery(query.kind())))
+    symbol_query_contract(
+        query,
+        SemanticQueryViolation::Unsupported(SemanticDataKind::SymbolQuery(query.kind())),
+    )
 }
 
 fn symbol_query_contract(query: SymbolCompletionQuery, violation: SemanticQueryViolation) -> FactQueryError {
@@ -308,8 +311,9 @@ where
     for<'binding_context> CompilationBindingContext<'binding_context>:
         bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<C>,
 {
-    let result =
-        binding_context.resolve_symbol_query(SymbolQueryRequest::<C>::new(owner)).map_err(binding_query_error)?;
+    let result = binding_context
+        .resolve_symbol_query(SymbolQueryRequest::<C>::new(owner))
+        .map_err(binding_query_error)?;
 
     // Completion aggregates independently owned query diagnostics after all work succeeds.
     Ok(result.diagnostics().clone())
@@ -371,7 +375,11 @@ mod tests {
 
         let symbol = binding_context.symbols.compiler_known_environment().id().into();
 
-        for kind in [SymbolQueryKind::Imports, SymbolQueryKind::PredicateDefinition, SymbolQueryKind::OverloadArms] {
+        for kind in [
+            SymbolQueryKind::Imports,
+            SymbolQueryKind::PredicateDefinition,
+            SymbolQueryKind::OverloadArms,
+        ] {
             let query = SymbolCompletionQuery::new(symbol, kind);
 
             let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -413,8 +421,10 @@ mod tests {
         assert!(Arc::ptr_eq(&first_copy, &second_copy));
         assert_eq!(first_copy.value().parameters().len(), 3);
 
-        let copy_contract_template =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableContractTemplateQuery>::new(copy.into()));
+        let copy_contract_template = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableContractTemplateQuery>::new(copy.into()),
+        );
 
         assert!(matches!(
             copy_contract_template.value(),
@@ -424,8 +434,10 @@ mod tests {
 
         let storage_create = declaration::<TraitCallableMemberSymbolId>(symbols, "StorageCreate");
 
-        let storage_create_contract =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableContractsQuery>::new(storage_create.into()));
+        let storage_create_contract = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableContractsQuery>::new(storage_create.into()),
+        );
 
         let trusted_capabilities = storage_create_contract.value().invocation_behavior().trusted_capabilities();
 
@@ -441,13 +453,17 @@ mod tests {
             panic!("raw pointer must be a generic owner");
         };
 
-        let pointer_constraints =
-            resolved_query(&binding_context, SymbolQueryRequest::<GenericConstraintsQuery>::new(pointer_owner));
+        let pointer_constraints = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<GenericConstraintsQuery>::new(pointer_owner),
+        );
 
         assert_eq!(pointer_constraints.value().constraints().len(), 1);
 
-        let pointer_template =
-            resolved_query(&binding_context, SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(pointer_owner));
+        let pointer_template = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<GenericDeclarationTemplateQuery>::new(pointer_owner),
+        );
 
         assert_eq!(pointer_template.value().parameters().len(), 1);
         assert_eq!(pointer_template.value().constraints().len(), 1);
@@ -474,19 +490,29 @@ mod tests {
 
         let element_type = resolved_query(&binding_context, SymbolQueryRequest::<StructFieldTypeQuery>::new(element));
 
-        assert!(matches!(type_data(&compilation, element_type.value()), TypeData::TypeParameter(_)));
+        assert!(matches!(
+            type_data(&compilation, element_type.value()),
+            TypeData::TypeParameter(_)
+        ));
 
         let completed_value = declaration::<UnionPayloadFieldSymbolId>(symbols, "RunResultVariant0CompletedValue");
 
-        let completed_value_type =
-            resolved_query(&binding_context, SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(completed_value));
+        let completed_value_type = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<UnionPayloadFieldTypeQuery>::new(completed_value),
+        );
 
-        assert!(matches!(type_data(&compilation, completed_value_type.value()), TypeData::TypeParameter(_)));
+        assert!(matches!(
+            type_data(&compilation, completed_value_type.value()),
+            TypeData::TypeParameter(_)
+        ));
 
         let start = declaration::<TypeCallableMemberSymbolId>(symbols, "FutureStart");
 
-        let start_signature =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableSignatureQuery>::new(start.into()));
+        let start_signature = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableSignatureQuery>::new(start.into()),
+        );
 
         assert!(start_signature.value().parameters().is_empty());
         assert!(start_signature.value().receiver().is_some());
@@ -515,8 +541,10 @@ mod tests {
 
         let borrow = declaration::<TraitCallableMemberSymbolId>(symbols, "StorageBorrow");
 
-        let borrow_signature =
-            resolved_query(&binding_context, SymbolQueryRequest::<CallableSignatureQuery>::new(borrow.into()));
+        let borrow_signature = resolved_query(
+            &binding_context,
+            SymbolQueryRequest::<CallableSignatureQuery>::new(borrow.into()),
+        );
 
         assert!(borrow_signature.value().receiver().is_none());
         assert_eq!(borrow_signature.value().parameters().len(), 1);

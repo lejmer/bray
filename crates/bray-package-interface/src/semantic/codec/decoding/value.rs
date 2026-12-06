@@ -160,7 +160,9 @@ mod tests {
 
         for contract in [
             InterfaceDependencyContract::new([cleanup]),
-            InterfaceDependencyContract::new([DependencyRequirement::FinalizerBodyCleanup(InterfaceTypeId::new(0))]),
+            InterfaceDependencyContract::new([DependencyRequirement::FinalizerBodyCleanup(
+                InterfaceTypeId::new(0),
+            )]),
             InterfaceDependencyContract::new([DependencyRequirement::DefaultCleanup {
                 provider: crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0)),
                 substitution: crate::InterfaceGenericSubstitutionId::new(0),
@@ -189,13 +191,15 @@ mod tests {
 
         let provider = crate::InterfaceSymbolReference::Local(bray_symbols::InterfaceSymbolId::new(0));
 
-        semantics.dependency_contracts = vec![crate::InterfaceDependencyContract::new([]).with_synchronous_cleanup([
-            DependencyRequirement::DefaultCleanup {
-                provider: provider.clone(),
-                substitution: substitution,
-                contextual_self: None,
-            },
-        ])]
+        semantics.dependency_contracts = vec![
+            crate::InterfaceDependencyContract::new([]).with_synchronous_cleanup([
+                DependencyRequirement::DefaultCleanup {
+                    provider: provider.clone(),
+                    substitution: substitution,
+                    contextual_self: None,
+                },
+            ]),
+        ]
         .into();
 
         let limits = InterfaceValidationLimits::default();
@@ -327,7 +331,10 @@ mod tests {
                 addressed: true,
                 reads: [0, 1, 1].into(),
                 reference: subject.clone(),
-                projections: [DependencyProjection::Element(crate::InterfaceConstantTermId::new(0))].into(),
+                projections: [DependencyProjection::Element(
+                    crate::InterfaceConstantTermId::new(0),
+                )]
+                .into(),
                 kind: DependencyMutationKind::Retire,
                 access_type: None,
             }
@@ -352,7 +359,10 @@ mod tests {
                 .with_possible_effects(effects)
                 .with_abnormal_reports([DependencyRequirement::cleanup_dependencies(
                     crate::InterfaceTypeId::new(0),
-                    [DependencyRequirement::direct(subject.clone(), DependencyRequirementKind::ValueDependencies)],
+                    [DependencyRequirement::direct(
+                        subject.clone(),
+                        DependencyRequirementKind::ValueDependencies,
+                    )],
                 )])
                 .with_synchronous_cleanup([
                     DependencyRequirement::SynchronousCleanup(crate::InterfaceTypeId::new(0)),
@@ -375,7 +385,9 @@ mod tests {
 
         let store = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
 
-        let imported = decoded.intern(&store, &resolver(&surface)).expect("fixture `intern` call must succeed");
+        let imported = decoded
+            .intern(&store, &resolver(&surface))
+            .expect("fixture `intern` call must succeed");
 
         let template = store.dependency_contract_template_data(imported.dependency_contracts()[0]);
 
@@ -394,7 +406,9 @@ mod tests {
         );
 
         assert_eq!(
-            store.dependency_contract_template_data(imported.dependency_contracts()[1]).effects(),
+            store
+                .dependency_contract_template_data(imported.dependency_contracts()[1])
+                .effects(),
             &[DependencyStorageEffect::Atomic]
         );
 
@@ -496,8 +510,9 @@ mod tests {
 
         let resolver = resolver(&surface);
 
-        let imported =
-            decoded.intern(&store, &resolver).unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
+        let imported = decoded
+            .intern(&store, &resolver)
+            .unwrap_or_else(|error| panic!("semantic interning failed: {error:?}"));
 
         assert_eq!(imported.types().len(), 4);
         assert_eq!(imported.constant_values().len(), 1);
@@ -511,12 +526,18 @@ mod tests {
         assert_eq!(callable_contract.invocation_preconditions().len(), 1);
         assert_eq!(callable_contract.static_constraints().len(), 1);
 
-        assert!(callable_contract.static_constraints()[0].trait_satisfaction_requirement().is_some());
+        assert!(
+            callable_contract.static_constraints()[0]
+                .trait_satisfaction_requirement()
+                .is_some()
+        );
 
         assert_eq!(callable_contract.normal_completion_postconditions().len(), 1);
 
         assert_eq!(
-            callable_contract.deferred_execution_behavior().map(|behavior| behavior.current_run_cancellation()),
+            callable_contract
+                .deferred_execution_behavior()
+                .map(|behavior| behavior.current_run_cancellation()),
             Some(bray_symbols::CurrentRunCancellation::MayEnter)
         );
 
@@ -548,9 +569,15 @@ mod tests {
             .deferred_execution()
             .unwrap_or_else(|| panic!("async callable type must retain deferred behavior"));
 
-        assert_eq!(deferred.current_run_cancellation(), bray_symbols::CurrentRunCancellation::MayEnter);
+        assert_eq!(
+            deferred.current_run_cancellation(),
+            bray_symbols::CurrentRunCancellation::MayEnter
+        );
 
-        assert_eq!(deferred.lifecycle_obligations(), [bray_symbols::LifecycleObligationKind::Finalization]);
+        assert_eq!(
+            deferred.lifecycle_obligations(),
+            [bray_symbols::LifecycleObligationKind::Finalization]
+        );
 
         assert_eq!(deferred.execution_requirements().len(), 1);
 
@@ -590,8 +617,9 @@ mod tests {
 
         let mut malformed = owned_sections(&sections);
 
-        let Some((_, _, constants)) =
-            malformed.iter_mut().find(|(tag, _, _)| *tag == crate::InterfaceSectionTag::Constants)
+        let Some((_, _, constants)) = malformed
+            .iter_mut()
+            .find(|(tag, _, _)| *tag == crate::InterfaceSectionTag::Constants)
         else {
             panic!("constant section must be encoded");
         };
@@ -634,7 +662,10 @@ mod tests {
         let semantics = InterfaceSemantics::new().with_values(
             [],
             [InterfaceType::Tuple([].into())],
-            [InterfaceConstantValue::new(InterfaceTypeId::new(0), InterfaceConstantValueKind::Unit)],
+            [InterfaceConstantValue::new(
+                InterfaceTypeId::new(0),
+                InterfaceConstantValueKind::Unit,
+            )],
             [
                 InterfaceConstantTerm::Value(InterfaceConstantValueId::new(0)),
                 InterfaceConstantTerm::Conversion {
@@ -770,7 +801,10 @@ mod tests {
 
         resolver.replace_symbol(function_id, StructSymbolId::from_symbol_id(SymbolId::new(99)).into());
 
-        assert_eq!(semantics.intern(&store, &resolver), Err(InterfaceSemanticInternError::InvalidSymbolKind(function)));
+        assert_eq!(
+            semantics.intern(&store, &resolver),
+            Err(InterfaceSemanticInternError::InvalidSymbolKind(function))
+        );
     }
 
     #[test]
@@ -792,7 +826,10 @@ mod tests {
                     InterfaceGenericSubstitution::new(structure, []),
                     InterfaceGenericSubstitution::new(trait_definition.clone(), []),
                 ],
-                [InterfaceTraitApplication::new(trait_definition, InterfaceGenericSubstitutionId::new(1))],
+                [InterfaceTraitApplication::new(
+                    trait_definition,
+                    InterfaceGenericSubstitutionId::new(1),
+                )],
                 [],
                 [],
             )
@@ -822,8 +859,9 @@ mod tests {
 
         let mut owned = owned_sections(&sections);
 
-        let Some(types_index) =
-            owned.iter_mut().position(|(tag, _, _)| *tag == crate::InterfaceSectionTag::SemanticTypes)
+        let Some(types_index) = owned
+            .iter_mut()
+            .position(|(tag, _, _)| *tag == crate::InterfaceSectionTag::SemanticTypes)
         else {
             panic!("semantic type section must be encoded");
         };
@@ -1027,7 +1065,10 @@ mod tests {
             .with_support(Some(support));
 
         let contract = crate::InterfaceDependencyContract::new([])
-            .with_possible_effects([crate::InterfaceStorageEffect::Ambient, crate::InterfaceStorageEffect::Escape])
+            .with_possible_effects([
+                crate::InterfaceStorageEffect::Ambient,
+                crate::InterfaceStorageEffect::Escape,
+            ])
             .with_captured_values([outcome
                 .with_effects([crate::InterfaceStorageEffect::Ambient])
                 .with_carriers([carrier])]);
@@ -1041,7 +1082,10 @@ mod tests {
         let sections =
             encode_semantics(&semantics, &surface, limits).expect("fixture `encode_semantics` call must succeed");
 
-        assert_eq!(decode_semantics(&encoded_section_views(&sections), &surface, limits), Ok(semantics.clone()));
+        assert_eq!(
+            decode_semantics(&encoded_section_views(&sections), &surface, limits),
+            Ok(semantics.clone())
+        );
 
         let store = SemanticValueStore::try_new().expect("fixture semantic value store");
         let imported = semantics.intern(&store, &resolver(&surface)).expect("closed regions intern");
@@ -1099,12 +1143,15 @@ mod tests {
 
         let constraint = base.constraints()[0].clone();
 
-        let semantics =
-            base.clone().with_contracts([constraint.clone(), constraint], base.callable_contracts().iter().cloned());
+        let semantics = base
+            .clone()
+            .with_contracts([constraint.clone(), constraint], base.callable_contracts().iter().cloned());
 
         assert_eq!(
             encode_semantics(&semantics, &surface, InterfaceValidationLimits::default()),
-            Err(crate::semantic::codec::invalid_value(crate::InterfaceValidationField::Reference))
+            Err(crate::semantic::codec::invalid_value(
+                crate::InterfaceValidationField::Reference
+            ))
         );
     }
 
@@ -1121,7 +1168,9 @@ mod tests {
                 .constant_terms
                 .iter()
                 .cloned()
-                .chain([InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(argument))])
+                .chain([InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
+                    argument,
+                ))])
                 .collect();
 
             let mut ty = semantics.types[3].clone();
@@ -1148,15 +1197,20 @@ mod tests {
             assert_eq!(encoded.is_ok(), valid, "argument {argument}: {encoded:?}");
 
             if let Ok(sections) = encoded {
-                let decoded =
-                    decode_semantics(&encoded_section_views(&sections), &surface, InterfaceValidationLimits::default())
-                        .expect("guarded callable domains decode");
+                let decoded = decode_semantics(
+                    &encoded_section_views(&sections),
+                    &surface,
+                    InterfaceValidationLimits::default(),
+                )
+                .expect("guarded callable domains decode");
 
                 assert_eq!(decoded, semantics);
 
                 let store = SemanticValueStore::try_new().expect("fixture semantic store");
 
-                let imported = decoded.intern(&store, &resolver(&surface)).expect("guarded callable domains intern");
+                let imported = decoded
+                    .intern(&store, &resolver(&surface))
+                    .expect("guarded callable domains intern");
 
                 let ty = store.type_data(*imported.types().last().expect("new callable type"));
 
@@ -1191,7 +1245,9 @@ mod tests {
             [],
             [],
             [],
-            [CallableExecutionRequirement::new(function_reference.clone())],
+            [CallableExecutionRequirement::new(
+                function_reference.clone(),
+            )],
             [bray_symbols::LifecycleObligationKind::Finalization],
             InterfaceDependencyContractId::new(0),
             bray_symbols::CurrentRunCancellation::MayEnter,
@@ -1203,7 +1259,10 @@ mod tests {
                     InterfaceGenericSubstitution::new(struct_reference.clone(), []),
                     InterfaceGenericSubstitution::new(trait_reference.clone(), []),
                 ],
-                [InterfaceTraitApplication::new(trait_reference, InterfaceGenericSubstitutionId::new(1))],
+                [InterfaceTraitApplication::new(
+                    trait_reference,
+                    InterfaceGenericSubstitutionId::new(1),
+                )],
                 [],
                 [],
             )
@@ -1225,11 +1284,19 @@ mod tests {
                         ),
                     ),
                 ],
-                [InterfaceConstantValue::new(InterfaceTypeId::new(0), InterfaceConstantValueKind::Boolean(true))],
-                [InterfaceConstantTerm::Value(InterfaceConstantValueId::new(0))],
+                [InterfaceConstantValue::new(
+                    InterfaceTypeId::new(0),
+                    InterfaceConstantValueKind::Boolean(true),
+                )],
+                [InterfaceConstantTerm::Value(InterfaceConstantValueId::new(
+                    0,
+                ))],
             )
             .with_contracts(
-                [InterfaceConstraint::new(struct_reference, CheckedConstraint::new(SymbolOrdinal::new(0), predicate))],
+                [InterfaceConstraint::new(
+                    struct_reference,
+                    CheckedConstraint::new(SymbolOrdinal::new(0), predicate),
+                )],
                 [InterfaceCallableContract::new(
                     function_reference.clone(),
                     CallableContractSet::new(
@@ -1263,7 +1330,10 @@ mod tests {
                         InterfaceConstantValueId::new(0),
                     )),
                 )],
-                [InterfaceAbiDependency::new(function_reference, CallableAbi::Bray)],
+                [InterfaceAbiDependency::new(
+                    function_reference,
+                    CallableAbi::Bray,
+                )],
             )
             .with_provenance([provenance])
     }
@@ -1303,7 +1373,12 @@ mod tests {
     }
 
     fn resolver(surface: &crate::PackageInterfaceSurface) -> Resolver {
-        let keys = surface.symbols().symbols().iter().map(|identity| identity.key().clone()).collect();
+        let keys = surface
+            .symbols()
+            .symbols()
+            .iter()
+            .map(|identity| identity.key().clone())
+            .collect();
 
         let symbols = surface
             .symbols()

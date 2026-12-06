@@ -297,7 +297,10 @@ mod tests {
     fn text_ranges_slice_bytes_by_raw_offsets() {
         let bytes = "aébc".as_bytes();
 
-        assert_eq!(TextRange::new(TextSize::new(2), TextSize::new(4)).slice_bytes(bytes), Some(&bytes[2..4]));
+        assert_eq!(
+            TextRange::new(TextSize::new(2), TextSize::new(4)).slice_bytes(bytes),
+            Some(&bytes[2..4])
+        );
 
         assert_eq!(TextRange::new(TextSize::new(0), TextSize::new(99)).slice_bytes(bytes), None);
     }

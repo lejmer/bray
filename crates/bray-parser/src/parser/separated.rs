@@ -198,7 +198,12 @@ mod tests {
 
         assert_eq!(
             token_kinds(list.tokens()),
-            [SyntaxKind::IdentifierToken, SyntaxKind::CommaToken, SyntaxKind::IdentifierToken, SyntaxKind::CommaToken]
+            [
+                SyntaxKind::IdentifierToken,
+                SyntaxKind::CommaToken,
+                SyntaxKind::IdentifierToken,
+                SyntaxKind::CommaToken
+            ]
         );
 
         assert_eq!(list.separator_tokens().count(), 2);
@@ -256,7 +261,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedToken,]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedToken,
+            ]
         );
     }
 }

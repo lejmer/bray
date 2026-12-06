@@ -56,9 +56,11 @@ impl RuntimeObservationMode {
 
         match self {
             Self::None => &[],
-            Self::Memory => {
-                &[Role::MemoryObservationBegin, Role::MemoryAllocationObservation, Role::MemoryCopyObservation]
-            }
+            Self::Memory => &[
+                Role::MemoryObservationBegin,
+                Role::MemoryAllocationObservation,
+                Role::MemoryCopyObservation,
+            ],
             Self::PerformanceInterval { .. } => &[Role::PerformanceIntervalBegin, Role::PerformanceIntervalEnd],
         }
     }

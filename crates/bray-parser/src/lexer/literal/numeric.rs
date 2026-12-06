@@ -57,7 +57,11 @@ pub(in crate::lexer) fn scan_tuple_element_index_token(snapshot: &SourceSnapshot
         return make_invalid_numeric_token(snapshot, start, NumericLiteralError::Malformed);
     }
 
-    TokenScan::clean(make_token(SyntaxKind::TupleElementIndexToken, start, text_size_from_usize(end_index)))
+    TokenScan::clean(make_token(
+        SyntaxKind::TupleElementIndexToken,
+        start,
+        text_size_from_usize(end_index),
+    ))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

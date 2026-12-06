@@ -72,7 +72,10 @@ impl ExternalToolInvocation {
             return Err(ExternalToolInvocationBuildError::EmptyProgram);
         }
 
-        if current_directory.as_ref().is_some_and(|directory| directory.as_os_str().is_empty()) {
+        if current_directory
+            .as_ref()
+            .is_some_and(|directory| directory.as_os_str().is_empty())
+        {
             return Err(ExternalToolInvocationBuildError::EmptyCurrentDirectory);
         }
 
@@ -233,7 +236,10 @@ mod tests {
         let invocation = ExternalToolInvocation::try_new(
             "linker",
             [OsString::from("first"), OsString::from("second")],
-            [(OsString::from("Z_VAR"), OsString::from("last")), (OsString::from("A_VAR"), OsString::from("first"))],
+            [
+                (OsString::from("Z_VAR"), OsString::from("last")),
+                (OsString::from("A_VAR"), OsString::from("first")),
+            ],
             None,
             [response_file("z.rsp"), response_file("a.rsp")],
         )
@@ -242,7 +248,11 @@ mod tests {
         assert_eq!(invocation.arguments(), [OsStr::new("first"), OsStr::new("second")]);
 
         assert_eq!(
-            invocation.environment().iter().map(|(name, _)| name.as_os_str()).collect::<Vec<_>>(),
+            invocation
+                .environment()
+                .iter()
+                .map(|(name, _)| name.as_os_str())
+                .collect::<Vec<_>>(),
             [OsStr::new("A_VAR"), OsStr::new("Z_VAR")]
         );
 
@@ -263,7 +273,10 @@ mod tests {
             ExternalToolInvocation::try_new(
                 "linker",
                 [],
-                [(OsString::from("PATH"), OsString::from("first")), (OsString::from("PATH"), OsString::from("second")),],
+                [
+                    (OsString::from("PATH"), OsString::from("first")),
+                    (OsString::from("PATH"), OsString::from("second")),
+                ],
                 None,
                 [],
             ),

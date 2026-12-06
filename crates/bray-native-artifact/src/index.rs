@@ -62,7 +62,10 @@ impl NativeArtifactIndex {
             }
 
             if matches!(unit.kind(), NativeUnitKind::OpaqueArchive)
-                && !matches!(unit.summary(), NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. })
+                && !matches!(
+                    unit.summary(),
+                    NativeUnitSummary::Opaque { .. } | NativeUnitSummary::LazyArchive { .. }
+                )
             {
                 return Err(NativeIndexError::InvalidSummary(unit.digest()));
             }
@@ -481,7 +484,10 @@ mod tests {
                 references: references.into(),
                 roots: roots.into(),
             },
-            [NativeLinkRequirement::new(name("pthread"), NativeLinkKind::System)],
+            [NativeLinkRequirement::new(
+                name("pthread"),
+                NativeLinkKind::System,
+            )],
         )
     }
 
@@ -532,7 +538,10 @@ mod tests {
 
         let second_unit = exact(
             second_id,
-            vec![NativeDefinition::new(definition, NativeDefinitionSelection::Ordinary)],
+            vec![NativeDefinition::new(
+                definition,
+                NativeDefinitionSelection::Ordinary,
+            )],
             Vec::new(),
             Vec::new(),
         );
@@ -564,7 +573,14 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test index must validate: {error:?}"));
 
-        (index, vec![(first_id, first), (second_id, second), (archive_id, archive)])
+        (
+            index,
+            vec![
+                (first_id, first),
+                (second_id, second),
+                (archive_id, archive),
+            ],
+        )
     }
 
     #[test]
@@ -619,9 +635,15 @@ mod tests {
 
         assert_eq!(index, decoded);
 
-        assert_eq!(decoded.units()[0].summary().references(), [required("public_provider"), optional]);
+        assert_eq!(
+            decoded.units()[0].summary().references(),
+            [required("public_provider"), optional]
+        );
 
-        assert_eq!(decoded.units()[0].summary().defined_symbols().cloned().collect::<Vec<_>>(), [name("internal")]);
+        assert_eq!(
+            decoded.units()[0].summary().defined_symbols().cloned().collect::<Vec<_>>(),
+            [name("internal")]
+        );
 
         assert!(matches!(decoded.units()[0].summary(), NativeUnitSummary::Opaque { .. }));
     }
@@ -748,13 +770,19 @@ mod tests {
         assert!(matches!(imported.payload(first), Some(Ok(_))));
 
         for digest in [first, last] {
-            std::fs::write(directory.path().join(NativeUnitKind::Object.file_name(digest, target)), b"corrupted")
-                .expect("test payload must be changed");
+            std::fs::write(
+                directory.path().join(NativeUnitKind::Object.file_name(digest, target)),
+                b"corrupted",
+            )
+            .expect("test payload must be changed");
         }
 
         let clone = imported.clone();
 
-        assert!(matches!(clone.payload(first), Some(Ok(_))), "clones share an earlier authentication");
+        assert!(
+            matches!(clone.payload(first), Some(Ok(_))),
+            "clones share an earlier authentication"
+        );
 
         let reimported = NativeArtifactIndex::import(&bytes, index_digest, target, producer, directory.path())
             .expect("corrupt payloads are not read at import");
@@ -899,8 +927,11 @@ mod tests {
         ));
 
         for unit in index.units() {
-            std::fs::write(directory.path().join(unit.kind().file_name(unit.digest(), index.target())), b"corrupt")
-                .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
+            std::fs::write(
+                directory.path().join(unit.kind().file_name(unit.digest(), index.target())),
+                b"corrupt",
+            )
+            .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
         }
 
         let corrupt =
@@ -1086,8 +1117,11 @@ mod tests {
             let index = NativeArtifactIndex::try_new(NativeTarget::X86_64LinuxGnu, digest(b"producer"), [unit], [])
                 .unwrap_or_else(|error| panic!("COMDAT index must validate: {error:?}"));
 
-            std::fs::write(directory.path().join(NativeUnitKind::Object.file_name(id, index.target())), payload)
-                .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
+            std::fs::write(
+                directory.path().join(NativeUnitKind::Object.file_name(id, index.target())),
+                payload,
+            )
+            .unwrap_or_else(|error| panic!("test payload must be written: {error}"));
 
             let bytes = index.encode().unwrap_or_else(|error| panic!("index must encode: {error:?}"));
 

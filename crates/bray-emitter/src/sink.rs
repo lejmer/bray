@@ -215,7 +215,9 @@ pub(crate) fn is_valid_host_file_name(name: &OsStr) -> bool {
 
     if name.is_empty()
         || name.ends_with(['.', ' '])
-        || name.chars().any(|character| character <= '\u{1f}' || "<>:\"/\\|?*".contains(character))
+        || name
+            .chars()
+            .any(|character| character <= '\u{1f}' || "<>:\"/\\|?*".contains(character))
     {
         return false;
     }

@@ -98,19 +98,27 @@ impl super::super::Compilation {
             return Ok(None);
         };
 
-        let loaded =
-            self.loaded_dependency_interface_with_cancellation(address.interface(), cancellation)?.unwrap_or_else(
-                || panic!("imported publication invariant MissingLoadedInterface: {:?}", address.interface()),
-            );
+        let loaded = self
+            .loaded_dependency_interface_with_cancellation(address.interface(), cancellation)?
+            .unwrap_or_else(|| {
+                panic!(
+                    "imported publication invariant MissingLoadedInterface: {:?}",
+                    address.interface()
+                )
+            });
 
         if loaded.validated().is_none() {
             return Ok(None);
         }
 
-        let implementation =
-            self.loaded_dependency_implementation_with_cancellation(address.interface(), cancellation)?.unwrap_or_else(
-                || panic!("imported publication invariant MissingLoadedImplementation: {:?}", address.interface()),
-            );
+        let implementation = self
+            .loaded_dependency_implementation_with_cancellation(address.interface(), cancellation)?
+            .unwrap_or_else(|| {
+                panic!(
+                    "imported publication invariant MissingLoadedImplementation: {:?}",
+                    address.interface()
+                )
+            });
 
         let Some(implementation) = implementation.value() else {
             return Ok(None);
@@ -178,7 +186,9 @@ impl super::super::Compilation {
         unavailable: fn(&crate::request::DependencyInterfaceInput) -> DiagnosticBag,
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<&bray_package_interface::PackageImplementationArtifact>>, FactQueryError> {
-        let input = self.dependency_interface_input(interface).expect("imported body must have a dependency input");
+        let input = self
+            .dependency_interface_input(interface)
+            .expect("imported body must have a dependency input");
 
         let loaded = self
             .loaded_dependency_implementation_with_cancellation(interface, cancellation)?
@@ -203,13 +213,19 @@ impl super::super::Compilation {
         let symbol_address = address.symbol();
 
         let input = self.dependency_interface_input(symbol_address.interface()).unwrap_or_else(|| {
-            panic!("imported publication invariant MissingDependencyInput: {:?}", symbol_address.interface())
+            panic!(
+                "imported publication invariant MissingDependencyInput: {:?}",
+                symbol_address.interface()
+            )
         });
 
         let loaded = self
             .loaded_dependency_interface_with_cancellation(symbol_address.interface(), cancellation)?
             .unwrap_or_else(|| {
-                panic!("imported publication invariant MissingLoadedInterface: {:?}", symbol_address.interface())
+                panic!(
+                    "imported publication invariant MissingLoadedInterface: {:?}",
+                    symbol_address.interface()
+                )
             });
 
         if loaded.validated().is_none() {
@@ -246,13 +262,19 @@ impl super::super::Compilation {
         let references = match references {
             Ok(references) => references,
             Err(error) => {
-                return Ok(DiagnosticResult::new(None, executable_template_decode_diagnostics(input, error)));
+                return Ok(DiagnosticResult::new(
+                    None,
+                    executable_template_decode_diagnostics(input, error),
+                ));
             }
         };
 
         // A published skeleton was built from every validated interface surface.
         let (Some(validated), Some(surface)) = (loaded.validated(), loaded.surface()) else {
-            panic!("imported publication invariant MissingValidatedInterface: {:?}", symbol_address.interface());
+            panic!(
+                "imported publication invariant MissingValidatedInterface: {:?}",
+                symbol_address.interface()
+            );
         };
 
         // The template decodes against only the interface values its body references.
@@ -260,7 +282,10 @@ impl super::super::Compilation {
             match validated.decode_selected_template_values(surface, symbol_address.symbol(), &references) {
                 Ok(selected) => selected,
                 Err(error) => {
-                    return Ok(DiagnosticResult::new(None, super::diagnostic::validation_diagnostics(error, input)));
+                    return Ok(DiagnosticResult::new(
+                        None,
+                        super::diagnostic::validation_diagnostics(error, input),
+                    ));
                 }
             };
 
@@ -274,7 +299,9 @@ impl super::super::Compilation {
         let resolver = self.imported_symbol_resolver(symbol_address.interface(), skeleton, cancellation)?;
 
         let owner = resolver
-            .resolve(&bray_package_interface::InterfaceSymbolReference::Local(symbol_address.symbol()))
+            .resolve(&bray_package_interface::InterfaceSymbolReference::Local(
+                symbol_address.symbol(),
+            ))
             .unwrap_or_else(|| panic!("imported publication invariant MissingResolvedSymbol: {:?}", symbol_address));
 
         let selected_target = self.selected_target().target();
@@ -293,7 +320,10 @@ impl super::super::Compilation {
         ) {
             Ok(template) => template,
             Err(error) => {
-                return Ok(DiagnosticResult::new(None, executable_template_decode_diagnostics(input, error)));
+                return Ok(DiagnosticResult::new(
+                    None,
+                    executable_template_decode_diagnostics(input, error),
+                ));
             }
         };
 
@@ -353,7 +383,10 @@ impl super::super::Compilation {
             &self.state.fact_runtime,
             CompilationFactKey::ImportedConstantCallableBody(address),
             cancellation,
-            || self.compute_imported_constant_callable_body(address, cancellation).map(Arc::new),
+            || {
+                self.compute_imported_constant_callable_body(address, cancellation)
+                    .map(Arc::new)
+            },
         )?;
 
         Ok(Arc::clone(result))
@@ -365,13 +398,20 @@ impl super::super::Compilation {
         cancellation: &CancellationToken,
     ) -> Result<DiagnosticResult<Option<Arc<CheckedTemplate>>>, FactQueryError> {
         let input = self.dependency_interface_input(address.interface()).unwrap_or_else(|| {
-            panic!("imported publication invariant MissingDependencyInput: {:?}", address.interface())
+            panic!(
+                "imported publication invariant MissingDependencyInput: {:?}",
+                address.interface()
+            )
         });
 
-        let loaded =
-            self.loaded_dependency_interface_with_cancellation(address.interface(), cancellation)?.unwrap_or_else(
-                || panic!("imported publication invariant MissingLoadedInterface: {:?}", address.interface()),
-            );
+        let loaded = self
+            .loaded_dependency_interface_with_cancellation(address.interface(), cancellation)?
+            .unwrap_or_else(|| {
+                panic!(
+                    "imported publication invariant MissingLoadedInterface: {:?}",
+                    address.interface()
+                )
+            });
 
         let Some(surface) = loaded.surface() else {
             return Ok(DiagnosticResult::without_diagnostics(None));
@@ -384,10 +424,14 @@ impl super::super::Compilation {
             return Ok(DiagnosticResult::new(None, artifact.diagnostics().clone()));
         };
 
-        let graph_result =
-            self.imported_semantic_graph_result_with_cancellation(address.interface(), cancellation)?.unwrap_or_else(
-                || panic!("imported publication invariant MissingLoadedSemanticGraph: {:?}", address.interface()),
-            );
+        let graph_result = self
+            .imported_semantic_graph_result_with_cancellation(address.interface(), cancellation)?
+            .unwrap_or_else(|| {
+                panic!(
+                    "imported publication invariant MissingLoadedSemanticGraph: {:?}",
+                    address.interface()
+                )
+            });
 
         let Some(graph) = graph_result.value() else {
             return Ok(DiagnosticResult::new(None, graph_result.diagnostics().clone()));
@@ -424,12 +468,18 @@ impl super::super::Compilation {
             Err(_) => {
                 return Ok(DiagnosticResult::new(
                     None,
-                    DiagnosticBag::merged_all([graph_result.diagnostics(), &implementation_body_diagnostics(input)]),
+                    DiagnosticBag::merged_all([
+                        graph_result.diagnostics(),
+                        &implementation_body_diagnostics(input),
+                    ]),
                 ));
             }
         };
 
-        Ok(DiagnosticResult::new(Some(Arc::new(template)), graph_result.diagnostics().clone()))
+        Ok(DiagnosticResult::new(
+            Some(Arc::new(template)),
+            graph_result.diagnostics().clone(),
+        ))
     }
 }
 
@@ -485,7 +535,13 @@ mod tests {
 
         assert!(result.value().is_none());
 
-        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::InterfaceConstantCallableBodyUnavailable).count(), 1);
+        assert_eq!(
+            result
+                .diagnostics()
+                .by_kind(DiagnosticKind::InterfaceConstantCallableBodyUnavailable)
+                .count(),
+            1
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             result.diagnostics(),
@@ -505,7 +561,13 @@ mod tests {
 
         assert!(result.value().is_none());
 
-        assert_eq!(result.diagnostics().by_kind(DiagnosticKind::InterfaceExecutableTemplateUnavailable).count(), 1);
+        assert_eq!(
+            result
+                .diagnostics()
+                .by_kind(DiagnosticKind::InterfaceExecutableTemplateUnavailable)
+                .count(),
+            1
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             result.diagnostics(),
@@ -563,8 +625,10 @@ mod tests {
             .imported_symbol_skeleton_result()
             .unwrap_or_else(|error| panic!("imported skeleton must load: {error:?}"));
 
-        let skeleton =
-            skeleton.value().as_deref().unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
+        let skeleton = skeleton
+            .value()
+            .as_deref()
+            .unwrap_or_else(|| panic!("valid dependency must publish a symbol skeleton"));
 
         let function = skeleton
             .functions()

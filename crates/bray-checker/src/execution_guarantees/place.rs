@@ -20,7 +20,10 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
 
             if let Some(value) = self.get_value(&prefix) {
                 return Some(
-                    place.projections[length..].iter().copied().fold(value.clone(), super::ExecutionCondition::project),
+                    place.projections[length..]
+                        .iter()
+                        .copied()
+                        .fold(value.clone(), super::ExecutionCondition::project),
                 );
             }
         }
@@ -35,7 +38,9 @@ pub(crate) trait ExecutionValues<Root = PlaceRoot> {
             return None;
         }
 
-        Some(super::ExecutionCondition::new(super::ExecutionConditionKind::Input(ValueName::initial(place))))
+        Some(super::ExecutionCondition::new(super::ExecutionConditionKind::Input(
+            ValueName::initial(place),
+        )))
     }
 }
 
@@ -163,7 +168,10 @@ impl ValueName {
     /// Whether this is a constant whose value is only known for each instance.
     pub(crate) fn is_constant(&self) -> bool {
         self.constant_term().is_some()
-            || matches!(self.reference(), Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_))))
+            || matches!(
+                self.reference(),
+                Some(BoundReferenceTarget::Surface(AnySymbolId::GenericConstParameter(_)))
+            )
     }
 
     /// Returns the binding whose initial value roots this name, when one does.
@@ -215,7 +223,9 @@ impl PlaceRoot {
                 AnySymbolId::CallableParameter(_)
                     | AnySymbolId::PredicateParameter(_)
                     | AnySymbolId::ReceiverParameter(_)
-            )) | Some(BoundReferenceTarget::Local(bray_symbols::AnyLocalSymbolId::AnonymousCallableParameter(_)))
+            )) | Some(BoundReferenceTarget::Local(
+                bray_symbols::AnyLocalSymbolId::AnonymousCallableParameter(_)
+            ))
         )
     }
 
@@ -359,7 +369,11 @@ impl ExecutionPlace {
         storage: &bray_bound_tree::StoragePlan,
         path: &bray_bound_tree::StoragePath,
     ) -> Option<Self> {
-        Some(Self::storage_identity(storage, path.root)?.project_observation(&path.projections).0)
+        Some(
+            Self::storage_identity(storage, path.root)?
+                .project_observation(&path.projections)
+                .0,
+        )
     }
 
     pub(crate) fn storage_identity(

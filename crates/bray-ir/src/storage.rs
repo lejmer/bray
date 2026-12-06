@@ -188,8 +188,12 @@ impl MirPlace {
             }
 
             // Each instruction owns its complete path into the caller's shared record.
-            self.projections =
-                replacement.projections().iter().cloned().chain(self.projections.iter().cloned()).collect();
+            self.projections = replacement
+                .projections()
+                .iter()
+                .cloned()
+                .chain(self.projections.iter().cloned())
+                .collect();
         }
     }
 
@@ -238,9 +242,13 @@ mod tests {
 
         let leaf = values.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
 
-        let inner = values.intern_type(TypeData::tuple([leaf])).expect("fixture type must be interned");
+        let inner = values
+            .intern_type(TypeData::tuple([leaf]))
+            .expect("fixture type must be interned");
 
-        let outer = values.intern_type(TypeData::tuple([inner])).expect("fixture type must be interned");
+        let outer = values
+            .intern_type(TypeData::tuple([inner]))
+            .expect("fixture type must be interned");
 
         let storage = MirStorageId::from_slot(MirUnitId::new(4), 2);
 

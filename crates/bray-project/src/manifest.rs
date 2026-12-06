@@ -339,14 +339,14 @@ fn encode_manifest<T>(manifest: &T, path: &Path) -> Result<String, ProjectLoadEr
 where
     T: Serialize,
 {
-    serde_json::to_string_pretty(manifest).map(|source| format!("{source}\n")).map_err(|_| {
-        ProjectLoadError::ParseManifest {
+    serde_json::to_string_pretty(manifest)
+        .map(|source| format!("{source}\n"))
+        .map_err(|_| ProjectLoadError::ParseManifest {
             path: path.to_path_buf(),
             kind: bray_diagnostics::DiagnosticDocumentParseKind::Serialization,
             line: None,
             column: None,
-        }
-    })
+        })
 }
 
 fn parse_manifest_error(path: &Path, error: &serde_json::Error) -> ProjectLoadError {

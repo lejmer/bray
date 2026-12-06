@@ -29,7 +29,9 @@ impl StorageFlowInput {
             return Ok(());
         };
 
-        let ty = storage.storage_type(receiver.root).expect("destructor receiver retains its checked type");
+        let ty = storage
+            .storage_type(receiver.root)
+            .expect("destructor receiver retains its checked type");
 
         // A lifetime dependency does not transfer its referent's graceful ownership.
         // Dependencies matter here when they support the receiver's own obligations.
@@ -39,14 +41,24 @@ impl StorageFlowInput {
             .access_plans()
             .iter()
             .filter(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
-            .map(|plan| storage.access(plan.access()).expect("assignment retains its access").reached_type())
+            .map(|plan| {
+                storage
+                    .access(plan.access())
+                    .expect("assignment retains its access")
+                    .reached_type()
+            })
             .collect::<BTreeSet<_>>();
 
         for effect in dependencies
             .calls()
             .values()
             .flat_map(|call| call.effects().iter().chain(call.deferred_effects().into_iter().flatten()))
-            .chain(dependencies.lifecycle_dependencies().values().flat_map(|contract| contract.effects()))
+            .chain(
+                dependencies
+                    .lifecycle_dependencies()
+                    .values()
+                    .flat_map(|contract| contract.effects()),
+            )
         {
             if let DependencyStorageEffect::Direct { kind: DependencyMutationKind::Replace(ty), .. }
             | DependencyStorageEffect::Indirect { kind: DependencyMutationKind::Replace(ty), .. }
@@ -158,7 +170,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             self.input.terminal_dependencies
                 && !state.initialization.is_fully_moved(receiver.root)
                 && slot.observation_path().is_none_or(|path| {
-                    !self.input.opaque_values.get(&path).is_some_and(|kind| kind.is_immutable_inline())
+                    !self
+                        .input
+                        .opaque_values
+                        .get(&path)
+                        .is_some_and(|kind| kind.is_immutable_inline())
                         && !state.is_path_absent(&path)
                 })
         });
@@ -252,7 +268,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let diagnostic = Diagnostic::new(bray_diagnostics::DiagnosticId::new(0), kind, SeverityKind::Error)
             .with_primary_span(span)
-            .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::DestructorOwnershipOperation, span));
+            .with_label(DiagnosticLabel::primary(
+                DiagnosticLabelKind::DestructorOwnershipOperation,
+                span,
+            ));
 
         self.diagnostics.record_with_argument(
             DiagnosticSubject::Terminal(operation.occurrence()),

@@ -55,9 +55,15 @@ fn patterns_check_fixed_array_shape_before_proving_irrefutability() {
         panic!("array pattern must publish its two binding types");
     };
 
-    assert_eq!(first.projection(), Some(PatternProjection::ElementFromStart(SymbolOrdinal::new(0))));
+    assert_eq!(
+        first.projection(),
+        Some(PatternProjection::ElementFromStart(SymbolOrdinal::new(0)))
+    );
 
-    assert_eq!(last.projection(), Some(PatternProjection::ElementFromEnd(SymbolOrdinal::new(0))));
+    assert_eq!(
+        last.projection(),
+        Some(PatternProjection::ElementFromEnd(SymbolOrdinal::new(0)))
+    );
 
     assert!(!valid_patterns.value().is_recovered());
 
@@ -177,7 +183,10 @@ fn patterns_check_and_project_generic_union_payload_fields() {
 
     assert_type_representation(&compilation, binding.ty(), RepresentationRole::ScalarBool);
 
-    assert!(matches!(binding.projection(), Some(PatternProjection::ActiveUnionPayloadField { .. })));
+    assert!(matches!(
+        binding.projection(),
+        Some(PatternProjection::ActiveUnionPayloadField { .. })
+    ));
 
     assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
@@ -222,7 +231,10 @@ fn patterns_bind_positional_generic_union_payload_fields() {
 
     assert_ne!(binding.operation(), PatternOperation::Recovered);
 
-    assert!(matches!(binding.projection(), Some(PatternProjection::ActiveUnionPayloadField { .. })));
+    assert!(matches!(
+        binding.projection(),
+        Some(PatternProjection::ActiveUnionPayloadField { .. })
+    ));
 
     assert!(analysis.diagnostics().is_empty(), "{:?}", analysis.diagnostics());
 }
@@ -359,7 +371,13 @@ fn patterns_retain_consuming_match_operations() {
 
     let analysis = crate::support::fixtures::source_callable_patterns(&compilation);
 
-    assert!(analysis.value().patterns().iter().all(|pattern| pattern.operation() == PatternOperation::Consume));
+    assert!(
+        analysis
+            .value()
+            .patterns()
+            .iter()
+            .all(|pattern| pattern.operation() == PatternOperation::Consume)
+    );
 }
 
 /// Asserts that the only source callable selects a member operation and a call without diagnostics.
@@ -379,5 +397,11 @@ fn assert_member_call_selections(compilation: &Compilation) {
             .any(|entry| matches!(entry.selection(), SemanticSelection::Operation(SelectedOperation::Member(_))))
     );
 
-    assert!(selections.value().entries().iter().any(|entry| matches!(entry.selection(), SemanticSelection::Call(_))));
+    assert!(
+        selections
+            .value()
+            .entries()
+            .iter()
+            .any(|entry| matches!(entry.selection(), SemanticSelection::Call(_)))
+    );
 }

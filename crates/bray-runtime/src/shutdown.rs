@@ -53,7 +53,11 @@ impl CleanupIncident {
     }
 
     pub(crate) fn dispose(&mut self) -> bray_runtime_abi::NativeRuntimeStatus {
-        self.payload.take().map_or(bray_runtime_abi::NativeRuntimeStatus::SUCCESS, |mut report| report.consume(false))
+        self.payload
+            .take()
+            .map_or(bray_runtime_abi::NativeRuntimeStatus::SUCCESS, |mut report| {
+                report.consume(false)
+            })
     }
 
     /// Returns the deterministic encounter ordinal.
@@ -220,7 +224,10 @@ impl CleanupReportSink {
 
     /// Returns the number of incidents awaiting product-host reporting.
     pub fn pending_count(&self) -> usize {
-        self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner).pending_count
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .pending_count
     }
 }
 
@@ -296,7 +303,11 @@ mod tests {
             assert_eq!(incident.origin(), origin);
 
             assert_eq!(
-                incident.payload.as_ref().expect("fixture `sink` call must succeed").suppressed_count(),
+                incident
+                    .payload
+                    .as_ref()
+                    .expect("fixture `sink` call must succeed")
+                    .suppressed_count(),
                 if ordinal == 0 {
                     2
                 } else {

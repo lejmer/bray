@@ -508,8 +508,9 @@ mod tests {
 
         let bool_symbol = roles.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarBool);
 
-        let memory_copy =
-            roles.implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy).collect::<Vec<_>>();
+        let memory_copy = roles
+            .implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy)
+            .collect::<Vec<_>>();
 
         assert_eq!(bool_symbol, provider.declaration_symbol(&declaration_key("Bool")));
 
@@ -520,15 +521,24 @@ mod tests {
 
         assert_eq!(
             memory_copy,
-            provider.declaration_symbol(&declaration_key("MemoryCopy")).into_iter().collect::<Vec<_>>()
+            provider
+                .declaration_symbol(&declaration_key("MemoryCopy"))
+                .into_iter()
+                .collect::<Vec<_>>()
         );
 
         assert_eq!(
-            memory_copy.first().copied().and_then(|symbol| roles.symbol_implementation(symbol)),
+            memory_copy
+                .first()
+                .copied()
+                .and_then(|symbol| roles.symbol_implementation(symbol)),
             Some(ImplementationHook::MemoryCopy)
         );
 
-        assert_eq!(roles.representation_symbol::<UnionSymbolId>(RepresentationRole::ScalarBool), None);
+        assert_eq!(
+            roles.representation_symbol::<UnionSymbolId>(RepresentationRole::ScalarBool),
+            None
+        );
     }
 
     #[test]
@@ -543,7 +553,10 @@ mod tests {
             Some(RepresentationRole::BooleanTrue)
         );
 
-        assert_eq!(roles.representation_symbol::<StructSymbolId>(RepresentationRole::BooleanTrue), None);
+        assert_eq!(
+            roles.representation_symbol::<StructSymbolId>(RepresentationRole::BooleanTrue),
+            None
+        );
 
         assert_eq!(roles.representation_value(RepresentationRole::ScalarBool), None);
     }
@@ -590,7 +603,9 @@ mod tests {
 
         assert_eq!(
             comparison.fixed_callable_result_type(),
-            provider.declaration_symbol::<UnionSymbolId>(&declaration_key("Ordering")).map(NamedTypeSymbolId::Union)
+            provider
+                .declaration_symbol::<UnionSymbolId>(&declaration_key("Ordering"))
+                .map(NamedTypeSymbolId::Union)
         );
     }
 
@@ -627,12 +642,16 @@ mod tests {
             panic!("RunResult union symbol must resolve");
         };
 
-        let variants =
-            ["RunResultVariant0Completed", "RunResultVariant1Panicked", "RunResultVariant2Cancelled"].map(|key| {
-                provider
-                    .declaration_symbol::<UnionVariantSymbolId>(&declaration_key(key))
-                    .unwrap_or_else(|| panic!("{key} must have a union-variant symbol"))
-            });
+        let variants = [
+            "RunResultVariant0Completed",
+            "RunResultVariant1Panicked",
+            "RunResultVariant2Cancelled",
+        ]
+        .map(|key| {
+            provider
+                .declaration_symbol::<UnionVariantSymbolId>(&declaration_key(key))
+                .unwrap_or_else(|| panic!("{key} must have a union-variant symbol"))
+        });
 
         assert_eq!(run_result.variants(), variants);
 
@@ -642,8 +661,13 @@ mod tests {
             (ImplementationHook::TaskCancel, "TaskCancel"),
         ] {
             assert_eq!(
-                roles.implementation_symbols::<TypeCallableMemberSymbolId>(hook).collect::<Vec<_>>(),
-                provider.declaration_symbol(&declaration_key(key)).into_iter().collect::<Vec<_>>()
+                roles
+                    .implementation_symbols::<TypeCallableMemberSymbolId>(hook)
+                    .collect::<Vec<_>>(),
+                provider
+                    .declaration_symbol(&declaration_key(key))
+                    .into_iter()
+                    .collect::<Vec<_>>()
             );
         }
 
@@ -654,7 +678,10 @@ mod tests {
         ] {
             assert_eq!(
                 roles.implementation_symbols::<PredicateSymbolId>(hook).collect::<Vec<_>>(),
-                provider.declaration_symbol(&declaration_key(key)).into_iter().collect::<Vec<_>>()
+                provider
+                    .declaration_symbol(&declaration_key(key))
+                    .into_iter()
+                    .collect::<Vec<_>>()
             );
         }
     }

@@ -100,7 +100,11 @@ impl Lowerer<'_> {
                 {
                     place = MirPlace::new(
                         place.storage(),
-                        [MirProjection::new(MirProjectionKind::Dereference, place.ty(), *target)],
+                        [MirProjection::new(
+                            MirProjectionKind::Dereference,
+                            place.ty(),
+                            *target,
+                        )],
                         *target,
                     );
                 }

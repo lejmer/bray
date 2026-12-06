@@ -41,10 +41,12 @@ impl Compilation {
 
         let binding_context = self.binding_context(cancellation)?;
 
-        let key =
-            binding_context.symbol_key(symbol).map_err(crate::compilation::binder::binding_query_error)?.ok_or_else(
-                || ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey),
-            )?;
+        let key = binding_context
+            .symbol_key(symbol)
+            .map_err(crate::compilation::binder::binding_query_error)?
+            .ok_or_else(|| {
+                ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey)
+            })?;
 
         // Compatibility metadata owns package identity beyond the binder-binding_context borrow.
         Ok(key.package_identity().unwrap_or(product_package).clone())
@@ -137,15 +139,17 @@ impl Compilation {
         cancellation: &CancellationToken,
     ) -> Result<Option<AnySymbolId>, CodegenPreparationError> {
         match instance.template() {
-            MirUnitKey::Bound(key) if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault => {
-                self.symbol_graph()?.symbol_for_key(key.declared_owner()).map(Some).ok_or_else(|| {
+            MirUnitKey::Bound(key) if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault => self
+                .symbol_graph()?
+                .symbol_for_key(key.declared_owner())
+                .map(Some)
+                .ok_or_else(|| {
                     ProductQueryFailure::missing(
                         ProductQueryContext::SymbolKey(key.declared_owner().clone()),
                         ProductDataKind::Symbol,
                     )
                     .into()
-                })
-            }
+                }),
             MirUnitKey::ImportedExecutable(provider) => {
                 let binding_context = self.binding_context(cancellation)?;
                 let provider = provider.owner();
@@ -170,10 +174,12 @@ impl Compilation {
         binding_context: &CompilationBindingContext<'_>,
         symbol: AnySymbolId,
     ) -> Result<SymbolKey, CodegenPreparationError> {
-        let definition =
-            binding_context.symbol_key(symbol).map_err(crate::compilation::binder::binding_query_error)?.ok_or_else(
-                || ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey),
-            )?;
+        let definition = binding_context
+            .symbol_key(symbol)
+            .map_err(crate::compilation::binder::binding_query_error)?
+            .ok_or_else(|| {
+                ProductQueryFailure::missing(ProductQueryContext::Symbol(symbol), ProductDataKind::SymbolKey)
+            })?;
 
         if source_backed_symbol_key(definition) {
             Ok(SymbolKey::external(

@@ -135,8 +135,10 @@ pub struct CompilerKnownSymbolProvider {
     next_symbol_index: usize,
 }
 
-type DeclarationSymbolMaps =
-    (BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>, BTreeMap<CompilerKnownDeclarationId, AnySymbolId>);
+type DeclarationSymbolMaps = (
+    BTreeMap<CompilerKnownDeclarationKey, AnySymbolId>,
+    BTreeMap<CompilerKnownDeclarationId, AnySymbolId>,
+);
 
 struct BuiltCompilerKnownDeclarations {
     records: BTreeMap<SymbolId, CompilerKnownRecord>,
@@ -213,8 +215,12 @@ impl CompilerKnownSymbolProvider {
 
         let mut completion_children = order_completion_children(completion_children, signature_completion_children);
 
-        let mut environment_children =
-            modules.records().iter().map(ModuleSymbol::id).map(Into::into).collect::<Vec<_>>();
+        let mut environment_children = modules
+            .records()
+            .iter()
+            .map(ModuleSymbol::id)
+            .map(Into::into)
+            .collect::<Vec<_>>();
 
         environment_children.extend(match completion_children.remove(&AnySymbolId::from(environment_id)) {
             Some(children) => children,
@@ -752,7 +758,10 @@ mod tests {
 
         assert_eq!(provider.scope_symbol(&scope_key("Missing")), None);
 
-        assert_eq!(provider.scope_symbols().len(), COMPILER_KNOWN_CATALOG.compiler_known_scopes().len());
+        assert_eq!(
+            provider.scope_symbols().len(),
+            COMPILER_KNOWN_CATALOG.compiler_known_scopes().len()
+        );
 
         let bool_key = declaration_key("Bool");
 
@@ -767,7 +776,10 @@ mod tests {
 
         assert_eq!(provider.declaration_symbol::<crate::PredicateSymbolId>(&raw_memory), None);
 
-        assert_eq!(provider.declaration_symbols().len(), COMPILER_KNOWN_CATALOG.compiler_known_declarations().len());
+        assert_eq!(
+            provider.declaration_symbols().len(),
+            COMPILER_KNOWN_CATALOG.compiler_known_declarations().len()
+        );
     }
 
     #[test]

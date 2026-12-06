@@ -36,7 +36,9 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
                 return None;
             };
 
-            (request.available_compiler_known_symbols().type_representation(request.semantic_values(), element)
+            (request
+                .available_compiler_known_symbols()
+                .type_representation(request.semantic_values(), element)
                 == Some(RepresentationRole::ScalarBool))
             .then_some(id)
         })
@@ -134,7 +136,13 @@ pub(super) fn collect_generator_observations<C: CheckerRequestContext + ?Sized>(
     let ranges = producers
         .difference(&invalid)
         .map(|producer| {
-            request.view().expression(*producer).expect("generator producer exists").origin().source_anchor().syntax()
+            request
+                .view()
+                .expression(*producer)
+                .expect("generator producer exists")
+                .origin()
+                .source_anchor()
+                .syntax()
         })
         .collect::<Vec<_>>();
 

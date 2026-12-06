@@ -172,7 +172,10 @@ where
 
     insert_callable_inputs(binder, scope, signature.value(), signature.value().parameters().len())?;
 
-    signature.value().execution(binder.binding_context().semantic_values()).map_err(map_signature_error)
+    signature
+        .value()
+        .execution(binder.binding_context().semantic_values())
+        .map_err(map_signature_error)
 }
 
 pub(super) fn insert_callable_inputs<C>(
@@ -197,14 +200,20 @@ where
         return Ok(());
     }
 
-    let parameter_types =
-        signature.parameter_type_templates(binder.binding_context().semantic_values()).map_err(map_signature_error)?;
+    let parameter_types = signature
+        .parameter_type_templates(binder.binding_context().semantic_values())
+        .map_err(map_signature_error)?;
 
-    let parameter_names =
-        signature.parameter_names(binder.binding_context().semantic_values()).map_err(map_signature_error)?;
+    let parameter_names = signature
+        .parameter_names(binder.binding_context().semantic_values())
+        .map_err(map_signature_error)?;
 
-    for ((parameter, name), ty) in
-        signature.parameters().iter().zip(parameter_names).zip(parameter_types).take(parameter_count)
+    for ((parameter, name), ty) in signature
+        .parameters()
+        .iter()
+        .zip(parameter_names)
+        .zip(parameter_types)
+        .take(parameter_count)
     {
         let parameter = (*parameter).into();
 
@@ -236,7 +245,9 @@ where
     values
         .intern_open_named_type(binder.binding_context().symbols(), *definition)
         .map_err(BoundUnitBindingError::SemanticValue)?
-        .ok_or(BoundUnitBindingError::Binding(BindingError::SymbolRecordUnavailable((*definition).into_any())))
+        .ok_or(BoundUnitBindingError::Binding(BindingError::SymbolRecordUnavailable(
+            (*definition).into_any(),
+        )))
 }
 
 pub(super) fn insert_surface<C>(
@@ -293,7 +304,10 @@ pub(super) fn error_type<C>(
 where
     C: BindingQueryContext + ?Sized,
 {
-    binding_context.semantic_values().intern_type(TypeData::Error).map_err(BoundUnitBindingError::SemanticValue)
+    binding_context
+        .semantic_values()
+        .intern_type(TypeData::Error)
+        .map_err(BoundUnitBindingError::SemanticValue)
 }
 
 pub(super) fn anchored_descendant<C, T>(binding_context: &C, anchor: SyntaxAnchor) -> Option<T>

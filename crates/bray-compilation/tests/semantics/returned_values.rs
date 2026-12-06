@@ -29,8 +29,9 @@ fn returned_nullable_sequence_borrows_preserve_the_input_storage() {
             let compilation = compilation(&source);
             let key = source_function_body_key(&compilation, "caller");
 
-            let flow =
-                compilation.storage_flow(key).expect("returned nullable element retains its caller-owned sequence");
+            let flow = compilation
+                .storage_flow(key)
+                .expect("returned nullable element retains its caller-owned sequence");
 
             assert!(flow.diagnostics().is_empty(), "{source}\n{flow:#?}");
         }
@@ -63,12 +64,15 @@ fn returned_nullable_sequence_borrows_reject_local_storage() {
 
     let key = source_function_body_key(&compilation, "bad");
 
-    let types =
-        compilation.expression_types(key.clone()).expect("local nullable sequence escape has valid expression types");
+    let types = compilation
+        .expression_types(key.clone())
+        .expect("local nullable sequence escape has valid expression types");
 
     assert!(types.diagnostics().is_empty(), "{types:#?}");
 
-    let flow = compilation.storage_flow(key).expect("local nullable sequence escape publishes its diagnostic");
+    let flow = compilation
+        .storage_flow(key)
+        .expect("local nullable sequence escape publishes its diagnostic");
 
     assert_goal_state_diagnostic_kind(flow.diagnostics(), DiagnosticKind::CheckingEscapingStorageDependency);
 }
@@ -982,7 +986,11 @@ fn returned_values_preserve_caller_storage_and_owned_results() {
     ] {
         let compilation = compilation(source);
 
-        assert!(!compilation.check_diagnostics().has_errors(), "{source}: {:?}", compilation.check_diagnostics());
+        assert!(
+            !compilation.check_diagnostics().has_errors(),
+            "{source}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_function_body_key(&compilation, "good");
 
@@ -1172,7 +1180,11 @@ fn normal_exit_references_follow_constructed_fields_and_nullable_conversion() {
         ("(&bool)?", "return value;", 1),
         ("(&bool, bool)", "return (value, true);", 1),
         ("Holder", "return { reference = value, flag = true };", 1),
-        ("Holder?", "let holder: Holder = { reference = value, flag = true }; return holder;", 2),
+        (
+            "Holder?",
+            "let holder: Holder = { reference = value, flag = true }; return holder;",
+            2,
+        ),
     ] {
         let source = format!(
             r#"
@@ -1210,7 +1222,10 @@ fn normal_exit_references_keep_original_stored_inputs() {
     for (body, expected_parameter) in [
         ("return holder.reference;", 0),
         ("holder.reference = replacement; return holder.reference;", 1),
-        ("let original = holder.reference; holder.reference = replacement; return original;", 0),
+        (
+            "let original = holder.reference; holder.reference = replacement; return original;",
+            0,
+        ),
     ] {
         let source = format!(
             r#"
@@ -1264,9 +1279,9 @@ fn absent_return_payload_does_not_invent_a_conflicting_reference() {
     assert_eq!(
         flow.value().dependencies().borrows().as_ref(),
         &[bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(0)
-            ))),
+            Some(bray_symbols::DependencySubject::root(
+                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(0))
+            )),
             bray_symbols::DependencySubject::new(
                 bray_symbols::DependencySubjectRoot::Result,
                 [bray_symbols::DependencyProjection::NullableValue]
@@ -1292,9 +1307,13 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
 
     let key = source_function_body_key(&application, "caller");
 
-    let storage = application.storage_plan(key.clone()).expect("fixture callable must have a storage plan");
+    let storage = application
+        .storage_plan(key.clone())
+        .expect("fixture callable must have a storage plan");
 
-    let flow = application.storage_flow(key).expect("fixture callable must have checked storage flow");
+    let flow = application
+        .storage_flow(key)
+        .expect("fixture callable must have checked storage flow");
 
     let storage = storage.value();
 
@@ -1323,15 +1342,21 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
             continue;
         };
 
-        let graph = application.symbol_graph().expect("fixture compilation must build its symbol graph");
+        let graph = application
+            .symbol_graph()
+            .expect("fixture compilation must build its symbol graph");
 
-        let parameter = graph.callable_parameter(parameter).expect("fixture `callable_parameter` call must succeed");
+        let parameter = graph
+            .callable_parameter(parameter)
+            .expect("fixture `callable_parameter` call must succeed");
 
         let bray_bound_tree::StorageProjection::ProductField(field) = path.projections[0] else {
             continue;
         };
 
-        let field_name = graph.member_name(field.into()).expect("fixture `member_name` call must succeed");
+        let field_name = graph
+            .member_name(field.into())
+            .expect("fixture `member_name` call must succeed");
 
         if field_name.as_str() == "first" && parameter.ordinal() == 0 {
             assert!(accesses.contains_key(&access), "the changed component is invalidated: {path:?}");
@@ -1349,7 +1374,10 @@ fn mutation_observations_preserve_siblings_and_exclusive_input_referents() {
 
             checked_left = true;
         } else {
-            assert!(!accesses.contains_key(&access), "distinct exclusive input referents are disjoint: {path:?}");
+            assert!(
+                !accesses.contains_key(&access),
+                "distinct exclusive input referents are disjoint: {path:?}"
+            );
 
             checked_right = true;
         }

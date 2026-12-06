@@ -37,7 +37,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         target: &MirTargetContract,
     ) -> Result<MirUnit, C::Error> {
         let ty = reference.lifecycle_type().unwrap_or_else(|| {
-            panic!("synthetic lowering contract violation: MissingHelper {value:?}", value = reference.clone())
+            panic!(
+                "synthetic lowering contract violation: MissingHelper {value:?}",
+                value = reference.clone()
+            )
         });
 
         let role = bray_ir::MirGeneratedLifecycleRole::from_reference(reference)
@@ -62,18 +65,28 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             unit,
             key,
             reference.clone(),
-            self.frame.map_or(bray_ir::MirUnitKind::Synchronous, bray_ir::MirUnitKind::ProtectedAsyncFrame),
+            self.frame
+                .map_or(bray_ir::MirUnitKind::Synchronous, bray_ir::MirUnitKind::ProtectedAsyncFrame),
             target.clone(),
         );
 
-        let entry =
-            builder.push_block(source.clone(), MirBlockKind::Ordinary).map_err(|cause| self.capacity_error(cause))?;
+        let entry = builder
+            .push_block(source.clone(), MirBlockKind::Ordinary)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         let storage = builder
             .push_storage(source.clone(), MirStorageKind::Parameter(0), pointer)
             .map_err(|cause| self.capacity_error(cause))?;
 
-        let place = MirPlace::new(storage, [MirProjection::new(MirProjectionKind::Dereference, pointer, ty)], ty);
+        let place = MirPlace::new(
+            storage,
+            [MirProjection::new(
+                MirProjectionKind::Dereference,
+                pointer,
+                ty,
+            )],
+            ty,
+        );
 
         let destruction = match role {
             bray_ir::MirGeneratedLifecycleRole::Destroy(disposition) => Some(disposition),
@@ -160,7 +173,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
                     source.clone(),
                     MirTerminatorKind::Return {
                         value: return_value,
-                        report: self.pending_reports.as_ref().map(crate::cleanup_outcome::CleanupOutcome::report),
+                        report: self
+                            .pending_reports
+                            .as_ref()
+                            .map(crate::cleanup_outcome::CleanupOutcome::report),
                     },
                 );
             }
@@ -252,7 +268,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )),
         );
 
-        builder.set_terminator(lifecycle_end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            lifecycle_end,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         Ok(())
     }
@@ -335,7 +355,9 @@ mod tests {
                     | RepresentationRole::ScalarUsize
             ));
 
-            self.0.intern_type(TypeData::tuple([])).map_err(SyntheticLoweringError::SemanticValue)
+            self.0
+                .intern_type(TypeData::tuple([]))
+                .map_err(SyntheticLoweringError::SemanticValue)
         }
 
         fn array_length(&self, length: ConstantTermId) -> Result<u64, Self::Error> {
@@ -368,7 +390,10 @@ mod tests {
     fn array_cleanup_mir_size_is_independent_of_the_extent() {
         let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let leaf = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let leaf = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
         let mut sizes = Vec::new();
 
@@ -427,9 +452,15 @@ mod tests {
     fn tuple_destruction_lowers_reverse_order_without_compilation_queries() {
         let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let leaf = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let leaf = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
-        let pair = context.0.intern_type(TypeData::tuple([leaf, leaf])).expect("fixture type must be interned");
+        let pair = context
+            .0
+            .intern_type(TypeData::tuple([leaf, leaf]))
+            .expect("fixture type must be interned");
 
         let reference = MirHelperReference::Destroy(pair, bray_ir::MirDestructionDisposition::Dynamic);
 
@@ -438,9 +469,14 @@ mod tests {
             [4; 32],
         ));
 
-        let mir =
-            lower_lifecycle(&context, key.clone(), &reference, MirUnitId::new(3), &bray_testing::test_mir_target())
-                .expect("fixture `lower_lifecycle` call must succeed");
+        let mir = lower_lifecycle(
+            &context,
+            key.clone(),
+            &reference,
+            MirUnitId::new(3),
+            &bray_testing::test_mir_target(),
+        )
+        .expect("fixture `lower_lifecycle` call must succeed");
 
         assert_eq!(mir.key(), &key);
 
@@ -454,8 +490,11 @@ mod tests {
                     _ => return None,
                 };
 
-                let MirProjectionKind::TupleField(index) =
-                    place.projections().last().expect("fixture sequence must contain its last item").kind()
+                let MirProjectionKind::TupleField(index) = place
+                    .projections()
+                    .last()
+                    .expect("fixture sequence must contain its last item")
+                    .kind()
                 else {
                     panic!("tuple teardown must retain the element projection");
                 };
@@ -471,11 +510,20 @@ mod tests {
     fn nullable_cleanup_lowers_both_phases_with_generated_provenance() {
         let context = TupleContext(SemanticValueStore::try_new().expect("fixture semantic value store must be valid"));
 
-        let leaf = context.0.intern_type(TypeData::tuple([])).expect("fixture type must be interned");
+        let leaf = context
+            .0
+            .intern_type(TypeData::tuple([]))
+            .expect("fixture type must be interned");
 
-        let nullable = context.0.intern_type(TypeData::Nullable(leaf)).expect("fixture type must be interned");
+        let nullable = context
+            .0
+            .intern_type(TypeData::Nullable(leaf))
+            .expect("fixture type must be interned");
 
-        for phase in [MirCleanupPhase::TaskCancellation, MirCleanupPhase::LifecycleResolution] {
+        for phase in [
+            MirCleanupPhase::TaskCancellation,
+            MirCleanupPhase::LifecycleResolution,
+        ] {
             let reference = MirHelperReference::Cleanup { phase, ty: nullable };
 
             let key = MirUnitKey::GeneratedLifecycle(MirGeneratedLifecycleKey::new(
@@ -493,9 +541,17 @@ mod tests {
                         == &bray_ir::MirSourceAnchor::generated_helper(reference.clone()))
             );
 
-            assert!(mir.blocks().iter().any(|block| block.kind() == bray_ir::MirBlockKind::CleanupBroadcast));
+            assert!(
+                mir.blocks()
+                    .iter()
+                    .any(|block| block.kind() == bray_ir::MirBlockKind::CleanupBroadcast)
+            );
 
-            assert!(mir.blocks().iter().any(|block| block.kind() == bray_ir::MirBlockKind::LifecycleResolution));
+            assert!(
+                mir.blocks()
+                    .iter()
+                    .any(|block| block.kind() == bray_ir::MirBlockKind::LifecycleResolution)
+            );
 
             match phase {
                 MirCleanupPhase::TaskCancellation => assert!(mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Cleanup { phase: MirCleanupPhase::TaskCancellation, place, .. } if place.ty() == leaf))),

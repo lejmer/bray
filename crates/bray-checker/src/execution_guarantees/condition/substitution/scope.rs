@@ -317,8 +317,10 @@ mod tests {
         assert_eq!(scope.apply(&guard), ExecutionCondition::boolean(false));
         assert_eq!(replaced.apply(&guard), ExecutionCondition::boolean(true));
 
-        let identity =
-            super::GuardSubstitution::new([(&guard, ExecutionCondition::boolean(false)), (&guard, guard.clone())]);
+        let identity = super::GuardSubstitution::new([
+            (&guard, ExecutionCondition::boolean(false)),
+            (&guard, guard.clone()),
+        ]);
 
         assert_eq!(
             identity.apply(&condition),
@@ -378,7 +380,11 @@ mod tests {
         let expected = repeated.with_joined_values(&values, &owners);
 
         for _ in 0..2 {
-            assert_eq!(substitution.value(&repeated), expected, "a remembered rewrite gives the same result");
+            assert_eq!(
+                substitution.value(&repeated),
+                expected,
+                "a remembered rewrite gives the same result"
+            );
         }
     }
 
@@ -395,8 +401,10 @@ mod tests {
         let original =
             ExecutionCondition::constructed(base.clone(), [(projection, ExecutionCondition::boolean(true))].into());
 
-        let values =
-            BTreeMap::from([(base, renamed.clone()), (reached_field.clone(), ExecutionCondition::boolean(false))]);
+        let values = BTreeMap::from([
+            (base, renamed.clone()),
+            (reached_field.clone(), ExecutionCondition::boolean(false)),
+        ]);
 
         let owners = BTreeMap::new();
         let substitution = ExecutionSubstitution::new(&values, &owners);

@@ -51,10 +51,13 @@ where
             .request()
             .trusted_contracts()
             .is_some_and(|contracts| contracts.checks_preconditions(&expression.into()))
-            || self.selections().and_then(|selections| selections.expression(expression)).is_some_and(|selection| {
-                matches!(selection, SemanticSelection::Call(call)
+            || self
+                .selections()
+                .and_then(|selections| selections.expression(expression))
+                .is_some_and(|selection| {
+                    matches!(selection, SemanticSelection::Call(call)
                     if call.phase_behaviors().invocation().has_runtime_requirements())
-            });
+                });
 
         if checks_preconditions
             && let Some(SemanticSelection::Call(call)) =
@@ -142,8 +145,10 @@ where
         invocation: bray_bound_tree::BoundExecutionSite,
         current: AnalysisBlockId,
     ) -> AnalysisBlockId {
-        let checks =
-            self.request().trusted_contracts().is_none_or(|contracts| contracts.checks_preconditions(&invocation));
+        let checks = self
+            .request()
+            .trusted_contracts()
+            .is_none_or(|contracts| contracts.checks_preconditions(&invocation));
 
         let current = self.begin_invocation(invocation, current, checks);
         let completed = self.push_block();
@@ -203,7 +208,11 @@ where
                 AnalysisEdgeKind::RunCancellation,
                 AnalysisExitKind::Cancellation,
             ),
-            (bray_symbols::DependencyFailureKind::Panic, AnalysisEdgeKind::Panic, AnalysisExitKind::Panic),
+            (
+                bray_symbols::DependencyFailureKind::Panic,
+                AnalysisEdgeKind::Panic,
+                AnalysisExitKind::Panic,
+            ),
         ] {
             let failure = self.push_block();
 
@@ -410,7 +419,9 @@ where
 
         let target = call.resolution().resolved()?.target().declaration()?;
 
-        self.request().available_compiler_known_symbols().symbol_implementation(target.symbol())
+        self.request()
+            .available_compiler_known_symbols()
+            .symbol_implementation(target.symbol())
     }
 }
 
@@ -485,11 +496,13 @@ mod tests {
 
     #[test]
     fn fallible_compiler_hooks_preserve_synchronous_panics() {
-        assert!(implementation_hook_may_propagate_synchronous_panic(Some(ImplementationHook::NativeThreadStart,)));
+        assert!(implementation_hook_may_propagate_synchronous_panic(Some(
+            ImplementationHook::NativeThreadStart,
+        )));
 
-        assert!(implementation_hook_may_propagate_synchronous_panic(
-            Some(ImplementationHook::BranchingInlineAssembly,)
-        ));
+        assert!(implementation_hook_may_propagate_synchronous_panic(Some(
+            ImplementationHook::BranchingInlineAssembly,
+        )));
 
         for hook in [
             ImplementationHook::FutureStart,

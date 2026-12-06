@@ -216,7 +216,12 @@ impl Compilation {
             _ => Vec::new(),
         };
 
-        Ok(Some(SemanticResolution::new(key.expression(), result_type, expectations, Some(operation))))
+        Ok(Some(SemanticResolution::new(
+            key.expression(),
+            result_type,
+            expectations,
+            Some(operation),
+        )))
     }
 }
 
@@ -249,15 +254,21 @@ fn selection_kind(expression: &BoundExpression) -> Option<bray_bound_tree::Selec
 
 pub(super) fn construction_operands(expression: &BoundExpression) -> impl Iterator<Item = BoundExpressionId> + '_ {
     let operands = match expression {
-        BoundExpression::StructConstruction(construction) => {
-            construction.fields().iter().map(bray_bound_tree::BoundStructFieldInitializer::expression).collect()
-        }
-        BoundExpression::Call(call) => {
-            call.arguments().iter().map(bray_bound_tree::BoundArgument::expression).collect()
-        }
-        BoundExpression::BoxConstruction(expression) => {
-            expression.arguments().iter().map(bray_bound_tree::BoundArgument::expression).collect()
-        }
+        BoundExpression::StructConstruction(construction) => construction
+            .fields()
+            .iter()
+            .map(bray_bound_tree::BoundStructFieldInitializer::expression)
+            .collect(),
+        BoundExpression::Call(call) => call
+            .arguments()
+            .iter()
+            .map(bray_bound_tree::BoundArgument::expression)
+            .collect(),
+        BoundExpression::BoxConstruction(expression) => expression
+            .arguments()
+            .iter()
+            .map(bray_bound_tree::BoundArgument::expression)
+            .collect(),
         BoundExpression::LeadingDotVariant(_) => Vec::new(),
         BoundExpression::UnqualifiedVariant(_) => Vec::new(),
         _ => Vec::new(),
@@ -363,10 +374,16 @@ pub(in crate::compilation) fn operation_expressions(
     match outcome {
         BoundWalkOutcome::Completed => {}
         BoundWalkOutcome::MissingNode(node) => {
-            return Err(unit_contract_failure(unit.key(), SemanticQueryViolation::MissingBoundNode(node)));
+            return Err(unit_contract_failure(
+                unit.key(),
+                SemanticQueryViolation::MissingBoundNode(node),
+            ));
         }
         BoundWalkOutcome::Stopped => {
-            return Err(unit_contract_failure(unit.key(), SemanticQueryViolation::UnexpectedWalkOutcome(outcome)));
+            return Err(unit_contract_failure(
+                unit.key(),
+                SemanticQueryViolation::UnexpectedWalkOutcome(outcome),
+            ));
         }
     }
 
@@ -415,10 +432,15 @@ pub(super) fn symbol_contract_failure(symbol: AnySymbolId, violation: SemanticQu
 pub(in crate::compilation) fn selection_type_input(resolutions: &[SemanticResolution]) -> ExpressionTypeInput {
     ExpressionTypeInput::new()
         .with_evidence(resolutions.iter().filter_map(|resolution| {
-            resolution.result_type().map(|ty| ExpressionTypeEvidence::new(resolution.expression(), ty))
+            resolution
+                .result_type()
+                .map(|ty| ExpressionTypeEvidence::new(resolution.expression(), ty))
         }))
         .with_expectations(resolutions.iter().flat_map(|resolution| {
-            resolution.expectations().iter().map(|(expression, ty)| ExpressionTypeExpectation::new(*expression, *ty))
+            resolution
+                .expectations()
+                .iter()
+                .map(|(expression, ty)| ExpressionTypeExpectation::new(*expression, *ty))
         }))
         .with_operation_selections(resolutions.iter().filter_map(SemanticResolution::selection_entry))
 }
@@ -428,7 +450,10 @@ pub(super) fn member_selection_diagnostic(
     expression: BoundExpressionId,
     kind: DiagnosticKind,
 ) -> Diagnostic {
-    let (origin, selector) = match unit.view().expression(expression).expect("member selection retains its expression")
+    let (origin, selector) = match unit
+        .view()
+        .expression(expression)
+        .expect("member selection retains its expression")
     {
         BoundExpression::MemberAccess(member) => (member.origin(), member.selector()),
         BoundExpression::TraitQualifiedMember(member) => (member.origin(), member.selector()),
@@ -571,6 +596,8 @@ mod tests {
         let values =
             SemanticValueStore::try_new().unwrap_or_else(|error| panic!("semantic store must build: {error:?}"));
 
-        values.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("error type must intern: {error:?}"))
+        values
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("error type must intern: {error:?}"))
     }
 }

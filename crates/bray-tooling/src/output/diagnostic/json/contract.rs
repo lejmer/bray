@@ -197,16 +197,20 @@ mod tests {
     fn json_preserves_the_transfer_operation_carrier_and_complete_guarantee() {
         use bray_diagnostics::{DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind};
 
-        for (kind, operation) in
-            [(DiagnosticWitnessTransferKind::Copy, "copy"), (DiagnosticWitnessTransferKind::Separation, "separation")]
-        {
+        for (kind, operation) in [
+            (DiagnosticWitnessTransferKind::Copy, "copy"),
+            (DiagnosticWitnessTransferKind::Separation, "separation"),
+        ] {
             let source = format!("inline {{\n{}\n}}", "statement;".repeat(20));
 
             let failure = DiagnosticWitnessTransfer {
                 kind,
                 carrier: Condition::Source(bray_testing::diagnostic_snippet(&source)),
                 guarantee: Condition::Application {
-                    path: vec![bray_testing::diagnostic_name("app"), bray_testing::diagnostic_name("live")],
+                    path: vec![
+                        bray_testing::diagnostic_name("app"),
+                        bray_testing::diagnostic_name("live"),
+                    ],
                     types: vec![],
                     arguments: vec![Condition::Source(bray_testing::diagnostic_snippet(&source))],
                 },
@@ -225,7 +229,10 @@ mod tests {
     #[test]
     fn json_preserves_contract_boundaries_and_nested_actual_arguments() {
         let actual = Condition::Application {
-            path: vec![bray_testing::diagnostic_name("api"), bray_testing::diagnostic_name("live")],
+            path: vec![
+                bray_testing::diagnostic_name("api"),
+                bray_testing::diagnostic_name("live"),
+            ],
             types: vec![],
             arguments: vec![
                 Condition::Projection {

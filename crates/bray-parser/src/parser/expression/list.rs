@@ -278,7 +278,10 @@ mod tests {
         let expression = parser.parse_expression_until(&mut boundary);
         let diagnostics = parser.finish();
 
-        let call = expression.call_operations().next().unwrap_or_else(|| panic!("call operation must be present"));
+        let call = expression
+            .call_operations()
+            .next()
+            .unwrap_or_else(|| panic!("call operation must be present"));
 
         let tuple_arities = call
             .argument_list()

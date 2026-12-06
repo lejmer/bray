@@ -13,7 +13,11 @@ fn pattern_conditions_resolve_alternative_names_before_checking_coherence() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         assert!(
             compilation
@@ -29,7 +33,11 @@ fn pattern_conditions_resolve_alternative_names_before_checking_coherence() {
     );
 
     assert!(
-        compilation.check_diagnostics().by_kind(DiagnosticKind::BindingIncoherentAlternativePattern).next().is_some(),
+        compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::BindingIncoherentAlternativePattern)
+            .next()
+            .is_some(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -56,7 +64,11 @@ fn pattern_conditions_check_and_lower_structural_tests_and_bindings() {
     ] {
         let compilation = pattern_compilation(body);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let key = source_callable_body_key(&compilation);
 
@@ -77,7 +89,11 @@ fn pattern_conditions_observe_owned_subjects_and_retain_move_errors() {
 
         let compilation = compilation(&source);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         assert!(
             compilation
@@ -93,7 +109,11 @@ fn pattern_conditions_observe_owned_subjects_and_retain_move_errors() {
     );
 
     assert!(
-        compilation.check_diagnostics().by_kind(DiagnosticKind::CheckingUseOfMovedStorage).next().is_some(),
+        compilation
+            .check_diagnostics()
+            .by_kind(DiagnosticKind::CheckingUseOfMovedStorage)
+            .next()
+            .is_some(),
         "{:?}",
         compilation.check_diagnostics()
     );
@@ -111,11 +131,16 @@ fn pattern_conditions_reject_bindings_in_matches() {
 
         let compilation = pattern_compilation(&format!("{initializer} assert(value matches {pattern});"));
 
-        let analysis =
-            compilation.patterns(source_callable_body_key(&compilation)).expect("fixture `patterns` call must succeed");
+        let analysis = compilation
+            .patterns(source_callable_body_key(&compilation))
+            .expect("fixture `patterns` call must succeed");
 
         assert!(
-            analysis.diagnostics().by_kind(DiagnosticKind::CheckingBindingInPatternTest).next().is_some(),
+            analysis
+                .diagnostics()
+                .by_kind(DiagnosticKind::CheckingBindingInPatternTest)
+                .next()
+                .is_some(),
             "{pattern}: {:?}",
             analysis.diagnostics()
         );
@@ -147,7 +172,11 @@ func main(pos choice: Choice, pos point: Point, pos optional: i32?, pos pair: (i
 
     let compilation = compilation(source);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 
     let lowered = compilation
         .lowered_unit(source_callable_body_key(&compilation))
@@ -170,7 +199,11 @@ fn pattern_conditions_keep_bindings_out_of_failure_and_outer_scopes() {
         let compilation = pattern_compilation(body);
 
         assert!(
-            compilation.check_diagnostics().by_kind(DiagnosticKind::BindingUnresolvedName).next().is_some(),
+            compilation
+                .check_diagnostics()
+                .by_kind(DiagnosticKind::BindingUnresolvedName)
+                .next()
+                .is_some(),
             "{body}: {:?}",
             compilation.check_diagnostics()
         );
@@ -200,7 +233,13 @@ fn pattern_conditions_binding_diagnostics_point_to_the_introduced_name() {
                 .expect("fixture value must fit the requested representation")
         );
 
-        assert_eq!(span.range().slice_str(&source).expect("fixture `slice_str` call must succeed").trim(), "number");
+        assert_eq!(
+            span.range()
+                .slice_str(&source)
+                .expect("fixture `slice_str` call must succeed")
+                .trim(),
+            "number"
+        );
     }
 }
 
@@ -224,7 +263,11 @@ fn pattern_conditions_allow_initializers_that_terminate_execution() {
     ] {
         let compilation = pattern_compilation(body);
 
-        assert!(compilation.check_diagnostics().is_empty(), "{body}: {:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{body}: {:?}",
+            compilation.check_diagnostics()
+        );
 
         let lowered = compilation
             .lowered_unit(source_callable_body_key(&compilation))

@@ -93,7 +93,9 @@ impl Plan {
         &self,
         identity: bray_bound_tree::StorageIdentityId,
     ) -> Option<bray_bound_tree::StorageScope> {
-        self.requirements.get(identity).and_then(bray_bound_tree::AsyncStorageRequirement::owner)
+        self.requirements
+            .get(identity)
+            .and_then(bray_bound_tree::AsyncStorageRequirement::owner)
     }
 
     pub(in crate::analysis) fn opaque_types(&self) -> impl Iterator<Item = TypeId> + '_ {
@@ -121,7 +123,9 @@ impl Plan {
         scope: bray_bound_tree::StorageScope,
     ) -> impl Iterator<Item = bray_bound_tree::StorageIdentityId> + 'a {
         self.requirements.scope_candidates(scope).filter(move |&identity| {
-            storage.root_access(identity).is_none_or(|access| !self.has_infallible_cleanup(dependencies, access))
+            storage
+                .root_access(identity)
+                .is_none_or(|access| !self.has_infallible_cleanup(dependencies, access))
         })
     }
 
@@ -150,7 +154,9 @@ impl Plan {
     }
 
     pub(crate) fn finalizer(&self, ty: TypeId) -> Option<bray_bound_tree::LifecycleCallable> {
-        self.lifecycles.get(&(ty, TypeAssociatedLifecycleSlot::Finalizer)).map(|lifecycle| lifecycle.call.clone())
+        self.lifecycles
+            .get(&(ty, TypeAssociatedLifecycleSlot::Finalizer))
+            .map(|lifecycle| lifecycle.call.clone())
     }
 
     pub(crate) fn asynchronous_scopes(&self, storage: &StoragePlan) -> BTreeSet<bray_bound_tree::StorageScope> {
@@ -202,21 +208,24 @@ impl Plan {
     }
 
     fn lifecycle_calls(&self, ty: TypeId) -> impl Iterator<Item = bray_bound_tree::BodyBehaviorCall> + '_ {
-        [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor]
-            .into_iter()
-            .filter_map(move |slot| self.lifecycles.get(&(ty, slot)))
-            .map(|lifecycle| {
-                let phase = if lifecycle.call.result.execution() == bray_symbols::CallableExecution::Asynchronous {
-                    bray_bound_tree::BodyBehaviorPhase::DeferredExecution
-                } else {
-                    bray_bound_tree::BodyBehaviorPhase::Invocation
-                };
+        [
+            TypeAssociatedLifecycleSlot::Finalizer,
+            TypeAssociatedLifecycleSlot::Destructor,
+        ]
+        .into_iter()
+        .filter_map(move |slot| self.lifecycles.get(&(ty, slot)))
+        .map(|lifecycle| {
+            let phase = if lifecycle.call.result.execution() == bray_symbols::CallableExecution::Asynchronous {
+                bray_bound_tree::BodyBehaviorPhase::DeferredExecution
+            } else {
+                bray_bound_tree::BodyBehaviorPhase::Invocation
+            };
 
-                bray_bound_tree::BodyBehaviorCall::new(
-                    bray_bound_tree::BoundCallableTarget::Declaration(lifecycle.call.callable),
-                    phase,
-                )
-            })
+            bray_bound_tree::BodyBehaviorCall::new(
+                bray_bound_tree::BoundCallableTarget::Declaration(lifecycle.call.callable),
+                phase,
+            )
+        })
     }
 
     pub(in crate::analysis) fn represented_paths(&self) -> impl Iterator<Item = &bray_bound_tree::StoragePath> {
@@ -224,7 +233,10 @@ impl Plan {
     }
 
     pub(in crate::analysis) fn owner_roots(&self) -> impl Iterator<Item = bray_bound_tree::StorageIdentityId> + '_ {
-        self.steps.values().flatten().filter_map(|step| step.selection().owner.as_ref().map(|path| path.root))
+        self.steps
+            .values()
+            .flatten()
+            .filter_map(|step| step.selection().owner.as_ref().map(|path| path.root))
     }
 
     pub(in crate::analysis) fn reporting_accesses<'a>(
@@ -239,28 +251,31 @@ impl Plan {
                         return false;
                     };
 
-                    [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor]
-                        .into_iter()
-                        .filter_map(|slot| self.lifecycles.get(&(*ty, slot)))
-                        .any(|lifecycle| {
-                            let contract = &dependencies.lifecycle_dependencies()[&lifecycle.call.callable];
+                    [
+                        TypeAssociatedLifecycleSlot::Finalizer,
+                        TypeAssociatedLifecycleSlot::Destructor,
+                    ]
+                    .into_iter()
+                    .filter_map(|slot| self.lifecycles.get(&(*ty, slot)))
+                    .any(|lifecycle| {
+                        let contract = &dependencies.lifecycle_dependencies()[&lifecycle.call.callable];
 
-                            contract
-                                .captured_values()
-                                .iter()
-                                .filter_map(|outcome| outcome.report.as_deref())
-                                .chain(
-                                    contract
-                                        .failure_outcomes()
-                                        .into_iter()
-                                        .flatten()
-                                        .filter_map(|row| row.report.as_deref()),
-                                )
-                                .any(|requirements| !requirements.is_empty())
-                                || (lifecycle.call.callable.definition().callable_symbol().kind()
-                                    == bray_symbols::SymbolKind::Finalizer
-                                    && !contract.requirements().is_empty())
-                        })
+                        contract
+                            .captured_values()
+                            .iter()
+                            .filter_map(|outcome| outcome.report.as_deref())
+                            .chain(
+                                contract
+                                    .failure_outcomes()
+                                    .into_iter()
+                                    .flatten()
+                                    .filter_map(|row| row.report.as_deref()),
+                            )
+                            .any(|requirements| !requirements.is_empty())
+                            || (lifecycle.call.callable.definition().callable_symbol().kind()
+                                == bray_symbols::SymbolKind::Finalizer
+                                && !contract.requirements().is_empty())
+                    })
                 })
                 .then_some(*access)
         })
@@ -342,7 +357,10 @@ impl Plan {
             .collect::<BTreeMap<_, _>>();
 
         for access in prepared.requirements.replacement_accesses() {
-            let ty = storage.access(access).expect("replacement retains its checked access").reached_type();
+            let ty = storage
+                .access(access)
+                .expect("replacement retains its checked access")
+                .reached_type();
 
             accesses.insert(access, ty);
         }
@@ -463,7 +481,10 @@ impl Plan {
         prepared.prepare_lifecycles(request, types, &mut diagnostics)?;
 
         prepared.cleanup_callees.extend(
-            prepared.lifecycles.values().map(|lifecycle| lifecycle.call.callable.definition().callable_symbol()),
+            prepared
+                .lifecycles
+                .values()
+                .map(|lifecycle| lifecycle.call.callable.definition().callable_symbol()),
         );
 
         let mut input_cleanup = BTreeMap::new();
@@ -484,7 +505,13 @@ impl Plan {
             }
         }
 
-        prepared.select_inputs(request.unit(), expressions.types(), expressions.selections(), graph, &input_cleanup);
+        prepared.select_inputs(
+            request.unit(),
+            expressions.types(),
+            expressions.selections(),
+            graph,
+            &input_cleanup,
+        );
 
         prepared.select_buffer_cleanup(expressions.selections(), request.semantic_values(), &input_cleanup);
 
@@ -501,7 +528,10 @@ impl Plan {
         diagnostics: &mut DiagnosticBag,
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         for ty in types {
-            for slot in [TypeAssociatedLifecycleSlot::Finalizer, TypeAssociatedLifecycleSlot::Destructor] {
+            for slot in [
+                TypeAssociatedLifecycleSlot::Finalizer,
+                TypeAssociatedLifecycleSlot::Destructor,
+            ] {
                 let selected = request.context().lifecycle_callable(ty, slot)?;
 
                 diagnostics.add_range(selected.diagnostics().iter().cloned());
@@ -522,7 +552,9 @@ impl Plan {
                 )
                 .expect("selected lifecycle contract uses checked semantic terms");
 
-                request.context().classify_trusted_completion(&mut lifecycle.contract, diagnostics)?;
+                request
+                    .context()
+                    .classify_trusted_completion(&mut lifecycle.contract, diagnostics)?;
 
                 self.lifecycles.insert((ty, slot), lifecycle);
             }
@@ -580,7 +612,10 @@ fn lifecycle(
         .map(|receiver| BoundReferenceTarget::Surface(receiver.parameter().into()))
         .into_iter()
         .chain(
-            signature.parameters().iter().map(|parameter| BoundReferenceTarget::Surface(parameter.parameter().into())),
+            signature
+                .parameters()
+                .iter()
+                .map(|parameter| BoundReferenceTarget::Surface(parameter.parameter().into())),
         )
         .collect::<Vec<_>>();
 
@@ -591,7 +626,9 @@ fn lifecycle(
     // Failed finalizer attempts can still be followed by destruction.
     let completes = callable.execution() == bray_symbols::CallableExecution::Synchronous
         && (!behavior.may_unwind()
-            || behavior.execution_properties().contains(&bray_symbols::ExecutionProperty::Total));
+            || behavior
+                .execution_properties()
+                .contains(&bray_symbols::ExecutionProperty::Total));
 
     let contract =
         TrustedCallContract::try_from_phases(values, symbols, behavior, completion, completes, |predicate| {
@@ -605,7 +642,11 @@ fn lifecycle(
     Ok(Lifecycle {
         call: bray_bound_tree::LifecycleCallable::from_signature(values, symbols, target, signature)?,
         receiver: BoundReferenceTarget::Surface(
-            signature.receiver().expect("selected lifecycle has a receiver").parameter().into(),
+            signature
+                .receiver()
+                .expect("selected lifecycle has a receiver")
+                .parameter()
+                .into(),
         ),
         contract,
     })
@@ -657,9 +698,11 @@ fn cleanup_selection(
 
                 Some(StorageProjection::OwnedTarget)
             }
-            StorageCleanupProjectionKind::ArrayElements(_) => {
-                Some(indices.next().map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart))
-            }
+            StorageCleanupProjectionKind::ArrayElements(_) => Some(
+                indices
+                    .next()
+                    .map_or(StorageProjection::AnyElement, StorageProjection::ElementFromStart),
+            ),
             _ => None,
         };
 

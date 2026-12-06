@@ -15,7 +15,9 @@ pub fn fold_machine_integer_unary(
     role: RepresentationRole,
     target_width: NonZeroU16,
 ) -> ConstantValueKind {
-    let representation = role.integer_representation().expect("machine integer fold requires an integer role");
+    let representation = role
+        .integer_representation()
+        .expect("machine integer fold requires an integer role");
 
     assert!(fits_integer_representation(operand, representation, || { target_width }));
 
@@ -38,14 +40,20 @@ pub fn fold_machine_integer_binary(
 ) -> Option<ConstantValueKind> {
     assert!(fits_integer_representation(left, representation, || { target_width }));
 
-    if !matches!(operator, BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate) {
+    if !matches!(
+        operator,
+        BoundOperator::ShiftLeft | BoundOperator::ShiftRight | BoundOperator::Exponentiate
+    ) {
         assert!(fits_integer_representation(right, representation, || { target_width }));
     }
 
     let width = width(representation, target_width);
 
     if matches!(operator, BoundOperator::Divide | BoundOperator::Remainder)
-        && matches!(representation, IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned)
+        && matches!(
+            representation,
+            IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned
+        )
         && to_big_integer(left) == -(BigInt::from(1_u8) << usize::from(width - 1))
         && to_big_integer(right) == BigInt::from(-1)
     {
@@ -123,8 +131,10 @@ fn normalize_integer(
         reduced += &modulus;
     }
 
-    if matches!(representation, IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned)
-        && reduced >= (&modulus >> 1)
+    if matches!(
+        representation,
+        IntegerRepresentation::Signed(_) | IntegerRepresentation::TargetSigned
+    ) && reduced >= (&modulus >> 1)
     {
         reduced -= modulus;
     }
@@ -177,7 +187,13 @@ mod tests {
                 signed,
                 Some(ConstantValueKind::Integer(minimum_signed.clone())),
             ),
-            (BoundOperator::Add, &maximum_unsigned, &one, unsigned, Some(ConstantValueKind::Integer(zero.clone()))),
+            (
+                BoundOperator::Add,
+                &maximum_unsigned,
+                &one,
+                unsigned,
+                Some(ConstantValueKind::Integer(zero.clone())),
+            ),
             (
                 BoundOperator::Multiply,
                 &maximum_unsigned,
@@ -197,12 +213,27 @@ mod tests {
                 signed,
                 Some(ConstantValueKind::Integer(negative_one.clone())),
             ),
-            (BoundOperator::Less, &minimum_signed, &one, signed, Some(ConstantValueKind::Boolean(true))),
-            (BoundOperator::Greater, &maximum_unsigned, &one, unsigned, Some(ConstantValueKind::Boolean(true))),
+            (
+                BoundOperator::Less,
+                &minimum_signed,
+                &one,
+                signed,
+                Some(ConstantValueKind::Boolean(true)),
+            ),
+            (
+                BoundOperator::Greater,
+                &maximum_unsigned,
+                &one,
+                unsigned,
+                Some(ConstantValueKind::Boolean(true)),
+            ),
         ];
 
         for (operator, left, right, representation, expected) in cases {
-            assert_eq!(fold_machine_integer_binary(operator, left, right, representation, width), expected);
+            assert_eq!(
+                fold_machine_integer_binary(operator, left, right, representation, width),
+                expected
+            );
         }
     }
 

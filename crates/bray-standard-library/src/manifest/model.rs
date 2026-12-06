@@ -132,7 +132,10 @@ impl StandardLibraryArtifactKind {
     }
 
     const fn accepts_native_links(self) -> bool {
-        matches!(self, Self::RelocatableObject | Self::StaticLibrary | Self::PlatformServiceLibrary)
+        matches!(
+            self,
+            Self::RelocatableObject | Self::StaticLibrary | Self::PlatformServiceLibrary
+        )
     }
 }
 
@@ -175,8 +178,12 @@ impl StandardLibraryArtifact {
 
     /// Returns this platform archive with its exact provided service roles.
     pub fn with_platform_services(mut self, platform_services: impl IntoIterator<Item = PlatformServiceRole>) -> Self {
-        self.platform_services =
-            platform_services.into_iter().collect::<BTreeSet<_>>().into_iter().collect::<Vec<_>>().into();
+        self.platform_services = platform_services
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect::<Vec<_>>()
+            .into();
 
         self
     }
@@ -258,7 +265,9 @@ impl StandardLibraryArtifact {
 
     /// Resolves the portable path beneath a configured bundle root.
     pub fn beneath(&self, root: &Path) -> PathBuf {
-        self.path.split('/').fold(root.to_path_buf(), |path, component| path.join(component))
+        self.path
+            .split('/')
+            .fold(root.to_path_buf(), |path, component| path.join(component))
     }
 }
 
@@ -332,7 +341,11 @@ impl StandardLibraryTargetArtifacts {
             return Err(StandardLibraryManifestError::InvalidInterfaceArtifact);
         }
 
-        if !has_exact_artifact(&artifacts, StandardLibraryArtifactKind::PackageImplementation, &implementation_path) {
+        if !has_exact_artifact(
+            &artifacts,
+            StandardLibraryArtifactKind::PackageImplementation,
+            &implementation_path,
+        ) {
             return Err(StandardLibraryManifestError::InvalidImplementationArtifact);
         }
 
@@ -366,12 +379,16 @@ impl StandardLibraryTargetArtifacts {
 
     /// Returns additional representations of this package for this target.
     pub fn native_implementations(&self) -> impl Iterator<Item = &StandardLibraryArtifact> {
-        self.artifacts.iter().filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeImplementation)
+        self.artifacts
+            .iter()
+            .filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeImplementation)
     }
 
     /// Returns independent native dependency packages for this target.
     pub fn native_dependencies(&self) -> impl Iterator<Item = &StandardLibraryArtifact> {
-        self.artifacts.iter().filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeDependency)
+        self.artifacts
+            .iter()
+            .filter(|artifact| artifact.kind() == StandardLibraryArtifactKind::NativeDependency)
     }
 }
 

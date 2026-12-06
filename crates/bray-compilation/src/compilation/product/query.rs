@@ -246,8 +246,14 @@ impl Compilation {
             &mut diagnostics,
         )?;
 
-        let semantics =
-            ProductSemantics::new(kind, entrypoint, test_entries, public_symbols, requires_async_runtime, is_recovered);
+        let semantics = ProductSemantics::new(
+            kind,
+            entrypoint,
+            test_entries,
+            public_symbols,
+            requires_async_runtime,
+            is_recovered,
+        );
 
         Ok(DiagnosticResult::new(semantics, diagnostics))
     }
@@ -316,13 +322,19 @@ mod tests {
         let second = product_semantics(&compilation);
         let symbols = crate::test_support::symbol_graph(&compilation);
 
-        let entrypoint = first.value().entrypoint().unwrap_or_else(|| panic!("explicit entrypoint must be selected"));
+        let entrypoint = first
+            .value()
+            .entrypoint()
+            .unwrap_or_else(|| panic!("explicit entrypoint must be selected"));
 
         assert!(std::ptr::eq(first, second));
         assert!(first.diagnostics().is_empty());
         assert!(first.value().requires_async_runtime());
 
-        assert_eq!(symbols.member_name(entrypoint.into()).map(bray_symbols::SymbolName::as_str), Some("start"));
+        assert_eq!(
+            symbols.member_name(entrypoint.into()).map(bray_symbols::SymbolName::as_str),
+            Some("start")
+        );
     }
 
     #[test]
@@ -374,7 +386,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(product_semantics(&duplicate).diagnostics()),
-            [DiagnosticKind::CheckingDuplicateEntrypoint, DiagnosticKind::CheckingDuplicateEntrypoint,]
+            [
+                DiagnosticKind::CheckingDuplicateEntrypoint,
+                DiagnosticKind::CheckingDuplicateEntrypoint,
+            ]
         );
 
         assert_goal_state_diagnostic_kind(
@@ -501,7 +516,10 @@ mod tests {
 
         assert_eq!(semantics.value().test_entries().len(), 1);
 
-        assert_eq!(semantics.value().test_entries()[0].constraint(), bray_symbols::TestExecutionConstraint::Serial);
+        assert_eq!(
+            semantics.value().test_entries()[0].constraint(),
+            bray_symbols::TestExecutionConstraint::Serial
+        );
     }
 
     #[test]
@@ -511,7 +529,10 @@ mod tests {
 
         let semantics = product_semantics(&compilation);
 
-        assert_eq!(diagnostic_kinds(semantics.diagnostics()), [DiagnosticKind::CheckingInvalidTestEntryDirective]);
+        assert_eq!(
+            diagnostic_kinds(semantics.diagnostics()),
+            [DiagnosticKind::CheckingInvalidTestEntryDirective]
+        );
 
         assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingInvalidTestEntryDirective);
 
@@ -547,7 +568,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(semantics.diagnostics()),
-            [DiagnosticKind::CheckingDuplicateTestIdentity, DiagnosticKind::CheckingDuplicateTestIdentity,]
+            [
+                DiagnosticKind::CheckingDuplicateTestIdentity,
+                DiagnosticKind::CheckingDuplicateTestIdentity,
+            ]
         );
 
         assert_eq!(semantics.value().test_entries().len(), 1);
@@ -557,8 +581,10 @@ mod tests {
 
         assert_goal_state_diagnostic_kind(semantics.diagnostics(), DiagnosticKind::CheckingDuplicateTestIdentity);
 
-        let duplicate_diagnostics =
-            semantics.diagnostics().by_kind(DiagnosticKind::CheckingDuplicateTestIdentity).collect::<Vec<_>>();
+        let duplicate_diagnostics = semantics
+            .diagnostics()
+            .by_kind(DiagnosticKind::CheckingDuplicateTestIdentity)
+            .collect::<Vec<_>>();
 
         let first_origins = duplicate_diagnostics
             .iter()
@@ -576,7 +602,15 @@ mod tests {
     #[test]
     fn test_products_reject_invalid_test_results() {
         let compilation = compilation_with_product(
-            concat!("module app;\n", "\n", "@test\n", "func returns_value() -> i32\n", "{\n", "    return 1;\n", "}\n",),
+            concat!(
+                "module app;\n",
+                "\n",
+                "@test\n",
+                "func returns_value() -> i32\n",
+                "{\n",
+                "    return 1;\n",
+                "}\n",
+            ),
             ProductKind::Test,
         );
 
@@ -625,7 +659,14 @@ mod tests {
     #[test]
     fn entrypoint_parameters_report_the_actual_parameter_count() {
         let compilation = compilation_with_product(
-            concat!("module app;\n", "\n", "@entrypoint\n", "func start(pos value: i32)\n", "{\n", "}\n",),
+            concat!(
+                "module app;\n",
+                "\n",
+                "@entrypoint\n",
+                "func start(pos value: i32)\n",
+                "{\n",
+                "}\n",
+            ),
             ProductKind::Executable,
         );
 
@@ -726,7 +767,14 @@ mod tests {
     #[test]
     fn trusted_implementation_without_caller_obligations_is_a_valid_entry() {
         let compilation = compilation_with_product(
-            concat!("trusted module app;\n", "\n", "@entrypoint\n", "trusted func start()\n", "{\n", "}\n",),
+            concat!(
+                "trusted module app;\n",
+                "\n",
+                "@entrypoint\n",
+                "trusted func start()\n",
+                "{\n",
+                "}\n",
+            ),
             ProductKind::Executable,
         );
 
@@ -906,7 +954,14 @@ mod tests {
     #[test]
     fn public_surfaces_cannot_reach_declarations_through_internal_modules() {
         let compilation = compilation_with_product(
-            concat!("internal module hidden\n", "{\n", "    public struct Hidden\n", "    {\n", "    }\n", "}\n",),
+            concat!(
+                "internal module hidden\n",
+                "{\n",
+                "    public struct Hidden\n",
+                "    {\n",
+                "    }\n",
+                "}\n",
+            ),
             ProductKind::Library,
         );
 
@@ -929,12 +984,18 @@ mod tests {
             })
             .unwrap_or_else(|| panic!("test structure must have a symbol"));
 
-        assert!(!super::symbol_is_publicly_reachable(source_graph.declarations(), symbols, hidden.id().into(),));
+        assert!(!super::symbol_is_publicly_reachable(
+            source_graph.declarations(),
+            symbols,
+            hidden.id().into(),
+        ));
     }
 
     fn product_semantics(
         compilation: &crate::Compilation,
     ) -> &bray_diagnostics::DiagnosticResult<bray_symbols::ProductSemantics> {
-        compilation.product_semantics().unwrap_or_else(|error| panic!("product semantics must build: {error:?}"))
+        compilation
+            .product_semantics()
+            .unwrap_or_else(|error| panic!("product semantics must build: {error:?}"))
     }
 }

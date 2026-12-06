@@ -54,8 +54,9 @@ mod tests {
             .intern_constant_term(ConstantTermData::Parameter(parameter))
             .expect("fixture constant term must be interned");
 
-        let subject =
-            values.intern_constant_term(ConstantTermData::array([])).expect("fixture constant term must be interned");
+        let subject = values
+            .intern_constant_term(ConstantTermData::array([]))
+            .expect("fixture constant term must be interned");
 
         let unifier = SemanticUnifier::new(&[], &[], &values);
 

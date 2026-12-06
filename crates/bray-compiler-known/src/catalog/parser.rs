@@ -95,8 +95,9 @@ impl CatalogParser {
 
         self.expect_kind(SyntaxKind::SemicolonToken, CatalogExpectation::Semicolon)?;
 
-        let Some(grammar) =
-            SUPPORTED_CATALOG_GRAMMARS.iter().find(|grammar| grammar.revision == declared_revision.value)
+        let Some(grammar) = SUPPORTED_CATALOG_GRAMMARS
+            .iter()
+            .find(|grammar| grammar.revision == declared_revision.value)
         else {
             self.diagnostics.push(CatalogDiagnostic::new(
                 declared_revision.anchor,
@@ -250,7 +251,10 @@ impl CatalogParser {
             segments.push(self.token_text(&segment));
         }
 
-        Some(Anchored::new(ParsedScopeLocation::Path(segments), self.anchor(TextRange::new(start, end))))
+        Some(Anchored::new(
+            ParsedScopeLocation::Path(segments),
+            self.anchor(TextRange::new(start, end)),
+        ))
     }
 
     fn parse_entry(&mut self) -> Option<ParsedEntry> {
@@ -303,17 +307,21 @@ impl CatalogParser {
             KIND_WORD => self.parse_identifier_field(KIND_WORD).map(ParsedDeclarationField::Kind),
             OWNER_WORD => self.parse_identifier_field(OWNER_WORD).map(ParsedDeclarationField::Owner),
             IDENTITY_WORD => self.parse_declaration_identity().map(ParsedDeclarationField::Identity),
-            AVAILABILITY_WORD => {
-                self.parse_identifier_field(AVAILABILITY_WORD).map(ParsedDeclarationField::Availability)
-            }
-            REPRESENTATION_WORD => {
-                self.parse_identifier_field(REPRESENTATION_WORD).map(ParsedDeclarationField::Representation)
-            }
-            IMPLEMENTATION_WORD => {
-                self.parse_identifier_field(IMPLEMENTATION_WORD).map(ParsedDeclarationField::Implementation)
-            }
-            ITERATION_WORD => self.parse_identifier_field(ITERATION_WORD).map(ParsedDeclarationField::Iteration),
-            OPERATION_WORD => self.parse_identifier_field(OPERATION_WORD).map(ParsedDeclarationField::Operation),
+            AVAILABILITY_WORD => self
+                .parse_identifier_field(AVAILABILITY_WORD)
+                .map(ParsedDeclarationField::Availability),
+            REPRESENTATION_WORD => self
+                .parse_identifier_field(REPRESENTATION_WORD)
+                .map(ParsedDeclarationField::Representation),
+            IMPLEMENTATION_WORD => self
+                .parse_identifier_field(IMPLEMENTATION_WORD)
+                .map(ParsedDeclarationField::Implementation),
+            ITERATION_WORD => self
+                .parse_identifier_field(ITERATION_WORD)
+                .map(ParsedDeclarationField::Iteration),
+            OPERATION_WORD => self
+                .parse_identifier_field(OPERATION_WORD)
+                .map(ParsedDeclarationField::Operation),
             SURFACE_WORD => {
                 self.expect_word(SURFACE_WORD)?;
 
@@ -350,7 +358,10 @@ impl CatalogParser {
             NAME_WORD => {
                 let name = self.consume_identifier(CatalogExpectation::DeclarationIdentityValue)?;
 
-                Anchored::new(ParsedDeclarationIdentity::Name(self.token_text(&name)), self.anchor(name.range()))
+                Anchored::new(
+                    ParsedDeclarationIdentity::Name(self.token_text(&name)),
+                    self.anchor(name.range()),
+                )
             }
             ORDINAL_WORD => {
                 let ordinal = self.peek();
@@ -444,10 +455,12 @@ impl CatalogParser {
 
                 Some(ParsedValueField::Type(Anchored::new(surface, anchor)))
             }
-            AVAILABILITY_WORD => self.parse_identifier_field(AVAILABILITY_WORD).map(ParsedValueField::Availability),
-            REPRESENTATION_WORD => {
-                self.parse_identifier_field(REPRESENTATION_WORD).map(ParsedValueField::Representation)
-            }
+            AVAILABILITY_WORD => self
+                .parse_identifier_field(AVAILABILITY_WORD)
+                .map(ParsedValueField::Availability),
+            REPRESENTATION_WORD => self
+                .parse_identifier_field(REPRESENTATION_WORD)
+                .map(ParsedValueField::Representation),
             _ => {
                 if is_catalog_word(&field) {
                     self.record_unknown_field(CatalogEntryKind::Value, &field, spelling);
@@ -611,8 +624,10 @@ impl CatalogParser {
         for diagnostic in self.tokens.diagnostics() {
             let range = diagnostic.primary_span().map_or(TextRange::EMPTY, |span| span.range());
 
-            self.diagnostics
-                .push(CatalogDiagnostic::new(self.anchor(range), CatalogDiagnosticKind::Lexical(diagnostic.kind())));
+            self.diagnostics.push(CatalogDiagnostic::new(
+                self.anchor(range),
+                CatalogDiagnosticKind::Lexical(diagnostic.kind()),
+            ));
         }
     }
 
@@ -731,7 +746,10 @@ mod tests {
             _ => None,
         });
 
-        assert_eq!(type_surface.and_then(|surface| surface.anchor().range().slice_str(text)), Some(" bool "));
+        assert_eq!(
+            type_surface.and_then(|surface| surface.anchor().range().slice_str(text)),
+            Some(" bool ")
+        );
     }
 
     #[test]
@@ -875,8 +893,10 @@ mod tests {
 
     #[test]
     fn parser_retains_unknown_entry_kind_spellings() {
-        let text =
-            concat!("catalog compiler_known revision 1;\n", "scope Ambient at ambient { unsupported Item {} }\n",);
+        let text = concat!(
+            "catalog compiler_known revision 1;\n",
+            "scope Ambient at ambient { unsupported Item {} }\n",
+        );
 
         let (parsed, diagnostics) = parse_catalog_source(source(text));
 
@@ -911,7 +931,12 @@ mod tests {
     }
 
     fn source(text: &'static str) -> CatalogSource {
-        CatalogSource::new(CatalogSourceId::new(0), CatalogKind::CompilerKnown, "catalog/test.braydef", text)
+        CatalogSource::new(
+            CatalogSourceId::new(0),
+            CatalogKind::CompilerKnown,
+            "catalog/test.braydef",
+            text,
+        )
     }
 
     fn surface_text(text: &str, surface: Option<crate::catalog::CatalogDeclarationSurface>) -> Option<&str> {

@@ -85,7 +85,9 @@ where
             .push_identity(StorageIdentity::Static(selection.clone().into()))
             .expect("checked static selection belongs to this plan");
 
-        self.builder_mut().set_identity_type(identity, ty).expect("checked static selection retains its storage type");
+        self.builder_mut()
+            .set_identity_type(identity, ty)
+            .expect("checked static selection retains its storage type");
 
         self.direct_access(expression, identity)
     }
@@ -114,9 +116,9 @@ where
         selector: Option<&BoundMemberSelector>,
     ) -> Result<MemberStorage, PlanError<C::UpstreamError>> {
         match selector {
-            Some(BoundMemberSelector::TupleElement(index)) => {
-                Ok(MemberStorage::Projection(StorageProjection::TupleElement(SymbolOrdinal::new(*index))))
-            }
+            Some(BoundMemberSelector::TupleElement(index)) => Ok(MemberStorage::Projection(
+                StorageProjection::TupleElement(SymbolOrdinal::new(*index)),
+            )),
             Some(BoundMemberSelector::Name(_)) | None => self.selected_member_projection(expression),
         }
     }
@@ -140,7 +142,11 @@ where
         &self,
         expression: BoundExpressionId,
     ) -> Result<MemberStorage, PlanError<C::UpstreamError>> {
-        let bound = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let bound = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let (receiver, selector) = match bound {
             bray_bound_tree::BoundExpression::MemberAccess(member) => (member.receiver(), member.selector()),
@@ -371,7 +377,11 @@ where
 
         let parent = borrowed.root().borrow_capability();
 
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let capability = PlannedBorrowCapability::new(
             BorrowCapabilityOrigin::Operation(occurrence),
@@ -401,7 +411,11 @@ where
         let root = subject.root();
         let projections = subject.projections().to_vec();
 
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let result = self.expression_type(expression);
 
@@ -425,7 +439,11 @@ where
             return Ok(());
         }
 
-        let bound = self.request.view().expression(expression).expect("planned value expression belongs to its unit");
+        let bound = self
+            .request
+            .view()
+            .expression(expression)
+            .expect("planned value expression belongs to its unit");
 
         let result = self.expression_type(expression);
 
@@ -438,7 +456,10 @@ where
             return Ok(());
         }
 
-        let access = self.builder().access(source).expect("planned source access belongs to its unit");
+        let access = self
+            .builder()
+            .access(source)
+            .expect("planned source access belongs to its unit");
 
         let existing = match access.root() {
             StorageAccessRoot::Storage(identity)
@@ -494,8 +515,10 @@ where
 
         let ty = self.expression_type(expression).ty();
 
-        let storage =
-            self.builder_mut().push_identity(StorageIdentity::Temporary(expression)).unwrap_or_else(|error| {
+        let storage = self
+            .builder_mut()
+            .push_identity(StorageIdentity::Temporary(expression))
+            .unwrap_or_else(|error| {
                 panic!("The storage-plan builder rejected one exact relationship. in temporary_access: {error:?}")
             });
 
@@ -518,7 +541,11 @@ where
             .builder()
             .access(receiver_access).unwrap_or_else(|| panic!("custom_index_access requires planned storage access, expression: {expression:?}, receiver_access: {receiver_access:?}"));
 
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let capability = PlannedBorrowCapability::new(
             BorrowCapabilityOrigin::Operation((expression).into()),
@@ -564,9 +591,11 @@ where
             panic!("The storage-plan builder rejected one exact relationship. in retain_borrow_value: {error:?}")
         });
 
-        self.builder_mut().set_identity_type(storage, stored_type).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in retain_borrow_value: {error:?}")
-        });
+        self.builder_mut()
+            .set_identity_type(storage, stored_type)
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in retain_borrow_value: {error:?}")
+            });
 
         if is_index {
             self.builder_mut()
@@ -576,8 +605,11 @@ where
                 )
                 .expect("custom indexing retains its returned borrow separately from reached data");
 
-            let node =
-                self.request.view().expression(expression).expect("returned index borrow belongs to its expression");
+            let node = self
+                .request
+                .view()
+                .expression(expression)
+                .expect("returned index borrow belongs to its expression");
 
             let access = StorageAccess::new(
                 StorageAccessRoot::Storage(storage),
@@ -587,7 +619,9 @@ where
                 node.is_recovered(),
             );
 
-            self.builder_mut().push_access(access).expect("returned index borrow has a complete result-slot access");
+            self.builder_mut()
+                .push_access(access)
+                .expect("returned index borrow has a complete result-slot access");
         }
 
         self.push_expression_access(
@@ -604,7 +638,11 @@ where
         identity: StorageIdentity,
         ty: bray_symbols::TypeId,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let source = node.origin().source_anchor();
         let is_recovered = node.is_recovered();
@@ -622,8 +660,10 @@ where
             self.bind_identity(StorageBindingTarget::InvocationResult(occurrence), identity, Some(ty))?
                 .expect("selected invocation result is planned once")
         } else {
-            let storage =
-                self.builder_mut().push_identity(identity).expect("scoped capability retains its own storage identity");
+            let storage = self
+                .builder_mut()
+                .push_identity(identity)
+                .expect("scoped capability retains its own storage identity");
 
             self.builder_mut()
                 .set_identity_type(storage, ty)
@@ -643,18 +683,31 @@ where
         &mut self,
         expression: BoundExpressionId,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let source = node.origin().source_anchor();
         let result = self.expression_type(expression);
 
-        let storage = self.builder_mut().push_identity(StorageIdentity::Error(source)).unwrap_or_else(|error| {
-            panic!("The storage-plan builder rejected one exact relationship. in recovery_access: {error:?}")
-        });
+        let storage = self
+            .builder_mut()
+            .push_identity(StorageIdentity::Error(source))
+            .unwrap_or_else(|error| {
+                panic!("The storage-plan builder rejected one exact relationship. in recovery_access: {error:?}")
+            });
 
         Ok(self
             .builder_mut()
-            .push_access(StorageAccess::new(StorageAccessRoot::Recovery(storage), [], result.ty(), source, true))
+            .push_access(StorageAccess::new(
+                StorageAccessRoot::Recovery(storage),
+                [],
+                result.ty(),
+                source,
+                true,
+            ))
             .unwrap_or_else(|error| {
                 panic!("recovery_access must satisfy its checked construction contract: {error:?}")
             }))
@@ -685,7 +738,11 @@ where
         projections: impl IntoIterator<Item = StorageProjection>,
         result: bray_bound_tree::ExpressionTypeResult,
     ) -> Result<StorageAccessId, PlanError<C::UpstreamError>> {
-        let node = self.request.view().expression(expression).unwrap_or_else(|| missing_node(expression));
+        let node = self
+            .request
+            .view()
+            .expression(expression)
+            .unwrap_or_else(|| missing_node(expression));
 
         let builder = self.builder();
 
@@ -756,7 +813,10 @@ impl<C: CheckerRequestContext + ?Sized> Planner<'_, C> {
             .access(access).unwrap_or_else(|| panic!("materialization_purpose requires planned storage access, expression: {expression:?}, access: {access:?}"));
 
         let fresh = self.has_fresh_borrow(expression, access)
-            || matches!(self.request.view().expression(expression), Some(bray_bound_tree::BoundExpression::Call(_)));
+            || matches!(
+                self.request.view().expression(expression),
+                Some(bray_bound_tree::BoundExpression::Call(_))
+            );
 
         if !fresh {
             return Ok(purpose);

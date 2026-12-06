@@ -14,8 +14,11 @@ impl BackendContributionSet {
         completed: impl IntoIterator<Item = &'artifact [BackendArtifactContribution]>,
         cancellation: &dyn Cancellation,
     ) -> Result<Self, BackendContributionMergeError> {
-        let contributions: BTreeMap<_, _> =
-            completed.into_iter().flatten().map(|contribution| (contribution.id().clone(), contribution)).collect();
+        let contributions: BTreeMap<_, _> = completed
+            .into_iter()
+            .flatten()
+            .map(|contribution| (contribution.id().clone(), contribution))
+            .collect();
 
         let mut validated = BTreeMap::new();
 
@@ -203,7 +206,12 @@ mod tests {
 
         assert_eq!(merged.contributions().len(), 2);
 
-        assert!(merged.contributions().iter().all(|contribution| contribution.native_unit().is_some()));
+        assert!(
+            merged
+                .contributions()
+                .iter()
+                .all(|contribution| contribution.native_unit().is_some())
+        );
 
         assert_eq!(merged.contributions()[0].native_unit(), merged.contributions()[1].native_unit());
 

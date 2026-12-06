@@ -33,7 +33,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             return Ok(self.constant_expression_occurrence(argument, expected));
         }
 
-        Err(BindingQueryError::Binding(BindingError::SyntaxContract(SyntaxAnchor::from_node(argument))))
+        Err(BindingQueryError::Binding(BindingError::SyntaxContract(
+            SyntaxAnchor::from_node(argument),
+        )))
     }
 
     fn constant_expression_occurrence(

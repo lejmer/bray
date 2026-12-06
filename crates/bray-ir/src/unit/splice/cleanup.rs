@@ -44,8 +44,11 @@ pub fn append_cleanup_continuation(
 
     let roots = descriptor.entries().iter().filter(|entry| entry.is_initial()).map(&selected);
 
-    let handoffs =
-        descriptor.entries().iter().map(|entry| (entry.handoff(), vec![selected(entry)])).collect::<BTreeMap<_, _>>();
+    let handoffs = descriptor
+        .entries()
+        .iter()
+        .map(|entry| (entry.handoff(), vec![selected(entry)]))
+        .collect::<BTreeMap<_, _>>();
 
     let blocks = crate::reachable_blocks(unit, roots, &handoffs);
     let mut ids = LocalIds::new(unit, concrete_types);
@@ -76,8 +79,12 @@ pub fn append_cleanup_continuation(
         unit,
         &mut ids,
         builder,
-        blocks.iter().map(|id| (*id, unit.block(*id).expect("selected tail block exists"))),
-        storage.into_iter().map(|id| (id, unit.storage(id).expect("tail storage exists"))),
+        blocks
+            .iter()
+            .map(|id| (*id, unit.block(*id).expect("selected tail block exists"))),
+        storage
+            .into_iter()
+            .map(|id| (id, unit.storage(id).expect("tail storage exists"))),
         |kind| {
             assert!(
                 !matches!(kind, MirStorageKind::Parameter(_) | MirStorageKind::BorrowedParameter(_)),
@@ -114,7 +121,9 @@ pub fn append_cleanup_continuation(
                 collection.retention = retention.cloned();
             }
 
-            let result = operation.result().map(|value| ids.ty(unit.value(value).expect("tail result exists").ty()));
+            let result = operation
+                .result()
+                .map(|value| ids.ty(unit.value(value).expect("tail result exists").ty()));
 
             let actual = builder.push_operation(ids.block(*id), operation.source().clone(), kind, result)?;
 
@@ -167,7 +176,10 @@ pub fn append_cleanup_continuation(
         .enumerate()
         .filter(|(_, entry)| entry.is_initial())
         .map(|(index, entry)| {
-            (u32::try_from(index + 1).expect("entry capacity is bounded by MIR blocks"), ids.block(selected(entry)))
+            (
+                u32::try_from(index + 1).expect("entry capacity is bounded by MIR blocks"),
+                ids.block(selected(entry)),
+            )
         })
         .collect())
 }

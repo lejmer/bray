@@ -870,7 +870,12 @@ macro_rules! impl_defaultable_field {
     };
 }
 
-impl_defaultable_field!(StructFieldSymbol, structure, crate::StructSymbolId, crate::StructFieldDefaultProviderSymbolId);
+impl_defaultable_field!(
+    StructFieldSymbol,
+    structure,
+    crate::StructSymbolId,
+    crate::StructFieldDefaultProviderSymbolId
+);
 
 /// The synthesized receiver parameter of an instance-associated callable.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

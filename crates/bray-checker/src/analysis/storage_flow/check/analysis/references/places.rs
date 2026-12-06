@@ -52,8 +52,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         expression: BoundExpressionId,
         ty: bray_symbols::TypeId,
     ) -> bool {
-        matches!(self.request.semantic_values().type_data(ty), bray_symbols::TypeData::Nullable(_))
-            && matches!((self.execution.operand_value(execution, expression)).kind(), crate::ExecutionConditionKind::Literal(value)
+        matches!(
+            self.request.semantic_values().type_data(ty),
+            bray_symbols::TypeData::Nullable(_)
+        ) && matches!((self.execution.operand_value(execution, expression)).kind(), crate::ExecutionConditionKind::Literal(value)
                 if matches!(value.kind(), bray_symbols::ConstantValueKind::NullableAbsent))
     }
 
@@ -80,7 +82,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         expression: BoundExpressionId,
     ) -> bool {
         self.execution.semantics.types().expression(expression).is_some_and(|ty| {
-            matches!(self.request.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Borrow { .. })
+            matches!(
+                self.request.semantic_values().type_data(ty.ty()),
+                bray_symbols::TypeData::Borrow { .. }
+            )
         })
     }
 
@@ -88,7 +93,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         &self,
         expression: BoundExpressionId,
     ) -> Option<Place> {
-        self.expression_result_storage(expression).or_else(|| self.input.expression_places(expression).first().cloned())
+        self.expression_result_storage(expression)
+            .or_else(|| self.input.expression_places(expression).first().cloned())
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn expression_result_storage(
@@ -105,7 +111,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) -> Option<Source> {
         if let Some(slot) = self.expression_result_storage(expression) {
             // Completed evaluated operands use their produced slot, never the consumed source.
-            return state.memory.has_stored_value(&slot).then(|| Source::Value(Target::storage(slot)));
+            return state
+                .memory
+                .has_stored_value(&slot)
+                .then(|| Source::Value(Target::storage(slot)));
         }
 
         let borrowed = self.expression_is_borrowed(expression);
@@ -134,7 +143,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Some(Source::Value(target));
         }
 
-        if let Some(slot) = self.argument_storage(expression).filter(|storage| state.memory.has_stored_value(storage)) {
+        if let Some(slot) = self
+            .argument_storage(expression)
+            .filter(|storage| state.memory.has_stored_value(storage))
+        {
             return Some(Source::Value(Target::storage(slot)));
         }
 

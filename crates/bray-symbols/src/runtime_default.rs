@@ -49,15 +49,15 @@ impl SymbolGraph {
     /// Returns the parameter or field evaluated by one runtime-default provider.
     pub fn runtime_default_subject(&self, provider: AnySymbolId) -> Option<AnySymbolId> {
         match provider {
-            AnySymbolId::CallableParameterDefaultProvider(id) => {
-                self.callable_parameter_default_provider(id).map(|provider| provider.subject().into())
-            }
+            AnySymbolId::CallableParameterDefaultProvider(id) => self
+                .callable_parameter_default_provider(id)
+                .map(|provider| provider.subject().into()),
             AnySymbolId::StructFieldDefaultProvider(id) => {
                 self.struct_field_default_provider(id).map(|provider| provider.subject().into())
             }
-            AnySymbolId::UnionPayloadDefaultProvider(id) => {
-                self.union_payload_default_provider(id).map(|provider| provider.subject().into())
-            }
+            AnySymbolId::UnionPayloadDefaultProvider(id) => self
+                .union_payload_default_provider(id)
+                .map(|provider| provider.subject().into()),
             _ => None,
         }
     }
@@ -85,8 +85,10 @@ mod tests {
             Err(error) => panic!("test symbol graph must build: {error:?}"),
         };
 
-        let Some(parameter) =
-            graph.callable_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(parameter) = graph
+            .callable_parameters()
+            .iter()
+            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("test source must declare one callable parameter");
         };

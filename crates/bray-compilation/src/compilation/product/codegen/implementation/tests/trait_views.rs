@@ -149,7 +149,11 @@ fn borrowed_trait_view_dispatches_distinct_implementations_natively() {
             return 1;
         }
         "#],
-        CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, SelectedTarget::baseline()),
+        CompilationOptions::new(
+            WorkerBudget::serial(),
+            bray_symbols::ProductKind::Library,
+            SelectedTarget::baseline(),
+        ),
     ));
 
     assert_trait_view_call_guarantees(&compilation, "read", 1);
@@ -406,7 +410,10 @@ int main(void) {{
     assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 
     assert_eq!(
-        std::process::Command::new(executable).status().expect("linked view caller must execute").code(),
+        std::process::Command::new(executable)
+            .status()
+            .expect("linked view caller must execute")
+            .code(),
         Some(0)
     );
 }

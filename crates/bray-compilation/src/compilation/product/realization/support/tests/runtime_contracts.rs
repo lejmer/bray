@@ -27,9 +27,9 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
     );
 
     let ty = |kind| match kind {
-        RuntimeAbiType::Pointer => {
-            compilation.codegen_opaque_pointer_type().expect("task control pointers have their opaque representation")
-        }
+        RuntimeAbiType::Pointer => compilation
+            .codegen_opaque_pointer_type()
+            .expect("task control pointers have their opaque representation"),
         RuntimeAbiType::U8 => compilation
             .codegen_representation_type(RepresentationRole::ScalarU8)
             .expect("task control byte representation resolves"),
@@ -74,7 +74,10 @@ fn task_control_compiler_signatures_match_their_native_contracts() {
     for role in roles {
         let native = role.native_signature().expect("task control has a native boundary");
 
-        let parameters = native.parameters().iter().map(|kind| CodegenParameterMapping::direct(ty(*kind), None, []));
+        let parameters = native
+            .parameters()
+            .iter()
+            .map(|kind| CodegenParameterMapping::direct(ty(*kind), None, []));
 
         let result = match native.result() {
             RuntimeAbiType::Void => CodegenResultMapping::Void,
@@ -99,7 +102,10 @@ fn generated_helpers_map_to_exact_runtime_and_frame_roles() {
     let runtime = |role| CodegenSymbolKey::Runtime(MirRuntimeReference::new(role, owner.key().target().runtime_abi()));
 
     let cases = [
-        (MirHelperReference::PanicReport, runtime(RuntimeAbiRole::PanicReportConstruction)),
+        (
+            MirHelperReference::PanicReport,
+            runtime(RuntimeAbiRole::PanicReportConstruction),
+        ),
         (
             MirHelperReference::ComposeAwaitedFrame(MirFrameReference::Erased),
             runtime(RuntimeAbiRole::AwaitedFrameComposition),
@@ -112,7 +118,10 @@ fn generated_helpers_map_to_exact_runtime_and_frame_roles() {
             MirHelperReference::CommitAwaitedCompletion(MirFrameReference::Erased),
             runtime(RuntimeAbiRole::FrameCompletionMove),
         ),
-        (MirHelperReference::DestroyTerminalTask, runtime(RuntimeAbiRole::TaskDestruction)),
+        (
+            MirHelperReference::DestroyTerminalTask,
+            runtime(RuntimeAbiRole::TaskDestruction),
+        ),
     ];
 
     for (reference, expected) in cases {
@@ -149,7 +158,10 @@ fn panic_report_transfer_runtime_helpers_use_the_owned_report_and_status_types()
         .codegen_representation_type(RepresentationRole::ScalarU32)
         .expect("status representation must realize");
 
-    for role in [RuntimeAbiRole::PanicReporting, RuntimeAbiRole::PanicReportDestruction] {
+    for role in [
+        RuntimeAbiRole::PanicReporting,
+        RuntimeAbiRole::PanicReportDestruction,
+    ] {
         let signature = compilation
             .codegen_runtime_signature(role)
             .unwrap_or_else(|error| panic!("{role:?} signature must realize: {error:?}"));
@@ -204,20 +216,26 @@ fn frame_completion_signatures_demand_concrete_opaque_pointers() {
         .codegen_runtime_signature(RuntimeAbiRole::FrameCompletionMove)
         .expect("frame completion signature must realize");
 
-    let pointer = compilation.codegen_opaque_pointer_type().expect("frame completion uses concrete opaque pointers");
+    let pointer = compilation
+        .codegen_opaque_pointer_type()
+        .expect("frame completion uses concrete opaque pointers");
 
     assert_eq!(
         signature,
         CodegenCallableSignature::new(
-            [CodegenParameterMapping::direct(pointer, None, []), CodegenParameterMapping::direct(pointer, None, [])],
+            [
+                CodegenParameterMapping::direct(pointer, None, []),
+                CodegenParameterMapping::direct(pointer, None, [])
+            ],
             CodegenResultMapping::Void,
             CallableAbi::C,
             false,
         )
     );
 
-    let element =
-        compilation.compiler_known_type(RepresentationRole::ScalarU8).expect("byte representation must resolve");
+    let element = compilation
+        .compiler_known_type(RepresentationRole::ScalarU8)
+        .expect("byte representation must resolve");
 
     let mappings = realized_types(&compilation, &target, [pointer]);
 

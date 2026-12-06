@@ -337,7 +337,12 @@ impl<'project> ProjectCompiler<'project> {
                 .unwrap_or_else(|| display_path(&output_directory, self.workspace_root)),
             packages,
         )
-        .with_inspections(self.inspections.iter().map(|&kind| bray_emitter::ArtifactKind::from(kind)).collect()))
+        .with_inspections(
+            self.inspections
+                .iter()
+                .map(|&kind| bray_emitter::ArtifactKind::from(kind))
+                .collect(),
+        ))
     }
 
     pub(crate) fn test_product_identity(
@@ -427,10 +432,12 @@ impl<'project> ProjectCompiler<'project> {
         let product = self.project_product_by_identity(identity)?.clone();
 
         if !product.targets().contains(target) {
-            return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
-                product: bray_diagnostics::DiagnosticName::of(&identity.local_name()),
-                target: bray_diagnostics::DiagnosticName::of(&target),
-            }));
+            return Err(selection_diagnostics(
+                DiagnosticProjectSelectionProblem::ProductTargetUnavailable {
+                    product: bray_diagnostics::DiagnosticName::of(&identity.local_name()),
+                    target: bray_diagnostics::DiagnosticName::of(&target),
+                },
+            ));
         }
 
         if !self.check_dependencies(&product, target, outputs, progress, evidence, configuration)? {
@@ -523,7 +530,9 @@ impl<'project> ProjectCompiler<'project> {
 
         let mut request = ToolRequest::new(Tool::Compiler, self.workspace_root);
 
-        let runtime = action.requires_runtime(product).then(|| self.toolchain.runtime_metadata(target));
+        let runtime = action
+            .requires_runtime(product)
+            .then(|| self.toolchain.runtime_metadata(target));
 
         let uses_standard_library_source = self.graph.source_authority().is_standard_library();
 
@@ -564,7 +573,9 @@ impl<'project> ProjectCompiler<'project> {
         }
 
         for binding in product.platform_services() {
-            request.arg("--platform-service").arg(format!("{}={}", binding.role().as_str(), binding.dotted_path()));
+            request
+                .arg("--platform-service")
+                .arg(format!("{}={}", binding.role().as_str(), binding.dotted_path()));
         }
 
         for input in &self.native_link_inputs {
@@ -591,7 +602,11 @@ impl<'project> ProjectCompiler<'project> {
 
             request
                 .arg("--dependency-product")
-                .arg(format!("{}/{}", dependency.identity.package().as_str(), dependency.identity.name()))
+                .arg(format!(
+                    "{}/{}",
+                    dependency.identity.package().as_str(),
+                    dependency.identity.name()
+                ))
                 .arg("--dependency-interface")
                 .arg(dependency.interface.into_os_string())
                 .arg("--dependency-implementation")
@@ -607,14 +622,20 @@ impl<'project> ProjectCompiler<'project> {
 
         action.add_arguments(&mut request, product, runtime, self.linker_map);
 
-        request.args(product.sources().iter().map(|source| source.beneath(self.workspace_root).into_os_string()));
+        request.args(
+            product
+                .sources()
+                .iter()
+                .map(|source| source.beneath(self.workspace_root).into_os_string()),
+        );
 
-        let output =
-            self.executor.capture(request).map(|output| output.with_subject(product.identity().clone())).map_err(
-                |error| {
-                    operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::CompilerProcess, error))
-                },
-            );
+        let output = self
+            .executor
+            .capture(request)
+            .map(|output| output.with_subject(product.identity().clone()))
+            .map_err(|error| {
+                operation_diagnostics(tool_execution_failure(DiagnosticProjectOperation::CompilerProcess, error))
+            });
 
         if let Some(progress) = progress {
             progress.finish_package_work(package, 1, output.as_ref().is_ok_and(ToolOutput::success));
@@ -669,8 +690,11 @@ impl<'project> ProjectCompiler<'project> {
 
             let package = self.project_package(identity.package())?;
 
-            let product =
-                package.products().iter().find(|product| product.identity() == &identity).ok_or_else(|| {
+            let product = package
+                .products()
+                .iter()
+                .find(|product| product.identity() == &identity)
+                .ok_or_else(|| {
                     selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
                         bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
                     ))
@@ -691,7 +715,10 @@ impl<'project> ProjectCompiler<'project> {
 
         identities.insert(product.identity().clone());
 
-        identities.iter().map(|identity| self.project_product_by_identity(identity).cloned()).collect()
+        identities
+            .iter()
+            .map(|identity| self.project_product_by_identity(identity).cloned())
+            .collect()
     }
 
     fn progress_packages(
@@ -779,8 +806,11 @@ impl<'project> ProjectCompiler<'project> {
     ) -> Result<DependencyArtifact, DiagnosticBag> {
         let key = (identity.clone(), target.clone());
 
-        let path =
-            self.interfaces.get(&key).filter(|entry| entry.configuration == configuration).unwrap_or_else(|| {
+        let path = self
+            .interfaces
+            .get(&key)
+            .filter(|entry| entry.configuration == configuration)
+            .unwrap_or_else(|| {
                 panic!(
                     "validated project MissingResult contract failed: {:?}",
                     DiagnosticProjectOperation::DependencyInterface
@@ -794,7 +824,9 @@ impl<'project> ProjectCompiler<'project> {
                 .contains(&TargetOutputKind::PackageNativeImplementation)
         {
             let name = TargetOutputName::for_native(
-                NativeTarget::for_identity(target).expect("selected project target must be native").object_format(),
+                NativeTarget::for_identity(target)
+                    .expect("selected project target must be native")
+                    .object_format(),
                 TargetOutputKind::PackageNativeImplementation,
             )
             .file_name(identity.name())
@@ -840,21 +872,29 @@ impl<'project> ProjectCompiler<'project> {
     fn project_product(&self, planned: &PlannedProduct) -> Result<&ProjectProduct, DiagnosticBag> {
         let package = self.project_package(planned.package())?;
 
-        package.products().iter().find(|product| product.identity().name() == planned.product_name()).ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                bray_diagnostics::DiagnosticSnippet::of(&planned.product_identity().local_name()),
-            ))
-        })
+        package
+            .products()
+            .iter()
+            .find(|product| product.identity().name() == planned.product_name())
+            .ok_or_else(|| {
+                selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
+                    bray_diagnostics::DiagnosticSnippet::of(&planned.product_identity().local_name()),
+                ))
+            })
     }
 
     fn project_product_by_identity(&self, identity: &ProductIdentity) -> Result<&ProjectProduct, DiagnosticBag> {
         let package = self.project_package(identity.package())?;
 
-        package.products().iter().find(|product| product.identity() == identity).ok_or_else(|| {
-            selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
-                bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
-            ))
-        })
+        package
+            .products()
+            .iter()
+            .find(|product| product.identity() == identity)
+            .ok_or_else(|| {
+                selection_diagnostics(DiagnosticProjectSelectionProblem::NoMatchingProduct(
+                    bray_diagnostics::DiagnosticSnippet::of(&identity.local_name()),
+                ))
+            })
     }
 
     fn project_package(&self, identity: &PackageIdentity) -> Result<&ProjectPackage, DiagnosticBag> {
@@ -871,11 +911,10 @@ impl<'project> ProjectCompiler<'project> {
         target_name: &str,
         configuration: TackBuildConfiguration,
     ) -> PathBuf {
-        self.graph.output_root().beneath(self.workspace_root).join(self.relative_output_directory(
-            product,
-            target_name,
-            configuration,
-        ))
+        self.graph
+            .output_root()
+            .beneath(self.workspace_root)
+            .join(self.relative_output_directory(product, target_name, configuration))
     }
 
     pub(crate) fn lock_published_product(
@@ -935,7 +974,10 @@ impl<'project> ProjectCompiler<'project> {
                 })
             })?;
 
-        Ok((bray_emitter::ManagedFilesystemDestination::new(output_root, directory), relative))
+        Ok((
+            bray_emitter::ManagedFilesystemDestination::new(output_root, directory),
+            relative,
+        ))
     }
 
     fn relative_output_directory(
@@ -944,7 +986,12 @@ impl<'project> ProjectCompiler<'project> {
         target_name: &str,
         configuration: TackBuildConfiguration,
     ) -> String {
-        format!("{}/{}/{}", target_name, configuration.directory_name(), product.package().as_str())
+        format!(
+            "{}/{}/{}",
+            target_name,
+            configuration.directory_name(),
+            product.package().as_str()
+        )
     }
 
     fn executable_path(
@@ -988,8 +1035,12 @@ fn source_package(product: &ProjectProduct) -> PackageIdentity {
         return product.identity().package().clone();
     }
 
-    PackageIdentity::try_new(format!("{}.tests.{}", product.identity().package().as_str(), product.identity().name()))
-        .expect("validated project product must form a nonempty source package identity")
+    PackageIdentity::try_new(format!(
+        "{}.tests.{}",
+        product.identity().package().as_str(),
+        product.identity().name()
+    ))
+    .expect("validated project product must form a nonempty source package identity")
 }
 
 fn consumes_standard_library(product: &ProjectProduct) -> bool {
@@ -1002,7 +1053,10 @@ fn is_public_standard_library(product: &ProductIdentity) -> bool {
 }
 
 fn display_path(path: &Path, workspace_root: &Path) -> String {
-    path.strip_prefix(workspace_root).unwrap_or(path).to_string_lossy().replace('\\', "/")
+    path.strip_prefix(workspace_root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/")
 }
 
 struct DependencyArtifact {
@@ -1097,9 +1151,11 @@ impl CompilerAction {
                         .iter()
                         .any(|kind| matches!(kind, TargetOutputKind::Executable | TargetOutputKind::SharedLibrary))
                 {
-                    request
-                        .arg("--linker-map-output")
-                        .arg(output_root.join(&output_directory).join(format!("{}.map", product.identity().name())));
+                    request.arg("--linker-map-output").arg(
+                        output_root
+                            .join(&output_directory)
+                            .join(format!("{}.map", product.identity().name())),
+                    );
                 }
 
                 request
@@ -1138,7 +1194,10 @@ impl CompilerAction {
             Self::Inspect { inspection, source_id, offset, source } => {
                 request.arg("inspect").arg(inspection.command_text());
 
-                if matches!(inspection, TackInspection::Bound | TackInspection::Lowered | TackInspection::Mir) {
+                if matches!(
+                    inspection,
+                    TackInspection::Bound | TackInspection::Lowered | TackInspection::Mir
+                ) {
                     request.arg("--source-id").arg(source_id.to_string());
 
                     if let Some(offset) = offset {
@@ -1195,8 +1254,11 @@ mod tests {
 
     #[test]
     fn native_link_inputs_are_canonicalized_before_use() {
-        let inputs =
-            canonical_native_link_inputs(vec!["B=system".to_owned(), "A=system".to_owned(), "B=system".to_owned()]);
+        let inputs = canonical_native_link_inputs(vec![
+            "B=system".to_owned(),
+            "A=system".to_owned(),
+            "B=system".to_owned(),
+        ]);
 
         assert_eq!(inputs, ["A=system", "B=system"]);
     }

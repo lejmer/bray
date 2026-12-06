@@ -142,8 +142,15 @@ impl ExecutionState {
         let ownership = ownership
             .try_map(
                 &mut |transfer| {
-                    let before = transfer.output().iter().fold(source.clone(), |value, field| value.project(*field));
-                    let after = transfer.output().iter().fold(next.clone(), |value, field| value.project(*field));
+                    let before = transfer
+                        .output()
+                        .iter()
+                        .fold(source.clone(), |value, field| value.project(*field));
+
+                    let after = transfer
+                        .output()
+                        .iter()
+                        .fold(next.clone(), |value, field| value.project(*field));
 
                     if before.ownership_identity().is_none()
                         || before.ownership_identity() != after.ownership_identity()
@@ -154,7 +161,9 @@ impl ExecutionState {
                     let preservation = preservation(transfer.output());
 
                     Ok(DependencyOwnedResult::Transfer(
-                        transfer.clone().with_preservation(transfer.preservation().intersection(&preservation)),
+                        transfer
+                            .clone()
+                            .with_preservation(transfer.preservation().intersection(&preservation)),
                     ))
                 },
                 &mut |condition| Ok(Some(condition.clone())),
@@ -195,7 +204,10 @@ impl ExecutionState {
         let role = value.ownership_identity().map(|(kind, _)| kind);
 
         if role == Some(ObservationKind::Reference)
-            || matches!(value.kind(), crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. })
+            || matches!(
+                value.kind(),
+                crate::ExecutionConditionKind::Observation { kind: ObservationKind::Scalar, .. }
+            )
         {
             return DependencyOwnedResult::default();
         }
@@ -272,7 +284,9 @@ impl ExecutionState {
                                 preservation = DependencyValuePreservation::new(preserved, children);
                             }
 
-                            Ok(DependencyOwnedResult::Transfer(transfer.clone().with_preservation(preservation)))
+                            Ok(DependencyOwnedResult::Transfer(
+                                transfer.clone().with_preservation(preservation),
+                            ))
                         },
                         &mut |condition| Ok(Some(condition.clone())),
                     )
@@ -320,34 +334,34 @@ impl ExecutionState {
         // Contents can change without changing this object's recorded identity.
         // Only its own mapping survives that way. Child mappings come from the
         // actual current children, never a previous version of the aggregate.
-        let owner =
-            matches!(value.kind(), crate::ExecutionConditionKind::Observation { kind: ObservationKind::Owned, .. })
-                .then(|| value.ownership_identity())
-                .flatten()
-                .filter(|(kind, _)| *kind == ObservationKind::Owned)
-                .map(|(_, owner)| self.owned_result_bounded(owner, false, budget))
-                .map(|layout| layout.root_layout())
-                .unwrap_or_default()
-                .try_map(
-                    &mut |transfer| {
-                        Ok::<_, std::convert::Infallible>(
-                            if contents.transfers().any(|actual| actual.same_identity(transfer)) {
-                                DependencyOwnedResult::default()
-                            } else {
-                                DependencyOwnedResult::Transfer(
-                                    transfer.clone().with_preservation(self.value_preservation(
-                                        value,
-                                        &transfer.input(),
-                                        budget,
-                                    )),
-                                )
-                            },
-                        )
+        let owner = matches!(
+            value.kind(),
+            crate::ExecutionConditionKind::Observation { kind: ObservationKind::Owned, .. }
+        )
+        .then(|| value.ownership_identity())
+        .flatten()
+        .filter(|(kind, _)| *kind == ObservationKind::Owned)
+        .map(|(_, owner)| self.owned_result_bounded(owner, false, budget))
+        .map(|layout| layout.root_layout())
+        .unwrap_or_default()
+        .try_map(
+            &mut |transfer| {
+                Ok::<_, std::convert::Infallible>(
+                    if contents.transfers().any(|actual| actual.same_identity(transfer)) {
+                        DependencyOwnedResult::default()
+                    } else {
+                        DependencyOwnedResult::Transfer(transfer.clone().with_preservation(self.value_preservation(
+                            value,
+                            &transfer.input(),
+                            budget,
+                        )))
                     },
-                    &mut |condition| Ok(Some(condition.clone())),
                 )
-                .expect("actual owner contents selection is infallible")
-                .root_layout();
+            },
+            &mut |condition| Ok(Some(condition.clone())),
+        )
+        .expect("actual owner contents selection is infallible")
+        .root_layout();
 
         DependencyOwnedResult::all([owner, contents])
     }
@@ -492,8 +506,10 @@ fn applicable_owned_cases(
             .collect::<Option<Vec<_>>>()
             .map(DependencyOwnedResult::all),
         DependencyOwnedResult::Choice(values) => {
-            let selected =
-                values.iter().filter_map(|value| applicable_owned_cases(value, proof, budget)).collect::<Vec<_>>();
+            let selected = values
+                .iter()
+                .filter_map(|value| applicable_owned_cases(value, proof, budget))
+                .collect::<Vec<_>>();
 
             (!selected.is_empty()).then(|| DependencyOwnedResult::choice(selected))
         }
@@ -548,7 +564,9 @@ fn layout_preservation(
     match layout {
         DependencyOwnedResult::Transfer(transfer) => (transfer.output().is_empty()
             && transfer.input() == *source
-            && transfer.condition().is_none_or(|condition| proof.decide(&condition) == Some(true)))
+            && transfer
+                .condition()
+                .is_none_or(|condition| proof.decide(&condition) == Some(true)))
         .then(|| transfer.preservation().clone()),
         DependencyOwnedResult::All(values) => values
             .iter()
@@ -581,7 +599,10 @@ fn selected_data(
 
     *budget = remaining;
 
-    Some(path.iter().fold(value.clone(), |value, field| value.project(*field).into_component_data()))
+    Some(
+        path.iter()
+            .fold(value.clone(), |value, field| value.project(*field).into_component_data()),
+    )
 }
 
 fn without_empty_guards(
@@ -634,12 +655,17 @@ mod tests {
         let inverse = ExecutionCondition::operation(bray_bound_tree::BoundOperator::LogicalNot, vec![guard.clone()]);
         let mut state = ExecutionState::default();
 
-        assert!(!state.extracted_result(&value).is_empty(), "the formal input can otherwise supply extraction lineage");
+        assert!(
+            !state.extracted_result(&value).is_empty(),
+            "the formal input can otherwise supply extraction lineage"
+        );
 
         let empty = DependencyOwnedResult::default();
 
         for condition in [guard.clone(), inverse.clone()] {
-            state.owned_results.insert(value.clone(), DependencyOwnedResult::case(condition, empty.clone()));
+            state
+                .owned_results
+                .insert(value.clone(), DependencyOwnedResult::case(condition, empty.clone()));
 
             assert_eq!(state.owned_results.get(&value), Some(&empty));
 
@@ -716,7 +742,11 @@ mod tests {
             state.refine_witnesses();
             assert!(state.witnesses.is_empty());
             assert!(state.trusted_assumptions.is_empty());
-            assert_eq!(state.assumptions, assumptions, "proof consequences must not become new flow assumptions");
+
+            assert_eq!(
+                state.assumptions, assumptions,
+                "proof consequences must not become new flow assumptions"
+            );
 
             let actual = state.owned_result(&value);
 
@@ -786,7 +816,9 @@ mod tests {
         );
 
         assert!(
-            state.owned_result(&ExecutionCondition::owned_value(selected, ExecutionCondition::unknown())).is_empty()
+            state
+                .owned_result(&ExecutionCondition::owned_value(selected, ExecutionCondition::unknown()))
+                .is_empty()
         );
     }
 
@@ -802,7 +834,10 @@ mod tests {
         let field = StorageProjection::TupleElement(SymbolOrdinal::new(0));
         let current = original.clone().with_component(&[field], ExecutionCondition::unknown());
 
-        assert!(state.owned_result(&original).is_empty(), "borrowing a formal never grants ownership");
+        assert!(
+            state.owned_result(&original).is_empty(),
+            "borrowing a formal never grants ownership"
+        );
 
         assert!(
             state.extracted_result(&original.clone().borrowed()).is_empty(),
@@ -821,12 +856,18 @@ mod tests {
         let moved = state.extracted_result(&original);
 
         assert!(
-            moved.transfers().any(|transfer| transfer.input() == original && transfer.preservation().preserves_value())
+            moved
+                .transfers()
+                .any(|transfer| transfer.input() == original && transfer.preservation().preserves_value())
         );
 
         let changed = state.extracted_result(&current);
 
-        assert!(changed.transfers().any(|transfer| transfer.input() == original && transfer.output().is_empty()));
+        assert!(
+            changed
+                .transfers()
+                .any(|transfer| transfer.input() == original && transfer.output().is_empty())
+        );
 
         assert!(
             changed.transfers().all(|transfer| transfer
@@ -842,7 +883,10 @@ mod tests {
         let opaque =
             ExecutionCondition::post_state(bray_bound_tree::StorageMutation::Operation(sites[0].into()), original);
 
-        assert!(state.extracted_result(&opaque).is_empty(), "opaque replacement cannot resurrect the old formal value");
+        assert!(
+            state.extracted_result(&opaque).is_empty(),
+            "opaque replacement cannot resurrect the old formal value"
+        );
     }
 
     #[test]
@@ -1048,8 +1092,10 @@ mod tests {
             assert_eq!(mappings, [(original, vec![]), (new_child.clone(), vec![field])].into());
             assert!(!ownership.transfers().any(|transfer| transfer.input() == old_child));
 
-            let owner =
-                ownership.transfers().find(|transfer| transfer.output().is_empty()).expect("current owner lineage");
+            let owner = ownership
+                .transfers()
+                .find(|transfer| transfer.output().is_empty())
+                .expect("current owner lineage");
 
             assert!(!owner.preservation().preserves_value(), "identity cannot restore old contents");
         }

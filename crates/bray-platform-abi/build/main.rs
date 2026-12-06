@@ -14,10 +14,18 @@ const TZDATA_DIGEST: &str = "9109885cd793b03fa905cc5e737498c393d590102359e893b8f
 
 const PROVIDER_SHARED_FILES: &[&str] = &["include/bray_temporal.h", "src/provider.h"];
 
-const PROVIDER_PARTITIONS: &[(&str, &str)] =
-    &[("civil_date", "src/civil.cpp"), ("parse_format", "src/text.cpp"), ("named_timezone", "src/timezone.cpp")];
+const PROVIDER_PARTITIONS: &[(&str, &str)] = &[
+    ("civil_date", "src/civil.cpp"),
+    ("parse_format", "src/text.cpp"),
+    ("named_timezone", "src/timezone.cpp"),
+];
 
-const DATE_FILES: &[&str] = &["include/date/date.h", "include/date/tz.h", "include/date/tz_private.h", "src/tz.cpp"];
+const DATE_FILES: &[&str] = &[
+    "include/date/date.h",
+    "include/date/tz.h",
+    "include/date/tz_private.h",
+    "src/tz.cpp",
+];
 
 const TZDATA_FILES: &[&str] = &[
     "africa",
@@ -153,7 +161,12 @@ fn verify_provider(root: &Path, provenance: &ProviderProvenance) {
     let files = provenance
         .shared_sources
         .iter()
-        .chain(provenance.capability_partitions.iter().map(|partition| &partition.translation_unit))
+        .chain(
+            provenance
+                .capability_partitions
+                .iter()
+                .map(|partition| &partition.translation_unit),
+        )
         .map(String::as_str)
         .collect::<Vec<_>>();
 
@@ -183,7 +196,9 @@ fn verify_files(root: &Path, files: &[&str], expected: &str, name: &str) {
         hasher.update([0]);
 
         hasher.update(
-            u64::try_from(bytes.len()).unwrap_or_else(|_| panic!("pinned {name} file is too large")).to_le_bytes(),
+            u64::try_from(bytes.len())
+                .unwrap_or_else(|_| panic!("pinned {name} file is too large"))
+                .to_le_bytes(),
         );
 
         hasher.update(bytes);

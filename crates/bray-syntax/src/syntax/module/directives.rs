@@ -191,7 +191,10 @@ impl ModuleDirectivesSyntaxBuilder {
 
 impl fmt::Debug for ModuleDirectivesSyntaxBuilder {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("ModuleDirectivesSyntaxBuilder").field("start", &self.start).finish_non_exhaustive()
+        formatter
+            .debug_struct("ModuleDirectivesSyntaxBuilder")
+            .field("start", &self.start)
+            .finish_non_exhaustive()
     }
 }
 
@@ -253,10 +256,9 @@ mod tests {
 
         builder.push_directive_marker_token(token(SyntaxKind::AtToken, 0, 1));
 
-        builder.push_name_token(
-            token(SyntaxKind::IdentifierToken, 1, 5)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6)))]),
-        );
+        builder.push_name_token(token(SyntaxKind::IdentifierToken, 1, 5).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(5), TextSize::new(6))),
+        ]));
 
         builder.build()
     }
@@ -278,10 +280,9 @@ mod tests {
 
         builder.push_directive_argument(directive_argument(snapshot.clone(), SyntaxKind::IdentifierToken, 14, 15));
 
-        builder
-            .push_close_paren_token(token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(16), TextSize::new(17))),
-            ]));
+        builder.push_close_paren_token(token(SyntaxKind::CloseParenToken, 15, 16).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(16), TextSize::new(17))),
+        ]));
 
         builder.build()
     }

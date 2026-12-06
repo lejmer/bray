@@ -85,9 +85,10 @@ impl Compilation {
                 if !self.unit_requires_constant_evaluation(&key, cancellation)? {
                     let mut diagnostics = eligibility.clone();
 
-                    for obligation in
-                        [bray_checker::ExecutionObligation::Observation, bray_checker::ExecutionObligation::Termination]
-                    {
+                    for obligation in [
+                        bray_checker::ExecutionObligation::Observation,
+                        bray_checker::ExecutionObligation::Termination,
+                    ] {
                         let (failure, _, _) =
                             self.certify_execution_obligation(&key, obligation, &mut diagnostics, false, cancellation)?;
 
@@ -150,7 +151,9 @@ impl Compilation {
     ) -> Result<Vec<super::SourceTemplateInput>, FactQueryError> {
         let symbols = self.symbol_graph()?;
 
-        let owner = symbols.symbol_for_key(key.declared_owner()).expect("const body retains its lexical owner");
+        let owner = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("const body retains its lexical owner");
 
         let parameters = crate::compilation::binder::visible_generic_parameters(symbols, owner);
 
@@ -186,8 +189,11 @@ impl Compilation {
 
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        let template =
-            declared.result().value().callable_type().expect("anonymous const body retains its callable type");
+        let template = declared
+            .result()
+            .value()
+            .callable_type()
+            .expect("anonymous const body retains its callable type");
 
         let ty = super::resolved_input_type(self, template)?;
         let data = self.semantic_value_store()?.type_data(ty);

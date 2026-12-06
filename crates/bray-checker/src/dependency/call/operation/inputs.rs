@@ -39,9 +39,11 @@ impl OperationInput {
     pub(crate) fn access(self, storage: &bray_bound_tree::StoragePlan) -> Option<bray_bound_tree::StorageAccessId> {
         match self {
             Self::Borrow(_, _) => self.borrow_plan(storage).map(|plan| plan.access()),
-            Self::Value(bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }) => {
-                Some(storage.invocation_input(expression, ordinal).expect("staged operation input has its slot"))
-            }
+            Self::Value(bray_bound_tree::BoundExecutionSite::CallInput { expression, ordinal }) => Some(
+                storage
+                    .invocation_input(expression, ordinal)
+                    .expect("staged operation input has its slot"),
+            ),
             _ => self.expression().map(|expression| {
                 super::super::instantiation::expression_access(storage, expression)
                     .expect("selected operation input has its source access")
@@ -71,7 +73,9 @@ pub(crate) fn operation_inputs(
         return Vec::new();
     }
 
-    let node = view.expression(expression).expect("selected operation retains its source operands");
+    let node = view
+        .expression(expression)
+        .expect("selected operation retains its source operands");
 
     if let bray_bound_tree::BoundExpression::Structured(source) = node
         && matches!(operation, SelectedOperation::Index { .. })
@@ -108,8 +112,10 @@ pub(crate) fn operation_inputs(
     }
 
     if let SelectedOperation::Construction(construction) = operation {
-        let staged =
-            construction.inputs().iter().any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
+        let staged = construction
+            .inputs()
+            .iter()
+            .any(|input| matches!(input, SelectedConstructionInput::Default { .. }));
 
         return construction
             .inputs()

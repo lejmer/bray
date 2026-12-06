@@ -91,8 +91,16 @@ impl Compilation {
         match selection {
             SemanticSelection::ScopedUse(scoped) => {
                 for (site, selected, source) in [
-                    (Site::ScopedEnter(scoped.expression()), scoped.enter(), scoped.initializer().into()),
-                    (Site::ScopedExit(scoped.expression()), scoped.exit(), Site::ScopedEnter(scoped.expression())),
+                    (
+                        Site::ScopedEnter(scoped.expression()),
+                        scoped.enter(),
+                        scoped.initializer().into(),
+                    ),
+                    (
+                        Site::ScopedExit(scoped.expression()),
+                        scoped.exit(),
+                        Site::ScopedEnter(scoped.expression()),
+                    ),
                 ] {
                     self.add_implicit_invocation(
                         site,
@@ -109,8 +117,16 @@ impl Compilation {
                 let context = self.binding_context(cancellation)?;
 
                 for (site, target, source) in [
-                    (Site::Iterate(iteration.expression()), iteration.iterate(), iteration.source().into()),
-                    (Site::Next(iteration.expression()), iteration.next(), Site::Iterate(iteration.expression())),
+                    (
+                        Site::Iterate(iteration.expression()),
+                        iteration.iterate(),
+                        iteration.source().into(),
+                    ),
+                    (
+                        Site::Next(iteration.expression()),
+                        iteration.next(),
+                        Site::Iterate(iteration.expression()),
+                    ),
                 ] {
                     let Some(signature) = self.resolve_callable_instance_signature(&context, target, diagnostics)?
                     else {

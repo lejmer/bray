@@ -26,10 +26,11 @@ impl ExecutionCondition {
                 let call = Self::new(K::Call(callable, dispatch, witnesses.into(), operands.into(), returned));
 
                 let selected =
-                    call.reference_origins(values, dependencies, Some(ordinary)).and_then(|(mut origins, complete)| {
-                        (complete && origins.len() == 1)
-                            .then(|| origins.pop_first().expect("one forwarded origin remains"))
-                    });
+                    call.reference_origins(values, dependencies, Some(ordinary))
+                        .and_then(|(mut origins, complete)| {
+                            (complete && origins.len() == 1)
+                                .then(|| origins.pop_first().expect("one forwarded origin remains"))
+                        });
 
                 Ok(selected.unwrap_or(call))
             },
@@ -91,7 +92,9 @@ impl ExecutionCondition {
         };
 
         let (receiver, relations) =
-            dependencies.condition_references().get(&(*callable, *dispatch, Arc::clone(witnesses)))?;
+            dependencies
+                .condition_references()
+                .get(&(*callable, *dispatch, Arc::clone(witnesses)))?;
 
         let mut origins = BTreeSet::new();
         let mut complete = true;
@@ -114,14 +117,19 @@ impl ExecutionCondition {
 
             if relation.kind() != DependencyReferenceKind::Borrow
                 || relation.provenance() == DependencyReferenceProvenance::InputRegions
-                || relation.target_projections().contains(&bray_symbols::DependencyProjection::AnyElement)
+                || relation
+                    .target_projections()
+                    .contains(&bray_symbols::DependencyProjection::AnyElement)
             {
                 complete = false;
                 origins.insert(origin);
                 continue;
             }
 
-            for (path, dereference) in [(entry.projections(), false), (relation.target_projections(), true)] {
+            for (path, dereference) in [
+                (entry.projections(), false),
+                (relation.target_projections(), true),
+            ] {
                 if dereference {
                     for _ in 0..=relation.dereferences() {
                         origin = origin.into_referent();

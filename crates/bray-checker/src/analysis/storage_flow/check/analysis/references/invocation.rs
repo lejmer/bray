@@ -74,7 +74,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         }
 
         let exposed_integer = memory.is_some_and(|operation| {
-            matches!(operation.kind(), bray_bound_tree::CheckedMemoryOperationKind::ExposeAddress { .. })
+            matches!(
+                operation.kind(),
+                bray_bound_tree::CheckedMemoryOperationKind::ExposeAddress { .. }
+            )
         });
 
         if memory.is_some_and(|operation| match operation.kind() {
@@ -141,7 +144,13 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
             self.escape_effects(&state.memory, Some(&[]), &stored, may_store, (occurrence, Some(prefix)))
         } else {
-            self.escape_effects(&state.memory, effects, roots, exposed_integer || may_store, (occurrence, Some(prefix)))
+            self.escape_effects(
+                &state.memory,
+                effects,
+                roots,
+                exposed_integer || may_store,
+                (occurrence, Some(prefix)),
+            )
         }
     }
 
@@ -255,16 +264,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 .map(bray_bound_tree::PlannedBorrowCapability::kind)
         };
 
-        if let Some(selection) =
-            occurrence.expression().and_then(|expression| self.execution.semantics.selections().expression(expression))
+        if let Some(selection) = occurrence
+            .expression()
+            .and_then(|expression| self.execution.semantics.selections().expression(expression))
         {
             for input in selection.inputs() {
                 has_planned_inputs = true;
 
                 let root = input.root();
 
-                let ordinal =
-                    selection.input_ordinal(root).expect("a selected input retains its receiver-first ordinal");
+                let ordinal = selection
+                    .input_ordinal(root)
+                    .expect("a selected input retains its receiver-first ordinal");
 
                 let first_root = roots.len();
 
@@ -504,8 +515,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         occurrence: BoundExecutionSite,
         root: DependencySubjectRoot,
     ) -> Vec<bray_bound_tree::StorageProjection> {
-        let Some(selection) =
-            occurrence.expression().and_then(|expression| self.execution.semantics.selections().expression(expression))
+        let Some(selection) = occurrence
+            .expression()
+            .and_then(|expression| self.execution.semantics.selections().expression(expression))
         else {
             return Vec::new();
         };
@@ -515,8 +527,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return Vec::new();
         }
 
-        let Some(input) =
-            selection.invocation_input_ordinal(occurrence, root).and_then(|ordinal| selection.input(ordinal))
+        let Some(input) = selection
+            .invocation_input_ordinal(occurrence, root)
+            .and_then(|ordinal| selection.input(ordinal))
         else {
             return Vec::new();
         };
@@ -576,8 +589,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     ) {
         let occurrence = operation.kind().occurrence();
 
-        let Some(selection) =
-            occurrence.expression().and_then(|expression| self.execution.semantics.selections().expression(expression))
+        let Some(selection) = occurrence
+            .expression()
+            .and_then(|expression| self.execution.semantics.selections().expression(expression))
         else {
             return;
         };
@@ -595,7 +609,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                     if matches!(occurrence, BoundExecutionSite::Iterate(_)) && iteration.mode() == bray_bound_tree::IterationSourceMode::Mutable)
                 || selection.input(ordinal).is_some_and(|input| {
                     matches!(
-                        self.request.semantic_values().type_data(input.ty(self.request.semantic_values())),
+                        self.request
+                            .semantic_values()
+                            .type_data(input.ty(self.request.semantic_values())),
                         bray_symbols::TypeData::Borrow { kind: bray_symbols::BorrowKind::Mutable, .. }
                     )
                 });
@@ -634,15 +650,19 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 | BoundExecutionSite::ScopedExit(_)
         ) {
             if root == DependencySubjectRoot::Result {
-                return self.invocation_result(occurrence).map(|place| Source::Value(Target::storage(place)));
+                return self
+                    .invocation_result(occurrence)
+                    .map(|place| Source::Value(Target::storage(place)));
             }
 
             let selection = self.execution.semantics.selections().expression(occurrence.expression()?)?;
 
             selection.invocation_input_site(occurrence, root)?;
 
-            let plan =
-                self.storage.implicit_input_plan(occurrence).expect("implicit invocation retains its actual input");
+            let plan = self
+                .storage
+                .implicit_input_plan(occurrence)
+                .expect("implicit invocation retains its actual input");
 
             if let Some(capability) = self.storage.borrow_for_plan(plan)
                 && state.memory.has_borrow(capability)
@@ -650,7 +670,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 return Some(Source::Borrow(capability));
             }
 
-            return self.invocation_place(occurrence, root).map(|place| Source::Value(Target::storage(place)));
+            return self
+                .invocation_place(occurrence, root)
+                .map(|place| Source::Value(Target::storage(place)));
         }
 
         if let Some(place) = self.invocation_place(occurrence, root)
@@ -700,7 +722,8 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return self.expression_reference(state, argument);
         }
 
-        self.invocation_place(occurrence, root).map(|place| Source::Value(Target::storage(place)))
+        self.invocation_place(occurrence, root)
+            .map(|place| Source::Value(Target::storage(place)))
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn admitted_reference_sources(
@@ -729,7 +752,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let path = self.invocation_reference_path(occurrence, root, path)?;
 
-        state.memory.captured_reference_sources(self.request.semantic_values(), captured, &path)
+        state
+            .memory
+            .captured_reference_sources(self.request.semantic_values(), captured, &path)
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn static_location(
@@ -799,10 +824,17 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
         let projections = target.projections().to_vec();
 
-        let selected =
-            self.storage.static_slots(declaration).map(|slot| Target::storage(Place::root(slot)).project(&projections));
+        let selected = self
+            .storage
+            .static_slots(declaration)
+            .map(|slot| Target::storage(Place::root(slot)).project(&projections));
 
-        Some(selected.chain([target]).map(bray_bound_tree::StorageMutationTarget::bounded).collect())
+        Some(
+            selected
+                .chain([target])
+                .map(bray_bound_tree::StorageMutationTarget::bounded)
+                .collect(),
+        )
     }
 
     pub(in crate::analysis::storage_flow::check::analysis) fn invocation_result(
@@ -821,13 +853,23 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             site @ (BoundExecutionSite::Iterate(_)
             | BoundExecutionSite::Next(_)
             | BoundExecutionSite::ScopedEnter(_)) => {
-                let access =
-                    self.storage.invocation_result(site).expect("implicit completion retains its planned result slot");
+                let access = self
+                    .storage
+                    .invocation_result(site)
+                    .expect("implicit completion retains its planned result slot");
 
-                Some(self.storage.logical_path(access).expect("implicit result slot has its logical path").clone())
+                Some(
+                    self.storage
+                        .logical_path(access)
+                        .expect("implicit result slot has its logical path")
+                        .clone(),
+                )
             }
             BoundExecutionSite::ScopedExit(_) => self.storage.invocation_result(occurrence).map(|access| {
-                self.storage.logical_path(access).expect("scoped exit result owns its complete path").clone()
+                self.storage
+                    .logical_path(access)
+                    .expect("scoped exit result owns its complete path")
+                    .clone()
             }),
             BoundExecutionSite::Cleanup(_) => panic!("cleanup suspension has no invocation result"),
             BoundExecutionSite::Node(_) => self

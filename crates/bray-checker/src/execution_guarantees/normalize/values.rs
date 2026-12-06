@@ -123,8 +123,11 @@ pub(super) fn constructed_condition(
 
             let count = crate::constant::known_array_length(values, ty)?.min(ExecutionCondition::WORK_LIMIT);
 
-            let element =
-                semantics.types().expression(*operand).expect("checked repeated element retains its value type").ty();
+            let element = semantics
+                .types()
+                .expression(*operand)
+                .expect("checked repeated element retains its value type")
+                .ty();
 
             let value = value(*operand).coerce(values, element, element);
 
@@ -208,7 +211,10 @@ pub(crate) fn pattern_value(
     use bray_bound_tree::{BoundOperator, PatternPredicate};
 
     if let PatternPredicate::ActiveUnionVariant(variant) = predicate {
-        return Some((BoundOperator::Equal, ExecutionCondition::new(crate::ExecutionConditionKind::Variant(variant))));
+        return Some((
+            BoundOperator::Equal,
+            ExecutionCondition::new(crate::ExecutionConditionKind::Variant(variant)),
+        ));
     }
 
     let expected = match predicate {
@@ -246,7 +252,11 @@ pub(crate) fn pattern_value(
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) enum PatternMeaning {
     /// The part reached through these projections compares to a value or has a variant.
-    Test(std::sync::Arc<[bray_bound_tree::StorageProjection]>, bray_bound_tree::BoundOperator, ExecutionCondition),
+    Test(
+        std::sync::Arc<[bray_bound_tree::StorageProjection]>,
+        bray_bound_tree::BoundOperator,
+        ExecutionCondition,
+    ),
     /// Every meaning holds. Without meanings, the pattern states nothing.
     All(std::sync::Arc<[PatternMeaning]>),
     /// One of the alternatives holds.
@@ -386,24 +396,29 @@ pub(crate) fn storage_borrow_identity(
 ) -> Option<ExecutionCondition> {
     let root = crate::ExecutionPlace::storage_identity(storage, path.root)?;
 
-    let mut identity =
-        if matches!(storage.identity(path.root), Some(bray_bound_tree::StorageIdentity::PostconditionResult(_))) {
-            ExecutionCondition::result()
-        } else {
-            let aggregate = !path.projections.is_empty()
-                && storage.storage_type(path.root).is_some_and(|ty| {
-                    !known.type_representation(values, ty).is_some_and(crate::representation::is_scalar_value)
-                });
+    let mut identity = if matches!(
+        storage.identity(path.root),
+        Some(bray_bound_tree::StorageIdentity::PostconditionResult(_))
+    ) {
+        ExecutionCondition::result()
+    } else {
+        let aggregate = !path.projections.is_empty()
+            && storage.storage_type(path.root).is_some_and(|ty| {
+                !known
+                    .type_representation(values, ty)
+                    .is_some_and(crate::representation::is_scalar_value)
+            });
 
-            if aggregate
-                && let Some(value) =
-                    root.value_in(current).filter(|value| value.ownership_identity().is_some() || value.is_reference())
-            {
-                value.referent_owner_identity()
-            } else {
-                ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&root)))
-            }
-        };
+        if aggregate
+            && let Some(value) = root
+                .value_in(current)
+                .filter(|value| value.ownership_identity().is_some() || value.is_reference())
+        {
+            value.referent_owner_identity()
+        } else {
+            ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::initial(&root)))
+        }
+    };
 
     // Follow the checked reference boundaries in this existing access path.
     // A stored view observes its referent, not the slot storing the view.
@@ -508,7 +523,11 @@ pub(super) fn structured_condition(
 ) -> ExecutionCondition {
     match operation {
         operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Absence => {
-            let ty = semantics.types().expression(expression).expect("checked absence retains its nullable type").ty();
+            let ty = semantics
+                .types()
+                .expression(expression)
+                .expect("checked absence retains its nullable type")
+                .ty();
 
             pattern_value(values, ty, bray_bound_tree::PatternPredicate::NullableAbsent)
                 .expect("nullable absence has an established value")
@@ -556,8 +575,9 @@ pub(super) fn structured_condition(
                 return ExecutionCondition::unknown();
             };
 
-            evaluate(*receiver)
-                .project(bray_bound_tree::StorageProjection::ElementFromStart(bray_symbols::SymbolOrdinal::new(index)))
+            evaluate(*receiver).project(bray_bound_tree::StorageProjection::ElementFromStart(
+                bray_symbols::SymbolOrdinal::new(index),
+            ))
         }
         operation if operation.kind() == bray_bound_tree::BoundStructuredExpressionKind::Conditional => {
             if operation.blocks().len() != operation.operands().len() + 1 {

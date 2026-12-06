@@ -53,19 +53,35 @@ mod tests {
             ],
         );
 
-        let transfer = DependencyOwnedTransfer::new(selected, [])
-            .with_preservation(Mask::new(true, [(InterfaceConstantProjection::NullableValue, Mask::none())].into()));
+        let transfer = DependencyOwnedTransfer::new(selected, []).with_preservation(Mask::new(
+            true,
+            [(InterfaceConstantProjection::NullableValue, Mask::none())].into(),
+        ));
 
-        assert!(semantics.validate_owned_preservation(&transfer, &[borrowed], bundle.surface()).is_ok());
+        assert!(
+            semantics
+                .validate_owned_preservation(&transfer, &[borrowed], bundle.surface())
+                .is_ok()
+        );
 
-        let malformed = transfer.clone().with_preservation(Mask::new(true, [(field.clone(), Mask::none())].into()));
+        let malformed = transfer
+            .clone()
+            .with_preservation(Mask::new(true, [(field.clone(), Mask::none())].into()));
 
-        assert!(semantics.validate_owned_preservation(&malformed, &[borrowed], bundle.surface()).is_err());
+        assert!(
+            semantics
+                .validate_owned_preservation(&malformed, &[borrowed], bundle.surface())
+                .is_err()
+        );
 
         let reached =
             DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(true, [(field, Mask::none())].into()));
 
-        assert!(semantics.validate_owned_preservation(&reached, &[borrowed], bundle.surface()).is_err());
+        assert!(
+            semantics
+                .validate_owned_preservation(&reached, &[borrowed], bundle.surface())
+                .is_err()
+        );
     }
 
     #[test]
@@ -126,15 +142,27 @@ mod tests {
                 InterfaceType::ContextualSelf(trait_key),
             ]
             .into(),
-            constant_terms: [InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(0))].into(),
+            constant_terms: [InterfaceConstantTerm::CallableArgument(SymbolOrdinal::new(
+                0,
+            ))]
+            .into(),
             type_representations: [InterfaceTypeRepresentation::with_storage(
                 first,
                 DeclaredStorageShape::Structure(
-                    [bray_symbols::DeclaredStructStorageMember::new(Some(first_field.clone()), scalar)].into(),
+                    [bray_symbols::DeclaredStructStorageMember::new(
+                        Some(first_field.clone()),
+                        scalar,
+                    )]
+                    .into(),
                 ),
             )]
             .into(),
-            implementations: [InterfaceImplementationRecord::new(implementation, owner, None)].into(),
+            implementations: [InterfaceImplementationRecord::new(
+                implementation,
+                owner,
+                None,
+            )]
+            .into(),
             ..InterfaceSemantics::default()
         };
 
@@ -148,7 +176,11 @@ mod tests {
                 assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
             }
 
-            assert!(semantics.validate_owned_preservation(&transfer, &[InterfaceTypeId::new(4)], &surface).is_err());
+            assert!(
+                semantics
+                    .validate_owned_preservation(&transfer, &[InterfaceTypeId::new(4)], &surface)
+                    .is_err()
+            );
         }
     }
 
@@ -201,7 +233,11 @@ mod tests {
         for (ty, index, valid) in [(symbolic, 0, true), (fixed, 0, true), (fixed, 1, false)] {
             let transfer = DependencyOwnedTransfer::new(input, []).with_preservation(Mask::new(
                 true,
-                [(InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(index)), Mask::none())].into(),
+                [(
+                    InterfaceConstantProjection::ArrayElementOrdinal(SymbolOrdinal::new(index)),
+                    Mask::none(),
+                )]
+                .into(),
             ));
 
             assert_eq!(semantics.validate_owned_preservation(&transfer, &[ty], &surface).is_ok(), valid);
@@ -227,7 +263,11 @@ impl InterfaceSemantics {
         let mut ty = loop {
             remaining = remaining.checked_sub(1).ok_or_else(invalid)?;
 
-            match self.constant_terms.get(term.to_index().ok_or_else(invalid)?).ok_or_else(invalid)? {
+            match self
+                .constant_terms
+                .get(term.to_index().ok_or_else(invalid)?)
+                .ok_or_else(invalid)?
+            {
                 InterfaceConstantTerm::CallableArgument(ordinal) => {
                     let index = usize::try_from(ordinal.raw()).map_err(|_| invalid())?;
 
@@ -357,9 +397,10 @@ impl InterfaceSemantics {
             .ok_or_else(invalid)?;
 
         let ty = match (representation.storage(), projection) {
-            (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => {
-                members.iter().find(|member| member.field().as_ref() == Some(field)).map(|member| *member.ty())
-            }
+            (DeclaredStorageShape::Structure(members), InterfaceConstantProjection::ProductField(field)) => members
+                .iter()
+                .find(|member| member.field().as_ref() == Some(field))
+                .map(|member| *member.ty()),
             (DeclaredStorageShape::Union(variants), InterfaceConstantProjection::UnionPayloadField { field, .. }) => {
                 variants
                     .iter()
@@ -372,8 +413,10 @@ impl InterfaceSemantics {
         .ok_or_else(invalid)?;
 
         if let Some(substitution) = substitution {
-            let substitution =
-                self.substitutions.get(substitution.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
+            let substitution = self
+                .substitutions
+                .get(substitution.to_index().ok_or_else(invalid)?)
+                .ok_or_else(invalid)?;
 
             for binding in substitution.bindings() {
                 let argument = match binding.argument() {
@@ -408,7 +451,11 @@ impl InterfaceSemantics {
         bindings: &Bindings,
     ) -> Result<Option<u64>, InterfaceValidationError> {
         for _ in 0..bray_symbols::EXECUTION_CONDITION_WORK_LIMIT {
-            match self.constant_terms.get(term.to_index().ok_or_else(invalid)?).ok_or_else(invalid)? {
+            match self
+                .constant_terms
+                .get(term.to_index().ok_or_else(invalid)?)
+                .ok_or_else(invalid)?
+            {
                 InterfaceConstantTerm::Typed { term: inner, .. } => term = *inner,
                 InterfaceConstantTerm::Parameter(parameter) => match bindings.get(parameter) {
                     Some(InterfaceGenericArgument::Constant(value)) => term = *value,
@@ -419,7 +466,10 @@ impl InterfaceSemantics {
                     return value.to_u64().map(Some).ok_or_else(invalid);
                 }
                 InterfaceConstantTerm::Value(value) => {
-                    let value = self.constant_values.get(value.to_index().ok_or_else(invalid)?).ok_or_else(invalid)?;
+                    let value = self
+                        .constant_values
+                        .get(value.to_index().ok_or_else(invalid)?)
+                        .ok_or_else(invalid)?;
 
                     return match value.kind() {
                         InterfaceConstantValueKind::Integer(value) => value.to_u64().map(Some).ok_or_else(invalid),

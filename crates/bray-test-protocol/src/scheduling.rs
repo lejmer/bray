@@ -74,7 +74,11 @@ impl TestExecutionPlan {
         mode: TestExecutionMode,
         capture_byte_budget: u64,
     ) -> Result<Self, TestExecutionPlanBuildError> {
-        let mut entries = selections.into_iter().flat_map(TestSelection::entries).cloned().collect::<Vec<_>>();
+        let mut entries = selections
+            .into_iter()
+            .flat_map(TestSelection::entries)
+            .cloned()
+            .collect::<Vec<_>>();
 
         entries.sort_by(|left, right| left.identity().cmp(right.identity()));
 
@@ -95,7 +99,9 @@ impl TestExecutionPlan {
 
         for (entry, invocation) in entries.iter().zip(&invocations) {
             if entry.identity() != invocation.identity() {
-                return Err(TestExecutionPlanBuildError::InvocationIdentityMismatch(invocation.identity().clone()));
+                return Err(TestExecutionPlanBuildError::InvocationIdentityMismatch(
+                    invocation.identity().clone(),
+                ));
             }
 
             let required = capture_reservation(invocation.capture());
@@ -250,7 +256,10 @@ impl TestAdmissionSchedule {
         self.active_capture_bytes += capture_bytes;
         self.active_serial = serial;
 
-        self.active.insert(invocation.identity().clone(), ActiveAdmission { catalog_index, capture_bytes, serial });
+        self.active.insert(
+            invocation.identity().clone(),
+            ActiveAdmission { catalog_index, capture_bytes, serial },
+        );
 
         Some(TestAdmission {
             catalog_index,
@@ -365,7 +374,10 @@ mod tests {
 
         complete(&mut schedule, &first);
 
-        assert_eq!(admission(&mut schedule).entry().identity().declaration().name().as_str(), "second");
+        assert_eq!(
+            admission(&mut schedule).entry().identity().declaration().name().as_str(),
+            "second"
+        );
     }
 
     #[test]
@@ -407,7 +419,11 @@ mod tests {
 
         let first_selection = selection_for_product(
             first_product.clone(),
-            [entry_for_product(first_product, "first", TestExecutionConstraint::Parallel)],
+            [entry_for_product(
+                first_product,
+                "first",
+                TestExecutionConstraint::Parallel,
+            )],
         );
 
         let second_selection = selection_for_product(
@@ -449,12 +465,20 @@ mod tests {
 
         let first_selection = selection_for_product(
             first_product.clone(),
-            [entry_for_product(first_product, "first", TestExecutionConstraint::Parallel)],
+            [entry_for_product(
+                first_product,
+                "first",
+                TestExecutionConstraint::Parallel,
+            )],
         );
 
         let second_selection = selection_for_product(
             second_product.clone(),
-            [entry_for_product(second_product, "second", TestExecutionConstraint::Parallel)],
+            [entry_for_product(
+                second_product,
+                "second",
+                TestExecutionConstraint::Parallel,
+            )],
         );
 
         let plan = plan_for_selections(
@@ -470,7 +494,10 @@ mod tests {
 
         complete(&mut schedule, &first);
 
-        assert_eq!(admission(&mut schedule).entry().identity().declaration().name().as_str(), "second");
+        assert_eq!(
+            admission(&mut schedule).entry().identity().declaration().name().as_str(),
+            "second"
+        );
     }
 
     #[test]
@@ -490,7 +517,10 @@ mod tests {
 
         let active = schedule.stop(TestStopReason::Cancelled);
 
-        let names = active.iter().map(|identity| identity.declaration().name().as_str()).collect::<Vec<_>>();
+        let names = active
+            .iter()
+            .map(|identity| identity.declaration().name().as_str())
+            .collect::<Vec<_>>();
 
         assert_eq!(names, ["first", "second"]);
         assert!(schedule.admit_next().is_none());
@@ -534,7 +564,9 @@ mod tests {
             CapturedStream::captured([], 0, None),
         );
 
-        schedule.complete(admission, result).unwrap_or_else(|error| panic!("test invocation must complete: {error:?}"));
+        schedule
+            .complete(admission, result)
+            .unwrap_or_else(|error| panic!("test invocation must complete: {error:?}"));
     }
 
     fn selection(entries: impl IntoIterator<Item = TestEntryMetadata>) -> TestSelection {

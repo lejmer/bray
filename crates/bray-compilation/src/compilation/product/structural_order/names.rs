@@ -83,7 +83,11 @@ fn external(key: &ExternalSymbolKey) -> OrderKey {
             ExternalSymbolKeyData::Package(package) => {
                 declarations.reverse();
 
-                return sequence([package.as_str().as_bytes().to_vec().into(), module, sequence(declarations)]);
+                return sequence([
+                    package.as_str().as_bytes().to_vec().into(),
+                    module,
+                    sequence(declarations),
+                ]);
             }
             ExternalSymbolKeyData::Module { package, path } => {
                 module = sequence(path.segments().map(|part| part.as_bytes().to_vec().into()));
@@ -103,7 +107,9 @@ fn external(key: &ExternalSymbolKey) -> OrderKey {
             ExternalSymbolKeyData::Synthesized { owner, role, ordinal } => {
                 declarations.push(sequence([
                     term("synthesized", [role.kind().as_str().as_bytes().to_vec().into()]),
-                    ordinal.map(|value| value.raw().to_be_bytes().to_vec().into()).unwrap_or_else(|| Vec::new().into()),
+                    ordinal
+                        .map(|value| value.raw().to_be_bytes().to_vec().into())
+                        .unwrap_or_else(|| Vec::new().into()),
                 ]));
 
                 current = owner;

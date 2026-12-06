@@ -162,7 +162,9 @@ impl Liveness {
         let owner_retained_subjects =
             sorted_unique_shared_slice(owner_retentions.iter().map(|retention| retention.subject()));
 
-        if last_uses.iter().any(|entry| entry.operation().unit() != unit || !entry.subject().is_valid_for(unit))
+        if last_uses
+            .iter()
+            .any(|entry| entry.operation().unit() != unit || !entry.subject().is_valid_for(unit))
             || storage_live_at_entry.iter().any(|identity| identity.unit() != unit)
             || live_across_scopes.iter().any(|entry| {
                 entry.scope().unit() != unit || entry.exit().unit() != unit || !entry.subject().is_valid_for(unit)
@@ -249,7 +251,9 @@ impl Liveness {
     ) -> impl Iterator<Item = BoundDependencySubject> + '_ {
         let occurrence = occurrence.into();
 
-        let start = self.owner_retentions.partition_point(|retention| retention.occurrence() < occurrence);
+        let start = self
+            .owner_retentions
+            .partition_point(|retention| retention.occurrence() < occurrence);
 
         self.owner_retentions[start..]
             .iter()
@@ -263,7 +267,9 @@ impl Liveness {
         occurrence: impl Into<crate::BoundExecutionSite>,
         subject: BoundDependencySubject,
     ) -> bool {
-        self.owner_retentions.binary_search(&OwnerRetention::new(occurrence, subject)).is_ok()
+        self.owner_retentions
+            .binary_search(&OwnerRetention::new(occurrence, subject))
+            .is_ok()
     }
 
     /// Returns whether recovery prevented complete lifetime decisions.
@@ -287,7 +293,9 @@ impl Liveness {
         exit: AnyBoundNodeId,
         subject: BoundDependencySubject,
     ) -> bool {
-        self.live_across_scopes.binary_search(&LiveAcrossScope::new(scope, exit, subject)).is_ok()
+        self.live_across_scopes
+            .binary_search(&LiveAcrossScope::new(scope, exit, subject))
+            .is_ok()
     }
 
     /// Returns whether the subject is retained across one direct await.
@@ -296,7 +304,9 @@ impl Liveness {
         occurrence: impl Into<crate::BoundExecutionSite>,
         subject: BoundDependencySubject,
     ) -> bool {
-        self.live_across_suspensions.binary_search(&LiveAcrossSuspension::new(occurrence, subject)).is_ok()
+        self.live_across_suspensions
+            .binary_search(&LiveAcrossSuspension::new(occurrence, subject))
+            .is_ok()
     }
 
     /// Returns whether an owning value retains the subject's lifetime.
@@ -334,8 +344,16 @@ mod tests {
             [last_use, last_use],
             [],
             [live_across_scope, live_across_scope],
-            [live_across_suspension, cleanup, live_across_suspension, cleanup],
-            [OwnerRetention::new(expression, subject), OwnerRetention::new(expression, subject)],
+            [
+                live_across_suspension,
+                cleanup,
+                live_across_suspension,
+                cleanup,
+            ],
+            [
+                OwnerRetention::new(expression, subject),
+                OwnerRetention::new(expression, subject),
+            ],
             false,
         ) else {
             panic!("unit-local liveness decisions must be valid");

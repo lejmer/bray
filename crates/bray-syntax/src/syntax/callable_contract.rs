@@ -148,27 +148,26 @@ mod tests {
 
     #[test]
     fn callable_contract_declarations_store_modifier_name_and_type_form() {
-        let snapshot =
-            test_snapshot("syntax-callable-contract-test", "public callable Mapper = func(value: Int) -> Bool;");
+        let snapshot = test_snapshot(
+            "syntax-callable-contract-test",
+            "public callable Mapper = func(value: Int) -> Bool;",
+        );
 
         let mut builder = CallableContractDeclarationSyntax::builder(snapshot.clone(), TextSize::ZERO);
 
         builder.push_callable_contract_modifiers(callable_contract_modifiers(snapshot.clone()));
 
-        builder
-            .push_callable_keyword(token(SyntaxKind::CallableKeyword, 7, 15).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
-            ]));
+        builder.push_callable_keyword(token(SyntaxKind::CallableKeyword, 7, 15).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(15), TextSize::new(16))),
+        ]));
 
-        builder
-            .push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 22).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(22), TextSize::new(23))),
-            ]));
+        builder.push_identifier_token(token(SyntaxKind::IdentifierToken, 16, 22).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(22), TextSize::new(23))),
+        ]));
 
-        builder
-            .push_equals_token(token(SyntaxKind::EqualsToken, 23, 24).with_trailing_trivia([
-                SyntaxTrivia::whitespace(TextRange::new(TextSize::new(24), TextSize::new(25))),
-            ]));
+        builder.push_equals_token(token(SyntaxKind::EqualsToken, 23, 24).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(24), TextSize::new(25))),
+        ]));
 
         builder.push_type_expression(callable_type_expression(snapshot.clone()));
         builder.push_semicolon_token(token(SyntaxKind::SemicolonToken, 49, 50));
@@ -178,7 +177,10 @@ mod tests {
         assert_eq!(declaration.full_text(), "public callable Mapper = func(value: Int) -> Bool;");
 
         assert_eq!(
-            declaration.callable_contract_modifiers().visibility_token().map(|token| token.kind()),
+            declaration
+                .callable_contract_modifiers()
+                .visibility_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
@@ -190,10 +192,9 @@ mod tests {
     fn callable_contract_modifiers(snapshot: bray_source::SourceSnapshot) -> CallableContractModifiersSyntax {
         let mut builder = CallableContractModifiersSyntax::builder(snapshot, TextSize::ZERO);
 
-        builder.push_visibility_token(
-            token(SyntaxKind::PublicKeyword, 0, 6)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]),
-        );
+        builder.push_visibility_token(token(SyntaxKind::PublicKeyword, 0, 6).with_trailing_trivia([
+            SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
+        ]));
 
         builder.build()
     }
@@ -205,13 +206,18 @@ mod tests {
             token(SyntaxKind::FuncKeyword, 25, 29),
             token(SyntaxKind::OpenParenToken, 29, 30),
             token(SyntaxKind::IdentifierToken, 30, 35),
-            token(SyntaxKind::ColonToken, 35, 36)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(36), TextSize::new(37)))]),
+            token(SyntaxKind::ColonToken, 35, 36).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(36),
+                TextSize::new(37),
+            ))]),
             token(SyntaxKind::IdentifierToken, 37, 40),
-            token(SyntaxKind::CloseParenToken, 40, 41)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(41), TextSize::new(42)))]),
-            token(SyntaxKind::ArrowToken, 42, 44)
-                .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(44), TextSize::new(45)))]),
+            token(SyntaxKind::CloseParenToken, 40, 41).with_trailing_trivia([SyntaxTrivia::whitespace(
+                TextRange::new(TextSize::new(41), TextSize::new(42)),
+            )]),
+            token(SyntaxKind::ArrowToken, 42, 44).with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(
+                TextSize::new(44),
+                TextSize::new(45),
+            ))]),
             token(SyntaxKind::IdentifierToken, 45, 49),
         ]);
 

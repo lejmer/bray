@@ -26,7 +26,9 @@ pub(super) fn empty_substitution(
     let substitution = GenericSubstitutionData::try_new(owner, [], [])
         .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn substitution_for_owner(
@@ -61,14 +63,18 @@ pub(super) fn substitution_for_owner(
     let substitution = GenericSubstitutionData::try_new(owner, parameters, arguments)
         .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn generic_parameter_argument(
     values: &SemanticValueStore,
     parameter: GenericParameterSymbolId,
 ) -> Result<GenericArgument, FactQueryError> {
-    values.intern_generic_parameter_argument(parameter).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_generic_parameter_argument(parameter)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn identity_substitution(
@@ -85,7 +91,9 @@ pub(super) fn identity_substitution(
     let substitution = GenericSubstitutionData::try_new(owner, parameters.iter().copied(), arguments)
         .map_err(|cause| SemanticQueryFailure::GenericSubstitution { owner: Some(owner), cause })?;
 
-    values.intern_generic_substitution(substitution).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_generic_substitution(substitution)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(super) fn contextual_self_type(
@@ -134,5 +142,7 @@ pub(super) fn open_named_type(
 pub(super) fn named_type(values: &SemanticValueStore, definition: NamedTypeSymbolId) -> Result<TypeId, FactQueryError> {
     let substitution = empty_substitution(values, definition.into_any())?;
 
-    values.intern_type(TypeData::Named { definition, substitution }).map_err(FactQueryError::SemanticValueStore)
+    values
+        .intern_type(TypeData::Named { definition, substitution })
+        .map_err(FactQueryError::SemanticValueStore)
 }

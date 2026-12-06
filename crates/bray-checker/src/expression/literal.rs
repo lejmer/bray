@@ -126,7 +126,10 @@ where
             }
         };
 
-        let value = match request.semantic_values().intern_constant_value(ConstantValueData::new(result.ty(), kind)) {
+        let value = match request
+            .semantic_values()
+            .intern_constant_value(ConstantValueData::new(result.ty(), kind))
+        {
             Ok(value) => value,
             Err(error) => {
                 panic!(
@@ -145,7 +148,10 @@ where
 
     let values = CheckedLiteralValues::try_new(request.unit(), types, request.semantic_values(), target_width, entries)
         .unwrap_or_else(|error| {
-            panic!("literal values must agree with checked types for {:?}: {error:?}", request.unit().unit())
+            panic!(
+                "literal values must agree with checked types for {:?}: {error:?}",
+                request.unit().unit()
+            )
         });
 
     CheckerOutcome::complete(values, DiagnosticBag::from(diagnostics))

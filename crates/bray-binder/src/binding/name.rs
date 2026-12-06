@@ -118,8 +118,10 @@ where
         | MemberLookupResult::Malformed(candidates) => candidates,
     };
 
-    let mut spans =
-        candidates.iter().filter_map(|candidate| resolved_name_span(binder, *candidate)).collect::<Vec<_>>();
+    let mut spans = candidates
+        .iter()
+        .filter_map(|candidate| resolved_name_span(binder, *candidate))
+        .collect::<Vec<_>>();
 
     spans.sort_unstable();
     spans.dedup();

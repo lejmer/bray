@@ -16,7 +16,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             self.invoke_native_runtime(runtime, &[])?
         };
 
-        let status = returned.and_then(int_value).expect("runtime initialization returns its native status");
+        let status = returned
+            .and_then(int_value)
+            .expect("runtime initialization returns its native status");
 
         self.require_initialization(status)
     }
@@ -31,7 +33,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let pointer = context.ptr_type(inkwell::AddressSpace::default()).const_null();
 
-        let capacity = host.capacity_limits().tasks().map_or(u64::MAX, |capacity| u64::from(capacity.get()));
+        let capacity = host
+            .capacity_limits()
+            .tasks()
+            .map_or(u64::MAX, |capacity| u64::from(capacity.get()));
 
         // Local and migratable placement are queue capabilities. Actual worker
         // service demand remains separate from these scalar selection bits.
@@ -40,7 +45,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .runtime_capabilities()
             .iter()
             .copied()
-            .chain(host.lane_requirements().iter().map(|lane| bray_runtime_interface::lane_capability(*lane)))
+            .chain(
+                host.lane_requirements()
+                    .iter()
+                    .map(|lane| bray_runtime_interface::lane_capability(*lane)),
+            )
             .fold(7, |bits, capability| {
                 bits | match capability {
                     RuntimeCapability::CooperativeExecution => 1,
@@ -91,16 +100,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             "runtime.initialized",
         ))?;
 
-        let existing = llvm(
-            self.builder.build_int_compare(
-                IntPredicate::EQ,
-                status,
-                status
-                    .get_type()
-                    .const_int(u64::from(bray_runtime_abi::NativeRuntimeStatus::ALREADY_INITIALIZED.code()), false),
-                "runtime.already_initialized",
+        let existing = llvm(self.builder.build_int_compare(
+            IntPredicate::EQ,
+            status,
+            status.get_type().const_int(
+                u64::from(bray_runtime_abi::NativeRuntimeStatus::ALREADY_INITIALIZED.code()),
+                false,
             ),
-        )?;
+            "runtime.already_initialized",
+        ))?;
 
         let ready = llvm(self.builder.build_or(initialized, existing, "runtime.ready"))?;
 
@@ -114,7 +122,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         // No task or product entry has published yet. Retire accepted execution
         // services before releasing their common host and report backing.
-        for role in [RuntimeAbiRole::ExecutionShutdown, RuntimeAbiRole::StructuredShutdown] {
+        for role in [
+            RuntimeAbiRole::ExecutionShutdown,
+            RuntimeAbiRole::StructuredShutdown,
+        ] {
             let bray_ir::MirUnitKind::ExecutableHost(host) = self.unit.kind() else {
                 unreachable!("runtime initialization retains its executable host");
             };

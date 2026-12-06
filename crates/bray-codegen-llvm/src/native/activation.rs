@@ -76,20 +76,29 @@ pub(crate) fn inactive_token<'context>(
         .map_err(CodegenFailure::backend_library)?
         .into_int_value();
 
-    let address = builder.build_ptr_to_int(frame, word, "frame.address").map_err(CodegenFailure::backend_library)?;
+    let address = builder
+        .build_ptr_to_int(frame, word, "frame.address")
+        .map_err(CodegenFailure::backend_library)?;
 
-    let address =
-        builder.build_int_add(address, offset, "frame.header.address").map_err(CodegenFailure::backend_library)?;
+    let address = builder
+        .build_int_add(address, offset, "frame.header.address")
+        .map_err(CodegenFailure::backend_library)?;
 
-    let header =
-        builder.build_int_to_ptr(address, frame.get_type(), "frame.header").map_err(CodegenFailure::backend_library)?;
+    let header = builder
+        .build_int_to_ptr(address, frame.get_type(), "frame.header")
+        .map_err(CodegenFailure::backend_library)?;
 
     let lease = builder
         .build_load(crate::mapping::cleanup::lease_type(context, target), header, "frame.lease")
         .map_err(CodegenFailure::backend_library)?;
 
     let token = builder
-        .build_insert_value(super::inactive_frame_type(context, target).const_zero(), lease, 0, "frame.token.lease")
+        .build_insert_value(
+            super::inactive_frame_type(context, target).const_zero(),
+            lease,
+            0,
+            "frame.token.lease",
+        )
         .map_err(CodegenFailure::backend_library)?;
 
     let token = builder

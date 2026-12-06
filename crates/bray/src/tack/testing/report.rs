@@ -22,14 +22,14 @@ use crate::tack::error::operation_diagnostics;
 use crate::tack::progress::{ProgressVisualState, max_column_width, padded, render_plain_line};
 
 pub(super) fn product_reports(hosts: &[LoadedTestHost], results: Vec<TestInvocationResult>) -> Vec<TestProductReport> {
-    let mut results = results.into_iter().map(|result| (result.identity().product().clone(), result)).fold(
-        BTreeMap::<_, Vec<_>>::new(),
-        |mut results, (product, result)| {
+    let mut results = results
+        .into_iter()
+        .map(|result| (result.identity().product().clone(), result))
+        .fold(BTreeMap::<_, Vec<_>>::new(), |mut results, (product, result)| {
             results.entry(product).or_default().push(result);
 
             results
-        },
-    );
+        });
 
     hosts
         .iter()
@@ -96,14 +96,16 @@ struct TestProductGeneration {
 }
 
 fn serialize_json_report(report: &impl Serialize) -> Result<String, DiagnosticBag> {
-    serde_json::to_string_pretty(report).map(|report| format!("{report}\n")).map_err(|error| {
-        operation_diagnostics(DiagnosticProjectCommandFailure::Document {
-            operation: DiagnosticProjectOperation::TestReportJson,
-            path: None,
-            problem: DiagnosticDocumentParseKind::Serialization,
-            detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
+    serde_json::to_string_pretty(report)
+        .map(|report| format!("{report}\n"))
+        .map_err(|error| {
+            operation_diagnostics(DiagnosticProjectCommandFailure::Document {
+                operation: DiagnosticProjectOperation::TestReportJson,
+                path: None,
+                problem: DiagnosticDocumentParseKind::Serialization,
+                detail: Some(bray_diagnostics::DiagnosticForeignText::of(&error)),
+            })
         })
-    })
 }
 
 fn render_text_report(report: &TestCommandReport, show_output: bool, interactive: bool) -> String {
@@ -113,7 +115,11 @@ fn render_text_report(report: &TestCommandReport, show_output: bool, interactive
 
     let renderer = TestReportMessageRenderer::english();
 
-    let results = report.products().iter().flat_map(TestProductReport::results).collect::<Vec<_>>();
+    let results = report
+        .products()
+        .iter()
+        .flat_map(TestProductReport::results)
+        .collect::<Vec<_>>();
 
     let mut output = String::new();
 
@@ -226,16 +232,20 @@ fn append_summary(
     let duration = report.duration().map(|duration| renderer.duration(duration.duration()));
 
     let line =
-        render_plain_line(renderer.fields(TestReportLineKind::Summary), summary_state(status), |field| match field {
-            ProgressField::Operation => Some(padded(renderer.summary_operation(status), operation_width)),
-            ProgressField::Detail => Some(padded(&detail, subject_width)),
-            ProgressField::Duration => duration.clone(),
-            ProgressField::Subject
-            | ProgressField::Path
-            | ProgressField::Bar
-            | ProgressField::Percentage
-            | ProgressField::Count => None,
-        });
+        render_plain_line(
+            renderer.fields(TestReportLineKind::Summary),
+            summary_state(status),
+            |field| match field {
+                ProgressField::Operation => Some(padded(renderer.summary_operation(status), operation_width)),
+                ProgressField::Detail => Some(padded(&detail, subject_width)),
+                ProgressField::Duration => duration.clone(),
+                ProgressField::Subject
+                | ProgressField::Path
+                | ProgressField::Bar
+                | ProgressField::Percentage
+                | ProgressField::Count => None,
+            },
+        );
 
     output.push_str(&line);
     output.push('\n');
@@ -431,7 +441,12 @@ pub(super) fn operation_width(renderer: TestReportMessageRenderer) -> usize {
     ]
     .map(|outcome| renderer.result_operation(outcome));
 
-    activities.into_iter().chain(outcomes).map(|operation| operation.chars().count()).max().unwrap_or(0)
+    activities
+        .into_iter()
+        .chain(outcomes)
+        .map(|operation| operation.chars().count())
+        .max()
+        .unwrap_or(0)
 }
 
 pub(super) const fn outcome_state(outcome: TestReportOutcome) -> ProgressVisualState {
@@ -707,7 +722,11 @@ mod tests {
 
         let report = TestCommandReport::new(
             TestSelectionSummary::new(1, 1),
-            [TestProductReport::new(product.clone(), catalog_digest(&product), [invocation])],
+            [TestProductReport::new(
+                product.clone(),
+                catalog_digest(&product),
+                [invocation],
+            )],
         )
         .with_duration(TestDuration::from_nanoseconds(90_000_000_000));
 
@@ -715,7 +734,12 @@ mod tests {
 
         let text = render_report(&report, &build, OutputFormat::Text, false, false).expect("test report must render");
 
-        assert!(text.lines().find(|line| line.contains("fast")).expect("test row must exist").ends_with("125.125 us"));
+        assert!(
+            text.lines()
+                .find(|line| line.contains("fast"))
+                .expect("test row must exist")
+                .ends_with("125.125 us")
+        );
 
         assert!(text.lines().last().expect("summary must exist").ends_with("1.5 min"));
 
@@ -744,18 +768,24 @@ mod tests {
             ),
         ];
 
-        let report =
-            TestCommandReport::new(TestSelectionSummary::new(2, 2), [TestProductReport::new(product, digest, results)])
-                .with_duration(TestDuration::from_nanoseconds(9_000_000));
+        let report = TestCommandReport::new(
+            TestSelectionSummary::new(2, 2),
+            [TestProductReport::new(product, digest, results)],
+        )
+        .with_duration(TestDuration::from_nanoseconds(9_000_000));
 
         let build = TestBuildProvenance::new(false);
 
         let rendered = render_report(&report, &build, OutputFormat::Text, false, false)
             .unwrap_or_else(|diagnostics| panic!("report must render: {diagnostics:?}"));
 
-        let first = rendered.find("first").unwrap_or_else(|| panic!("first result must be rendered"));
+        let first = rendered
+            .find("first")
+            .unwrap_or_else(|| panic!("first result must be rendered"));
 
-        let second = rendered.find("second").unwrap_or_else(|| panic!("second result must be rendered"));
+        let second = rendered
+            .find("second")
+            .unwrap_or_else(|| panic!("second result must be rendered"));
 
         assert!(first < second);
         assert!(rendered.starts_with("\nRunning 2 tests\n"));
@@ -769,7 +799,10 @@ mod tests {
             .find(|line| line.contains("second"))
             .unwrap_or_else(|| panic!("test result line must be rendered"));
 
-        let summary_line = rendered.lines().last().unwrap_or_else(|| panic!("test summary line must be rendered"));
+        let summary_line = rendered
+            .lines()
+            .last()
+            .unwrap_or_else(|| panic!("test summary line must be rendered"));
 
         assert!(summary_line.starts_with("   × Failed"));
         assert!(summary_line.contains("1 passed, 1 failed"));
@@ -821,7 +854,10 @@ mod tests {
 
         assert_eq!(report["products"][0]["tests"][0]["stdout"]["policy"], "captured");
 
-        assert_eq!(report["products"][0]["tests"][0]["stdout"]["bytes"], serde_json::json!(b"prefix"));
+        assert_eq!(
+            report["products"][0]["tests"][0]["stdout"]["bytes"],
+            serde_json::json!(b"prefix")
+        );
 
         assert_eq!(report["summary"]["failed"], 1);
         assert_eq!(report["duration_nanoseconds"], 12_000_000);
@@ -898,6 +934,8 @@ mod tests {
         let catalog = TestCatalog::try_new(product.clone(), [])
             .unwrap_or_else(|error| panic!("empty test catalog must be valid: {error:?}"));
 
-        encode_test_catalog(&catalog).unwrap_or_else(|error| panic!("test catalog must encode: {error:?}")).1
+        encode_test_catalog(&catalog)
+            .unwrap_or_else(|error| panic!("test catalog must encode: {error:?}"))
+            .1
     }
 }

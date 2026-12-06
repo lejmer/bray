@@ -23,7 +23,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .unary_representation_argument(values, bray_compiler_known::RepresentationRole::Range, cursor_type)
             .expect("selected range step retains its integer element type");
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let start = self.push_node(
             CheckedTemplateOperation::TupleElement { subject: cursor, index: SymbolOrdinal::new(0) },
@@ -67,8 +70,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             cursor_type,
         );
 
-        let present =
-            self.push_node(CheckedTemplateOperation::Convert { value: start, target: result_type }, result_type);
+        let present = self.push_node(
+            CheckedTemplateOperation::Convert { value: start, target: result_type },
+            result_type,
+        );
 
         let absent = self.nullable_absence_node(result_type)?;
 
@@ -82,7 +87,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             result_type,
         );
 
-        let state = self.push_node(CheckedTemplateOperation::StateAfter { operation: result, ordinal: 0 }, cursor_type);
+        let state = self.push_node(
+            CheckedTemplateOperation::StateAfter { operation: result, ordinal: 0 },
+            cursor_type,
+        );
 
         Ok((result, state))
     }

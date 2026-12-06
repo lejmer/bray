@@ -285,9 +285,13 @@ where
                 }
             }
 
-            let callable = self.request.semantic_values().intern_callable_instance(callable).unwrap_or_else(|error| {
-                panic!("evaluate_call_terms must satisfy its checked construction contract: {error:?}")
-            });
+            let callable = self
+                .request
+                .semantic_values()
+                .intern_callable_instance(callable)
+                .unwrap_or_else(|error| {
+                    panic!("evaluate_call_terms must satisfy its checked construction contract: {error:?}")
+                });
 
             return self.intern_typed_term(
                 result_type,

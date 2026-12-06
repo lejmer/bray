@@ -250,8 +250,11 @@ impl Parser {
     }
 
     fn at_guarantee_group_end(&mut self) -> bool {
-        self.at_any(&[SyntaxKind::CloseBraceToken, SyntaxKind::OpenBraceToken, SyntaxKind::EndOfFileToken])
-            || self.at_any(&MODULE_ITEM_START_KINDS)
+        self.at_any(&[
+            SyntaxKind::CloseBraceToken,
+            SyntaxKind::OpenBraceToken,
+            SyntaxKind::EndOfFileToken,
+        ]) || self.at_any(&MODULE_ITEM_START_KINDS)
             || self.at_any(&MEMBER_KEYWORD_RECOVERY_KINDS)
     }
 
@@ -684,9 +687,15 @@ mod tests {
         let result = parse_compilation_unit(&source_store([source]));
         let unit = &result.syntax_tree().root().source_units()[0];
 
-        let declaration = unit.function_declarations().next().expect("fixture iterator must provide its expected item");
+        let declaration = unit
+            .function_declarations()
+            .next()
+            .expect("fixture iterator must provide its expected item");
 
-        let group = declaration.when_clauses().next().expect("fixture iterator must provide its expected item");
+        let group = declaration
+            .when_clauses()
+            .next()
+            .expect("fixture iterator must provide its expected item");
 
         assert!(result.diagnostics().is_empty(), "{:?}", result.diagnostics());
 
@@ -751,9 +760,15 @@ mod tests {
 
     #[test]
     fn guarded_groups_do_not_accept_executable_code_or_requirements() {
-        for contents in
-            ["return unit;", "yield true;", "= true;", "let value = true;", "requires(true)", "uses(io)", "with(true)"]
-        {
+        for contents in [
+            "return unit;",
+            "yield true;",
+            "= true;",
+            "let value = true;",
+            "requires(true)",
+            "uses(io)",
+            "with(true)",
+        ] {
             let source = format!(
                 r#"
                 module main;
@@ -772,19 +787,29 @@ mod tests {
             let result = parse_compilation_unit(&source_store([source.as_str()]));
             let unit = &result.syntax_tree().root().source_units()[0];
 
-            let diagnostic =
-                result.diagnostics().iter().next().expect("fixture iterator must provide its expected item");
+            let diagnostic = result
+                .diagnostics()
+                .iter()
+                .next()
+                .expect("fixture iterator must provide its expected item");
 
             assert_eq!(diagnostic.kind(), DiagnosticKind::SyntaxExpectedToken);
 
             assert!(
                 diagnostic
                     .args()
-                    .contains(&bray_diagnostics::DiagnosticArg::expected_syntax_kind(SyntaxKind::CloseBraceToken))
+                    .contains(&bray_diagnostics::DiagnosticArg::expected_syntax_kind(
+                        SyntaxKind::CloseBraceToken
+                    ))
             );
 
             assert_eq!(
-                diagnostic.primary_span().expect("fixture `primary_span` call must succeed").range().start().bytes(),
+                diagnostic
+                    .primary_span()
+                    .expect("fixture `primary_span` call must succeed")
+                    .range()
+                    .start()
+                    .bytes(),
                 u32::try_from(source.find(contents).expect("fixture lookup must find its expected value"))
                     .expect("fixture value must fit the requested representation")
             );
@@ -822,8 +847,10 @@ mod tests {
 
     #[test]
     fn unterminated_overdeep_guarantee_groups_preserve_following_declarations() {
-        let source =
-            format!("module main; func broken() {}executes(total) func next() {{}}", "when(true) {".repeat(140),);
+        let source = format!(
+            "module main; func broken() {}executes(total) func next() {{}}",
+            "when(true) {".repeat(140),
+        );
 
         let result = parse_compilation_unit(&source_store([source.as_str()]));
         let unit = &result.syntax_tree().root().source_units()[0];
@@ -968,7 +995,10 @@ mod tests {
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedExpression,]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedExpression,
+            ]
         );
     }
 
@@ -1004,8 +1034,12 @@ mod tests {
 
     #[test]
     fn parser_preserves_static_trait_satisfaction_constraints() {
-        let source =
-            concat!("module main; ", "func copy<T>(value: T) -> T ", "with(T: Copyable) ", "{ return value; }",);
+        let source = concat!(
+            "module main; ",
+            "func copy<T>(value: T) -> T ",
+            "with(T: Copyable) ",
+            "{ return value; }",
+        );
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);

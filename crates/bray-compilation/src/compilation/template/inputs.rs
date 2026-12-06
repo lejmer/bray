@@ -47,16 +47,20 @@ pub(in crate::compilation) fn callable_template_inputs(
 pub(in crate::compilation) fn clause_helper_inputs(
     template: &CheckedTemplate,
 ) -> impl Iterator<Item = &CheckedTemplateInput> {
-    template.inputs().iter().zip(template.read_inputs()).filter_map(|(input, read)| {
-        (read
-            && matches!(
-                input.kind(),
-                CheckedTemplateInputKind::Receiver
-                    | CheckedTemplateInputKind::Parameter(_)
-                    | CheckedTemplateInputKind::PostconditionResult
-            ))
-        .then_some(input)
-    })
+    template
+        .inputs()
+        .iter()
+        .zip(template.read_inputs())
+        .filter_map(|(input, read)| {
+            (read
+                && matches!(
+                    input.kind(),
+                    CheckedTemplateInputKind::Receiver
+                        | CheckedTemplateInputKind::Parameter(_)
+                        | CheckedTemplateInputKind::PostconditionResult
+                ))
+            .then_some(input)
+        })
 }
 
 pub(in crate::compilation) fn predicate_template_inputs(
@@ -106,7 +110,10 @@ pub(in crate::compilation) fn generic_template_inputs(
                         .symbol_type_template(symbol)?
                         .expect("checked generic constant input has its declared type");
 
-                    assert!(!template.diagnostics().has_errors(), "checked generic constant input has a valid type");
+                    assert!(
+                        !template.diagnostics().has_errors(),
+                        "checked generic constant input has a valid type"
+                    );
 
                     (
                         CheckedTemplateInputKind::GenericConstant(symbol),
@@ -127,10 +134,19 @@ pub(in crate::compilation) fn resolved_input_type(
 ) -> Result<TypeId, FactQueryError> {
     let constants = compilation.checked_constant_terms(template)?;
 
-    assert!(!constants.diagnostics().has_errors(), "checked template input has valid constant type arguments");
+    assert!(
+        !constants.diagnostics().has_errors(),
+        "checked template input has valid constant type arguments"
+    );
 
-    Ok(bray_checker::resolve_type_expression_template(compilation.semantic_value_store()?, template, constants.value())
-        .expect("checked template input type resolves from its constant terms"))
+    Ok(
+        bray_checker::resolve_type_expression_template(
+            compilation.semantic_value_store()?,
+            template,
+            constants.value(),
+        )
+        .expect("checked template input type resolves from its constant terms"),
+    )
 }
 
 impl Compilation {
@@ -143,10 +159,13 @@ impl Compilation {
 
         let symbols = self.symbol_graph()?;
 
-        let provider = symbols.symbol_for_key(key.declared_owner()).expect("default unit retains its provider");
+        let provider = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("default unit retains its provider");
 
-        let subject =
-            symbols.runtime_default_subject(provider).expect("default provider retains its declaration input");
+        let subject = symbols
+            .runtime_default_subject(provider)
+            .expect("default provider retains its declaration input");
 
         let parameters = crate::compilation::binder::visible_generic_parameters(symbols, subject);
 
@@ -154,7 +173,9 @@ impl Compilation {
             return generic_template_inputs(self, parameters);
         };
 
-        let parameter = symbols.callable_parameter(parameter).expect("source default retains its parameter");
+        let parameter = symbols
+            .callable_parameter(parameter)
+            .expect("source default retains its parameter");
 
         let context = self.binding_context(cancellation)?;
 

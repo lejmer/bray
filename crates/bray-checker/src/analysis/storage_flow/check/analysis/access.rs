@@ -40,8 +40,9 @@ pub(super) fn overlapping_borrow_conflict<'target>(
             continue;
         }
 
-        let reached =
-            targets.clone().map(|(targets, located)| state.memory.borrow_relationship(active, targets, located));
+        let reached = targets
+            .clone()
+            .map(|(targets, located)| state.memory.borrow_relationship(active, targets, located));
 
         let overlaps = match reached {
             Some(StorageRelationship::Disjoint) => false,
@@ -76,8 +77,18 @@ where
             return None;
         }
 
-        let source = self.storage.access(capability.access()).expect("checked loan has a source").reached_type();
-        let output = self.storage.access(plan.access()).expect("checked loan has its produced type").reached_type();
+        let source = self
+            .storage
+            .access(capability.access())
+            .expect("checked loan has a source")
+            .reached_type();
+
+        let output = self
+            .storage
+            .access(plan.access())
+            .expect("checked loan has its produced type")
+            .reached_type();
+
         let values = self.request.semantic_values();
 
         let referent = match (values.type_data(source), values.type_data(output)) {
@@ -100,7 +111,10 @@ where
             // A descriptor produced at the same site can still carry that site's
             // previous capability. Its existing parent can authorize a fresh loan.
             if access.loan == Some(loan) {
-                access.loan = state.memory.borrow_ancestors(loan).and_then(|ancestors| ancestors.first().copied());
+                access.loan = state
+                    .memory
+                    .borrow_ancestors(loan)
+                    .and_then(|ancestors| ancestors.first().copied());
             }
 
             *reached = Some(access);
@@ -181,13 +195,20 @@ where
         };
 
         let planned = self.storage.access(authority)?.root().borrow_capability();
-        let actual = reached.and_then(|access| access.loan).filter(|loan| loan.unit() == self.storage.unit());
+
+        let actual = reached
+            .and_then(|access| access.loan)
+            .filter(|loan| loan.unit() == self.storage.unit());
+
         let created_borrow = self.storage.borrow_for_plan(plan);
 
         Some(match (planned, actual) {
             (Some(planned), Some(actual))
                 if created_borrow != Some(planned)
-                    && state.memory.borrow_ancestors(planned).is_some_and(|ancestors| ancestors.contains(&actual)) =>
+                    && state
+                        .memory
+                        .borrow_ancestors(planned)
+                        .is_some_and(|ancestors| ancestors.contains(&actual)) =>
             {
                 Some(planned)
             }
@@ -308,13 +329,18 @@ where
                     return false;
                 }
 
-                let capability =
-                    self.storage.borrow_capability(borrow).expect("a checked borrow chain retains its capabilities");
+                let capability = self
+                    .storage
+                    .borrow_capability(borrow)
+                    .expect("a checked borrow chain retains its capabilities");
 
                 // The reached payload cannot outlive or replace an enclosing
                 // nullable or union while its checked borrow remains live.
                 self.storage.access_contains(capability.access(), access)
-                    && self.storage.resolved_projections(capability.access()).is_some_and(|path| depth < path.len())
+                    && self
+                        .storage
+                        .resolved_projections(capability.access())
+                        .is_some_and(|path| depth < path.len())
             })
         })
     }
@@ -325,12 +351,16 @@ where
 
     pub(super) fn owned_storage_is_mutable(&self, storage: StorageIdentityId) -> bool {
         match self.storage.identity(storage) {
-            Some(StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(pattern))) => {
-                self.request.view().pattern(pattern).is_some_and(bray_bound_tree::BoundPattern::is_mutable)
-            }
-            Some(StorageIdentity::Alternative { pattern, .. }) => {
-                self.request.view().pattern(pattern).is_some_and(bray_bound_tree::BoundPattern::is_mutable)
-            }
+            Some(StorageIdentity::LocalOwned(AnyBoundNodeId::Pattern(pattern))) => self
+                .request
+                .view()
+                .pattern(pattern)
+                .is_some_and(bray_bound_tree::BoundPattern::is_mutable),
+            Some(StorageIdentity::Alternative { pattern, .. }) => self
+                .request
+                .view()
+                .pattern(pattern)
+                .is_some_and(bray_bound_tree::BoundPattern::is_mutable),
             Some(
                 StorageIdentity::Result(_)
                 | StorageIdentity::Temporary(_)

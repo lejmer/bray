@@ -3,7 +3,10 @@ use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 impl DiagnosticArg {
     /// Creates a target representation argument.
     pub const fn target_representation(kind: DiagnosticTargetRepresentation) -> Self {
-        Self::new(DiagnosticArgName::TargetRepresentation, DiagnosticArgValue::TargetRepresentation(kind))
+        Self::new(
+            DiagnosticArgName::TargetRepresentation,
+            DiagnosticArgValue::TargetRepresentation(kind),
+        )
     }
 }
 

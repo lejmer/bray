@@ -19,15 +19,18 @@ pub(in crate::compilation) fn runtime_default_provider(
     };
 
     Ok(match owner {
-        AnySymbolId::CallableParameter(owner) => {
-            imported.callable_parameter(owner).and_then(|record| record.default_provider()).map(Into::into)
-        }
-        AnySymbolId::StructField(owner) => {
-            imported.struct_field(owner).and_then(|record| record.default_provider()).map(Into::into)
-        }
-        AnySymbolId::UnionPayloadField(owner) => {
-            imported.union_payload_field(owner).and_then(|record| record.default_provider()).map(Into::into)
-        }
+        AnySymbolId::CallableParameter(owner) => imported
+            .callable_parameter(owner)
+            .and_then(|record| record.default_provider())
+            .map(Into::into),
+        AnySymbolId::StructField(owner) => imported
+            .struct_field(owner)
+            .and_then(|record| record.default_provider())
+            .map(Into::into),
+        AnySymbolId::UnionPayloadField(owner) => imported
+            .union_payload_field(owner)
+            .and_then(|record| record.default_provider())
+            .map(Into::into),
         _ => None,
     })
 }

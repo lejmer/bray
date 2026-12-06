@@ -122,7 +122,9 @@ impl ExecutionSlots {
     pub(super) fn priority_changed(&self) {
         // Coordinate with the predicate check and the atomic unlock-and-wait.
         // Otherwise a promotion can notify before a queued worker starts waiting.
-        let _state = self.state().expect("scheduler slot state must remain available during priority promotion");
+        let _state = self
+            .state()
+            .expect("scheduler slot state must remain available during priority promotion");
 
         self.available.notify_all();
     }
@@ -154,11 +156,14 @@ impl ExecutionSlots {
 
 pub(super) fn grant_slot(state: &mut SlotState, interactive: bool) -> Result<(), FactQueryError> {
     let interactive_streak = if interactive {
-        state.interactive_streak.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
-            resource: CapacityResource::SchedulerInteractiveStreak,
-            fact: None,
-            task: None,
-        })?
+        state
+            .interactive_streak
+            .checked_add(1)
+            .ok_or(FactRuntimeFailure::CapacityExhausted {
+                resource: CapacityResource::SchedulerInteractiveStreak,
+                fact: None,
+                task: None,
+            })?
     } else {
         0
     };
@@ -178,18 +183,24 @@ pub(super) fn grant_slot(state: &mut SlotState, interactive: bool) -> Result<(),
 pub(super) fn register_waiter(state: &mut SlotState, interactive: bool) -> Result<(), FactQueryError> {
     if interactive {
         state.interactive_waiters =
-            state.interactive_waiters.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
-                resource: CapacityResource::SchedulerInteractiveWaiters,
-                fact: None,
-                task: None,
-            })?;
+            state
+                .interactive_waiters
+                .checked_add(1)
+                .ok_or(FactRuntimeFailure::CapacityExhausted {
+                    resource: CapacityResource::SchedulerInteractiveWaiters,
+                    fact: None,
+                    task: None,
+                })?;
     } else {
         state.ordinary_waiters =
-            state.ordinary_waiters.checked_add(1).ok_or(FactRuntimeFailure::CapacityExhausted {
-                resource: CapacityResource::SchedulerOrdinaryWaiters,
-                fact: None,
-                task: None,
-            })?;
+            state
+                .ordinary_waiters
+                .checked_add(1)
+                .ok_or(FactRuntimeFailure::CapacityExhausted {
+                    resource: CapacityResource::SchedulerOrdinaryWaiters,
+                    fact: None,
+                    task: None,
+                })?;
     }
 
     Ok(())

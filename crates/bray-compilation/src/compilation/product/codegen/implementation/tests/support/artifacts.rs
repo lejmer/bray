@@ -73,7 +73,10 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
 
             let artifacts = BackendArtifactRequest::new(
                 unit.key().clone(),
-                [BackendArtifactRequestEntry::new(artifact, BackendArtifactRequirement::Required)],
+                [BackendArtifactRequestEntry::new(
+                    artifact,
+                    BackendArtifactRequirement::Required,
+                )],
                 plan.backend().policy().debug_output(),
                 (kind == BackendArtifactKind::RelocatableObject).then(|| {
                     LinkableArtifactRequirement::new(
@@ -100,7 +103,12 @@ pub(in super::super) fn generated_artifacts_of_kind_with_options(
 
             let outcome = backend.generate(request);
 
-            assert!(matches!(outcome.status(), CodegenStatus::Complete(_)), "{:?}: {:?}", unit.key(), outcome.status());
+            assert!(
+                matches!(outcome.status(), CodegenStatus::Complete(_)),
+                "{:?}: {:?}",
+                unit.key(),
+                outcome.status()
+            );
 
             let contribution = outcome
                 .artifacts()

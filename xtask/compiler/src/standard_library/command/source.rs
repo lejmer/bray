@@ -38,10 +38,12 @@ pub(super) fn request_with_native_links(
     let options = CompilationOptions::new(worker_budget, ProductKind::Library, selected.clone())
         .with_native_link_inputs(native_links);
 
-    Ok(CompilationRequest::with_options(product.identity().package().clone(), sources, options)
-        .with_standard_library_source_authority()
-        .with_platform_services(product.platform_services().iter().cloned())
-        .with_package_interface_export(interface_export_request(product.identity(), version)?))
+    Ok(
+        CompilationRequest::with_options(product.identity().package().clone(), sources, options)
+            .with_standard_library_source_authority()
+            .with_platform_services(product.platform_services().iter().cloned())
+            .with_package_interface_export(interface_export_request(product.identity(), version)?),
+    )
 }
 
 fn interface_export_request(
@@ -61,5 +63,8 @@ fn interface_export_request(
     )
     .ok_or(BuildError::InvalidIdentity)?;
 
-    Ok(bray_compilation::PackageInterfaceExportRequest::new(identity, InterfaceLanguageRevision::new(0)))
+    Ok(bray_compilation::PackageInterfaceExportRequest::new(
+        identity,
+        InterfaceLanguageRevision::new(0),
+    ))
 }

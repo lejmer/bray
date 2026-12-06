@@ -39,7 +39,9 @@ impl Compilation {
         let binding = self.binding_context(cancellation)?;
 
         let clauses = binding
-            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(callable))
+            .resolve_symbol_query(SymbolQueryRequest::<bray_symbols::CallablePredicateContractsQuery>::new(
+                callable,
+            ))
             .map_err(binding_query_error)?;
 
         let mut diagnostics = clauses.diagnostics().clone();
@@ -115,7 +117,11 @@ impl Compilation {
             let entries = entries.into_iter().map(|entry| {
                 let source = |expression| (entry.clause, expression);
 
-                (entry.span, entry.guards.into_iter().map(source).collect(), source(entry.expression))
+                (
+                    entry.span,
+                    entry.guards.into_iter().map(source).collect(),
+                    source(entry.expression),
+                )
             });
 
             ConstantPostconditions {
@@ -131,15 +137,18 @@ impl Compilation {
                 .and_then(CallableDefinitionId::try_new)
                 .expect("constant callable body retains its callable");
 
-            let (entries, errors) =
-                self.asserted_postcondition_entries(callable.callable_symbol(), cancellation)?.into_parts();
+            let (entries, errors) = self
+                .asserted_postcondition_entries(callable.callable_symbol(), cancellation)?
+                .into_parts();
 
             diagnostics.add_range(errors);
 
             let arguments = self.declared_condition_arguments(callable.callable_symbol(), cancellation)?;
 
-            let sources =
-                entries.iter().map(|entry| contract_entry(Some(entry.span), entry.predicate, &arguments)).collect();
+            let sources = entries
+                .iter()
+                .map(|entry| contract_entry(Some(entry.span), entry.predicate, &arguments))
+                .collect();
 
             let entries = entries.into_iter().map(|entry| (entry.span, entry.guards, entry.ordinal));
 
@@ -239,7 +248,11 @@ impl Compilation {
             ty => panic!("callable {callable:?} has a callable type, not {ty:?}"),
         };
 
-        Ok(argument_names(&parameters, signature.value().receiver().is_some(), signature.value().parameters().len()))
+        Ok(argument_names(
+            &parameters,
+            signature.value().receiver().is_some(),
+            signature.value().parameters().len(),
+        ))
     }
 
     /// Returns the callable type of the anonymous callable `key`.
@@ -250,8 +263,11 @@ impl Compilation {
     ) -> Result<bray_symbols::TypeId, FactQueryError> {
         let declared = self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
 
-        let template =
-            declared.result().value().callable_type().expect("anonymous callable retains its checked callable type");
+        let template = declared
+            .result()
+            .value()
+            .callable_type()
+            .expect("anonymous callable retains its checked callable type");
 
         super::resolved_input_type(self, template)
     }
@@ -338,7 +354,9 @@ impl Compilation {
         }
 
         let source = binding
-            .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(callable.callable_symbol()))
+            .resolve_symbol_query(SymbolQueryRequest::<CallableContractTemplateQuery>::new(
+                callable.callable_symbol(),
+            ))
             .map_err(binding_query_error)?;
 
         let signature = binding
@@ -593,8 +611,11 @@ pub(in crate::compilation) fn contract_entry(
     predicate: bray_symbols::PredicateSemanticSummary,
     arguments: &Arc<[Option<DiagnosticName>]>,
 ) -> ConstantContractEntry {
-    let condition = (predicate.assertion() == Some(None))
-        .then(|| predicate.condition().expect("asserted contract entry retains its checked condition"));
+    let condition = (predicate.assertion() == Some(None)).then(|| {
+        predicate
+            .condition()
+            .expect("asserted contract entry retains its checked condition")
+    });
 
     ConstantContractEntry {
         origin,

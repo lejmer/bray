@@ -121,7 +121,9 @@ pub(super) fn select_executable_entrypoint(
         .copied()
         .filter(|function| {
             matches!(symbols.containing_symbol((*function).into()), Some(AnySymbolId::Module(_)))
-                && symbols.member_name((*function).into()).is_some_and(|name| name.as_str() == "main")
+                && symbols
+                    .member_name((*function).into())
+                    .is_some_and(|name| name.as_str() == "main")
         })
         .collect::<Vec<_>>();
 
@@ -232,7 +234,7 @@ pub(super) fn validate_entry(
 ) -> Result<Option<ProductEntryValidation>, FactQueryError> {
     let Some(symbol) = symbols.function(function) else {
         return Err(
-            ProductQueryFailure::missing(ProductQueryContext::Function(function), ProductDataKind::Symbol).into()
+            ProductQueryFailure::missing(ProductQueryContext::Function(function), ProductDataKind::Symbol).into(),
         );
     };
 
@@ -317,7 +319,12 @@ pub(super) fn validate_entry(
     let valid_result = match kind {
         ProductEntryKind::Executable => {
             unit_result
-                || is_role(signature.value().result(), semantic_values, available, RepresentationRole::ScalarI32)
+                || is_role(
+                    signature.value().result(),
+                    semantic_values,
+                    available,
+                    RepresentationRole::ScalarI32,
+                )
                 || recoverable_result
         }
         ProductEntryKind::Test => unit_result || recoverable_result,
@@ -384,7 +391,11 @@ fn exposes_trusted_caller_obligation(
 
     template.expressions().iter().any(|expression| {
         expression.kind() == DeclarationPredicateClauseKind::Requires
-            && expression.expression().syntax().find_descendant::<TrustBoundaryExpressionSyntax>(syntax).is_some()
+            && expression
+                .expression()
+                .syntax()
+                .find_descendant::<TrustBoundaryExpressionSyntax>(syntax)
+                .is_some()
     })
 }
 

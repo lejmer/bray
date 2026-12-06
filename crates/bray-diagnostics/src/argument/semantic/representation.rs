@@ -13,12 +13,18 @@ impl DiagnosticArg {
 
     /// Creates an exact declared-copy failure argument.
     pub const fn copy_contract_problem(problem: crate::DiagnosticCopyContractProblem) -> Self {
-        Self::new(DiagnosticArgName::CopyContractProblem, DiagnosticArgValue::CopyContractProblem(problem))
+        Self::new(
+            DiagnosticArgName::CopyContractProblem,
+            DiagnosticArgValue::CopyContractProblem(problem),
+        )
     }
 
     /// Creates an exact invalid inline-storage type argument.
     pub const fn stored_type_problem(problem: crate::DiagnosticStoredTypeProblem) -> Self {
-        Self::new(DiagnosticArgName::StoredTypeProblem, DiagnosticArgValue::StoredTypeProblem(problem))
+        Self::new(
+            DiagnosticArgName::StoredTypeProblem,
+            DiagnosticArgValue::StoredTypeProblem(problem),
+        )
     }
 
     /// Creates an alignment-purpose argument.

@@ -37,8 +37,13 @@ pub(crate) fn build_source_symbol_graph(
 
     let mut graph = SymbolGraphBuilder::new(roots.roots, compiler_known, vec![roots.package], roots.modules);
 
-    let source_identities =
-        push_source_symbols(&mut graph, declarations, &roots.module_owners, &container_declarations, &mut allocator)?;
+    let source_identities = push_source_symbols(
+        &mut graph,
+        declarations,
+        &roots.module_owners,
+        &container_declarations,
+        &mut allocator,
+    )?;
 
     crate::inference::push_inferred_implementation_parameters(
         &mut graph,
@@ -52,8 +57,9 @@ pub(crate) fn build_source_symbol_graph(
     match graph.finish(allocator.next_index()) {
         Ok(graph) => Ok(graph),
         Err((declaration_id, symbol_kind)) => {
-            let declaration_kind =
-                declarations.declaration(declaration_id).map_or(DeclarationKind::Module, DeclarationRecord::kind);
+            let declaration_kind = declarations
+                .declaration(declaration_id)
+                .map_or(DeclarationKind::Module, DeclarationRecord::kind);
 
             Err(SymbolGraphBuildError::InvalidSourceSymbolKind {
                 declaration: declaration_id,
@@ -151,8 +157,13 @@ fn push_source_symbols(
             continue;
         }
 
-        let owner =
-            declaration_owner(declaration, declarations, module_owners, container_declarations, &source_identities)?;
+        let owner = declaration_owner(
+            declaration,
+            declarations,
+            module_owners,
+            container_declarations,
+            &source_identities,
+        )?;
 
         let Ok(surface_kind) = declaration.kind().try_into() else {
             continue;
@@ -213,8 +224,10 @@ fn push_source_symbols(
             });
         }
 
-        if matches!(declaration.kind(), DeclarationKind::StructField | DeclarationKind::UnionPayloadField)
-            && declaration.surface().modifiers().contains(&SyntaxKind::MutKeyword)
+        if matches!(
+            declaration.kind(),
+            DeclarationKind::StructField | DeclarationKind::UnionPayloadField
+        ) && declaration.surface().modifiers().contains(&SyntaxKind::MutKeyword)
         {
             graph.allow_member_mutation(id);
         }
@@ -446,12 +459,13 @@ fn module_declaration_ids(
         .module_parts()
         .iter()
         .map(|module_part_id| {
-            table.module_part(*module_part_id).map(bray_declarations::ModulePartRecord::declaration).ok_or(
-                SymbolGraphBuildError::MissingModulePart {
+            table
+                .module_part(*module_part_id)
+                .map(bray_declarations::ModulePartRecord::declaration)
+                .ok_or(SymbolGraphBuildError::MissingModulePart {
                     container: container_id,
                     module_part: *module_part_id,
-                },
-            )
+                })
         })
         .collect::<Result<Vec<_>, _>>()
         .map(Vec::into_boxed_slice)
@@ -525,7 +539,10 @@ mod tests {
 
     #[test]
     fn roots_and_partial_modules_form_one_deterministic_identity_tree() {
-        let table = declaration_table(&["module core.io; func read() {}", "module core.io { const Size: Int = 1; }"]);
+        let table = declaration_table(&[
+            "module core.io; func read() {}",
+            "module core.io { const Size: Int = 1; }",
+        ]);
 
         let graph = build_graph(&table);
 
@@ -556,9 +573,23 @@ mod tests {
 
         assert_eq!(graph.module_by_path(ModuleOwnerId::from(package.id()), &path), Some(module));
 
-        assert_eq!(graph.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source).count(), 1);
+        assert_eq!(
+            graph
+                .functions()
+                .iter()
+                .filter(|function| function.origin() == SymbolOrigin::Source)
+                .count(),
+            1
+        );
 
-        assert_eq!(graph.constants().iter().filter(|constant| constant.origin() == SymbolOrigin::Source).count(), 1);
+        assert_eq!(
+            graph
+                .constants()
+                .iter()
+                .filter(|constant| constant.origin() == SymbolOrigin::Source)
+                .count(),
+            1
+        );
     }
 
     #[test]
@@ -608,7 +639,10 @@ mod tests {
             MemberLookupResult::Found(AnySymbolId::StructField(_))
         ));
 
-        assert!(matches!(graph.lookup_member(module.id().into(), "recovered"), MemberLookupResult::Malformed(_)));
+        assert!(matches!(
+            graph.lookup_member(module.id().into(), "recovered"),
+            MemberLookupResult::Malformed(_)
+        ));
     }
 
     #[test]
@@ -664,8 +698,10 @@ mod tests {
             panic!("source field relationship must resolve");
         };
 
-        let Some(generic) =
-            graph.generic_type_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(generic) = graph
+            .generic_type_parameters()
+            .iter()
+            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("source structure should retain its generic parameter");
         };
@@ -678,13 +714,18 @@ mod tests {
             panic!("source union relationship must resolve");
         };
 
-        let Some(variant) = graph.union_variants().iter().find(|variant| variant.origin() == SymbolOrigin::Source)
+        let Some(variant) = graph
+            .union_variants()
+            .iter()
+            .find(|variant| variant.origin() == SymbolOrigin::Source)
         else {
             panic!("source union should retain its variant");
         };
 
-        let Some(payload) =
-            graph.union_payload_fields().iter().find(|payload| payload.origin() == SymbolOrigin::Source)
+        let Some(payload) = graph
+            .union_payload_fields()
+            .iter()
+            .find(|payload| payload.origin() == SymbolOrigin::Source)
         else {
             panic!("source union variant should retain its payload");
         };
@@ -696,8 +737,10 @@ mod tests {
 
         let function = source_function(&graph);
 
-        let Some(parameter) =
-            graph.callable_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(parameter) = graph
+            .callable_parameters()
+            .iter()
+            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("source function should retain its callable parameter");
         };
@@ -838,8 +881,10 @@ mod tests {
         let table = declaration_table(&["module app; func make(value: Int = ) {}"]);
         let graph = build_graph(&table);
 
-        let Some(parameter) =
-            graph.callable_parameters().iter().find(|parameter| parameter.origin() == SymbolOrigin::Source)
+        let Some(parameter) = graph
+            .callable_parameters()
+            .iter()
+            .find(|parameter| parameter.origin() == SymbolOrigin::Source)
         else {
             panic!("source function should retain its recovered callable parameter");
         };
@@ -855,8 +900,11 @@ mod tests {
         let table = declaration_table(&["module app; func same() {} func same() {}"]);
         let graph = build_graph(&table);
 
-        let source_functions =
-            graph.functions().iter().filter(|function| function.origin() == SymbolOrigin::Source).collect::<Vec<_>>();
+        let source_functions = graph
+            .functions()
+            .iter()
+            .filter(|function| function.origin() == SymbolOrigin::Source)
+            .collect::<Vec<_>>();
 
         let [first, second] = source_functions.as_slice() else {
             panic!("expected both conflicting functions to remain in the graph");
@@ -873,9 +921,15 @@ mod tests {
             panic!("source function must retain its declaration");
         };
 
-        assert_eq!(graph.symbol_for_declaration(first_declaration), Some(AnySymbolId::from(first.id())));
+        assert_eq!(
+            graph.symbol_for_declaration(first_declaration),
+            Some(AnySymbolId::from(first.id()))
+        );
 
-        assert_eq!(graph.symbol_for_declaration(second_declaration), Some(AnySymbolId::from(second.id())));
+        assert_eq!(
+            graph.symbol_for_declaration(second_declaration),
+            Some(AnySymbolId::from(second.id()))
+        );
     }
 
     #[test]

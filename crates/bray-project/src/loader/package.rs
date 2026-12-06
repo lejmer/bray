@@ -81,8 +81,9 @@ pub(super) fn load_package(
     let enabled_feature_names =
         sorted_unique_names(&selection.features, workspace_manifest_path, Field::PackageFeatures)?;
 
-    if let Some(feature) =
-        enabled_feature_names.iter().find(|feature| declared_feature_names.binary_search(feature).is_err())
+    if let Some(feature) = enabled_feature_names
+        .iter()
+        .find(|feature| declared_feature_names.binary_search(feature).is_err())
     {
         return Err(ProjectLoadError::undeclared_feature(
             workspace_manifest_path.to_path_buf(),
@@ -103,8 +104,13 @@ pub(super) fn load_package(
         .collect::<Vec<_>>()
         .into();
 
-    let source_roots =
-        load_source_roots(workspace_root, &package_path, manifest.source_roots, output_root, &manifest_path)?;
+    let source_roots = load_source_roots(
+        workspace_root,
+        &package_path,
+        manifest.source_roots,
+        output_root,
+        &manifest_path,
+    )?;
 
     let generators = super::generation::normalize_generators(
         manifest.generators,
@@ -114,8 +120,14 @@ pub(super) fn load_package(
         source_authority,
     )?;
 
-    let products =
-        load_products(&identity, manifest.products, &source_roots, targets, &manifest_path, source_authority)?;
+    let products = load_products(
+        &identity,
+        manifest.products,
+        &source_roots,
+        targets,
+        &manifest_path,
+        source_authority,
+    )?;
 
     let role = match selection.role {
         PackageRoleManifest::Root => PackageRole::Root,
@@ -226,7 +238,9 @@ fn load_products(
     products.sort_unstable_by(|left, right| left.identity().name().cmp(right.identity().name()));
 
     reject_duplicate(
-        products.windows(2).find(|pair| pair[0].identity().name() == pair[1].identity().name()),
+        products
+            .windows(2)
+            .find(|pair| pair[0].identity().name() == pair[1].identity().name()),
         manifest_path,
         Field::ProductIdentity,
         |pair| DiagnosticSnippet::of(&pair[0].identity().local_name()),
@@ -323,8 +337,13 @@ fn load_product(
     let sources = select_sources(&manifest.source_roots, source_roots, manifest_path)?;
     let selected_targets = select_targets(&manifest.targets, targets, manifest_path)?;
 
-    let dependencies =
-        load_dependencies(manifest.dependencies, &selected_targets, targets, manifest_path, source_authority)?;
+    let dependencies = load_dependencies(
+        manifest.dependencies,
+        &selected_targets,
+        targets,
+        manifest_path,
+        source_authority,
+    )?;
 
     let outputs = select_outputs(manifest.outputs, manifest_path)?;
     let platform_services = select_platform_services(manifest.platform_services, manifest_path)?;
@@ -524,7 +543,12 @@ fn load_dependencies(
                 .collect::<Vec<_>>()
                 .into();
 
-            Ok(ProjectDependency::new(product, predicate, property_dependencies, active_targets))
+            Ok(ProjectDependency::new(
+                product,
+                predicate,
+                property_dependencies,
+                active_targets,
+            ))
         })
         .collect::<Result<Vec<_>, ProjectLoadError>>()?;
 
@@ -567,7 +591,11 @@ fn reject_duplicate<T>(
         return Ok(());
     };
 
-    Err(ProjectLoadError::duplicate_selection(manifest_path.to_path_buf(), field, value(duplicate)))
+    Err(ProjectLoadError::duplicate_selection(
+        manifest_path.to_path_buf(),
+        field,
+        value(duplicate),
+    ))
 }
 
 const fn product_kind(kind: ProductKindManifest) -> ProductKind {

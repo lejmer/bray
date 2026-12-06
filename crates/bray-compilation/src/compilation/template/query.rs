@@ -90,7 +90,10 @@ impl Compilation {
         if key.kind() == bray_bound_tree::BoundUnitKind::RuntimeDefault {
             constant_eligible = !self.check_predicate_eligibility(&key, cancellation)?.has_errors();
 
-            for property in [bray_checker::ExecutionProperty::Pure, bray_checker::ExecutionProperty::Total] {
+            for property in [
+                bray_checker::ExecutionProperty::Pure,
+                bray_checker::ExecutionProperty::Total,
+            ] {
                 if constant_eligible
                     || self
                         .certify_execution_obligation(
@@ -224,6 +227,9 @@ impl Compilation {
             },
         )?;
 
-        Ok(DiagnosticResult::new(Some(SourceTemplate { template, postconditions: postconditions.into() }), diagnostics))
+        Ok(DiagnosticResult::new(
+            Some(SourceTemplate { template, postconditions: postconditions.into() }),
+            diagnostics,
+        ))
     }
 }

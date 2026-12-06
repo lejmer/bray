@@ -3,7 +3,10 @@ use bray_diagnostics::DiagnosticKind;
 
 #[test]
 fn slice_descriptor_preservation_does_not_preserve_element_authority() {
-    for (operation, valid) in [("", true), ("if slice.length() > 0 { slice[0] = 1; }", false)] {
+    for (operation, valid) in [
+        ("", true),
+        ("if slice.length() > 0 { slice[0] = 1; }", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -59,8 +62,9 @@ fn slice_bounds_follow_descriptor_identity_through_element_writes_and_replacemen
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked =
-            application.execution_properties(key).expect("fixture callable must resolve its execution properties");
+        let checked = application
+            .execution_properties(key)
+            .expect("fixture callable must resolve its execution properties");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
@@ -160,8 +164,9 @@ fn slice_contents_calls_are_not_reused_after_element_mutation() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked =
-            application.execution_properties(key).expect("fixture callable must resolve its execution properties");
+        let checked = application
+            .execution_properties(key)
+            .expect("fixture callable must resolve its execution properties");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
@@ -214,8 +219,9 @@ fn nested_slice_bounds_require_descriptor_storage_separation() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked =
-            application.execution_properties(key).expect("fixture callable must resolve its execution properties");
+        let checked = application
+            .execution_properties(key)
+            .expect("fixture callable must resolve its execution properties");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 
@@ -235,11 +241,26 @@ fn array_and_slice_projection_lengths_discharge_extent_requirements() {
             "let mut buffer: [u8; 512] = [0; 512]; if count <= buffer.length() { observe(&mut buffer[..], count); }",
             true,
         ),
-        ("let mut buffer: [u8; 512] = [0; 512]; if count <= 513 { observe(&mut buffer[..], count); }", false),
-        ("if start <= end && end <= values.length() { observe(&mut values[start..end], end - start); }", true),
-        ("if start <= end && end <= values.length() && start > 0 { observe(&mut values[start..end], end); }", false),
-        ("let buffer: [u8; 8] = [0; 8]; if count <= buffer.length() { within_eight(count); }", true),
-        ("let buffer: [u8; 9] = [0; 9]; if count <= buffer.length() { within_eight(count); }", false),
+        (
+            "let mut buffer: [u8; 512] = [0; 512]; if count <= 513 { observe(&mut buffer[..], count); }",
+            false,
+        ),
+        (
+            "if start <= end && end <= values.length() { observe(&mut values[start..end], end - start); }",
+            true,
+        ),
+        (
+            "if start <= end && end <= values.length() && start > 0 { observe(&mut values[start..end], end); }",
+            false,
+        ),
+        (
+            "let buffer: [u8; 8] = [0; 8]; if count <= buffer.length() { within_eight(count); }",
+            true,
+        ),
+        (
+            "let buffer: [u8; 9] = [0; 9]; if count <= buffer.length() { within_eight(count); }",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -265,8 +286,9 @@ fn array_and_slice_projection_lengths_discharge_extent_requirements() {
         let application = compilation(&source);
         let key = crate::test_support::source_function_body_key(&application, "caller");
 
-        let checked =
-            application.execution_properties(key).expect("fixture callable must resolve its execution properties");
+        let checked = application
+            .execution_properties(key)
+            .expect("fixture callable must resolve its execution properties");
 
         assert_eq!(!checked.diagnostics().has_errors(), valid, "{source}: {checked:?}");
 

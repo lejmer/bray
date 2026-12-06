@@ -192,7 +192,9 @@ impl Compilation {
 
             let stable = selected_statics == native_statics
                 && entries == host_statics
-                && demands.iter().all(|demand| reachability.demands().binary_search(demand).is_ok());
+                && demands
+                    .iter()
+                    .all(|demand| reachability.demands().binary_search(demand).is_ok());
 
             native_statics = selected_statics;
             host_statics = entries;
@@ -290,7 +292,10 @@ impl Compilation {
                     match source_reachability {
                         Some(source) => self.extend_codegen_reachability(
                             source,
-                            [ConcreteCodegenRoot::new(host, NativeDemandReason::HostedRoot)],
+                            [ConcreteCodegenRoot::new(
+                                host,
+                                NativeDemandReason::HostedRoot,
+                            )],
                             (host_mir, source_roots),
                             target,
                             options,
@@ -298,7 +303,10 @@ impl Compilation {
                             cancellation,
                         ),
                         None => self.codegen_reachability(
-                            [ConcreteCodegenRoot::new(host, NativeDemandReason::HostedRoot)],
+                            [ConcreteCodegenRoot::new(
+                                host,
+                                NativeDemandReason::HostedRoot,
+                            )],
                             Some((host_mir, source_roots)),
                             target,
                             options,
@@ -405,7 +413,10 @@ impl Compilation {
         bray_lowering::lower_executable_host(
             bray_lowering::ExecutableHostLoweringInput::new(
                 GENERATED_HOST_UNIT,
-                entry_roots.iter().map(|root| bound_template(root.key())).collect::<Result<Vec<_>, _>>()?,
+                entry_roots
+                    .iter()
+                    .map(|root| bound_template(root.key()))
+                    .collect::<Result<Vec<_>, _>>()?,
                 host.clone(),
                 host_target,
             )
@@ -443,7 +454,9 @@ impl Compilation {
                         let compatibility = self
                             .codegen_partition_compatibility(
                                 instance,
-                                reachability.instance(instance.key()).expect("retained instance must be concrete"),
+                                reachability
+                                    .instance(instance.key())
+                                    .expect("retained instance must be concrete"),
                                 product,
                                 roots,
                                 cancellation,
@@ -483,7 +496,11 @@ impl Compilation {
             policy,
             reachability.graph(),
             |instance| compatibility.get(instance.key()).cloned(),
-            |mir| *identities.get(&std::ptr::from_ref(mir)).expect("partition MIR identity must be prepared"),
+            |mir| {
+                *identities
+                    .get(&std::ptr::from_ref(mir))
+                    .expect("partition MIR identity must be prepared")
+            },
         )
         .unwrap_or_else(|cause| panic!("native codegen partition construction failed: {cause:?}"));
 
@@ -539,7 +556,9 @@ impl Compilation {
 
         for unit in units {
             mappings.push(
-                completed.remove(unit.key()).expect("completed mapping batch must publish every retained codegen unit"),
+                completed
+                    .remove(unit.key())
+                    .expect("completed mapping batch must publish every retained codegen unit"),
             );
         }
 
@@ -592,7 +611,11 @@ mod tests {
         "#,
         );
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:?}",
+            compilation.check_diagnostics()
+        );
 
         let target = compilation
             .selected_target()
@@ -611,7 +634,14 @@ mod tests {
         let keys = roots.iter().map(|root| root.key().clone()).collect();
 
         let graph = compilation
-            .codegen_reachability(roots, None, &target, bray_codegen::CodegenOptions::default(), false, cancellation)
+            .codegen_reachability(
+                roots,
+                None,
+                &target,
+                bray_codegen::CodegenOptions::default(),
+                false,
+                cancellation,
+            )
             .expect("fixture product must resolve code-generation reachability");
 
         let product = bray_symbols::ProductIdentity::try_new(crate::test_support::package_identity(), "test")

@@ -95,7 +95,10 @@ fn operation_callable_instances(
         ..
     } = operation
     {
-        return vec![DemandedCallableInstance::new(CodegenCallSite::Operation(operation_id), selection.clone())];
+        return vec![DemandedCallableInstance::new(
+            CodegenCallSite::Operation(operation_id),
+            selection.clone(),
+        )];
     }
 
     let call = match operation {
@@ -133,12 +136,15 @@ fn operation_callable_instances(
         | MirOperationKind::Host(_) => return Vec::new(),
     };
 
-    demanded_callable_instance_for_call(CodegenCallSite::Operation(operation_id), call).into_iter().collect()
+    demanded_callable_instance_for_call(CodegenCallSite::Operation(operation_id), call)
+        .into_iter()
+        .collect()
 }
 
 /// Returns the direct callable demand represented by one call occurrence.
 pub fn demanded_callable_instance_for_call(site: CodegenCallSite, call: &MirCall) -> Option<DemandedCallableInstance> {
-    call.callable_selection().map(|selection| DemandedCallableInstance::new(site, selection))
+    call.callable_selection()
+        .map(|selection| DemandedCallableInstance::new(site, selection))
 }
 
 fn terminator_callable_instances(

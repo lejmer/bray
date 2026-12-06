@@ -275,7 +275,12 @@ impl fmt::Display for DirectoryPublicationError {
             ),
             Self::Io { action, path, destination, source } => match destination {
                 Some(destination) => {
-                    write!(formatter, "failed to {action} {} to {}: {source}", path.display(), destination.display())
+                    write!(
+                        formatter,
+                        "failed to {action} {} to {}: {source}",
+                        path.display(),
+                        destination.display()
+                    )
                 }
                 None => write!(formatter, "failed to {action} {}: {source}", path.display()),
             },
@@ -344,7 +349,12 @@ mod tests {
 
         let child = |mode: &str| {
             std::process::Command::new(std::env::current_exe().expect("test executable"))
-                .args(["--exact", "bundle::tests::publication_child", "--ignored", "--nocapture"])
+                .args([
+                    "--exact",
+                    "bundle::tests::publication_child",
+                    "--ignored",
+                    "--nocapture",
+                ])
                 .env("BRAY_PUBLICATION_TEST_OUTPUT", &output)
                 .env("BRAY_PUBLICATION_TEST_MODE", mode)
                 .status()
@@ -368,12 +378,18 @@ mod tests {
         assert!(!output.exists());
         assert!(child("recover").success());
 
-        assert_eq!(std::fs::read(output.join("complete")).expect("recovered previous bundle"), b"complete");
+        assert_eq!(
+            std::fs::read(output.join("complete")).expect("recovered previous bundle"),
+            b"complete"
+        );
 
         assert!(child("interrupt-after-publication").success());
         assert!(child("recover").success());
 
-        assert_eq!(std::fs::read(output.join("new")).expect("new published bundle retained"), b"new");
+        assert_eq!(
+            std::fs::read(output.join("new")).expect("new published bundle retained"),
+            b"new"
+        );
 
         assert!(child("publish").success());
     }
@@ -431,8 +447,12 @@ mod tests {
     fn native_build_options_accept_an_optional_target() {
         let mut options = NativeBuildOptionsBuilder::default();
 
-        let mut arguments =
-            ["output".to_owned(), "--target".to_owned(), "x86_64-pc-windows-msvc".to_owned()].into_iter();
+        let mut arguments = [
+            "output".to_owned(),
+            "--target".to_owned(),
+            "x86_64-pc-windows-msvc".to_owned(),
+        ]
+        .into_iter();
 
         let output = arguments.next().unwrap_or_else(|| panic!("output option value must exist"));
 
@@ -450,7 +470,9 @@ mod tests {
                 .unwrap_or_else(|error| panic!("target option must parse: {error}"))
         );
 
-        let options = options.finish().unwrap_or_else(|error| panic!("native build options must be complete: {error}"));
+        let options = options
+            .finish()
+            .unwrap_or_else(|error| panic!("native build options must be complete: {error}"));
 
         assert_eq!(options.output(), PathBuf::from("output"));
         assert_eq!(options.target(), Some(NativeTarget::X86_64WindowsMsvc));
@@ -473,7 +495,9 @@ mod tests {
         let publication = DirectoryPublication::begin(&output, "bray-publication-test-")
             .unwrap_or_else(|error| panic!("publication must recover stale lock: {error}"));
 
-        publication.publish().unwrap_or_else(|error| panic!("publication must succeed: {error}"));
+        publication
+            .publish()
+            .unwrap_or_else(|error| panic!("publication must succeed: {error}"));
 
         assert!(lock_path.exists());
     }
@@ -516,7 +540,9 @@ mod tests {
         fs::write(publication.contents().join("current"), b"current")
             .unwrap_or_else(|error| panic!("staged artifact must be written: {error}"));
 
-        publication.publish().unwrap_or_else(|error| panic!("publication must replace existing output: {error}"));
+        publication
+            .publish()
+            .unwrap_or_else(|error| panic!("publication must replace existing output: {error}"));
 
         assert!(!output.join("previous").exists());
 

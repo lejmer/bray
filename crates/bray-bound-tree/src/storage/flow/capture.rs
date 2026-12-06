@@ -24,7 +24,10 @@ static UNRESTRICTED_ROWS: StorageOutcomeRows = StorageOutcomeRows { producer: No
 
 impl StorageOutcomeRows {
     fn matches_context(&self, selection: &Self) -> bool {
-        self.producer.as_ref().zip(selection.producer.as_ref()).is_none_or(|(left, right)| left == right)
+        self.producer
+            .as_ref()
+            .zip(selection.producer.as_ref())
+            .is_none_or(|(left, right)| left == right)
             && self.task.zip(selection.task).is_none_or(|(left, right)| left.overlaps(right))
     }
 
@@ -52,7 +55,12 @@ impl StorageFlow {
         captures: BTreeMap<(AnalysisOperationId, Option<StorageDeferredProducer>), Arc<[StorageValueCapture]>>,
         attempts: BTreeMap<(AnalysisOperationId, Option<StorageDeferredProducer>), Arc<[StorageValueTransition]>>,
     ) -> Self {
-        assert!(captures.keys().chain(attempts.keys()).all(|(operation, _)| operation.unit() == self.unit()));
+        assert!(
+            captures
+                .keys()
+                .chain(attempts.keys())
+                .all(|(operation, _)| operation.unit() == self.unit())
+        );
 
         self.input_captures = captures;
         self.attempt_values = attempts;
@@ -108,7 +116,11 @@ impl StorageFlow {
     ) -> Self {
         let unit = self.unit();
 
-        assert!(frames.iter().all(|((point, _), frame)| point.unit() == unit && frame.is_valid_for(unit)));
+        assert!(
+            frames
+                .iter()
+                .all(|((point, _), frame)| point.unit() == unit && frame.is_valid_for(unit))
+        );
 
         self.operation_invalidations = OperationOutcomes::group(frames, StorageInvalidation::merge);
 
@@ -117,7 +129,9 @@ impl StorageFlow {
 
     /// Iterates the combined normal observation frames in CFG operation order.
     pub fn operation_invalidations(&self) -> impl Iterator<Item = (AnalysisOperationId, &StorageInvalidation)> {
-        self.operation_invalidations.iter().map(|(&operation, reached)| (operation, reached.combined()))
+        self.operation_invalidations
+            .iter()
+            .map(|(&operation, reached)| (operation, reached.combined()))
     }
 
     /// Reads the conservative observation frame of one reached operation.
@@ -199,8 +213,9 @@ impl StorageFlow {
     pub fn normal_completion(&self, site: BoundExecutionSite) -> Option<Cow<'_, StorageCompletion>> {
         let operations = self.normal_completion_sites.get(&site)?;
 
-        let (first, remaining) =
-            operations.split_first().expect("a completing site owns at least one reached operation");
+        let (first, remaining) = operations
+            .split_first()
+            .expect("a completing site owns at least one reached operation");
 
         let mut completion = Cow::Borrowed(self.normal_completions[first].combined());
 
@@ -224,8 +239,10 @@ impl StorageFlow {
             StorageMutation::Operation(_) | StorageMutation::TaskObservation { .. }
         )));
 
-        self.capture_retirements =
-            retirements.into_iter().map(|(point, values)| (point, values.into_iter().collect())).collect();
+        self.capture_retirements = retirements
+            .into_iter()
+            .map(|(point, values)| (point, values.into_iter().collect()))
+            .collect();
 
         self
     }
@@ -249,8 +266,10 @@ impl StorageFlow {
     ) -> Self {
         assert!(retirements.keys().all(|((operation, _), _)| operation.unit() == self.unit()));
 
-        let retirements =
-            retirements.into_iter().map(|(point, values)| (point, values.into_iter().collect())).collect();
+        let retirements = retirements
+            .into_iter()
+            .map(|(point, values)| (point, values.into_iter().collect()))
+            .collect();
 
         self.operation_retirements =
             OperationOutcomes::group(retirements, |left, right| merge_retirements(left, right));
@@ -301,7 +320,9 @@ impl<T: Clone> OperationOutcomes<T> {
             Self::Multiple { guarded, .. } => (None, guarded.as_slice()),
         };
 
-        single.into_iter().chain(guarded.iter().map(|(selection, frame)| (selection, frame)))
+        single
+            .into_iter()
+            .chain(guarded.iter().map(|(selection, frame)| (selection, frame)))
     }
 
     pub(super) fn group<K: Copy + Ord>(

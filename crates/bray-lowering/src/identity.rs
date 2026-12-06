@@ -51,7 +51,10 @@ mod tests {
         let second = test_bound_unit(7);
         let target = bray_testing::test_mir_target();
 
-        assert_eq!(protected_frame_identity(first.key(), &target), protected_frame_identity(second.key(), &target));
+        assert_eq!(
+            protected_frame_identity(first.key(), &target),
+            protected_frame_identity(second.key(), &target)
+        );
     }
 
     #[test]
@@ -69,7 +72,10 @@ mod tests {
             target.runtime_abi(),
         );
 
-        assert_ne!(protected_frame_identity(unit.key(), &target), protected_frame_identity(unit.key(), &alternate_abi));
+        assert_ne!(
+            protected_frame_identity(unit.key(), &target),
+            protected_frame_identity(unit.key(), &alternate_abi)
+        );
 
         assert_ne!(
             protected_frame_identity(unit.key(), &target),

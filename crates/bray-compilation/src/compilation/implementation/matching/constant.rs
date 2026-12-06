@@ -446,7 +446,10 @@ mod tests {
         );
 
         for (pattern_kind, actual_kind) in [
-            (ConstantProjectionKind::ArrayElement(parameter_term), ConstantProjectionKind::ArrayElement(value_term)),
+            (
+                ConstantProjectionKind::ArrayElement(parameter_term),
+                ConstantProjectionKind::ArrayElement(value_term),
+            ),
             (
                 ConstantProjectionKind::ArraySlice { lower: Some(parameter_term), upper: None },
                 ConstantProjectionKind::ArraySlice { lower: Some(value_term), upper: None },
@@ -466,7 +469,10 @@ mod tests {
 
             let mut projection_matcher = HeaderMatcher::new(&[parameter_id], &values);
 
-            assert_eq!(projection_matcher.match_constant(pattern_projection, actual_projection), Ok(true));
+            assert_eq!(
+                projection_matcher.match_constant(pattern_projection, actual_projection),
+                Ok(true)
+            );
 
             assert_eq!(
                 projection_matcher.arguments.get(&parameter_id),
@@ -511,7 +517,10 @@ mod tests {
 
         assert_eq!(matcher.match_constant(pattern, actual), Ok(true));
 
-        assert_eq!(matcher.arguments.get(&parameter_id), Some(&bray_symbols::GenericArgument::Constant(child_term)));
+        assert_eq!(
+            matcher.arguments.get(&parameter_id),
+            Some(&bray_symbols::GenericArgument::Constant(child_term))
+        );
     }
 
     fn semantic_values() -> SemanticValueStore {

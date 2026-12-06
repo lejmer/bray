@@ -255,7 +255,13 @@ impl OperationCandidate {
         Arc<[CompilerKnownOperationEvidence]>,
         OperationCandidateState,
     ) {
-        (self.key, self.plan, self.implementation_selections, self.compiler_known_operations, self.state)
+        (
+            self.key,
+            self.plan,
+            self.implementation_selections,
+            self.compiler_known_operations,
+            self.state,
+        )
     }
 }
 

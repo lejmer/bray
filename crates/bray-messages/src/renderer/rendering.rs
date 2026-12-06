@@ -44,11 +44,17 @@ impl DiagnosticRenderer {
 
         let notes = diagnostic.notes().iter().map(|note| self.render_note(note)).collect();
 
-        let related_locations =
-            diagnostic.related_locations().iter().map(|location| self.render_related_location(location)).collect();
+        let related_locations = diagnostic
+            .related_locations()
+            .iter()
+            .map(|location| self.render_related_location(location))
+            .collect();
 
-        let suggestions =
-            diagnostic.suggestions().iter().map(|suggestion| self.render_suggestion(suggestion)).collect();
+        let suggestions = diagnostic
+            .suggestions()
+            .iter()
+            .map(|suggestion| self.render_suggestion(suggestion))
+            .collect();
 
         RenderedDiagnostic::new(
             diagnostic,
@@ -111,7 +117,9 @@ impl DiagnosticRenderer {
     /// This English-catalog guardrail complements semantic review. A primary diagnostic message
     /// identifies what failed and why. Recovery belongs in structured notes or suggestions.
     pub fn primary_message_contains_recovery_instruction(self, kind: DiagnosticKind) -> bool {
-        MessageCatalog::new(self.locale).diagnostic_template(kind).contains_recovery_instruction()
+        MessageCatalog::new(self.locale)
+            .diagnostic_template(kind)
+            .contains_recovery_instruction()
     }
 
     /// Returns typed arguments referenced by one note template.

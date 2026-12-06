@@ -17,7 +17,13 @@ pub(crate) fn render_unit(unit: &InspectionMirUnit, include_source: bool) -> Str
     if let Some(frame) = &unit.frame {
         output.push('\n');
 
-        let _ = writeln!(output, "    frame {} abi {} -> {} {{", frame.id, frame.abi, frame.result_type.text());
+        let _ = writeln!(
+            output,
+            "    frame {} abi {} -> {} {{",
+            frame.id,
+            frame.abi,
+            frame.result_type.text()
+        );
 
         for state in &frame.states {
             let storages = state
@@ -41,7 +47,13 @@ pub(crate) fn render_unit(unit: &InspectionMirUnit, include_source: bool) -> Str
         output.push('\n');
 
         for storage in &unit.storages {
-            let _ = writeln!(output, "    {} slot{}: {};", storage.storage_kind, storage.id, storage.r#type.text());
+            let _ = writeln!(
+                output,
+                "    {} slot{}: {};",
+                storage.storage_kind,
+                storage.id,
+                storage.r#type.text()
+            );
         }
     }
 
@@ -82,7 +94,13 @@ fn push_block(output: &mut String, block: &InspectionMirBlock, unit: &Inspection
     };
 
     if include_source {
-        let _ = writeln!(output, "    bb{}{}{parameters}: // source: {}", block.id, role, source_text(&block.source));
+        let _ = writeln!(
+            output,
+            "    bb{}{}{parameters}: // source: {}",
+            block.id,
+            role,
+            source_text(&block.source)
+        );
     } else {
         let _ = writeln!(output, "    bb{}{}{parameters}:", block.id, role);
     }

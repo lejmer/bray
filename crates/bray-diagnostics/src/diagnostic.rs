@@ -205,15 +205,18 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("test suggestion should be valid: {error:?}"));
 
-        let diagnostic =
-            Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::LexicalInvalidCharacter, SeverityKind::Error)
-                .with_primary_span(span)
-                .with_arg(arg.clone())
-                .with_label(label.clone())
-                .with_note(note.clone())
-                .with_related_location(related.clone())
-                .with_related_location(related.clone())
-                .with_suggestion(suggestion.clone());
+        let diagnostic = Diagnostic::new(
+            DiagnosticId::new(0),
+            DiagnosticKind::LexicalInvalidCharacter,
+            SeverityKind::Error,
+        )
+        .with_primary_span(span)
+        .with_arg(arg.clone())
+        .with_label(label.clone())
+        .with_note(note.clone())
+        .with_related_location(related.clone())
+        .with_related_location(related.clone())
+        .with_suggestion(suggestion.clone());
 
         assert_eq!(diagnostic.id(), DiagnosticId::new(0));
         assert_eq!(diagnostic.kind(), DiagnosticKind::LexicalInvalidCharacter);

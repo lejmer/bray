@@ -363,7 +363,11 @@ fn runtime_defaults_reborrow_array_targets() {
         let provider = compilation(&format!("module api;\n{declaration}"));
         let source = compilation(&format!("module app;\n{declaration}\n{body}"));
 
-        assert!(!provider.check_diagnostics().has_errors(), "{expression}: {:?}", provider.check_diagnostics());
+        assert!(
+            !provider.check_diagnostics().has_errors(),
+            "{expression}: {:?}",
+            provider.check_diagnostics()
+        );
 
         let imported = execution_consumer(
             &provider,
@@ -491,7 +495,9 @@ fn imported_runtime_default_keeps_its_borrowed_result_type() {
         panic!("imported default must be valid");
     };
 
-    let store = consumer.semantic_value_store().unwrap_or_else(|error| panic!("semantic values must exist: {error:?}"));
+    let store = consumer
+        .semantic_value_store()
+        .unwrap_or_else(|error| panic!("semantic values must exist: {error:?}"));
 
     let result = store.type_data(surface.result());
 
@@ -531,7 +537,10 @@ fn mutable_default_results_allow_field_writes() {
         ("func check(pos value: &mut Item) { value.value = false; }", true),
         ("func check(pos value: &mut Item) { direct(value).value = false; }", true),
         ("func check(pos value: &mut Item) { defaulted(value).value = false; }", true),
-        ("func check(pos values: &mut Values) { indexed(values, 0).value = false; }", true),
+        (
+            "func check(pos values: &mut Values) { indexed(values, 0).value = false; }",
+            true,
+        ),
         ("func check(pos values: &mut Values) { values.item.clear(); }", true),
         ("func check(pos value: &mut Readonly) { value.value = false; }", false),
     ] {

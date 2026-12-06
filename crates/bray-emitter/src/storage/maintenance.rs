@@ -36,7 +36,12 @@ impl ManagedStore {
             .entries
             .keys()
             .filter(|key| start.is_none_or(|start| key.as_str() > start))
-            .chain(self.index.entries.keys().filter(|key| start.is_some_and(|start| key.as_str() <= start)))
+            .chain(
+                self.index
+                    .entries
+                    .keys()
+                    .filter(|key| start.is_some_and(|start| key.as_str() <= start)),
+            )
             .take(limit)
             .cloned()
             .collect();
@@ -182,8 +187,9 @@ impl ManagedStore {
 
         let retired = self.retirement_path(key);
 
-        let relative =
-            retired.strip_prefix(&self.metadata).expect("retirement path must be constructed beneath managed metadata");
+        let relative = retired
+            .strip_prefix(&self.metadata)
+            .expect("retirement path must be constructed beneath managed metadata");
 
         if managed_directory_exists(&self.metadata, relative)? {
             return Ok(retired);
@@ -234,7 +240,11 @@ impl ManagedStore {
     }
 
     fn forget_entry(&mut self, key: &str) {
-        let record = self.index.entries.remove(key).expect("entry must remain indexed until its ownership is retired");
+        let record = self
+            .index
+            .entries
+            .remove(key)
+            .expect("entry must remain indexed until its ownership is retired");
 
         if record.kind == EntryKind::Product {
             self.index.public_paths.retain(|_, claim| claim.owner != key);

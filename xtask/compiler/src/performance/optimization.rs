@@ -99,7 +99,10 @@ impl OptimizationCatalog {
     pub(super) fn retained_provenance(&self, map: &str, retained_inputs: &[RetainedInput]) -> Vec<String> {
         let symbols = crate::link_map::symbol_tokens(map).collect::<HashSet<_>>();
 
-        let mut provenance = retained_inputs.iter().filter_map(retained_input_identity).collect::<BTreeSet<_>>();
+        let mut provenance = retained_inputs
+            .iter()
+            .filter_map(retained_input_identity)
+            .collect::<BTreeSet<_>>();
 
         for entry in &self.entries {
             let mut retained_partition = retained_inputs.iter().any(|input| entry.matches_input(input));
@@ -168,7 +171,9 @@ struct OptimizationEntry {
 
 impl OptimizationEntry {
     fn matches_input(&self, input: &RetainedInput) -> bool {
-        [self.path.as_str(), self.fallback.as_str()].into_iter().any(|expected| input_matches_path(input, expected))
+        [self.path.as_str(), self.fallback.as_str()]
+            .into_iter()
+            .any(|expected| input_matches_path(input, expected))
     }
 }
 
@@ -207,7 +212,11 @@ mod tests {
     #[test]
     fn logical_provenance_uses_definitions_after_thin_lto_imports() {
         let catalog = OptimizationCatalog {
-            entries: vec![entry("std", "std.lib", "bray_platform_standard_output_write")],
+            entries: vec![entry(
+                "std",
+                "std.lib",
+                "bray_platform_standard_output_write",
+            )],
             provider_symbols: BTreeMap::from([(
                 "bray_platform_standard_output_write".to_owned(),
                 "bray_platform_standard_streams",
@@ -222,7 +231,11 @@ mod tests {
 
         assert_eq!(
             catalog.retained_provenance(map, &inputs),
-            ["bray_platform_filesystem".to_owned(), "bray_platform_standard_streams".to_owned(), "std".to_owned(),]
+            [
+                "bray_platform_filesystem".to_owned(),
+                "bray_platform_standard_streams".to_owned(),
+                "std".to_owned(),
+            ]
         );
     }
 

@@ -103,7 +103,9 @@ impl InspectionContainer {
                 InspectionModulePart::from_record(
                     sources,
                     table,
-                    table.module_part(*id).expect("declaration container must retain its module part"),
+                    table
+                        .module_part(*id)
+                        .expect("declaration container must retain its module part"),
                 )
             })
             .collect();
@@ -125,7 +127,10 @@ impl InspectionContainer {
         };
 
         let modules = if container.kind() == ContainerKind::Root {
-            table.module_containers().map(|module| Self::from_record(sources, table, module)).collect()
+            table
+                .module_containers()
+                .map(|module| Self::from_record(sources, table, module))
+                .collect()
         } else {
             Vec::new()
         };
@@ -255,8 +260,10 @@ struct InspectionDeclaration {
 
 impl InspectionDeclaration {
     fn from_record(sources: &InspectionSources<'_>, table: &DeclarationTable, declaration: &DeclarationRecord) -> Self {
-        let child_container =
-            declaration.child_container().map(|id| inspection_container(sources, table, id)).map(Box::new);
+        let child_container = declaration
+            .child_container()
+            .map(|id| inspection_container(sources, table, id))
+            .map(Box::new);
 
         Self {
             declaration_kind: declaration.kind().as_str(),
@@ -313,7 +320,9 @@ fn inspection_container(
     table: &DeclarationTable,
     id: ContainerId,
 ) -> InspectionContainer {
-    let container = table.container(id).expect("retained declaration.rs relationships must provide Container");
+    let container = table
+        .container(id)
+        .expect("retained declaration.rs relationships must provide Container");
 
     InspectionContainer::from_record(sources, table, container)
 }
@@ -407,7 +416,10 @@ impl InspectionSurface {
 }
 
 fn inspection_anchors(sources: &InspectionSources<'_>, anchors: &[SyntaxAnchor]) -> Vec<InspectionSyntaxAnchor> {
-    anchors.iter().map(|anchor| InspectionSyntaxAnchor::from_anchor(sources, *anchor)).collect()
+    anchors
+        .iter()
+        .map(|anchor| InspectionSyntaxAnchor::from_anchor(sources, *anchor))
+        .collect()
 }
 
 fn push_anchor_entries(entries: &mut Vec<String>, label: &str, anchors: &[InspectionSyntaxAnchor]) {
@@ -520,7 +532,10 @@ mod tests {
         assert_eq!(function["surface"]["modifiers"][0], "trusted_keyword");
         assert_eq!(module["contributions"][0]["anchor"]["recovered"], true);
 
-        assert_eq!(function["child_container"]["declarations"][0]["declaration_kind"], "callable_parameter");
+        assert_eq!(
+            function["child_container"]["declarations"][0]["declaration_kind"],
+            "callable_parameter"
+        );
     }
 
     fn compilation<const N: usize>(sources: [&str; N]) -> Compilation {

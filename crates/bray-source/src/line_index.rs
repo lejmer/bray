@@ -346,9 +346,15 @@ mod tests {
             Some(TextRange::new(TextSize::new(1), TextSize::new(5)))
         );
 
-        assert_eq!(index.text_range_for_lsp_range(LspPosition::new(0, 2), LspPosition::new(0, 3)), None);
+        assert_eq!(
+            index.text_range_for_lsp_range(LspPosition::new(0, 2), LspPosition::new(0, 3)),
+            None
+        );
 
-        assert_eq!(index.text_range_for_lsp_range(LspPosition::new(1, 0), LspPosition::new(0, 0)), None);
+        assert_eq!(
+            index.text_range_for_lsp_range(LspPosition::new(1, 0), LspPosition::new(0, 0)),
+            None
+        );
     }
 
     #[test]

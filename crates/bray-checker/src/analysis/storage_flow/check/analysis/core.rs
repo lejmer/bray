@@ -117,7 +117,10 @@ where
         FixedPointOutcome::Complete(result) => result,
         FixedPointOutcome::Cancelled => return CheckerOutcome::Cancelled,
         FixedPointOutcome::ConvergenceInvariantViolated => {
-            panic!("finite storage-flow analysis exceeded its convergence bound in {:?}", request.unit().key())
+            panic!(
+                "finite storage-flow analysis exceeded its convergence bound in {:?}",
+                request.unit().key()
+            )
         }
     };
 
@@ -173,7 +176,9 @@ where
     let targets = collector.take_state_targets();
     let effects = std::mem::take(&mut collector.effects);
 
-    let observations = collector.operation_invalidations.publish(bray_bound_tree::StorageInvalidation::merge);
+    let observations = collector
+        .operation_invalidations
+        .publish(bray_bound_tree::StorageInvalidation::merge);
 
     let scopes = observation_scopes(graph, &observations, collector.input_observation_scopes);
 
@@ -221,19 +226,32 @@ where
     .with_operation_invalidations(observations)
     .with_operation_completions(
         collector.normal_completions.publish(bray_bound_tree::StorageCompletion::merge),
-        |operation| graph.operation(operation).expect("normal completion belongs to its graph").kind().occurrence(),
+        |operation| {
+            graph
+                .operation(operation)
+                .expect("normal completion belongs to its graph")
+                .kind()
+                .occurrence()
+        },
     )
     .with_operation_retirements(collector.operation_retirements)
     .with_capture_retirements(collector.capture_retirements)
     .with_dependencies(
-        result_dependencies.with_possible_effects(effects).with_synchronous_cleanup(collector.synchronous_cleanup),
+        result_dependencies
+            .with_possible_effects(effects)
+            .with_synchronous_cleanup(collector.synchronous_cleanup),
     )
     .with_report_collections(collector.report_collections)
     .with_reporting_completions(collector.reporting_completions)
     .with_receiver_cleanup(collector.receiver_cleanup)
     .with_outcome_mutations(collector.outcome_mutations.publish(bray_bound_tree::StorageInvalidation::merge))
     .with_completions(collector.completions.publish(bray_bound_tree::StorageCompletion::merge))
-    .with_proven_preconditions(collector.preconditions.into_iter().filter_map(|(site, proven)| proven.then_some(site)));
+    .with_proven_preconditions(
+        collector
+            .preconditions
+            .into_iter()
+            .filter_map(|(site, proven)| proven.then_some(site)),
+    );
 
     match crate::analysis::refinement::publish_refinements(request, graph, refinements, publication.occurrences) {
         CheckerOutcome::Complete(result) => {
@@ -256,7 +274,11 @@ fn observation_scopes(
     let mut scopes = BTreeMap::new();
 
     for ((operation, _), effects) in observations {
-        let site = graph.operation(*operation).expect("checked operation belongs to its graph").kind().occurrence();
+        let site = graph
+            .operation(*operation)
+            .expect("checked operation belongs to its graph")
+            .kind()
+            .occurrence();
 
         let scope = effects.mutation_scope();
 
@@ -392,8 +414,16 @@ fn merge_suspension(previous: &mut StorageSuspensionState, snapshot: StorageSusp
         previous.cleanup_retention().iter().chain(snapshot.cleanup_retention()).copied(),
     )
     .with_execution_dependencies(
-        previous.execution_retention().iter().chain(snapshot.execution_retention()).copied(),
-        previous.unavailable_dependencies().iter().chain(snapshot.unavailable_dependencies()).copied(),
+        previous
+            .execution_retention()
+            .iter()
+            .chain(snapshot.execution_retention())
+            .copied(),
+        previous
+            .unavailable_dependencies()
+            .iter()
+            .chain(snapshot.unavailable_dependencies())
+            .copied(),
     );
 }
 
@@ -563,8 +593,11 @@ where
         graph: &ControlFlowGraph,
         result: &'solved FixedPointResult<StorageFlowOutcomes>,
         reached: &BTreeSet<AnalysisBlockId>,
-    ) -> (bool, Vec<&'solved StorageFlowState>, Vec<(&'solved StorageFlowState, bray_symbols::DependencyFailureKind)>)
-    {
+    ) -> (
+        bool,
+        Vec<&'solved StorageFlowState>,
+        Vec<(&'solved StorageFlowState, bray_symbols::DependencyFailureKind)>,
+    ) {
         let mut completed = Vec::new();
         let mut failures = Vec::new();
 
@@ -601,8 +634,10 @@ where
                 if normal.contains(&block.id()) {
                     completed.push(state);
                 } else if let Some(kind) = abnormal.get(&block.id()) {
-                    let kind =
-                        state.cleanup.as_ref().map_or(*kind, crate::analysis::outcomes::CleanupProgress::failure);
+                    let kind = state
+                        .cleanup
+                        .as_ref()
+                        .map_or(*kind, crate::analysis::outcomes::CleanupProgress::failure);
 
                     failures.push((state, kind));
                 }
@@ -611,7 +646,9 @@ where
 
         let fallthrough = graph.completion_exits().any(|exit| {
             exit.kind() == crate::analysis::model::AnalysisExitKind::NormalFallthrough
-                && result.output(exit.block()).is_some_and(|outcomes| outcomes.states().any(|state| !state.recovered))
+                && result
+                    .output(exit.block())
+                    .is_some_and(|outcomes| outcomes.states().any(|state| !state.recovered))
         });
 
         (fallthrough, completed, failures)
@@ -631,7 +668,10 @@ where
                     expression,
                 );
 
-                conditions.entry(expression).and_modify(|known| retain_common(known, value)).or_insert(value);
+                conditions
+                    .entry(expression)
+                    .and_modify(|known| retain_common(known, value))
+                    .or_insert(value);
             }
         }
     }
@@ -735,11 +775,20 @@ where
         });
 
         merge_records(&mut self.state_targets, incoming.state_targets, retain_common);
-        merge_records(&mut self.operation_retirements, incoming.operation_retirements, BTreeSet::extend);
+
+        merge_records(
+            &mut self.operation_retirements,
+            incoming.operation_retirements,
+            BTreeSet::extend,
+        );
+
         merge_records(&mut self.deferred_calls, incoming.deferred_calls, BTreeSet::extend);
         merge_records(&mut self.cleanup_remainders, incoming.cleanup_remainders, BTreeSet::extend);
         merge_records(&mut self.capture_retirements, incoming.capture_retirements, BTreeSet::extend);
-        merge_records(&mut self.preconditions, incoming.preconditions, |known, reached| *known &= reached);
+
+        merge_records(&mut self.preconditions, incoming.preconditions, |known, reached| {
+            *known &= reached
+        });
 
         merge_records(&mut self.statuses, incoming.statuses, |known, reached| {
             *known = more_conservative(*known, reached);
@@ -857,9 +906,11 @@ where
                 if self.publish {
                     let dependencies = self.dependencies;
 
-                    let contract = dependencies
-                        .deferred_expression(occurrence)
-                        .map(|id| dependencies.contract(id).expect("scoped suspension retains its checked contract"));
+                    let contract = dependencies.deferred_expression(occurrence).map(|id| {
+                        dependencies
+                            .contract(id)
+                            .expect("scoped suspension retains its checked contract")
+                    });
 
                     let mut unavailable = Vec::new();
 
@@ -906,7 +957,9 @@ where
 
         let task_outcome = task.as_ref().map(|selection| selection.outcome);
 
-        let panic_report = task.as_ref().and_then(|selection| self.apply_task_observation(state, operation, selection));
+        let panic_report = task
+            .as_ref()
+            .and_then(|selection| self.apply_task_observation(state, operation, selection));
 
         let refinements = std::mem::take(&mut state.refinements);
         let universe = self.refinements;
@@ -935,7 +988,12 @@ where
             )
         {
             self.trusted.before_operation(self.execution, &execution, kind, &|plan| {
-                accesses.get(&plan)?.as_ref()?.address.single_location()?.value_observation_path()
+                accesses
+                    .get(&plan)?
+                    .as_ref()?
+                    .address
+                    .single_location()?
+                    .value_observation_path()
             });
         }
 
@@ -961,7 +1019,10 @@ where
         state: &mut StorageFlowState,
         operation: &AnalysisOperation,
     ) {
-        let mut execution = state.execution.take().expect("a cleanup continuation owns its reached execution state");
+        let mut execution = state
+            .execution
+            .take()
+            .expect("a cleanup continuation owns its reached execution state");
 
         let first_continuation = self.cleanup_continuations.len();
         let accesses = self.capture_transfer_accesses(state, &execution, operation.kind());
@@ -977,7 +1038,9 @@ where
 
         // A sibling captures the refinements already known when its action ran.
         debug_assert!(
-            self.cleanup_continuations[first_continuation..].iter().all(|continued| continued.execution.is_some())
+            self.cleanup_continuations[first_continuation..]
+                .iter()
+                .all(|continued| continued.execution.is_some())
         );
     }
 
@@ -989,7 +1052,10 @@ where
     ) {
         let mut execution = state.execution.take().expect("normal completion retains execution facts");
 
-        let other = incoming.execution.take().expect("completed alternative retains execution facts");
+        let other = incoming
+            .execution
+            .take()
+            .expect("completed alternative retains execution facts");
 
         self.execution.merge_completion(&mut execution, &other, expression);
 
@@ -1020,13 +1086,17 @@ where
         );
 
         let assignment_plan = (!completing)
-            .then(|| kind.storage_plans(self.storage).find(|plan| plan.purpose() == StorageAccessPurpose::Assignment))
+            .then(|| {
+                kind.storage_plans(self.storage)
+                    .find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+            })
             .flatten();
 
         let destination = assignment_plan.and_then(|plan| {
             let expression = plan.occurrence().expression().expect("assignment retains its expression");
 
-            self.assignment_destination(&state.memory, expression, plan.access()).map(Cow::into_owned)
+            self.assignment_destination(&state.memory, expression, plan.access())
+                .map(Cow::into_owned)
         });
 
         let assignment = destination.as_ref().map(|access| &access.address);
@@ -1043,8 +1113,9 @@ where
 
         let attempt = (!completing).then(|| self.call_attempt(kind)).flatten();
 
-        let memory_operation =
-            kind.explicit_attempt_expression().and_then(|expression| self.memory.operation(expression));
+        let memory_operation = kind
+            .explicit_attempt_expression()
+            .and_then(|expression| self.memory.operation(expression));
 
         let intrinsic = memory_operation.is_some();
 
@@ -1052,7 +1123,8 @@ where
             let protected_initialized = memory_operation
                 .is_some_and(|operation| self.protected_input_initialized(&state.memory, &execution, operation));
 
-            self.execution.call_admission_checks(&mut execution, occurrence, protected_initialized)
+            self.execution
+                .call_admission_checks(&mut execution, occurrence, protected_initialized)
         } else {
             None
         };
@@ -1087,7 +1159,9 @@ where
 
         if bind_values
             && !intrinsic
-            && execution.admitted_call(occurrence).is_none_or(|entry| entry.outputs.0.is_empty())
+            && execution
+                .admitted_call(occurrence)
+                .is_none_or(|entry| entry.outputs.0.is_empty())
         {
             self.begin_value_transition(&state.memory, &mut execution, operation, &[]);
         }
@@ -1121,7 +1195,8 @@ where
         }
 
         if self.publish {
-            self.trusted.capture_returned_witness_transfers(self.execution, &execution, kind);
+            self.trusted
+                .capture_returned_witness_transfers(self.execution, &execution, kind);
         }
 
         let call_effects = outcomes.as_ref().map(bray_symbols::DependencyEffectOutcomes::normal);
@@ -1153,7 +1228,10 @@ where
             );
         }
 
-        let guarded = self.publish.then(|| self.execution.operation_outcome_rows(&execution, kind, task)).flatten();
+        let guarded = self
+            .publish
+            .then(|| self.execution.operation_outcome_rows(&execution, kind, task))
+            .flatten();
 
         let transition = (operation.id(), guarded.as_ref());
 
@@ -1189,7 +1267,9 @@ where
                     &execution,
                     outcomes.as_ref(),
                     &failure_prefixes,
-                    invocation_roots.as_ref().expect("a call attempt retains its reached input regions"),
+                    invocation_roots
+                        .as_ref()
+                        .expect("a call attempt retains its reached input regions"),
                 );
 
             if let Some(expression) = kind.awaited_expression() {
@@ -1397,8 +1477,10 @@ where
             if let Some(plan) = self.storage.assignment_destination(expression)
                 && self.input.direct_reference_target(self.storage, plan.access()).is_none()
             {
-                let assignment =
-                    plan.occurrence().expression().expect("destination belongs to an assignment expression");
+                let assignment = plan
+                    .occurrence()
+                    .expression()
+                    .expect("destination belongs to an assignment expression");
 
                 let execution = state.execution.as_ref().expect("destination evaluation retains its operands");
 
@@ -1407,7 +1489,10 @@ where
                 state.memory.capture_assignment_destination(assignment, address);
             }
 
-            if kind.storage_plans(self.storage).any(|plan| plan.purpose() == StorageAccessPurpose::Assignment) {
+            if kind
+                .storage_plans(self.storage)
+                .any(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+            {
                 state.memory.finish_assignment(expression);
             }
         }
@@ -1443,9 +1528,11 @@ where
         captures: &[bray_bound_tree::StorageValueCapture],
     ) {
         if let Some(admitted) = admitted {
-            self.execution.produce_call_attempt(execution, operation.occurrence(), admitted, invalidation, assignment);
+            self.execution
+                .produce_call_attempt(execution, operation.occurrence(), admitted, invalidation, assignment);
         } else {
-            self.execution.transfer_operation(execution, operation, invalidation, assignment, captures);
+            self.execution
+                .transfer_operation(execution, operation, invalidation, assignment, captures);
         }
     }
 
@@ -1517,7 +1604,11 @@ where
     }
 
     fn end_assignment_operator_inputs(&self, state: &mut StorageFlowState, kind: AnalysisOperationKind) {
-        if self.storage.node_plans(kind.node()).any(|plan| plan.purpose() == StorageAccessPurpose::Assignment) {
+        if self
+            .storage
+            .node_plans(kind.node())
+            .any(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+        {
             // The operator has published retained outputs. End its input loans
             // before the assignment installs the result.
             let installing = self.installing_borrows(state, kind);
@@ -1540,15 +1631,20 @@ where
             return Vec::new();
         }
 
-        let Some(destination) =
-            self.storage.node_plans(kind.node()).find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+        let Some(destination) = self
+            .storage
+            .node_plans(kind.node())
+            .find(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
         else {
             return Vec::new();
         };
 
         let purpose = self.storage.effective_purpose(destination);
         let access = self.operation_access(destination, purpose);
-        let reached = self.assignment_destination(&state.memory, expression, access).map(Cow::into_owned);
+
+        let reached = self
+            .assignment_destination(&state.memory, expression, access)
+            .map(Cow::into_owned);
 
         let authority = self.authorizing_borrow(state, destination, purpose, reached.as_ref()).flatten();
 
@@ -1607,14 +1703,19 @@ where
         };
 
         for path in self.storage.value_retirements(occurrence, phase) {
-            let ty = self.storage.storage_type(path.root).expect("consumed evaluated slot has its checked type");
+            let ty = self
+                .storage
+                .storage_type(path.root)
+                .expect("consumed evaluated slot has its checked type");
 
             let origin = self
                 .storage
                 .identity(path.root)
                 .and_then(|identity| match identity {
                     StorageIdentity::ScopedCapability { expression, .. } => Some(expression),
-                    _ => identity.definition_occurrence().and_then(bray_bound_tree::BoundExecutionSite::expression),
+                    _ => identity
+                        .definition_occurrence()
+                        .and_then(bray_bound_tree::BoundExecutionSite::expression),
                 })
                 .expect("evaluated slot consumption retains its producing expression");
 
@@ -1639,7 +1740,9 @@ where
 
         self.preserve_returned_observations(occurrence, execution, &state.memory, effects, invalidation);
 
-        let operation = kind.explicit_attempt_expression().and_then(|expression| self.memory.operation(expression));
+        let operation = kind
+            .explicit_attempt_expression()
+            .and_then(|expression| self.memory.operation(expression));
 
         if let Some(pointee) = operation.and_then(|operation| match operation.kind() {
             bray_bound_tree::CheckedMemoryOperationKind::Read {
@@ -1719,7 +1822,10 @@ where
             && let Some(proven) = self.execution.capture_entry_check(execution, invocation)
             && self.publish
         {
-            self.preconditions.entry(invocation).and_modify(|previous| *previous &= proven).or_insert(proven);
+            self.preconditions
+                .entry(invocation)
+                .and_modify(|previous| *previous &= proven)
+                .or_insert(proven);
         }
     }
 
@@ -1767,7 +1873,10 @@ where
         let kind = operation.kind();
 
         if let AnyBoundNodeId::Expression(expression) = kind.node()
-            && matches!(kind, AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_))
+            && matches!(
+                kind,
+                AnalysisOperationKind::Bound(_) | AnalysisOperationKind::AssignmentInstall(_)
+            )
             && matches!(
                 self.request.view().expression(expression),
                 Some(bray_bound_tree::BoundExpression::Assignment(_))
@@ -1819,7 +1928,8 @@ where
         let execution = state.execution.as_mut().expect("operation retains execution facts");
 
         if valid {
-            self.execution.complete_operation(execution, kind, observations.as_ref(), write_target);
+            self.execution
+                .complete_operation(execution, kind, observations.as_ref(), write_target);
 
             if matches!(
                 kind,
@@ -1855,9 +1965,10 @@ where
                     | AnalysisOperationKind::Call { phase: AnalysisCallPhase::Input, .. }
             )
         {
-            self.trusted.after_operation(self.execution, execution, kind, self.call_admission.as_ref(), &|plan| {
-                produced.get(&plan)?.value_observation_path()
-            });
+            self.trusted
+                .after_operation(self.execution, execution, kind, self.call_admission.as_ref(), &|plan| {
+                    produced.get(&plan)?.value_observation_path()
+                });
         }
 
         observations
@@ -1883,8 +1994,10 @@ where
             .zip(completed.as_deref())
             .map(|(report, completed)| report.requirements.union(completed).cloned().collect());
 
-        let awaited =
-            combined.as_ref().or_else(|| panic_report.map(|report| &report.requirements)).or(completed.as_deref());
+        let awaited = combined
+            .as_ref()
+            .or_else(|| panic_report.map(|report| &report.requirements))
+            .or(completed.as_deref());
 
         let mut transfer = crate::dependency::ResultTransfer::new(
             self.request,
@@ -1898,7 +2011,9 @@ where
 
         if let Err(error) = transfer.operation(
             kind,
-            kind.occurrence().expression().and_then(|id| self.execution.yield_targets.get(&id).copied()),
+            kind.occurrence()
+                .expression()
+                .and_then(|id| self.execution.yield_targets.get(&id).copied()),
             awaited,
         ) {
             self.fail_query(error);
@@ -1917,8 +2032,10 @@ where
                 value,
                 ..
             } = refinement.kind()
-                && let Some(payloads) =
-                    self.storage.logical_path(access).and_then(|path| self.input.variant_payloads.get(path))
+                && let Some(payloads) = self
+                    .storage
+                    .logical_path(access)
+                    .and_then(|path| self.input.variant_payloads.get(path))
             {
                 for payload in payloads {
                     if let Some(StorageProjection::ActiveUnionPayloadField { variant, .. }) = payload.projections.last()
@@ -1985,12 +2102,17 @@ where
             return None;
         }
 
-        if matches!(operation.kind(), AnalysisOperationKind::Call { phase: AnalysisCallPhase::Input, .. }) {
+        if matches!(
+            operation.kind(),
+            AnalysisOperationKind::Call { phase: AnalysisCallPhase::Input, .. }
+        ) {
             return None;
         }
 
         if let AnalysisOperationKind::PatternObservation(pattern) = operation.kind() {
-            state.observed_pattern_bindings.extend(self.input.definitions(AnyBoundNodeId::from(pattern).into()));
+            state
+                .observed_pattern_bindings
+                .extend(self.input.definitions(AnyBoundNodeId::from(pattern).into()));
 
             return None;
         }
@@ -2048,7 +2170,10 @@ where
         let expression = operation.kind().occurrence().expression();
 
         let awaited = expression.filter(|expression| {
-            matches!(self.request.view().expression(*expression), Some(bray_bound_tree::BoundExpression::Await(_)))
+            matches!(
+                self.request.view().expression(*expression),
+                Some(bray_bound_tree::BoundExpression::Await(_))
+            )
         });
 
         if awaited.is_some() && matches!(operation.kind(), AnalysisOperationKind::Suspension { .. }) {
@@ -2080,7 +2205,10 @@ where
             self.apply_memory_operation(state, operation, rows, refinements.clone())
         };
 
-        if memory.as_ref().is_none_or(|(status, _)| *status == MemoryOperationStatus::Valid) {
+        if memory
+            .as_ref()
+            .is_none_or(|(status, _)| *status == MemoryOperationStatus::Valid)
+        {
             if memory.is_some() {
                 let occurrence = operation.kind().occurrence();
 
@@ -2168,10 +2296,13 @@ where
             if matches!(purpose, StorageAccessPurpose::Assignment | StorageAccessPurpose::Write)
                 && let Some(expression) = plan.occurrence().expression()
             {
-                self.assignment_destination(&state.memory, expression, access).map(Cow::into_owned)
+                self.assignment_destination(&state.memory, expression, access)
+                    .map(Cow::into_owned)
             } else {
-                let execution =
-                    state.execution.as_ref().expect("a reached storage access retains its evaluated operands");
+                let execution = state
+                    .execution
+                    .as_ref()
+                    .expect("a reached storage access retains its evaluated operands");
 
                 self.evaluated_access(&state.memory, execution, access)
             }
@@ -2204,12 +2335,17 @@ where
                 panic!(
                     "Storage-flow analysis produced a state forbidden for one exact planned source operation. in apply_plan, unit: {:?}, origin: {:?}, expression: {:?}, access: {:?}, purpose: {:?}, status: {:?}, root: {:?}, initialized: {:?}, root id: {:?}, projections: {:?}, borrow chain: {:?}, active borrows: {:?}, refinements: {:?}",
                     self.request.unit().key(),
-                    self.request.view().expression(plan.expression()).map(|expression| expression.origin()),
+                    self.request
+                        .view()
+                        .expression(plan.expression())
+                        .map(|expression| expression.origin()),
                     plan.expression(),
                     plan.access(),
                     purpose,
                     status,
-                    self.storage.root_identity(plan.access()).and_then(|identity| self.storage.identity(identity)),
+                    self.storage
+                        .root_identity(plan.access())
+                        .and_then(|identity| self.storage.identity(identity)),
                     state.initialization,
                     self.storage.root_identity(plan.access()),
                     self.storage.resolved_projections(plan.access()),
@@ -2366,7 +2502,9 @@ where
                     .and_then(|target| target.value_observation_path().or_else(|| target.storage_path().cloned()));
 
                 let logical = observed.as_ref().or_else(|| {
-                    (purpose == StorageAccessPurpose::Move).then(|| self.storage.logical_path(plan.access())).flatten()
+                    (purpose == StorageAccessPurpose::Move)
+                        .then(|| self.storage.logical_path(plan.access()))
+                        .flatten()
                 });
 
                 let ty = self
@@ -2539,7 +2677,9 @@ where
     fn moved_origins(&self, state: &StorageFlowState, access: StorageAccessId) -> Vec<BoundExpressionId> {
         let logical = self.storage.logical_path(access);
 
-        let retained = self.retained_borrow_value(state, access).and_then(|borrow| state.memory.borrow_regions(borrow));
+        let retained = self
+            .retained_borrow_value(state, access)
+            .and_then(|borrow| state.memory.borrow_regions(borrow));
 
         let mut origins = state
             .initialization
@@ -2672,7 +2812,9 @@ where
     }
 
     fn borrow_is_entry(&self, borrow: BorrowCapabilityId) -> bool {
-        self.storage.borrow_capability(borrow).is_some_and(|capability| capability.entry_binding().is_some())
+        self.storage
+            .borrow_capability(borrow)
+            .is_some_and(|capability| capability.entry_binding().is_some())
     }
 
     fn collect_unreachable_suspensions(
@@ -2681,10 +2823,14 @@ where
         block: &crate::analysis::model::AnalysisBlock,
     ) {
         for operation in block.operations() {
-            if let Some(occurrence) =
-                graph.operation(*operation).expect("storage-flow block retains its operation").suspension()
+            if let Some(occurrence) = graph
+                .operation(*operation)
+                .expect("storage-flow block retains its operation")
+                .suspension()
             {
-                self.suspensions.entry(occurrence).or_insert_with(|| StorageSuspensionState::unreachable(occurrence));
+                self.suspensions
+                    .entry(occurrence)
+                    .or_insert_with(|| StorageSuspensionState::unreachable(occurrence));
             }
         }
     }
@@ -2744,7 +2890,10 @@ where
         occurrence: bray_bound_tree::BoundExecutionSite,
         retained: impl IntoIterator<Item = bray_bound_tree::BoundDependencySubject>,
         unavailable: impl IntoIterator<
-            Item = (bray_bound_tree::BoundDependencySubject, bray_bound_tree::BoundDependencyRequirementKind),
+            Item = (
+                bray_bound_tree::BoundDependencySubject,
+                bray_bound_tree::BoundDependencyRequirementKind,
+            ),
         >,
     ) {
         if !self.publish {
@@ -2832,7 +2981,12 @@ where
 
         let reached_type = crate::diagnostic::diagnostic_type(self.request.context(), access.reached_type())?;
 
-        Ok(DiagnosticStorageAccess::new(diagnostic_storage_purpose(purpose), root, projections, reached_type))
+        Ok(DiagnosticStorageAccess::new(
+            diagnostic_storage_purpose(purpose),
+            root,
+            projections,
+            reached_type,
+        ))
     }
 
     fn diagnostic_storage_identity(&self, identity: bray_bound_tree::StorageIdentityId) -> DiagnosticStorageRoot {
@@ -2946,8 +3100,10 @@ where
             ),
         };
 
-        for related in
-            sources.into_iter().map(|source| self.request.source(source)).filter(|related| related.span() != primary)
+        for related in sources
+            .into_iter()
+            .map(|source| self.request.source(source))
+            .filter(|related| related.span() != primary)
         {
             diagnostic = diagnostic.with_related_location(DiagnosticRelatedLocation::new(kind, related.span()));
         }

@@ -36,7 +36,10 @@ pub(crate) fn format_english_interface_validation_failure(
             format_field(*field),
         ),
         Failure::TrailingBytes { context, offset, count } => {
-            format!("{} has {count} trailing bytes starting at byte {offset}", format_context(context))
+            format!(
+                "{} has {count} trailing bytes starting at byte {offset}",
+                format_context(context)
+            )
         }
         Failure::Malformed { context, cause } => format_malformed(context, *cause),
         Failure::InvalidUtf8 { context, field, offset, length, cause } => format!(
@@ -46,7 +49,11 @@ pub(crate) fn format_english_interface_validation_failure(
             format_utf8_failure(*cause),
         ),
         Failure::Compression { context, cause } => {
-            format!("{} has invalid compressed data: {}", format_context(context), format_compression_failure(*cause),)
+            format!(
+                "{} has invalid compressed data: {}",
+                format_context(context),
+                format_compression_failure(*cause),
+            )
         }
         Failure::DigestUnavailable { context, field } => format!(
             "cannot compute {} for {} because its retained bytes are structurally invalid",
@@ -54,7 +61,11 @@ pub(crate) fn format_english_interface_validation_failure(
             format_context(context),
         ),
         Failure::AllocationUnavailable { context, field, requested } => {
-            format!("cannot reserve {requested} bytes for {} in {}", format_field(*field), format_context(context),)
+            format!(
+                "cannot reserve {requested} bytes for {} in {}",
+                format_field(*field),
+                format_context(context),
+            )
         }
         Failure::SurfaceBuild { cause } => format!(
             "package-interface declaration surface is invalid: {}",
@@ -165,7 +176,11 @@ pub(crate) fn format_english_interface_validation_failure(
             }
 
             if let (Some(expected), Some(actual)) = (expected, actual) {
-                message.push_str(&format!(" (expected 0x{}, actual 0x{})", hex_bytes(expected), hex_bytes(actual)));
+                message.push_str(&format!(
+                    " (expected 0x{}, actual 0x{})",
+                    hex_bytes(expected),
+                    hex_bytes(actual)
+                ));
             }
 
             if let (Some(expected), Some(actual)) = (expected_target, actual_target) {
@@ -208,21 +223,31 @@ fn format_malformed(
             format!("{context} has unknown {} value {actual}", format_field(field))
         }
         Cause::CountMismatch { field, expected, actual } => {
-            format!("{context} declares {} of {expected}, but contains {actual}", format_field(field))
+            format!(
+                "{context} declares {} of {expected}, but contains {actual}",
+                format_field(field)
+            )
         }
         Cause::InvalidReference { field, index, available } => format!(
             "{context} has {} reference {index}, but only {available} entries are available",
             format_field(field)
         ),
         Cause::OrderingViolation { field, previous, actual } => {
-            format!("{context} has out-of-order {} values {previous} then {actual}", format_field(field))
+            format!(
+                "{context} has out-of-order {} values {previous} then {actual}",
+                format_field(field)
+            )
         }
         Cause::Duplicate { field, index } => {
             format!("{context} repeats {} value {index}", format_field(field))
         }
         Cause::Cycle { field, index } => format!("{context} has a cycle in {} at record {index}", format_field(field)),
         Cause::NumericOverflow { field, value, target } => {
-            format!("{context} has {} value {value}, which does not fit {}", format_field(field), target.as_str())
+            format!(
+                "{context} has {} value {value}, which does not fit {}",
+                format_field(field),
+                target.as_str()
+            )
         }
         Cause::RangeOverflow { offset, length } => {
             format!("{context} has byte range {offset} + {length}, which overflows")
@@ -236,13 +261,22 @@ fn format_malformed(
             "{context} has overlapping byte ranges {offset} + {length} and {conflicting_offset} + {conflicting_length}"
         ),
         Cause::ValueMismatch { field, expected, actual } => {
-            format!("{context} has {} value {actual}, but {expected} is required", format_field(field))
+            format!(
+                "{context} has {} value {actual}, but {expected} is required",
+                format_field(field)
+            )
         }
         Cause::InvalidAlignment { field, value, alignment } => {
-            format!("{context} has {} value {value}, which is not aligned to {alignment} bytes", format_field(field))
+            format!(
+                "{context} has {} value {value}, which is not aligned to {alignment} bytes",
+                format_field(field)
+            )
         }
         Cause::LengthMismatch { field, expected, actual } => {
-            format!("{context} declares {} length {expected}, but contains {actual} bytes", format_field(field))
+            format!(
+                "{context} declares {} length {expected}, but contains {actual} bytes",
+                format_field(field)
+            )
         }
     }
 }
@@ -311,7 +345,10 @@ fn format_context(context: &bray_diagnostics::DiagnosticInterfaceValidationConte
             format!("package-interface {} section", format_english_interface_section(*section))
         }
         Context::Record { section, index } => {
-            format!("record {index} in package-interface {} section", format_english_interface_section(*section))
+            format!(
+                "record {index} in package-interface {} section",
+                format_english_interface_section(*section)
+            )
         }
         Context::SemanticRecord { kind, index } => {
             format!("package-interface {} semantic record {index}", format_key(kind.as_str()))

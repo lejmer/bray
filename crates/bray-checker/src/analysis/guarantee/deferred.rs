@@ -152,10 +152,17 @@ mod tests {
         );
 
         assert!(
-            carried(&state).producers[&expressions[0].into()].entry.assumptions.contains(&(captured.clone(), true))
+            carried(&state).producers[&expressions[0].into()]
+                .entry
+                .assumptions
+                .contains(&(captured.clone(), true))
         );
 
-        assert!(carried(&state).producers[&expressions[0].into()].selection.contains(&(source.clone(), true)));
+        assert!(
+            carried(&state).producers[&expressions[0].into()]
+                .selection
+                .contains(&(source.clone(), true))
+        );
 
         state.current.insert(place, ExecutionCondition::boolean(false));
 
@@ -169,7 +176,10 @@ mod tests {
 
         let unchanged = &carried(&state).producers[&expressions[0].into()];
 
-        assert!(!unchanged.selection.contains(&(source.clone(), true)), "identity joins still prune stale selectors");
+        assert!(
+            !unchanged.selection.contains(&(source.clone(), true)),
+            "identity joins still prune stale selectors"
+        );
 
         let target = ExecutionCondition::new(crate::ExecutionConditionKind::Expression(expressions[1]));
 
@@ -185,14 +195,26 @@ mod tests {
 
         assert!(!moved.selection.contains(&(source.clone(), true)));
         assert!(!moved.entry.assumptions.contains(&(source, true)));
-        assert!(carried(&state).unknown.as_ref().expect("opaque predecessor remains possible").selection.is_empty());
+
+        assert!(
+            carried(&state)
+                .unknown
+                .as_ref()
+                .expect("opaque predecessor remains possible")
+                .selection
+                .is_empty()
+        );
+
         assert!(moved.entry.assumptions.contains(&(captured, true)));
     }
 
     #[test]
     fn joined_frames_drop_guards_on_values_that_never_had_a_place() {
         let (_, expressions) = expression_unit(BoundUnitId::new(93), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let argument = ValueName::argument(SymbolOrdinal::new(0));
@@ -228,10 +250,18 @@ mod tests {
 
             let unchanged = [(ExecutionCondition::result(), ExecutionCondition::result())].into();
 
-            state.join_values(&crate::execution_guarantees::ExecutionSubstitution::new(&unchanged, &unchanged), true);
+            state.join_values(
+                &crate::execution_guarantees::ExecutionSubstitution::new(&unchanged, &unchanged),
+                true,
+            );
 
             assert!(
-                carried(&state).unknown.as_ref().expect("the frame keeps its unknown producer").selection.is_empty()
+                carried(&state)
+                    .unknown
+                    .as_ref()
+                    .expect("the frame keeps its unknown producer")
+                    .selection
+                    .is_empty()
             );
         }
     }
@@ -317,7 +347,10 @@ mod tests {
     #[test]
     fn unrelated_value_joins_share_pending_evidence_without_modifying_predecessors() {
         let (_, source) = expression_unit(BoundUnitId::new(91), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let expression = source[0];

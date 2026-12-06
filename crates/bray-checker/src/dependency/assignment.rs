@@ -30,7 +30,11 @@ pub(super) struct AssignedValue<'a> {
 impl<'a> AssignedValue<'a> {
     pub(super) fn source(self) -> impl Iterator<Item = DependencyProjection> + 'a {
         // Unknown indexes retain the assigned aggregate's complete value contract.
-        self.read.iter().skip(self.destination.len()).copied().map_while(|projection| projection)
+        self.read
+            .iter()
+            .skip(self.destination.len())
+            .copied()
+            .map_while(|projection| projection)
     }
 
     pub(super) fn matches(self, path: &[DependencyProjection]) -> bool {
@@ -50,7 +54,11 @@ impl<'a> AssignedValue<'a> {
             (
                 self.value,
                 self.source()
-                    .chain(path.iter().skip(self.destination.len().saturating_sub(self.read.len())).copied())
+                    .chain(
+                        path.iter()
+                            .skip(self.destination.len().saturating_sub(self.read.len()))
+                            .copied(),
+                    )
                     .collect(),
             )
         })
@@ -59,7 +67,11 @@ impl<'a> AssignedValue<'a> {
 
 impl AssignmentInputs {
     pub(super) fn new(unit: &BoundUnit, selections: &CheckedSemanticSelections, inputs: &super::ValueInputs) -> Self {
-        if !unit.tree().expressions().any(|(_, expression)| matches!(expression, BoundExpression::Assignment(_))) {
+        if !unit
+            .tree()
+            .expressions()
+            .any(|(_, expression)| matches!(expression, BoundExpression::Assignment(_)))
+        {
             return Self::default();
         }
 
@@ -86,7 +98,10 @@ impl AssignmentInputs {
 
             for (root, path) in places.get(destination).into_iter().flatten() {
                 // Each storage root owns its alternatives once, independently of its read count.
-                by_root.entry(*root).or_default().push(Assignment { value: *value, destination: path.to_vec() });
+                by_root
+                    .entry(*root)
+                    .or_default()
+                    .push(Assignment { value: *value, destination: path.to_vec() });
             }
         }
 
@@ -152,7 +167,10 @@ pub(super) fn value_places(
                 continue;
             }
             Some(BoundExpression::PatternReference(reference)) => {
-                places.insert((BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(reference.binding())), path));
+                places.insert((
+                    BoundReferenceTarget::Local(AnyLocalSymbolId::Binding(reference.binding())),
+                    path,
+                ));
 
                 continue;
             }
@@ -190,7 +208,14 @@ fn borrowed_initializer(
         if let Some(BoundExpression::Structured(borrow)) = unit.tree().expression(expression)
             && borrow.kind() == BoundStructuredExpressionKind::Borrow
         {
-            return Some(borrow.operands().first().map(|source| (*source, Vec::new())).into_iter().collect());
+            return Some(
+                borrow
+                    .operands()
+                    .first()
+                    .map(|source| (*source, Vec::new()))
+                    .into_iter()
+                    .collect(),
+            );
         }
 
         if let Some(sources) = inputs.borrowed.get(&expression) {
@@ -247,7 +272,9 @@ mod tests {
     fn read_only_bodies_do_not_retain_assignment_places() {
         for count in [64, 128, 256, 1024] {
             let (unit, expressions) = expression_unit(BoundUnitId::new(82), |tree, origin| {
-                (0..count).map(|_| push_expression(tree, unselected_name_expression(origin))).collect()
+                (0..count)
+                    .map(|_| push_expression(tree, unselected_name_expression(origin)))
+                    .collect()
             });
 
             let types = checked_expression_types(

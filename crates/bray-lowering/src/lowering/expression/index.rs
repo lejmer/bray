@@ -96,7 +96,10 @@ impl Lowerer<'_> {
 
         let target = requirement.subject();
 
-        let receiver_type = self.input.semantic_values().intern_type(TypeData::Borrow { kind: borrow_kind, target })?;
+        let receiver_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind: borrow_kind, target })?;
 
         let lowered = self.lower_storage_borrow(
             receiver,
@@ -119,7 +122,10 @@ impl Lowerer<'_> {
         };
 
         let Some(value) = lowered.value else {
-            panic!("lowering contract violation: MissingOperationResult {value:?}", value = receiver);
+            panic!(
+                "lowering contract violation: MissingOperationResult {value:?}",
+                value = receiver
+            );
         };
 
         block = continuation;

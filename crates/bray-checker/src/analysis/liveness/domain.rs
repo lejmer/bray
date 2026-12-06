@@ -56,7 +56,8 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
     }
 
     fn should_seed(&self, block: &AnalysisBlock) -> bool {
-        self.reachability.is_none_or(|reachable| reachable.is_block_reachable(block.id()))
+        self.reachability
+            .is_none_or(|reachable| reachable.is_block_reachable(block.id()))
             && !self.transfer(block).generated.is_empty()
     }
 
@@ -73,7 +74,10 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
     }
 
     fn transfer(&self, block: &AnalysisBlock, source: &Self::State) -> Self::State {
-        if self.reachability.is_some_and(|reachable| !reachable.is_block_reachable(block.id())) {
+        if self
+            .reachability
+            .is_some_and(|reachable| !reachable.is_block_reachable(block.id()))
+        {
             return BTreeSet::new();
         }
 
@@ -88,7 +92,10 @@ impl<T: Copy + Ord> FixedPointDomain for SetLiveness<'_, T> {
     }
 
     fn propagate(&self, source: &Self::State, edge: &AnalysisEdge, target: &mut Self::State) -> bool {
-        if self.reachability.is_some_and(|reachable| !reachable.is_edge_reachable(edge.id())) {
+        if self
+            .reachability
+            .is_some_and(|reachable| !reachable.is_edge_reachable(edge.id()))
+        {
             return false;
         }
 

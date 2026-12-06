@@ -195,7 +195,8 @@ where
             }
         }
 
-        self.adapt_nullable_present(result.0, result.1, result_type).map(EvaluationFlow::Value)
+        self.adapt_nullable_present(result.0, result.1, result_type)
+            .map(EvaluationFlow::Value)
     }
 
     fn evaluate_conditional(
@@ -256,9 +257,9 @@ where
         let value = self.request.semantic_values().constant_value_data(value);
 
         match value.kind() {
-            ConstantValueKind::NullablePresent(value) => {
-                Ok(EvaluationFlow::Value(self.intern_term(bray_symbols::ConstantTermData::Value(*value))))
-            }
+            ConstantValueKind::NullablePresent(value) => Ok(EvaluationFlow::Value(
+                self.intern_term(bray_symbols::ConstantTermData::Value(*value)),
+            )),
             ConstantValueKind::NullableAbsent => Ok(EvaluationFlow::Propagate(operand)),
             _ => Err(EvaluationFailure::invalid_expression(expression)),
         }
@@ -313,8 +314,10 @@ where
 
         let value = self.request.semantic_values().constant_value_data(value);
 
-        if matches!(self.request.semantic_values().type_data(result_type), bray_symbols::TypeData::Nullable(_))
-            && matches!(value.kind(), ConstantValueKind::NullableAbsent)
+        if matches!(
+            self.request.semantic_values().type_data(result_type),
+            bray_symbols::TypeData::Nullable(_)
+        ) && matches!(value.kind(), ConstantValueKind::NullableAbsent)
         {
             return Some(self.intern_value_term(result_type, ConstantValueKind::NullableAbsent));
         }

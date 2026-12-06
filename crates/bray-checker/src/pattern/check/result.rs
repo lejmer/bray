@@ -76,8 +76,10 @@ where
             return Ok(false);
         };
 
-        Ok(available_dependency(self.request.declared_type_representation((*union).into()))?
-            .is_some_and(|representation| representation.value().is_tagless_union()))
+        Ok(
+            available_dependency(self.request.declared_type_representation((*union).into()))?
+                .is_some_and(|representation| representation.value().is_tagless_union()),
+        )
     }
 
     pub(super) fn pattern_predicate(
@@ -93,9 +95,11 @@ where
             (BoundPatternKind::Literal, _) => {
                 self.literal_predicate(pattern, input_type)?.map(PatternPredicate::Literal)
             }
-            (BoundPatternKind::Path, _) => {
-                self.constant_patterns.get(&id).map(|evidence| evidence.term()).map(PatternPredicate::Constant)
-            }
+            (BoundPatternKind::Path, _) => self
+                .constant_patterns
+                .get(&id)
+                .map(|evidence| evidence.term())
+                .map(PatternPredicate::Constant),
             (BoundPatternKind::NullableAbsent, TypeData::Nullable(_)) => Some(PatternPredicate::NullableAbsent),
             (BoundPatternKind::NullablePresent, TypeData::Nullable(_)) => Some(PatternPredicate::NullablePresent),
             (BoundPatternKind::Variant, TypeData::Named { definition: NamedTypeSymbolId::Union(_), .. }) => {
@@ -115,9 +119,9 @@ where
             (BoundPatternKind::Tuple, TypeData::Tuple(elements)) => {
                 Some(PatternPredicate::TupleShape(length_u32(elements.len())))
             }
-            (BoundPatternKind::Array, TypeData::Array { length, .. }) => {
-                self.fixed_array_length(*length)?.map(|length| PatternPredicate::ArrayShape(length_u32(length)))
-            }
+            (BoundPatternKind::Array, TypeData::Array { length, .. }) => self
+                .fixed_array_length(*length)?
+                .map(|length| PatternPredicate::ArrayShape(length_u32(length))),
             (BoundPatternKind::Box, TypeData::OwnedIndirection { .. }) => Some(PatternPredicate::OwnedTarget),
             _ => None,
         };
@@ -199,8 +203,11 @@ where
         operation: PatternOperation,
         subjects: &[(PatternSubject, Option<PatternProjection>)],
     ) {
-        for (entry, (subject, projection)) in
-            pattern.entries().iter().filter(|entry| !entry.is_remaining()).zip(subjects.iter().copied())
+        for (entry, (subject, projection)) in pattern
+            .entries()
+            .iter()
+            .filter(|entry| !entry.is_remaining())
+            .zip(subjects.iter().copied())
         {
             let Some(binding) = entry.binding() else {
                 continue;
@@ -308,7 +315,9 @@ where
             .with_primary_span(span)
             .with_label(DiagnosticLabel::primary(DiagnosticLabelKind::PatternFailure, span))
             .with_arg(DiagnosticArg::actual_type(actual))
-            .with_note(DiagnosticNote::new(DiagnosticNoteKind::RefutablePatternRequiresConditionalContext)),
+            .with_note(DiagnosticNote::new(
+                DiagnosticNoteKind::RefutablePatternRequiresConditionalContext,
+            )),
         );
 
         Ok(())
@@ -321,7 +330,9 @@ where
     ) -> Result<(), CheckerQueryError<C::UpstreamError>> {
         let span = pattern_span(self.request, pattern);
 
-        let name = source.name().unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
+        let name = source
+            .name()
+            .unwrap_or_else(|| panic!("ambiguous pattern {pattern:?} must retain its name"));
 
         self.diagnostics.push(
             Diagnostic::new(

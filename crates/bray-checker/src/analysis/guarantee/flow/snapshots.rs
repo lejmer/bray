@@ -149,7 +149,10 @@ fn collect_observations(
         if role != ObservationKind::Reference {
             insert_snapshot(inputs, joined, source, origin);
 
-            if source.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Owned) {
+            if source
+                .ownership_identity()
+                .is_some_and(|(role, _)| role == ObservationKind::Owned)
+            {
                 let observed = observed.get_or_init(|| joined.clone().borrowed().predicate_observation());
 
                 if !observed.contains_unknown() {
@@ -197,7 +200,10 @@ fn collect_observations(
         .find_map(|(source, absent)| {
             let source = source?;
 
-            source.known_absence().or_else(|| absent.get(source)).or_else(|| absent.get(source.owner_identity()))
+            source
+                .known_absence()
+                .or_else(|| absent.get(source))
+                .or_else(|| absent.get(source.owner_identity()))
         })
         .map(|absent| {
             ExecutionCondition::operation(
@@ -476,8 +482,15 @@ fn insert_guard(
     owner: &ExecutionCondition,
     guard: ExecutionCondition,
 ) {
-    if !matches!(guard.kind(), crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown) {
+    if !matches!(
+        guard.kind(),
+        crate::ExecutionConditionKind::Boolean(_) | crate::ExecutionConditionKind::Unknown
+    ) {
         guards.insert((owner.clone(), guard.clone()));
-        guards.insert((owner.clone(), ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard])));
+
+        guards.insert((
+            owner.clone(),
+            ExecutionCondition::operation(BoundOperator::LogicalNot, vec![guard]),
+        ));
     }
 }

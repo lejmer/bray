@@ -10,8 +10,14 @@ pub(crate) fn render_diagnostics(diagnostics: &DiagnosticBag, sources: &SourceSt
     let mut standard_output = Vec::new();
     let mut standard_error = Vec::new();
 
-    write_diagnostics(diagnostics, Some(sources), OutputFormat::Text, &mut standard_output, &mut standard_error)
-        .ok()?;
+    write_diagnostics(
+        diagnostics,
+        Some(sources),
+        OutputFormat::Text,
+        &mut standard_output,
+        &mut standard_error,
+    )
+    .ok()?;
 
     let rendered = String::from_utf8(standard_error).ok()?;
     let rendered = rendered.trim_end();
@@ -73,10 +79,17 @@ mod tests {
         );
 
         assert_eq!(
-            failure_detail("native plan failed: leaf cause".into(), [diagnostics, diagnostics], compilation.sources(),),
+            failure_detail(
+                "native plan failed: leaf cause".into(),
+                [diagnostics, diagnostics],
+                compilation.sources(),
+            ),
             failure,
         );
 
-        assert_eq!(failure_detail("leaf cause".into(), [&DiagnosticBag::new()], compilation.sources()), "leaf cause");
+        assert_eq!(
+            failure_detail("leaf cause".into(), [&DiagnosticBag::new()], compilation.sources()),
+            "leaf cause"
+        );
     }
 }

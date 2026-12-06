@@ -457,13 +457,19 @@ mod tests {
 
             for mutable in mutable_layers {
                 assert_eq!(
-                    layer.ampersand_token().expect("fixture `ampersand_token` call must succeed").kind(),
+                    layer
+                        .ampersand_token()
+                        .expect("fixture `ampersand_token` call must succeed")
+                        .kind(),
                     SyntaxKind::AmpersandToken
                 );
 
                 assert_eq!(layer.mut_token().is_some(), mutable);
 
-                let inner = layer.type_expressions().next().expect("fixture iterator must provide its expected item");
+                let inner = layer
+                    .type_expressions()
+                    .next()
+                    .expect("fixture iterator must provide its expected item");
 
                 layer = inner;
             }
@@ -537,7 +543,10 @@ mod tests {
 
     #[test]
     fn parser_parses_view_nullable_and_qualified_type_expressions() {
-        let cases = [("view core.Display<T>", 0, 1, 0), ("Value?(Display).Output", 1, 1, 1)];
+        let cases = [
+            ("view core.Display<T>", 0, 1, 0),
+            ("Value?(Display).Output", 1, 1, 1),
+        ];
 
         for (source_text, nested_count, trait_application_count, question_count) in cases {
             let sources = source_store([source_text]);
@@ -555,7 +564,10 @@ mod tests {
             assert_eq!(expression.trait_applications().count(), trait_application_count);
 
             assert_eq!(
-                expression.tokens().filter(|token| token.kind() == SyntaxKind::QuestionToken).count(),
+                expression
+                    .tokens()
+                    .filter(|token| token.kind() == SyntaxKind::QuestionToken)
+                    .count(),
                 question_count
             );
 
@@ -584,7 +596,10 @@ mod tests {
             panic!("expected callable modifiers: {callable_modifiers:?}");
         };
 
-        assert_eq!(expression.full_text(), "@abi(\"C\") async trusted const func(value: Int) -> Bool");
+        assert_eq!(
+            expression.full_text(),
+            "@abi(\"C\") async trusted const func(value: Int) -> Bool"
+        );
 
         assert_eq!(directives.abi_directives().count(), 1);
 

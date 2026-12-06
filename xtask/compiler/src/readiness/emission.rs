@@ -51,7 +51,10 @@ pub(super) fn audit(workspace: &RustWorkspace) -> Result<(), String> {
     )?;
 
     require_executable_source_contracts(
-        fixture.contracts.iter().map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
+        fixture
+            .contracts
+            .iter()
+            .map(|row| (row.name.as_str(), row.production.as_str(), row.test.as_str())),
         workspace,
         "emission",
     )

@@ -45,12 +45,12 @@ impl LinkStaging {
 
         let transaction_owner = plan.artifacts().first().ok_or(LinkStagingError::MissingArtifacts)?;
 
-        let transaction =
-            Builder::new().prefix(LINK_TRANSACTION_PREFIX).tempdir_in(operation.directory()).map_err(|error| {
-                LinkStagingError::Create {
-                    artifact: transaction_owner.id().clone(),
-                    kind: error.kind(),
-                }
+        let transaction = Builder::new()
+            .prefix(LINK_TRANSACTION_PREFIX)
+            .tempdir_in(operation.directory())
+            .map_err(|error| LinkStagingError::Create {
+                artifact: transaction_owner.id().clone(),
+                kind: error.kind(),
             })?;
 
         let mut inputs = Vec::new();
@@ -76,15 +76,18 @@ impl LinkStaging {
         }
 
         if let Some((artifact, _)) = contributions.into_iter().find(|(artifact, _)| {
-            plan.artifact(artifact).is_none_or(|planned| planned.destination() != &PlannedArtifactDestination::Stage)
+            plan.artifact(artifact)
+                .is_none_or(|planned| planned.destination() != &PlannedArtifactDestination::Stage)
         }) {
             return Err(LinkStagingError::UnexpectedContribution(artifact));
         }
 
         let mut outputs = Vec::new();
 
-        for planned in
-            plan.artifacts().iter().filter(|artifact| matches!(artifact.producer(), ArtifactProducer::Linker(_)))
+        for planned in plan
+            .artifacts()
+            .iter()
+            .filter(|artifact| matches!(artifact.producer(), ArtifactProducer::Linker(_)))
         {
             if cancellation.is_cancelled() {
                 return Err(LinkStagingError::Cancelled);
@@ -293,7 +296,9 @@ fn stage_input(
         return Err(LinkStagingError::Cancelled);
     }
 
-    staging.flush().map_err(|error| LinkStagingError::Flush { artifact, kind: error.kind() })?;
+    staging
+        .flush()
+        .map_err(|error| LinkStagingError::Flush { artifact, kind: error.kind() })?;
 
     validate_staged_content(&path, contribution.content().byte_len(), contribution.digest(), cancellation).map_err(
         |error| {
@@ -331,11 +336,18 @@ fn reserve_output(
         .map(ToOwned::to_owned)
         .ok_or_else(|| LinkStagingError::InvalidStagingPath(planned.id().clone()))?;
 
-    let directory =
-        transaction.join(format!("output-{}-{}", planned.id().kind().machine_key(), planned.id().ordinal(),));
+    let directory = transaction.join(format!(
+        "output-{}-{}",
+        planned.id().kind().machine_key(),
+        planned.id().ordinal(),
+    ));
 
     std::fs::create_dir(&directory).map_err(|error| {
-        LinkStagingError::Storage(Box::new(crate::StorageError::io(&directory, crate::StorageOperation::Create, error)))
+        LinkStagingError::Storage(Box::new(crate::StorageError::io(
+            &directory,
+            crate::StorageOperation::Create,
+            error,
+        )))
     })?;
 
     Ok(directory.join(suffix))
@@ -516,7 +528,10 @@ mod tests {
 
     #[test]
     fn linked_companions_use_debug_output_staging() {
-        assert_eq!(linked_kind(ArtifactKind::LinkedCompanion), Some(bray_linker::LinkedArtifactKind::DebugCompanion));
+        assert_eq!(
+            linked_kind(ArtifactKind::LinkedCompanion),
+            Some(bray_linker::LinkedArtifactKind::DebugCompanion)
+        );
     }
 
     #[test]
@@ -566,8 +581,10 @@ mod tests {
             b"object bytes",
         );
 
-        let output_directory =
-            first.outputs()[0].path().parent().unwrap_or_else(|| panic!("staged output must have a private directory"));
+        let output_directory = first.outputs()[0]
+            .path()
+            .parent()
+            .unwrap_or_else(|| panic!("staged output must have a private directory"));
 
         let private_metadata = directory.path().join(".bray");
 
@@ -694,7 +711,10 @@ mod tests {
             crate::inspect_storage(directory.path(), &selection, crate::StoragePolicy::default(), &never_cancelled)
                 .expect("fixture storage must be inspectable");
 
-        assert!(rows.iter().all(|row| !row.active && row.category == crate::StorageCategory::Reclaimable));
+        assert!(
+            rows.iter()
+                .all(|row| !row.active && row.category == crate::StorageCategory::Reclaimable)
+        );
 
         crate::clean_storage(directory.path(), &selection, false, &never_cancelled)
             .expect("fixture storage cleanup must succeed");
@@ -712,7 +732,10 @@ mod tests {
 
         let plan = linked_plan(directory.path().to_owned());
 
-        let planned = plan.staged_artifacts().next().unwrap_or_else(|| panic!("linked test plan must stage one input"));
+        let planned = plan
+            .staged_artifacts()
+            .next()
+            .unwrap_or_else(|| panic!("linked test plan must stage one input"));
 
         let content = ArtifactContent::try_memory(b"object bytes".as_slice())
             .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));
@@ -762,7 +785,10 @@ mod tests {
             Some(executable_host_contract()),
             target_identity(),
             RequestedArtifactDestination::FilesystemDirectory(destination.into()),
-            [RequestedArtifact::new(ArtifactKind::Executable, ArtifactRequirement::Required)],
+            [RequestedArtifact::new(
+                ArtifactKind::Executable,
+                ArtifactRequirement::Required,
+            )],
             ReplacementPolicy::RequireAbsent,
         )
         .unwrap_or_else(|error| panic!("test emission request must be valid: {error:?}"));
@@ -773,7 +799,10 @@ mod tests {
     }
 
     fn staged_contribution(plan: &crate::EmissionPlan, bytes: &[u8]) -> ArtifactContribution {
-        let planned = plan.staged_artifacts().next().unwrap_or_else(|| panic!("linked test plan must stage one input"));
+        let planned = plan
+            .staged_artifacts()
+            .next()
+            .unwrap_or_else(|| panic!("linked test plan must stage one input"));
 
         let content = ArtifactContent::try_memory(bytes)
             .unwrap_or_else(|error| panic!("test contribution must be valid: {error:?}"));

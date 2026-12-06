@@ -185,7 +185,9 @@ impl RuntimePanic {
 
     /// Returns the number of later panics retained behind the primary panic.
     pub fn suppressed_count(&self) -> usize {
-        self.report.outgoing_count().saturating_sub(usize::from(!self.report.has_primary()))
+        self.report
+            .outgoing_count()
+            .saturating_sub(usize::from(!self.report.has_primary()))
     }
 
     pub(crate) fn from_native(report: bray_runtime_abi::NativePanicReport) -> Self {
@@ -319,7 +321,9 @@ pub(crate) fn attach_rust_panic_payload(
 
     let length = rust_panic_message(payload.as_ref()).len();
 
-    let index = handle.checked_sub(1).unwrap_or_else(|| unreachable!("Rust panic backing handles are nonzero"));
+    let index = handle
+        .checked_sub(1)
+        .unwrap_or_else(|| unreachable!("Rust panic backing handles are nonzero"));
 
     let mut backings = rust_panic_backings();
 
@@ -328,7 +332,10 @@ pub(crate) fn attach_rust_panic_payload(
         .get_mut(index)
         .unwrap_or_else(|| unreachable!("Rust panic backing handle remains provider-owned"));
 
-    assert!(payload_slot.replace(payload).is_none(), "reserved Rust panic backing is initialized exactly once");
+    assert!(
+        payload_slot.replace(payload).is_none(),
+        "reserved Rust panic backing is initialized exactly once"
+    );
 
     drop(backings);
 
@@ -387,7 +394,9 @@ extern "C" fn copy_rust_panic_message(
 }
 
 extern "C" fn release_rust_panic(handle: usize, _: usize, outcome: &mut bray_runtime_abi::NativeRunOutcome) {
-    let index = handle.checked_sub(1).unwrap_or_else(|| unreachable!("Rust panic backing handles are nonzero"));
+    let index = handle
+        .checked_sub(1)
+        .unwrap_or_else(|| unreachable!("Rust panic backing handles are nonzero"));
 
     let payload = rust_panic_backings()
         .slots
@@ -438,11 +447,16 @@ impl RustPanicBackings {
     }
 
     fn take_free(&mut self) -> usize {
-        self.free.pop().unwrap_or_else(|| unreachable!("admission reserves Rust panic callback backing"))
+        self.free
+            .pop()
+            .unwrap_or_else(|| unreachable!("admission reserves Rust panic callback backing"))
     }
 
     fn release(&mut self, index: usize) {
-        assert!(self.slots[index].is_none(), "Rust panic backing releases only after its payload");
+        assert!(
+            self.slots[index].is_none(),
+            "Rust panic backing releases only after its payload"
+        );
 
         self.free.push(index);
     }
@@ -680,7 +694,10 @@ mod tests {
         .join()
         .expect("fixture worker must join successfully");
 
-        assert_eq!(*released.lock().expect("fixture release counter mutex must not be poisoned"), [1, 2]);
+        assert_eq!(
+            *released.lock().expect("fixture release counter mutex must not be poisoned"),
+            [1, 2]
+        );
     }
 
     #[test]

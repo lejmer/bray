@@ -17,7 +17,11 @@ impl Lowerer<'_> {
         block: MirBlockId,
         place: MirPlace,
     ) -> Result<MirPlace, LoweringError> {
-        if !place.projections().iter().any(|projection| projection.kind() == &MirProjectionKind::Dereference) {
+        if !place
+            .projections()
+            .iter()
+            .any(|projection| projection.kind() == &MirProjectionKind::Dereference)
+        {
             return Ok(place);
         }
 
@@ -25,7 +29,11 @@ impl Lowerer<'_> {
         let ty = place.ty();
         let source = self.expression_source(expression);
         let kind = BorrowKind::Mutable;
-        let address_type = self.input.semantic_values().intern_type(TypeData::Borrow { kind, target: ty })?;
+
+        let address_type = self
+            .input
+            .semantic_values()
+            .intern_type(TypeData::Borrow { kind, target: ty })?;
 
         let address = self.push_typed_value_operation(
             expression,
@@ -40,7 +48,15 @@ impl Lowerer<'_> {
 
         self.owned_targets.insert(storage, original);
 
-        Ok(MirPlace::new(storage, [MirProjection::new(MirProjectionKind::Dereference, address_type, ty)], ty))
+        Ok(MirPlace::new(
+            storage,
+            [MirProjection::new(
+                MirProjectionKind::Dereference,
+                address_type,
+                ty,
+            )],
+            ty,
+        ))
     }
 
     pub(super) fn replace_value(
@@ -52,7 +68,10 @@ impl Lowerer<'_> {
         value: MirOperand,
     ) -> Result<MirBlockId, LoweringError> {
         let plan = self.input.replacement(expression).unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            )
         });
 
         let AsyncStorageCleanupRequirement::Cleanup(phases) = plan.cleanup() else {
@@ -75,11 +94,13 @@ impl Lowerer<'_> {
             return Ok(block);
         };
 
-        let previous_occurrence =
-            self.cleanup_occurrence.replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
+        let previous_occurrence = self
+            .cleanup_occurrence
+            .replace(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()));
 
         let storage =
-            self.builder.push_storage(Self::retained_source(source), MirStorageKind::Temporary, destination.ty())?;
+            self.builder
+                .push_storage(Self::retained_source(source), MirStorageKind::Temporary, destination.ty())?;
 
         let replacement = MirPlace::new(storage, [], destination.ty());
 
@@ -99,7 +120,9 @@ impl Lowerer<'_> {
 
         let broadcast = self.begin_cleanup_broadcast(block, source)?;
 
-        let lifecycle = self.builder.push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
+        let lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::LifecycleResolution)?;
 
         let broadcast = if phases.includes_cancellation() {
             self.replacement_cleanup(broadcast, source, MirCleanupPhase::TaskCancellation, &destination, plan)?
@@ -125,7 +148,10 @@ impl Lowerer<'_> {
         self.install_replacement(lifecycle, source, destination, MirOperand::Move(replacement))?;
 
         let outcome = self.cleanup_outcome.take().unwrap_or_else(|| {
-            panic!("lowering contract violation: MissingSemanticSelection {value:?}", value = expression)
+            panic!(
+                "lowering contract violation: MissingSemanticSelection {value:?}",
+                value = expression
+            )
         });
 
         // Cancellation leaves every active scope, so it follows only a route the checker reached and planned.
@@ -215,7 +241,9 @@ impl Lowerer<'_> {
             )
             .with_range(range);
 
-            return self.push_part_cleanup(block, source, phase, cursor, None, None).map(|(block, _)| block);
+            return self
+                .push_part_cleanup(block, source, phase, cursor, None, None)
+                .map(|(block, _)| block);
         }
 
         let guard = state.map(|state| {

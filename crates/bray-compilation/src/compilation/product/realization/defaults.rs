@@ -141,7 +141,10 @@ impl Compilation {
             return Err(CodegenPreparationError::Diagnostics(template.diagnostics().clone()));
         }
 
-        Ok(MirUnitKey::ImportedExecutable(MirImportedExecutableKey::new(provider, MirExecutableTemplateId::ROOT)))
+        Ok(MirUnitKey::ImportedExecutable(MirImportedExecutableKey::new(
+            provider,
+            MirExecutableTemplateId::ROOT,
+        )))
     }
 
     pub(super) fn runtime_default_unit(
@@ -158,8 +161,9 @@ impl Compilation {
     ) -> Result<Vec<ConcreteCodegenInstance>, CodegenPreparationError> {
         let symbols = self.symbol_graph()?;
 
-        let (parameters, _) =
-            symbols.callable_parameters_and_receiver(callable.callable_symbol()).ok_or_else(|| {
+        let (parameters, _) = symbols
+            .callable_parameters_and_receiver(callable.callable_symbol())
+            .ok_or_else(|| {
                 ProductQueryFailure::missing(
                     ProductQueryContext::CallableDefinition(callable),
                     ProductDataKind::CallableParameters,
@@ -203,7 +207,11 @@ mod tests {
         ] {
             let compilation = crate::test_support::compilation(source);
 
-            assert!(compilation.check_diagnostics().is_empty(), "{source}: {:?}", compilation.check_diagnostics());
+            assert!(
+                compilation.check_diagnostics().is_empty(),
+                "{source}: {:?}",
+                compilation.check_diagnostics()
+            );
 
             let result = compilation
                 .codegen_instance_count_for_test(|key| matches!(key, bray_ir::MirUnitKey::ImportedExecutable(_)));

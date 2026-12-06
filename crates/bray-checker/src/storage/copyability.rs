@@ -151,7 +151,11 @@ where
     }
 
     fn into_parts(self) -> (BTreeSet<TypeId>, DiagnosticBag) {
-        let copyable = self.cache.into_iter().filter_map(|(ty, copyable)| copyable.then_some(ty)).collect();
+        let copyable = self
+            .cache
+            .into_iter()
+            .filter_map(|(ty, copyable)| copyable.then_some(ty))
+            .collect();
 
         (copyable, self.diagnostics)
     }

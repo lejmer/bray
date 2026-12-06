@@ -4,7 +4,9 @@ use bray_target::{InlineAssemblyOptions, TargetControlSupport};
 pub(crate) fn clobbers_valid(control: TargetControlSupport, clobbers: &[&str], options: InlineAssemblyOptions) -> bool {
     clobbers.iter().copied().all(|clobber| {
         control.supports_clobber(clobber)
-            || clobber.strip_prefix("abi:").is_some_and(|abi| control.supports_clobber_abi(abi))
+            || clobber
+                .strip_prefix("abi:")
+                .is_some_and(|abi| control.supports_clobber_abi(abi))
             || control.supports_register(clobber)
     }) && !(options.pure() && clobbers.contains(&"memory"))
 }
@@ -47,5 +49,7 @@ pub(crate) fn separated_values(value: &str) -> Option<Vec<&str>> {
 }
 
 pub(crate) fn feature_name_valid(feature: &str) -> bool {
-    feature.bytes().all(|value| value.is_ascii_alphanumeric() || matches!(value, b'_' | b'-' | b'.'))
+    feature
+        .bytes()
+        .all(|value| value.is_ascii_alphanumeric() || matches!(value, b'_' | b'-' | b'.'))
 }

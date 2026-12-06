@@ -37,10 +37,11 @@ pub(crate) fn common_components(
         || matches!(right.kind(), crate::ExecutionConditionKind::DeferredValue { .. })
     {
         // An extraction view keeps its nullable owner and reads its existing payload.
-        if [left, right]
-            .iter()
-            .any(|value| value.nullable_payload_snapshot().is_some_and(|payload| payload.deferred_value().is_some()))
-        {
+        if [left, right].iter().any(|value| {
+            value
+                .nullable_payload_snapshot()
+                .is_some_and(|payload| payload.deferred_value().is_some())
+        }) {
             return common_data_components(left, right, result, conditions, facts, budget);
         }
 
@@ -87,9 +88,10 @@ fn common_data_components(
     facts: &mut Vec<(ExecutionCondition, bool)>,
     budget: &mut usize,
 ) -> ExecutionCondition {
-    for (candidate, other, proof, other_proof) in
-        [(left, right, conditions.0, conditions.1), (right, left, conditions.1, conditions.0)]
-    {
+    for (candidate, other, proof, other_proof) in [
+        (left, right, conditions.0, conditions.1),
+        (right, left, conditions.1, conditions.0),
+    ] {
         if candidate.ownership_identity().is_none()
             && candidate.observation_kind().is_none_or(|kind| kind == ObservationKind::Scalar)
             && let crate::ExecutionConditionKind::Boolean(value) = other.kind()
@@ -140,8 +142,13 @@ fn common_data_components(
     if left_role != right_role
         && matches!(
             (left.kind(), right.kind()),
-            (crate::ExecutionConditionKind::Observation { .. } | crate::ExecutionConditionKind::Borrowed(_), _)
-                | (_, crate::ExecutionConditionKind::Observation { .. } | crate::ExecutionConditionKind::Borrowed(_))
+            (
+                crate::ExecutionConditionKind::Observation { .. } | crate::ExecutionConditionKind::Borrowed(_),
+                _
+            ) | (
+                _,
+                crate::ExecutionConditionKind::Observation { .. } | crate::ExecutionConditionKind::Borrowed(_)
+            )
         )
     {
         return mixed_role_components(left, right, result, conditions, facts, budget);
@@ -205,7 +212,10 @@ fn common_data_components(
         if joined != ExecutionCondition::unknown()
             && let (crate::ExecutionConditionKind::Literal(left), crate::ExecutionConditionKind::Literal(right)) =
                 (left.kind(), right.kind())
-            && matches!((left.kind(), right.kind()), (ConstantValueKind::Integer(_), ConstantValueKind::Integer(_)))
+            && matches!(
+                (left.kind(), right.kind()),
+                (ConstantValueKind::Integer(_), ConstantValueKind::Integer(_))
+            )
             && let Ok(ConstantValueKind::Boolean(ordered)) = crate::constant::fold_binary(
                 BoundOperator::LessEqual,
                 left.kind(),
@@ -221,7 +231,10 @@ fn common_data_components(
                 (right, left)
             };
 
-            for (operator, bound) in [(BoundOperator::GreaterEqual, lower), (BoundOperator::LessEqual, upper)] {
+            for (operator, bound) in [
+                (BoundOperator::GreaterEqual, lower),
+                (BoundOperator::LessEqual, upper),
+            ] {
                 facts.push((
                     ExecutionCondition::operation(
                         operator,
@@ -503,7 +516,10 @@ fn owned_snapshot_with_proof(
         return owned_snapshot_with_proof(snapshot, identity, budget, proof);
     }
 
-    if source.ownership_identity().is_some_and(|(role, _)| role == ObservationKind::Reference) {
+    if source
+        .ownership_identity()
+        .is_some_and(|(role, _)| role == ObservationKind::Reference)
+    {
         return source.clone();
     }
 
@@ -545,7 +561,11 @@ fn owned_snapshot_with_proof(
                 .filter(|(role, _)| *role == ObservationKind::Owned)
                 .or_else(|| {
                     matches!(base.kind(), crate::ExecutionConditionKind::Tagged(..))
-                        .then(|| identity.ownership_identity().filter(|(role, _)| *role == ObservationKind::Owned))
+                        .then(|| {
+                            identity
+                                .ownership_identity()
+                                .filter(|(role, _)| *role == ObservationKind::Owned)
+                        })
                         .flatten()
                 })
                 .map(|(_, owner)| owner.clone())
@@ -554,7 +574,10 @@ fn owned_snapshot_with_proof(
             let fields = fields
                 .iter()
                 .map(|(field, value)| {
-                    (*field, owned_snapshot_with_proof(value, parent.clone().project(*field), budget, proof))
+                    (
+                        *field,
+                        owned_snapshot_with_proof(value, parent.clone().project(*field), budget, proof),
+                    )
                 })
                 .collect();
 

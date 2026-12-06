@@ -51,14 +51,21 @@ impl State {
         let contents = self.contents.get(target);
         let allocation = self.allocation_contents(target);
 
-        let invalidated = contents.into_iter().chain(allocation).any(|contents| !contents.invalidations.is_empty());
+        let invalidated = contents
+            .into_iter()
+            .chain(allocation)
+            .any(|contents| !contents.invalidations.is_empty());
 
         if invalidated {
             return None;
         }
 
         let initialized = contents.is_some_and(|contents| contents.is_initialized(ty));
-        let allocated = contents.into_iter().chain(allocation).any(|contents| !contents.allocations.is_empty());
+
+        let allocated = contents
+            .into_iter()
+            .chain(allocation)
+            .any(|contents| !contents.allocations.is_empty());
 
         Some((allocated || initialized, initialized))
     }
@@ -85,7 +92,12 @@ impl State {
         source: Place,
         ty: TypeId,
     ) {
-        self.borrow_target_storage(crate::test_support::semantic_values(), capability, [Target::storage(source)], ty);
+        self.borrow_target_storage(
+            crate::test_support::semantic_values(),
+            capability,
+            [Target::storage(source)],
+            ty,
+        );
     }
 
     pub(in crate::analysis::storage_flow) fn reborrow_access(&self, source: ReachedAccess) -> ReachedAccess {
@@ -99,7 +111,10 @@ impl State {
         for slot in &source.address.targets {
             let value = self.reached_route_binding(slot, None);
             let value = value.as_deref();
-            let loan = value.and_then(super::super::model::ValueBinding::borrow_capability).or(source.loan);
+
+            let loan = value
+                .and_then(super::super::model::ValueBinding::borrow_capability)
+                .or(source.loan);
 
             let incoming = value.and_then(|value| value.address.as_ref()).or_else(|| {
                 slot.storage_path()
@@ -281,7 +296,8 @@ impl State {
         &self,
         value: &super::super::model::ValueBinding,
     ) -> bool {
-        self.captured_referent_contents(value).any(|contents| !contents.invalidations.is_empty())
+        self.captured_referent_contents(value)
+            .any(|contents| !contents.invalidations.is_empty())
     }
 
     pub(in crate::analysis::storage_flow) fn captured_referent_contents<'a>(
@@ -312,22 +328,25 @@ impl State {
 
         // Each source is sorted, and most targets appear in more than one. A
         // merged walk decides each target once and yields them sorted and unique.
-        merged_unique(merged_unique(self.contents.keys(), self.values.keys()), references.targets.iter())
-            .filter(|candidate| {
-                let reaches = |target: &Target| {
-                    self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
-                };
+        merged_unique(
+            merged_unique(self.contents.keys(), self.values.keys()),
+            references.targets.iter(),
+        )
+        .filter(|candidate| {
+            let reaches = |target: &Target| {
+                self.target_relationship(target, candidate) != bray_bound_tree::StorageRelationship::Disjoint
+            };
 
-                match &regions {
-                    Some(regions) => regions.iter().any(reaches),
-                    // An unresolved pointer can still retain explicit possible
-                    // targets. Its unknown part cannot address private inline slots.
-                    None => self.unknown_reference_may_reach(candidate) || references.targets.iter().any(reaches),
-                }
-            })
-            // Targets share immutable paths while each transition owns its affected set.
-            .cloned()
-            .collect()
+            match &regions {
+                Some(regions) => regions.iter().any(reaches),
+                // An unresolved pointer can still retain explicit possible
+                // targets. Its unknown part cannot address private inline slots.
+                None => self.unknown_reference_may_reach(candidate) || references.targets.iter().any(reaches),
+            }
+        })
+        // Targets share immutable paths while each transition owns its affected set.
+        .cloned()
+        .collect()
     }
 
     /// Current ordinary storage reached by this pointer. The boolean identifies a must-target.
@@ -419,7 +438,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = BoundExpressionId> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.allocations.iter().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.allocations.iter().copied())
     }
 
     #[cfg(test)]
@@ -427,7 +447,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = bray_bound_tree::BoundExecutionSite> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.invalidations.iter().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.invalidations.iter().copied())
     }
 
     #[cfg(test)]
@@ -435,7 +456,8 @@ impl State {
         &'a self,
         slot: &'a Target,
     ) -> impl Iterator<Item = BoundExpressionId> + 'a {
-        self.referent_contents(slot).flat_map(|contents| contents.pending.values().flatten().copied())
+        self.referent_contents(slot)
+            .flat_map(|contents| contents.pending.values().flatten().copied())
     }
 }
 

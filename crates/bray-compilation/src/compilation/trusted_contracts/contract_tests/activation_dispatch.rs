@@ -193,8 +193,20 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
         (String::new(), invoke, Some(requirement), invoke, "authorized|outputs_owned"),
         (authorized.to_owned(), invoke, Some(requirement), invoke, "outputs_owned"),
         (outputs.to_owned(), invoke, Some(requirement), invoke, "authorized"),
-        (format!("{other_authorized}, {outputs}"), invoke, Some(requirement), invoke, "authorized"),
-        (format!("{authorized}, {other_outputs}"), invoke, Some(requirement), invoke, "outputs_owned"),
+        (
+            format!("{other_authorized}, {outputs}"),
+            invoke,
+            Some(requirement),
+            invoke,
+            "authorized",
+        ),
+        (
+            format!("{authorized}, {other_outputs}"),
+            invoke,
+            Some(requirement),
+            invoke,
+            "outputs_owned",
+        ),
         (format!("{authorized}, {outputs}"), invoke, None, invoke, ""),
         (
             format!("{authorized}, {outputs}"),
@@ -221,15 +233,18 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
 
     let double_invocation = contracts.len();
 
-    let cases = contracts.into_iter().enumerate().map(|(case, (requirements, body, expected, site, predicate))| {
-        let requirements = if requirements.is_empty() {
-            requirements
-        } else {
-            format!(", {requirements}")
-        };
+    let cases = contracts
+        .into_iter()
+        .enumerate()
+        .map(|(case, (requirements, body, expected, site, predicate))| {
+            let requirements = if requirements.is_empty() {
+                requirements
+            } else {
+                format!(", {requirements}")
+            };
 
-        let caller = format!(
-            r#"
+            let caller = format!(
+                r#"
             trusted internal module bray.runtime.bootstrap;
 
             using internal bray.runtime.bootstrap.activation;
@@ -244,10 +259,10 @@ fn activation_callback_requires_one_exact_authorized_invocation() {
                 {body}
             }}
             "#
-        );
+            );
 
-        (caller, expected, site, predicate)
-    });
+            (caller, expected, site, predicate)
+        });
 
     let caller = format!(
         r#"

@@ -27,7 +27,9 @@ pub(super) fn type_templates_are_compatible(
     let fulfillment = match (fulfillment, fulfillment_context) {
         (TypeExpressionTemplate::Resolved(ty), Some(context)) => {
             normalized_fulfillment = TypeExpressionTemplate::Resolved(
-                values.substitute_contextual_self(*ty, context, subject).map_err(FactQueryError::SemanticValueStore)?,
+                values
+                    .substitute_contextual_self(*ty, context, subject)
+                    .map_err(FactQueryError::SemanticValueStore)?,
             );
 
             &normalized_fulfillment
@@ -251,8 +253,9 @@ pub(super) fn substitute_requirement_type(
 ) -> Result<TypeId, FactQueryError> {
     let application = values.trait_application_data(trait_application);
 
-    let requirement =
-        values.substitute_type(requirement, application.substitution()).map_err(FactQueryError::SemanticValueStore)?;
+    let requirement = values
+        .substitute_type(requirement, application.substitution())
+        .map_err(FactQueryError::SemanticValueStore)?;
 
     let requirement = values
         .substitute_contextual_self(
@@ -263,9 +266,9 @@ pub(super) fn substitute_requirement_type(
         .map_err(FactQueryError::SemanticValueStore)?;
 
     match generic_substitution {
-        Some(substitution) => {
-            values.substitute_type(requirement, substitution).map_err(FactQueryError::SemanticValueStore)
-        }
+        Some(substitution) => values
+            .substitute_type(requirement, substitution)
+            .map_err(FactQueryError::SemanticValueStore),
         None => Ok(requirement),
     }
 }
@@ -323,9 +326,9 @@ fn substituted_dependency_requirement(
         .map_err(FactQueryError::SemanticValueStore)?;
 
     match generic_substitution {
-        Some(substitution) => {
-            values.substitute_dependency_contract(requirement, substitution).map_err(FactQueryError::SemanticValueStore)
-        }
+        Some(substitution) => values
+            .substitute_dependency_contract(requirement, substitution)
+            .map_err(FactQueryError::SemanticValueStore),
         None => Ok(requirement),
     }
 }

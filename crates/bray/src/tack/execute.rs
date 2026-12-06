@@ -200,8 +200,10 @@ fn execute_invocation(
     protocol_output: &mut dyn Write,
     interactive: bool,
 ) -> TackRunResult {
-    let progress =
-        WorkflowProgress::new(interactive && invocation.output_format() == OutputFormat::Text, invocation.verbose());
+    let progress = WorkflowProgress::new(
+        interactive && invocation.output_format() == OutputFormat::Text,
+        invocation.verbose(),
+    );
 
     let mut result = execute_invocation_with_progress(invocation, executor, stdin, protocol_output, &progress);
 
@@ -416,7 +418,10 @@ fn execute_invocation_with_progress(
         | TackCommand::ProfileShow { .. }
         | TackCommand::ProfileCompare { .. }
         | TackCommand::VendorInstall { .. } => {
-            panic!("validated project Invariant contract failed: {:?}", DiagnosticProjectOperation::CommandRouting)
+            panic!(
+                "validated project Invariant contract failed: {:?}",
+                DiagnosticProjectOperation::CommandRouting
+            )
         }
     }
 }
@@ -530,7 +535,10 @@ fn run_one(
     };
 
     let Some(product) = products.first() else {
-        return failure(selection_diagnostics(DiagnosticProjectSelectionProblem::MissingExecutable), output_format);
+        return failure(
+            selection_diagnostics(DiagnosticProjectSelectionProblem::MissingExecutable),
+            output_format,
+        );
     };
 
     let mut compiler =
@@ -772,9 +780,11 @@ fn retain_matching_test_product(
     let identity = product.product_identity();
 
     let Some(actual) = retained.build_identity() else {
-        return Err(selection_diagnostics(DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(
-            bray_diagnostics::DiagnosticName::of(identity),
-        )));
+        return Err(selection_diagnostics(
+            DiagnosticProjectSelectionProblem::MissingReusableBuildIdentity(bray_diagnostics::DiagnosticName::of(
+                identity,
+            )),
+        ));
     };
 
     if let Some(part) = actual.mismatch(expected) {
@@ -811,7 +821,9 @@ fn load_test_batch_request(path: &Path) -> Result<TestBatchRequest, DiagnosticBa
         test_batch_document_diagnostics(path, problem)
     })?;
 
-    request.validate().map_err(|_| test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema))?;
+    request
+        .validate()
+        .map_err(|_| test_batch_document_diagnostics(path, DiagnosticDocumentParseKind::Schema))?;
 
     Ok(request)
 }
@@ -904,9 +916,16 @@ fn run_inspect(
     let all_succeeded = outputs.iter().all(ToolOutput::success);
 
     if all_succeeded {
-        return outputs.into_iter().next_back().map(|output| result_from_output(output, output_format)).unwrap_or_else(
-            || panic!("validated project MissingResult contract failed: {:?}", DiagnosticProjectOperation::Inspection),
-        );
+        return outputs
+            .into_iter()
+            .next_back()
+            .map(|output| result_from_output(output, output_format))
+            .unwrap_or_else(|| {
+                panic!(
+                    "validated project MissingResult contract failed: {:?}",
+                    DiagnosticProjectOperation::Inspection
+                )
+            });
     }
 
     result_from_outputs(outputs, output_format)
@@ -1036,12 +1055,19 @@ fn run_format(
     });
 
     let configuration = configuration.or_else(|| {
-        graph.as_ref().and_then(ProjectGraph::formatter_configuration).map(|path| path.beneath(workspace_root))
+        graph
+            .as_ref()
+            .and_then(ProjectGraph::formatter_configuration)
+            .map(|path| path.beneath(workspace_root))
     });
 
     let mut request = ToolRequest::new(Tool::Formatter, workspace_root);
 
-    request.arg("--format").arg(output_format.as_str()).arg("--cpu-count").arg(worker_count.to_string());
+    request
+        .arg("--format")
+        .arg(output_format.as_str())
+        .arg("--cpu-count")
+        .arg(worker_count.to_string());
 
     if let Some(configuration) = configuration {
         request.arg("--config").arg(configuration.into_os_string());
@@ -1120,7 +1146,10 @@ mod tests {
     }
 
     fn record_request(requests: &Mutex<Vec<RecordedRequest>>, request: &ToolRequest) {
-        requests.lock().unwrap_or_else(|error| error.into_inner()).push(RecordedRequest::from_request(request));
+        requests
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(RecordedRequest::from_request(request));
     }
 
     #[derive(Default)]
@@ -1272,7 +1301,11 @@ mod tests {
 
     impl ToolExecutor for DriverExecutor {
         fn capture(&self, request: ToolRequest) -> Result<ToolOutput, ToolExecutionError> {
-            assert_eq!(request.tool(), Tool::Compiler, "driver test executor only accepts compiler requests");
+            assert_eq!(
+                request.tool(),
+                Tool::Compiler,
+                "driver test executor only accepts compiler requests"
+            );
 
             let result = bray_driver::run_result(
                 std::iter::once(OsString::from("brayc")).chain(request.arguments().iter().cloned()),
@@ -1311,7 +1344,10 @@ mod tests {
     }
 
     fn argument_value<'arguments>(arguments: &'arguments [OsString], name: &str) -> Option<&'arguments OsStr> {
-        arguments.windows(2).find(|pair| pair[0] == name).map(|pair| pair[1].as_os_str())
+        arguments
+            .windows(2)
+            .find(|pair| pair[0] == name)
+            .map(|pair| pair[1].as_os_str())
     }
 
     #[test]
@@ -1321,7 +1357,11 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let initialization = run_tack_result_with_input(
-            ["bray".into(), "init".into(), workspace.as_os_str().to_os_string()],
+            [
+                "bray".into(),
+                "init".into(),
+                workspace.as_os_str().to_os_string(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -1330,7 +1370,12 @@ mod tests {
         assert!(executor.requests().is_empty());
 
         let check = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.as_os_str().to_os_string(), "check".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.as_os_str().to_os_string(),
+                "check".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -1389,12 +1434,23 @@ mod tests {
 
         assert_eq!(result.exit_code(), ExitCode::FAILURE);
 
-        let diagnostic =
-            result.diagnostics().by_kind(DiagnosticKind::RetainedBuildStateUnavailable).next().unwrap_or_else(|| {
-                panic!("the request must diagnose the missing retained build: {:?}", result.diagnostics())
+        let diagnostic = result
+            .diagnostics()
+            .by_kind(DiagnosticKind::RetainedBuildStateUnavailable)
+            .next()
+            .unwrap_or_else(|| {
+                panic!(
+                    "the request must diagnose the missing retained build: {:?}",
+                    result.diagnostics()
+                )
             });
 
-        assert!(diagnostic.notes().iter().any(|note| note.kind() == DiagnosticNoteKind::RebuildRetainedProduct));
+        assert!(
+            diagnostic
+                .notes()
+                .iter()
+                .any(|note| note.kind() == DiagnosticNoteKind::RebuildRetainedProduct)
+        );
 
         assert!(executor.requests().is_empty());
     }
@@ -1416,7 +1472,11 @@ mod tests {
         std::fs::write(&file, b"optional cache").expect("fixture contents must be written");
         drop(cache);
 
-        for (command, dry_run, remains) in [("storage", false, true), ("clean", true, true), ("clean", false, false)] {
+        for (command, dry_run, remains) in [
+            ("storage", false, true),
+            ("clean", true, true),
+            ("clean", false, false),
+        ] {
             let mut arguments = vec![
                 "bray".into(),
                 "--workspace".into(),
@@ -1466,7 +1526,12 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "check".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "check".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -1490,7 +1555,13 @@ mod tests {
 
         assert!(request.arguments.iter().any(|argument| argument == "check"));
 
-        assert!(request.arguments.iter().map(PathBuf::from).any(|argument| argument.ends_with("src/main.bray")));
+        assert!(
+            request
+                .arguments
+                .iter()
+                .map(PathBuf::from)
+                .any(|argument| argument.ends_with("src/main.bray"))
+        );
     }
 
     #[test]
@@ -1531,7 +1602,11 @@ mod tests {
 
         assert_eq!(profile_output.parent(), Some(workspace.path().join("profiles").as_path()));
 
-        assert!(profile_output.file_name().is_some_and(|name| name.to_string_lossy().contains("application")));
+        assert!(
+            profile_output
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().contains("application"))
+        );
     }
 
     #[test]
@@ -1540,7 +1615,12 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "check".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "check".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -1555,7 +1635,11 @@ mod tests {
 
         assert!(dependency.arguments.iter().any(|argument| argument == "--emit-interface"));
 
-        assert!(has_argument_pair(&product.arguments, "--dependency-product", "example.math/math"));
+        assert!(has_argument_pair(
+            &product.arguments,
+            "--dependency-product",
+            "example.math/math"
+        ));
 
         assert!(product.arguments.iter().any(|argument| argument == "--dependency-interface"));
     }
@@ -1612,8 +1696,10 @@ mod tests {
 
         let requests = executor.requests();
 
-        let dependencies: Vec<_> =
-            requests.iter().filter(|request| has_argument_pair(&request.arguments, "--product", "math")).collect();
+        let dependencies: Vec<_> = requests
+            .iter()
+            .filter(|request| has_argument_pair(&request.arguments, "--product", "math"))
+            .collect();
 
         let [first, second] = dependencies.as_slice() else {
             panic!("shared dependency should be checked against both snapshots: {requests:#?}");
@@ -1740,9 +1826,11 @@ mod tests {
 
     #[test]
     fn build_forwards_the_manifest_artifact_set_to_the_compiler() {
-        for (kind, artifact) in
-            [("executable", "executable"), ("library", "shared-library"), ("library", "static-library")]
-        {
+        for (kind, artifact) in [
+            ("executable", "executable"),
+            ("library", "shared-library"),
+            ("library", "static-library"),
+        ] {
             let workspace = ProjectWorkspace::basic();
             let manifest_path = workspace.path().join("app/bray-package.json");
 
@@ -1906,7 +1994,11 @@ mod tests {
 
             assert!(result.stderr().contains("E1116"), "{command}: {}", result.stderr());
 
-            assert!(result.stderr().contains(&runtime.display().to_string()), "{command}: {}", result.stderr());
+            assert!(
+                result.stderr().contains(&runtime.display().to_string()),
+                "{command}: {}",
+                result.stderr()
+            );
 
             assert!(!result.stderr().contains("E1106"), "{command}");
         }
@@ -2073,7 +2165,12 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "build".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "build".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -2161,7 +2258,12 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "fmt".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "fmt".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -2193,7 +2295,12 @@ mod tests {
         let workspace_executor = RecordingExecutor::default();
 
         let workspace_result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "fmt".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "fmt".into(),
+            ],
             &workspace_executor,
             Cursor::new(Vec::new()),
         );
@@ -2302,7 +2409,12 @@ mod tests {
         let executor = RecordingExecutor::default();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.into_os_string(), "check".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.into_os_string(),
+                "check".into(),
+            ],
             &executor,
             Cursor::new(Vec::new()),
         );
@@ -2348,7 +2460,12 @@ mod tests {
         let workspace = ProjectWorkspace::basic();
 
         let result = run_tack_result_with_input(
-            ["bray".into(), "--workspace".into(), workspace.path().as_os_str().to_os_string(), "lsp".into()],
+            [
+                "bray".into(),
+                "--workspace".into(),
+                workspace.path().as_os_str().to_os_string(),
+                "lsp".into(),
+            ],
             &InvalidProtocolExecutor,
             Cursor::new(Vec::new()),
         );

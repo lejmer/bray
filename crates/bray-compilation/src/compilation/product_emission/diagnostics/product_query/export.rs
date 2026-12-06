@@ -99,5 +99,8 @@ fn push_interface_symbol_identity(
     name: &'static str,
     identity: &bray_diagnostics::DiagnosticInterfaceSymbolIdentity,
 ) {
-    fields.push(DiagnosticFailureField::new(name, DiagnosticFailureValue::InterfaceSymbolIdentity(identity.clone())));
+    fields.push(DiagnosticFailureField::new(
+        name,
+        DiagnosticFailureValue::InterfaceSymbolIdentity(identity.clone()),
+    ));
 }

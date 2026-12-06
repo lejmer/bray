@@ -157,7 +157,11 @@ impl<'input, Upstream> ConstantEvaluationInput<'input, Upstream> {
                     entry.insert(resolution);
                 }
                 std::collections::btree_map::Entry::Occupied(entry) => {
-                    assert_eq!(entry.get(), &resolution, "constant reference {expression:?} must have one resolution");
+                    assert_eq!(
+                        entry.get(),
+                        &resolution,
+                        "constant reference {expression:?} must have one resolution"
+                    );
                 }
             }
         }

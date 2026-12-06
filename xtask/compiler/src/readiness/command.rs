@@ -10,9 +10,13 @@ pub(crate) fn run(mut arguments: impl Iterator<Item = String>) -> ExitCode {
     let audit = arguments.next();
 
     if audit.as_deref() == Some("native-execution") {
-        return finish(command::reject_trailing_argument(arguments).and_then(|()| workspace::root()).and_then(
-            |root| xtask::progress::run("Auditing native execution readiness", || native_execution::audit(&root)),
-        ));
+        return finish(
+            command::reject_trailing_argument(arguments)
+                .and_then(|()| workspace::root())
+                .and_then(|root| {
+                    xtask::progress::run("Auditing native execution readiness", || native_execution::audit(&root))
+                }),
+        );
     }
 
     let result = command::reject_trailing_argument(arguments)

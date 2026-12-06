@@ -49,7 +49,10 @@ where
 
     let output = binder.finish();
 
-    Ok(assemble_bound_unit(output, BoundUnitRoot::CallableBody { execution, body: root }))
+    Ok(assemble_bound_unit(
+        output,
+        BoundUnitRoot::CallableBody { execution, body: root },
+    ))
 }
 
 /// Binds one independently analyzed anonymous callable.
@@ -67,7 +70,9 @@ where
     let mut binder = super::support::create_binder(binding_context, unit, key)?;
     let root_scope = binder.unit().root_scope();
 
-    let boundary = binder.bind_anonymous_callable_boundary(root_scope, &syntax).map_err(map_binding_error)?;
+    let boundary = binder
+        .bind_anonymous_callable_boundary(root_scope, &syntax)
+        .map_err(map_binding_error)?;
 
     let path_context = super::support::path_context(&binder, boundary.scope());
     let error_type = error_type(binding_context)?;
@@ -102,7 +107,10 @@ where
 
     let output = binder.finish();
 
-    Ok(assemble_bound_unit(output, BoundUnitRoot::AnonymousCallable { callable, execution, body: root }))
+    Ok(assemble_bound_unit(
+        output,
+        BoundUnitRoot::AnonymousCallable { callable, execution, body: root },
+    ))
 }
 
 #[cfg(test)]
@@ -113,10 +121,13 @@ mod tests {
 
     #[test]
     fn production_callable_binding_publishes_a_bound_unit() {
-        let fixture =
-            TestFixture::from_source(
-                concat!("module app;\n", "const size: i32 = 1;\n", "func main()\n", "{\n", "}\n",),
-            );
+        let fixture = TestFixture::from_source(concat!(
+            "module app;\n",
+            "const size: i32 = 1;\n",
+            "func main()\n",
+            "{\n",
+            "}\n",
+        ));
 
         let binding_context = fixture.context();
 
@@ -140,10 +151,13 @@ mod tests {
     #[test]
     #[should_panic(expected = "must have an owner in its symbol graph")]
     fn missing_semantic_context_owners_expose_the_producer_bug() {
-        let primary =
-            TestFixture::from_source(
-                concat!("module app;\n", "const size: i32 = 1;\n", "func main()\n", "{\n", "}\n",),
-            );
+        let primary = TestFixture::from_source(concat!(
+            "module app;\n",
+            "const size: i32 = 1;\n",
+            "func main()\n",
+            "{\n",
+            "}\n",
+        ));
 
         let binding_context = primary.context();
 

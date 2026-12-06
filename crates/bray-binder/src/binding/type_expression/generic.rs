@@ -78,8 +78,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 return self.error_type_template();
             }
 
-            let argument =
-                arguments.generic_arguments().next().expect("one byte extent follows its checked argument count");
+            let argument = arguments
+                .generic_arguments()
+                .next()
+                .expect("one byte extent follows its checked argument count");
 
             let element = self.bind_compiler_known_type(RepresentationRole::ScalarU8)?;
             let expected = self.bind_compiler_known_type_id(RepresentationRole::ScalarUsize)?;
@@ -155,9 +157,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::CallableContract(definition)) => {
                 self.bind_callable_contract(definition, source, reference, arguments)
             }
-            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => {
-                self.intern_type(TypeData::TypeParameter(parameter)).map(TypeExpressionTemplate::Resolved)
-            }
+            MemberLookupResult::Found(crate::lookup::ResolvedTypeName::GenericParameter(parameter)) => self
+                .intern_type(TypeData::TypeParameter(parameter))
+                .map(TypeExpressionTemplate::Resolved),
             MemberLookupResult::Found(crate::lookup::ResolvedTypeName::TraitMember(member)) => {
                 self.bind_contextual_trait_type_member(member)
             }
@@ -206,7 +208,8 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         reference: TextRange,
     ) -> BindingQueryResult<TypeExpressionTemplate, Upstream> {
         let Some(value) = self.imports.type_definition_value(definition)? else {
-            self.diagnostics.add(super::diagnostic::cyclic_type_definition_diagnostic(source, reference));
+            self.diagnostics
+                .add(super::diagnostic::cyclic_type_definition_diagnostic(source, reference));
 
             return self.error_type_template();
         };
@@ -224,8 +227,10 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
         let parameters = self.named_type_parameters(definition)?;
         let arguments = self.bind_generic_arguments(arguments, &parameters)?;
 
-        let resolved_arguments =
-            arguments.iter().map(GenericArgumentTemplate::resolved_argument).collect::<Option<Vec<_>>>();
+        let resolved_arguments = arguments
+            .iter()
+            .map(GenericArgumentTemplate::resolved_argument)
+            .collect::<Option<Vec<_>>>();
 
         let generator = self.symbols.compiler_known_provider().internal_type("GeneratorSurface") == Some(definition);
 
@@ -244,20 +249,27 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
                 panic!("compiler-owned generator surface has exactly one type argument");
             };
 
-            return self.intern_type(TypeData::Generator(*element)).map(TypeExpressionTemplate::Resolved);
+            return self
+                .intern_type(TypeData::Generator(*element))
+                .map(TypeExpressionTemplate::Resolved);
         }
 
         let Some(owner) = GenericOwnerId::try_new(definition.into_any()) else {
-            return Err(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(definition.into_any())));
+            return Err(BindingQueryError::Binding(BindingError::GenericOwnerUnavailable(
+                definition.into_any(),
+            )));
         };
 
         let substitution = GenericSubstitutionData::try_new(owner, parameters, resolved_arguments)
             .map_err(|error| BindingQueryError::Binding(BindingError::GenericSubstitution(error)))?;
 
-        let substitution =
-            self.semantic_values.intern_generic_substitution(substitution).map_err(BindingQueryError::SemanticValue)?;
+        let substitution = self
+            .semantic_values
+            .intern_generic_substitution(substitution)
+            .map_err(BindingQueryError::SemanticValue)?;
 
-        self.intern_type(TypeData::Named { definition, substitution }).map(TypeExpressionTemplate::Resolved)
+        self.intern_type(TypeData::Named { definition, substitution })
+            .map(TypeExpressionTemplate::Resolved)
     }
 
     pub(super) fn bind_compiler_known_type(
@@ -269,7 +281,9 @@ impl<Upstream> TypeExpressionBinder<'_, Upstream> {
             .compiler_known_provider()
             .role_registry()
             .representation_symbol::<StructSymbolId>(role)
-            .ok_or(BindingQueryError::Binding(BindingError::CompilerKnownRepresentationUnavailable(role)))?;
+            .ok_or(BindingQueryError::Binding(
+                BindingError::CompilerKnownRepresentationUnavailable(role),
+            ))?;
 
         self.bind_named_type(definition.into(), None)
     }

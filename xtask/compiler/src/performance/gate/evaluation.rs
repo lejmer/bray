@@ -23,8 +23,11 @@ pub(super) fn evaluate(
         validate_identity(baseline, confirm_base)?;
         validate_identity(candidate, confirm_candidate)?;
 
-        let initial_workloads =
-            baseline.workloads.iter().map(|workload| workload.id.as_str()).collect::<std::collections::BTreeSet<_>>();
+        let initial_workloads = baseline
+            .workloads
+            .iter()
+            .map(|workload| workload.id.as_str())
+            .collect::<std::collections::BTreeSet<_>>();
 
         let confirmation_workloads = confirm_base
             .workloads
@@ -70,7 +73,10 @@ pub(super) fn evaluate(
         if let Some(limits) = policy.structural.get(&row.id) {
             for (metric, limit) in limits {
                 let (baseline, candidate) = values.get(metric).copied().ok_or_else(|| {
-                    format!("configured structural metric {} / {metric} has no comparable measurement", row.id)
+                    format!(
+                        "configured structural metric {} / {metric} has no comparable measurement",
+                        row.id
+                    )
                 })?;
 
                 let exceeded = candidate.saturating_sub(baseline) > limit.maximum_increase

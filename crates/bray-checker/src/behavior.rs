@@ -31,8 +31,10 @@ where
             return CheckerOutcome::Cancelled;
         }
 
-        let source =
-            request.view().expression(entry.expression()).map(|expression| expression.origin().source_anchor());
+        let source = request
+            .view()
+            .expression(entry.expression())
+            .map(|expression| expression.origin().source_anchor());
 
         match entry.selection() {
             SemanticSelection::Call(call) => {
@@ -116,7 +118,11 @@ where
         }
     }
 
-    let is_recovered = request.unit().tree().expressions().any(|(_, expression)| expression.is_recovered());
+    let is_recovered = request
+        .unit()
+        .tree()
+        .expressions()
+        .any(|(_, expression)| expression.is_recovered());
 
     CheckerOutcome::Complete(DiagnosticResult::new(
         BodyBehaviorContributions::new(
@@ -252,8 +258,10 @@ mod tests {
                 BoundExpression::Error(bray_bound_tree::BoundErrorExpression::new(origin, error_type())),
             );
 
-            let call =
-                push_expression(tree, BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])));
+            let call = push_expression(
+                tree,
+                BoundExpression::Call(BoundCallExpression::pending(origin, callee, [], [])),
+            );
 
             let await_expression =
                 push_expression(tree, BoundExpression::Await(BoundAwaitExpression::pending(origin, call, false)));
@@ -288,7 +296,10 @@ mod tests {
         let selections = CheckedSemanticSelections::try_new(
             &unit,
             &types,
-            [SemanticSelectionEntry::new(expressions[1], SemanticSelection::Call(call))],
+            [SemanticSelectionEntry::new(
+                expressions[1],
+                SemanticSelection::Call(call),
+            )],
         )
         .unwrap_or_else(|error| panic!("test selections must validate: {error:?}"));
 
@@ -328,7 +339,10 @@ mod tests {
         assert_eq!(result.value().calls().len(), 1);
 
         let completed = result.into_parts().0.with_deferred_calls(
-            async_analysis.suspensions().iter().flat_map(|suspension| suspension.deferred_calls().iter().cloned()),
+            async_analysis
+                .suspensions()
+                .iter()
+                .flat_map(|suspension| suspension.deferred_calls().iter().cloned()),
         );
 
         assert_eq!(completed.calls().len(), 2);

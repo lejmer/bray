@@ -167,7 +167,12 @@ impl SystemLinkerMapOutput {
                 vec!["-Xlinker".into(), format!("/map:{}", path.display()).into()]
             }
             SystemLinkerFamily::AppleCompiler => {
-                vec!["-Xlinker".into(), "-map".into(), "-Xlinker".into(), path.as_os_str().to_owned()]
+                vec![
+                    "-Xlinker".into(),
+                    "-map".into(),
+                    "-Xlinker".into(),
+                    path.as_os_str().to_owned(),
+                ]
             }
         }
     }
@@ -192,11 +197,13 @@ fn shared_output_directory<'path>(
     primary: &'path Path,
     outputs: impl IntoIterator<Item = &'path Path>,
 ) -> Option<&'path Path> {
-    let directory = primary.parent().filter(|directory| primary.is_absolute() && !directory.as_os_str().is_empty())?;
+    let directory = primary
+        .parent()
+        .filter(|directory| primary.is_absolute() && !directory.as_os_str().is_empty())?;
 
-    outputs
-        .into_iter()
-        .try_fold(directory, |directory, output| directory.ancestors().find(|ancestor| output.starts_with(ancestor)))
+    outputs.into_iter().try_fold(directory, |directory, output| {
+        directory.ancestors().find(|ancestor| output.starts_with(ancestor))
+    })
 }
 
 #[cfg(test)]
@@ -219,9 +226,15 @@ mod tests {
             Some(root.as_path())
         );
 
-        assert_eq!(super::shared_output_directory(&executable, [executable.as_path()]), executable.parent());
+        assert_eq!(
+            super::shared_output_directory(&executable, [executable.as_path()]),
+            executable.parent()
+        );
 
-        assert_eq!(super::shared_output_directory(std::path::Path::new("application.exe"), []), None);
+        assert_eq!(
+            super::shared_output_directory(std::path::Path::new("application.exe"), []),
+            None
+        );
     }
 
     #[test]

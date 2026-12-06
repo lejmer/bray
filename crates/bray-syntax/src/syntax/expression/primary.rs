@@ -376,7 +376,12 @@ mod tests {
         member.push_identifier_token(token(SyntaxKind::IdentifierToken, 7, 11));
         access.push_member_access_operation(member.build());
 
-        argument.push_expression(token_expression(expression_source, SyntaxKind::DecimalIntegerLiteralToken, 12, 13));
+        argument.push_expression(token_expression(
+            expression_source,
+            SyntaxKind::DecimalIntegerLiteralToken,
+            12,
+            13,
+        ));
 
         list.push_open_paren_token(token(SyntaxKind::OpenParenToken, 11, 12));
         list.push_argument(argument.build());

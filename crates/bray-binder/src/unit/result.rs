@@ -94,8 +94,13 @@ mod tests {
 
         let block = push_scope(&mut builder, root, LocalScopeBoundary::Block, fixture.first, 2);
 
-        let binding =
-            representative_binding(&mut builder, block, [fixture.first, fixture.second], SymbolOrdinal::new(0), false);
+        let binding = representative_binding(
+            &mut builder,
+            block,
+            [fixture.first, fixture.second],
+            SymbolOrdinal::new(0),
+            false,
+        );
 
         builder.activate_local(block, binding);
 

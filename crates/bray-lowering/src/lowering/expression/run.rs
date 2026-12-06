@@ -61,7 +61,10 @@ impl Lowerer<'_> {
             }
             Some(hook @ (ImplementationHook::TaskYield | ImplementationHook::TaskEventWait)) => {
                 if self.input.unit_kind().protected_frame().is_none() {
-                    panic!("lowering contract violation: AwaitOutsideProtectedFrame {value:?}", value = expression);
+                    panic!(
+                        "lowering contract violation: AwaitOutsideProtectedFrame {value:?}",
+                        value = expression
+                    );
                 }
 
                 let mut current = current;
@@ -89,13 +92,17 @@ impl Lowerer<'_> {
                 current =
                     self.lower_primitive_requirements(expression, current, &source, selection, payload.as_slice())?;
 
-                let resume = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+                let resume = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
                 let retention = self.frame_retention(&source, expression.into())?;
 
                 let cancellation = self.suspension_cleanup_edge(&source, expression.into(), retention.clone())?;
 
-                let dispatch = self.builder.push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
+                let dispatch = self
+                    .builder
+                    .push_block(Self::retained_source(&source), MirBlockKind::Ordinary)?;
 
                 // Suspension and dispatch retain the same immutable cleanup edge.
                 self.branch_frame_cancellation(dispatch, &source, MirEdge::new(resume, []), cancellation.clone())?;

@@ -260,7 +260,11 @@ pub(crate) fn record_input(
         }
 
         let fingerprint = fingerprint.unwrap_or_else(|| {
-            panic!("input {key:?} has no fingerprint for fact {:?}, task {:?}", context.key(), context.identity())
+            panic!(
+                "input {key:?} has no fingerprint for fact {:?}, task {:?}",
+                context.key(),
+                context.identity()
+            )
         });
 
         context.record_input(key, fingerprint)
@@ -312,8 +316,9 @@ pub(crate) fn run_with_evaluations<T>(
     operation: impl FnOnce() -> Result<T, FactQueryError>,
 ) -> Result<T, FactQueryError> {
     // Each worker owns its local stack while retaining the caller's Arc-backed task contexts.
-    let previous =
-        local_evaluations(TaskLocalOperation::Replace, |active| Ok(std::mem::replace(active, evaluations.to_vec())))?;
+    let previous = local_evaluations(TaskLocalOperation::Replace, |active| {
+        Ok(std::mem::replace(active, evaluations.to_vec()))
+    })?;
 
     let _guard = LocalEvaluationStackGuard { previous: Some(previous) };
 
@@ -386,7 +391,10 @@ impl Drop for LocalTaskGuard<'_> {
     fn drop(&mut self) {
         // Guard cleanup cannot return a task-local failure while unwinding the operation.
         let _ = local_evaluations(TaskLocalOperation::Enter, |active| {
-            if active.last().is_some_and(|context| Arc::ptr_eq(&context.data, &self.context.data)) {
+            if active
+                .last()
+                .is_some_and(|context| Arc::ptr_eq(&context.data, &self.context.data))
+            {
                 active.pop();
             }
 
@@ -428,7 +436,9 @@ mod tests {
         let context =
             FactTaskContext::with_cycle_key(RuntimeIdentity(1), FactTaskIdentity(2), fact.clone(), fact.clone());
 
-        context.finish().unwrap_or_else(|error| panic!("task should finish once: {error:?}"));
+        context
+            .finish()
+            .unwrap_or_else(|error| panic!("task should finish once: {error:?}"));
 
         let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| context.finish()))
             .err()
@@ -441,7 +451,10 @@ mod tests {
 
     #[test]
     fn finished_tasks_reject_fixed_and_frozen_dependency_recording() {
-        for operation in [TaskOperation::RecordFixedInput, TaskOperation::RecordFrozenFact] {
+        for operation in [
+            TaskOperation::RecordFixedInput,
+            TaskOperation::RecordFrozenFact,
+        ] {
             let context = FactTaskContext::with_cycle_key(
                 RuntimeIdentity(9),
                 FactTaskIdentity(10),
@@ -493,9 +506,13 @@ mod tests {
         let first = crate::fact::fact_fingerprint(&fact, &1_u8);
         let changed = crate::fact::fact_fingerprint(&fact, &2_u8);
 
-        context.record_input(&input, first).expect("fixture `record_input` call must succeed");
+        context
+            .record_input(&input, first)
+            .expect("fixture `record_input` call must succeed");
 
-        context.record_input(&input, first).expect("fixture `record_input` call must succeed");
+        context
+            .record_input(&input, first)
+            .expect("fixture `record_input` call must succeed");
 
         assert!(
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| { context.record_input(&input, changed) }))

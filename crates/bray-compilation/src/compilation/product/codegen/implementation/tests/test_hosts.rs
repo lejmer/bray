@@ -44,19 +44,30 @@ fn native_test_products_emit_every_entry_in_catalog_order() {
             test_product_identity(),
             crate::BuildConfiguration::Development,
             Some(runtime),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             Some((&test_linker(), bray_linker::LinkedProductKind::Executable)),
         )
         .unwrap_or_else(|error| panic!("native test plan must resolve: {error:?}"));
 
-    let catalog = plan.test_catalog().unwrap_or_else(|| panic!("native test plan must retain their catalog"));
+    let catalog = plan
+        .test_catalog()
+        .unwrap_or_else(|| panic!("native test plan must retain their catalog"));
 
     assert_eq!(
-        catalog.entries().iter().map(|entry| entry.identity().declaration().name().as_str()).collect::<Vec<_>>(),
+        catalog
+            .entries()
+            .iter()
+            .map(|entry| entry.identity().declaration().name().as_str())
+            .collect::<Vec<_>>(),
         ["alpha", "beta", "gamma"]
     );
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("native test plan must retain their host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("native test plan must retain their host"));
 
     assert_eq!(host.entries().len(), catalog.entries().len());
 
@@ -106,11 +117,15 @@ fn empty_native_test_products_emit_a_successful_host() {
         )
         .unwrap_or_else(|error| panic!("empty native test plan must resolve: {error:?}"));
 
-    let catalog = plan.test_catalog().unwrap_or_else(|| panic!("empty native test plan must retain their catalog"));
+    let catalog = plan
+        .test_catalog()
+        .unwrap_or_else(|| panic!("empty native test plan must retain their catalog"));
 
     assert!(catalog.entries().is_empty());
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("empty native test plan must retain their host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("empty native test plan must retain their host"));
 
     assert!(host.entries().is_empty());
 

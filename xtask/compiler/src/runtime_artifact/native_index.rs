@@ -57,7 +57,11 @@ pub(super) fn publish(
                 .iter()
                 .flat_map(|component| {
                     // A combined component supplies every archive owner advertised by its roles.
-                    component.kind.runtime_roles().filter_map(runtime_role_archive).chain([component.kind])
+                    component
+                        .kind
+                        .runtime_roles()
+                        .filter_map(runtime_role_archive)
+                        .chain([component.kind])
                 })
                 .map(RuntimeArchiveKind::archive_stem)
                 .collect::<BTreeSet<_>>();
@@ -71,7 +75,9 @@ pub(super) fn publish(
                     .find(|owner| owner.archive_kind() == component.kind)
                 {
                     collect_package(
-                        owner.artifact_path(output, target, TargetOutputKind::PackageImplementation).as_path(),
+                        owner
+                            .artifact_path(output, target, TargetOutputKind::PackageImplementation)
+                            .as_path(),
                         target,
                         &native_links,
                         &bundled_libraries,
@@ -200,7 +206,12 @@ fn insert_unit(
 
     fs::write(&path, bytes).map_err(|error| CommandError::write(&path, error))?;
 
-    let links = units.get(&digest).into_iter().flat_map(|unit| unit.native_links()).chain(unit.native_links()).cloned();
+    let links = units
+        .get(&digest)
+        .into_iter()
+        .flat_map(|unit| unit.native_links())
+        .chain(unit.native_links())
+        .cloned();
 
     // Index metadata is immutable and shared across publication purposes.
     let contribution = NativeUnit::new(digest, unit.kind(), unit.summary().clone(), links)

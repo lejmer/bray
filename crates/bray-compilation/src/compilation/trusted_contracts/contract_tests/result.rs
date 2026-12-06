@@ -73,9 +73,11 @@ fn caught_results_preserve_only_the_successful_owner() {
             let source_id = caller.source().syntax().source_id();
 
             assert!(
-                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                    crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "forward(fake)")
-                }),
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        crate::test_support::diagnostic_at_call(diagnostic, source_id, &source, "forward(fake)")
+                    }),
                 "{source}: {diagnostics:#?}"
             );
         }
@@ -159,7 +161,10 @@ fn fallible_pair_factory_keeps_each_complete_owner() {
             source.to_owned()
         } else {
             source
-                .replace("return Ok((make(), make()));", "return Ok((make(), Owner { instance = Marker {} }));")
+                .replace(
+                    "return Ok((make(), make()));",
+                    "return Ok((make(), Owner { instance = Marker {} }));",
+                )
                 .replace(", !(result matches Ok(_)) || trusted live(second(&result))", "")
         };
 
@@ -384,7 +389,10 @@ fn production_completion_predicates_match_returned_booleans() {
     let mut failures = Vec::new();
     let mut bodies = 0;
 
-    for key in compilation.declared_unit_keys_for_test().expect("production bodies are declared") {
+    for key in compilation
+        .declared_unit_keys_for_test()
+        .expect("production bodies are declared")
+    {
         if key.kind() != bray_bound_tree::BoundUnitKind::CallableBody
             || !symbols
                 .symbol_for_key(key.declared_owner())
@@ -396,7 +404,10 @@ fn production_completion_predicates_match_returned_booleans() {
 
         bodies += 1;
 
-        let properties = compilation.execution_properties(key.clone()).expect("completion predicate is certified");
+        let properties = compilation
+            .execution_properties(key.clone())
+            .expect("completion predicate is certified");
+
         let body = compilation.lowered_unit(key.clone()).expect("completion predicate lowers");
 
         if properties.diagnostics().has_errors() || body.diagnostics().has_errors() {

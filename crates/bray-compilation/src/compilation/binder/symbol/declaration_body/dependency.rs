@@ -88,7 +88,10 @@ fn portable_requirement(
                 subject.append_projection(projection);
             }
 
-            Ok(Some(DependencyRequirement::direct(subject.subject, DependencyRequirementKind::ValueDependencies)))
+            Ok(Some(DependencyRequirement::direct(
+                subject.subject,
+                DependencyRequirementKind::ValueDependencies,
+            )))
         }
         BoundDependencyRequirement::Guarded(guarded) => {
             let Some(guard) = portable_guard(context, storage, guarded.guard())? else {
@@ -156,12 +159,12 @@ fn portable_bound_subject(
 
             portable_subject(context, storage, capability.access())
         }
-        BoundDependencySubject::ImplementationWitness(witness) => {
-            Ok(Some(PortableSubject::root(DependencySubjectRoot::ImplementationWitness(witness))))
-        }
-        BoundDependencySubject::ImplementationRequirement(requirement) => {
-            Ok(Some(PortableSubject::root(DependencySubjectRoot::ImplementationRequirement(requirement))))
-        }
+        BoundDependencySubject::ImplementationWitness(witness) => Ok(Some(PortableSubject::root(
+            DependencySubjectRoot::ImplementationWitness(witness),
+        ))),
+        BoundDependencySubject::ImplementationRequirement(requirement) => Ok(Some(PortableSubject::root(
+            DependencySubjectRoot::ImplementationRequirement(requirement),
+        ))),
         BoundDependencySubject::ProductStatic(id) => {
             Ok(Some(PortableSubject::root(DependencySubjectRoot::ProductStatic(id))))
         }
@@ -268,7 +271,9 @@ fn portable_storage_identity(
             let parameter = context
                 .symbols()
                 .callable_parameter(parameter)
-                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+                    parameter.into(),
+                )))?;
 
             DependencySubjectRoot::Parameter(SymbolOrdinal::new(parameter.ordinal()))
         }
@@ -276,14 +281,19 @@ fn portable_storage_identity(
             let parameter = context
                 .symbols()
                 .predicate_parameter(parameter)
-                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(parameter.into())))?;
+                .ok_or(BindingQueryError::Binding(BindingError::SymbolRecordUnavailable(
+                    parameter.into(),
+                )))?;
 
             DependencySubjectRoot::Parameter(SymbolOrdinal::new(parameter.ordinal()))
         }
         StorageIdentity::Receiver(_) => DependencySubjectRoot::Receiver,
         StorageIdentity::Static(selection) => {
             let root = static_dependency_root(context, selection.template().declaration())?;
-            let duration = root.static_duration().expect("static declarations retain their ownership domain");
+
+            let duration = root
+                .static_duration()
+                .expect("static declarations retain their ownership domain");
 
             let reference = context
                 .semantic_values()
@@ -327,11 +337,18 @@ pub(in crate::compilation) fn static_dependency_root(
 
     let directives = context.resolve_symbol_query(SymbolQueryRequest::<DeclarationDirectivesQuery>::new(id.into()))?;
 
-    Ok(if directives.value().directives().iter().any(|directive| directive.kind() == DirectiveKind::ThreadLocal) {
-        DependencySubjectRoot::ExactThreadStatic(id)
-    } else {
-        DependencySubjectRoot::ProductStatic(id)
-    })
+    Ok(
+        if directives
+            .value()
+            .directives()
+            .iter()
+            .any(|directive| directive.kind() == DirectiveKind::ThreadLocal)
+        {
+            DependencySubjectRoot::ExactThreadStatic(id)
+        } else {
+            DependencySubjectRoot::ProductStatic(id)
+        },
+    )
 }
 
 struct PortableSubject {

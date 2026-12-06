@@ -464,7 +464,12 @@ mod tests {
             };
 
             assert!(value.type_expressions().next().is_none());
-            assert_eq!(expression.operator_token().map(|token| token.kind()), Some(SyntaxKind::PlusToken));
+
+            assert_eq!(
+                expression.operator_token().map(|token| token.kind()),
+                Some(SyntaxKind::PlusToken)
+            );
+
             assert_eq!(expression.full_text().trim(), argument);
         }
     }
@@ -528,7 +533,10 @@ mod tests {
 
         assert_eq!(
             diagnostic_kinds(&diagnostics),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedToken,]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedToken,
+            ]
         );
     }
 

@@ -22,9 +22,13 @@ pub(super) fn workload_compilation_summary(
         ("C++", workload_compilation_totals(report, Some(PeerLanguage::Cpp))?),
     ];
 
-    let process_winner = conforming.then(|| rows.iter().map(|(_, (process, _))| *process).min()).flatten();
+    let process_winner = conforming
+        .then(|| rows.iter().map(|(_, (process, _))| *process).min())
+        .flatten();
 
-    let compiler_winner = conforming.then(|| rows.iter().map(|(_, (_, compiler))| *compiler).min()).flatten();
+    let compiler_winner = conforming
+        .then(|| rows.iter().map(|(_, (_, compiler))| *compiler).min())
+        .flatten();
 
     html.push_str(
         "<section><h2>Matched workload compilation</h2><p>Totals cover every selected workload.</p>\
@@ -52,28 +56,31 @@ pub(super) fn workload_compilation_summary(
 }
 
 fn workload_compilation_totals(report: &PerformanceReport, peer: Option<PeerLanguage>) -> Result<(u64, u64), String> {
-    report.workloads.iter().try_fold((0_u64, 0_u64), |(process_total, compiler_total), workload| {
-        let timing = match peer {
-            Some(language) => {
-                &workload
-                    .peers
-                    .get(&language)
-                    .ok_or_else(|| format!("workload {} is missing {language:?}", workload.id))?
-                    .compilation
-            }
-            None => &workload.compilation,
-        };
+    report
+        .workloads
+        .iter()
+        .try_fold((0_u64, 0_u64), |(process_total, compiler_total), workload| {
+            let timing = match peer {
+                Some(language) => {
+                    &workload
+                        .peers
+                        .get(&language)
+                        .ok_or_else(|| format!("workload {} is missing {language:?}", workload.id))?
+                        .compilation
+                }
+                None => &workload.compilation,
+            };
 
-        let process_total = process_total
-            .checked_add(timing.process_elapsed_nanoseconds)
-            .ok_or_else(|| "compiler process total exceeds the report bound".to_owned())?;
+            let process_total = process_total
+                .checked_add(timing.process_elapsed_nanoseconds)
+                .ok_or_else(|| "compiler process total exceeds the report bound".to_owned())?;
 
-        let compiler_total = compiler_total
-            .checked_add(timing.compiler_elapsed_nanoseconds)
-            .ok_or_else(|| "compiler work total exceeds the report bound".to_owned())?;
+            let compiler_total = compiler_total
+                .checked_add(timing.compiler_elapsed_nanoseconds)
+                .ok_or_else(|| "compiler work total exceeds the report bound".to_owned())?;
 
-        Ok((process_total, compiler_total))
-    })
+            Ok((process_total, compiler_total))
+        })
 }
 
 pub(super) fn workload_compilation_details(html: &mut BoundedHtml, language: &str, report: &WorkloadCompilationReport) {
@@ -186,7 +193,9 @@ pub(super) fn compiler_details(html: &mut BoundedHtml, profile: &bray_compilatio
     html.push_str("</tbody></table><h4>Metrics</h4><dl>");
 
     for metric in &profile.metrics {
-        let name = profile.metric_descriptor(metric.id).map_or("Unknown metric", |descriptor| descriptor.name.as_str());
+        let name = profile
+            .metric_descriptor(metric.id)
+            .map_or("Unknown metric", |descriptor| descriptor.name.as_str());
 
         let _ = write!(html, "<dt>{}</dt><dd>{}</dd>", escape(name), grouped(metric.value));
     }
@@ -365,10 +374,10 @@ fn reused_artifacts(
     let _ = write!(html, "<h4>{}</h4><ul>", escape(title));
 
     for artifact in &artifacts.entries {
-        let identity = artifact
-            .member
-            .as_ref()
-            .map_or_else(|| artifact.artifact.clone(), |member| format!("{} ({member})", artifact.artifact));
+        let identity = artifact.member.as_ref().map_or_else(
+            || artifact.artifact.clone(),
+            |member| format!("{} ({member})", artifact.artifact),
+        );
 
         let _ = write!(html, "<li><code>{}</code></li>", escape(&identity));
     }
@@ -394,7 +403,12 @@ fn linker_invocation(html: &mut BoundedHtml, linker: &LinkerInvocationReport) {
 }
 
 fn tool_invocation(html: &mut BoundedHtml, title: &str, invocation: &ToolInvocationReport) {
-    let _ = write!(html, "<h4>{}</h4><p><code>{}</code></p>", escape(title), escape(&invocation.program),);
+    let _ = write!(
+        html,
+        "<h4>{}</h4><p><code>{}</code></p>",
+        escape(title),
+        escape(&invocation.program),
+    );
 
     string_list(html, &invocation.arguments);
 
@@ -435,7 +449,11 @@ fn string_list(html: &mut BoundedHtml, entries: &[String]) {
 }
 
 fn escaped_join(entries: &[String]) -> String {
-    entries.iter().map(|entry| format!("<code>{}</code>", escape(entry))).collect::<Vec<_>>().join(", ")
+    entries
+        .iter()
+        .map(|entry| format!("<code>{}</code>", escape(entry)))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 const fn language_name(language: CompilationLanguage) -> &'static str {
@@ -561,9 +579,10 @@ pub(super) fn comparison_metric(metric: MetricComparison, unit: MetricUnit) -> S
         MetricUnit::Count => format!("{:+}", metric.delta),
     };
 
-    let ratio = metric
-        .delta_basis_points
-        .map_or_else(|| "no ratio".to_owned(), |basis_points| format!("{:+.2}%", basis_points as f64 / 100.0));
+    let ratio = metric.delta_basis_points.map_or_else(
+        || "no ratio".to_owned(),
+        |basis_points| format!("{:+.2}%", basis_points as f64 / 100.0),
+    );
 
     format!(
         "<span class=\"{}\">{} ({}, {})</span>",

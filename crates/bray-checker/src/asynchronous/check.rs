@@ -70,8 +70,9 @@ where
 
                 add_suspension_context_diagnostic(request, execution, expression, kind, &mut diagnostics);
 
-                let suspension_state =
-                    flow.suspension(occurrence).expect("checked suspension retains its correlated storage state");
+                let suspension_state = flow
+                    .suspension(occurrence)
+                    .expect("checked suspension retains its correlated storage state");
 
                 if !suspension_state.is_reachable() {
                     continue;
@@ -197,7 +198,9 @@ fn cleanup_suspensions<'a>(
     calls.into_iter().filter_map(|(exit, calls)| {
         let occurrence = bray_bound_tree::BoundExecutionSite::Cleanup(exit);
 
-        let state = flow.suspension(occurrence).expect("selected cleanup retains its pre-resolution storage state");
+        let state = flow
+            .suspension(occurrence)
+            .expect("selected cleanup retains its pre-resolution storage state");
 
         if !state.is_reachable() {
             return None;
@@ -210,7 +213,10 @@ fn cleanup_suspensions<'a>(
             AsyncSuspensionKind::Cleanup,
             calls,
             retained,
-            state.initialization().live().filter_map(|identity| broadcast_owners.get(&identity).copied()),
+            state
+                .initialization()
+                .live()
+                .filter_map(|identity| broadcast_owners.get(&identity).copied()),
             false,
         ))
     })
@@ -234,8 +240,9 @@ fn cleanup_deferred_calls(
         }
     }
 
-    let scope_accesses =
-        plans.iter().flat_map(|plan| plan.lifecycle_resolution().iter().map(move |access| (plan.exit(), *access)));
+    let scope_accesses = plans
+        .iter()
+        .flat_map(|plan| plan.lifecycle_resolution().iter().map(move |access| (plan.exit(), *access)));
 
     let replacement_accesses = replacements
         .iter()
@@ -316,7 +323,14 @@ fn check_selected_async_operations<C>(
             continue;
         };
 
-        add_task_operation(request, execution, entry.expression(), analysis_kind, task_operations, diagnostics);
+        add_task_operation(
+            request,
+            execution,
+            entry.expression(),
+            analysis_kind,
+            task_operations,
+            diagnostics,
+        );
     }
 }
 
@@ -348,7 +362,8 @@ fn selected_task_operation(selection: &SemanticSelection) -> Option<AnalysisTask
         return None;
     };
 
-    call.implementation_hook().and_then(AnalysisTaskOperationKind::from_implementation_hook)
+    call.implementation_hook()
+        .and_then(AnalysisTaskOperationKind::from_implementation_hook)
 }
 
 fn add_task_context_diagnostic<C>(
@@ -488,7 +503,10 @@ mod tests {
     #[test]
     fn starting_tasks_requires_an_async_callable_context() {
         let (unit, expressions) = expression_unit(BoundUnitId::new(71), |tree, origin| {
-            vec![push_expression(tree, BoundExpression::Error(BoundErrorExpression::new(origin, error_type())))]
+            vec![push_expression(
+                tree,
+                BoundExpression::Error(BoundErrorExpression::new(origin, error_type())),
+            )]
         });
 
         let context = TestCheckerContext::new(false);
@@ -556,8 +574,14 @@ mod tests {
                 let witness = implementation_instance(semantic_values(), 73);
 
                 Vec::from([
-                    (BoundDependencySubject::Storage(identity), BoundDependencyRequirementKind::StorageAlive),
-                    (BoundDependencySubject::StorageAccess(access), BoundDependencyRequirementKind::StorageInitialized),
+                    (
+                        BoundDependencySubject::Storage(identity),
+                        BoundDependencyRequirementKind::StorageAlive,
+                    ),
+                    (
+                        BoundDependencySubject::StorageAccess(access),
+                        BoundDependencyRequirementKind::StorageInitialized,
+                    ),
                     (
                         BoundDependencySubject::BorrowCapability(borrow),
                         BoundDependencyRequirementKind::BorrowCapabilityActive(BorrowKind::Shared),
@@ -596,7 +620,10 @@ mod tests {
 
             assert!(matches!(note.args()[0].value(), DiagnosticArgValue::DependencySubjectKind(_)));
 
-            assert!(matches!(note.args()[1].value(), DiagnosticArgValue::DependencyRequirementKind(_)));
+            assert!(matches!(
+                note.args()[1].value(),
+                DiagnosticArgValue::DependencyRequirementKind(_)
+            ));
         }
     }
 
@@ -605,7 +632,10 @@ mod tests {
         let (unit, expressions) = expression_unit(BoundUnitId::new(73), |tree, _| {
             let [_, start_origin, _] = test_source_origins();
 
-            vec![push_expression(tree, integer_literal_expression(start_origin, Some(error_type())))]
+            vec![push_expression(
+                tree,
+                integer_literal_expression(start_origin, Some(error_type())),
+            )]
         });
 
         let context = TestCheckerContext::new(false);
@@ -636,8 +666,14 @@ mod tests {
             &storage,
             expressions[0],
             &[
-                (BoundDependencySubject::StorageAccess(access), BoundDependencyRequirementKind::StorageInitialized),
-                (BoundDependencySubject::Storage(identity), BoundDependencyRequirementKind::StorageAlive),
+                (
+                    BoundDependencySubject::StorageAccess(access),
+                    BoundDependencyRequirementKind::StorageInitialized,
+                ),
+                (
+                    BoundDependencySubject::Storage(identity),
+                    BoundDependencyRequirementKind::StorageAlive,
+                ),
             ],
         );
 
@@ -678,8 +714,10 @@ mod tests {
 
             let operand = push_expression(tree, integer_literal_expression(operand_origin, Some(error_type())));
 
-            let await_expression =
-                push_expression(tree, BoundExpression::Await(BoundAwaitExpression::pending(origin, operand, false)));
+            let await_expression = push_expression(
+                tree,
+                BoundExpression::Await(BoundAwaitExpression::pending(origin, operand, false)),
+            );
 
             vec![operand, await_expression]
         });

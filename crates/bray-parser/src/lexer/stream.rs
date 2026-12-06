@@ -71,7 +71,14 @@ mod tests {
 
         let kinds = result.tokens().iter().map(|token| token.kind()).collect::<Vec<_>>();
 
-        assert_eq!(kinds, [SyntaxKind::FuncKeyword, SyntaxKind::IdentifierToken, SyntaxKind::EndOfFileToken]);
+        assert_eq!(
+            kinds,
+            [
+                SyntaxKind::FuncKeyword,
+                SyntaxKind::IdentifierToken,
+                SyntaxKind::EndOfFileToken
+            ]
+        );
     }
 
     #[test]

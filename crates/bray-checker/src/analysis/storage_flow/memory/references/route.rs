@@ -30,9 +30,12 @@ enum ReferencePrecision {
 impl ReferenceRouteValue {
     fn project(self, projections: &[StorageProjection]) -> Self {
         match self {
-            Self::Capture(value) => {
-                Self::Capture(projections.iter().copied().fold(value, |value, projection| value.project(projection)))
-            }
+            Self::Capture(value) => Self::Capture(
+                projections
+                    .iter()
+                    .copied()
+                    .fold(value, |value, projection| value.project(projection)),
+            ),
             Self::Locations(targets, loan) => {
                 Self::Locations(targets.into_iter().map(|target| target.project(projections)).collect(), loan)
             }
@@ -47,8 +50,12 @@ impl ReferenceRouteValue {
     ) -> Self {
         if let Some(bind) = bind
             && let Self::Locations(targets, _) = &self
-            && projections.iter().any(|projection| matches!(projection, StorageProjection::Element(_)))
-            && targets.iter().all(|target| target.is_exact() && target.value_observation_path().is_some())
+            && projections
+                .iter()
+                .any(|projection| matches!(projection, StorageProjection::Element(_)))
+            && targets
+                .iter()
+                .all(|target| target.is_exact() && target.value_observation_path().is_some())
         {
             // An inline reached value can name an exact indexed cell. A slice
             // backing continues to use its prepared region and descriptor paths.
@@ -297,9 +304,10 @@ impl State {
         Some(match reached {
             ReferenceRouteValue::Capture(value) if !include_inline => value.capture_cleanup(ty).into_iter().collect(),
             ReferenceRouteValue::Capture(_) => return None,
-            ReferenceRouteValue::Locations(targets, _) => {
-                targets.iter().filter_map(|target| self.capture_cleanup(target, ty, include_inline)).collect()
-            }
+            ReferenceRouteValue::Locations(targets, _) => targets
+                .iter()
+                .filter_map(|target| self.capture_cleanup(target, ty, include_inline))
+                .collect(),
             ReferenceRouteValue::Regions(regions) => vec![self.bounded_cleanup(&regions, ty, include_inline)],
         })
     }
@@ -341,9 +349,14 @@ impl State {
                 // effect stays within the owner's footprint.
                 None if !indirect
                     && !path.steps().is_empty()
-                    && path.steps().iter().all(|step| matches!(step, StorageReferenceStep::Backing { .. })) =>
+                    && path
+                        .steps()
+                        .iter()
+                        .all(|step| matches!(step, StorageReferenceStep::Backing { .. })) =>
                 {
-                    return Some(vec![StorageMutationTarget::bounded(footprint.project(path.projections()))]);
+                    return Some(vec![StorageMutationTarget::bounded(
+                        footprint.project(path.projections()),
+                    )]);
                 }
                 None => return None,
             }
@@ -374,7 +387,11 @@ impl State {
             return Some(targets.into_iter().map(|target| target.project(path.projections())).collect());
         }
 
-        let owning = path.steps().iter().all(|step| matches!(step, StorageReferenceStep::Backing { .. }));
+        let owning = path
+            .steps()
+            .iter()
+            .all(|step| matches!(step, StorageReferenceStep::Backing { .. }));
+
         let mut reached = Vec::new();
 
         for target in targets {
@@ -655,7 +672,10 @@ impl State {
         staged: Option<(&Transfer, &Target)>,
     ) -> Option<(Cow<'a, BTreeSet<Target>>, ReferencePrecision)> {
         let Some(reference) = &binding.address else {
-            return Some((Cow::Owned(binding.reference_regions()?.into_iter().collect()), ReferencePrecision::Region));
+            return Some((
+                Cow::Owned(binding.reference_regions()?.into_iter().collect()),
+                ReferencePrecision::Region,
+            ));
         };
 
         match operation {
@@ -669,12 +689,18 @@ impl State {
 
                     Some((Cow::Borrowed(targets), precision))
                 } else {
-                    Some((Cow::Owned(reference.regions()?.into_iter().collect()), ReferencePrecision::Region))
+                    Some((
+                        Cow::Owned(reference.regions()?.into_iter().collect()),
+                        ReferencePrecision::Region,
+                    ))
                 }
             }
             StorageReferenceStep::Backing { pointer: Some(_), .. } => {
                 if reference.is_displaced() {
-                    Some((Cow::Owned(reference.regions()?.into_iter().collect()), ReferencePrecision::Region))
+                    Some((
+                        Cow::Owned(reference.regions()?.into_iter().collect()),
+                        ReferencePrecision::Region,
+                    ))
                 } else {
                     let precision = if reference.has_values() {
                         ReferencePrecision::Location

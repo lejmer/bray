@@ -22,7 +22,10 @@ fn a_live_product_reader_excludes_publication_until_it_releases_the_lock() {
 
     assert!(matches!(writer.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
     drop(reader);
-    writer.try_lock().expect("publication resumes when the reader releases its lock");
+
+    writer
+        .try_lock()
+        .expect("publication resumes when the reader releases its lock");
 }
 
 #[test]
@@ -54,11 +57,17 @@ fn storage_clean_respects_live_pins_dry_runs_and_unmanaged_files() {
         .expect("fixture storage cleanup must succeed");
 
     assert!(
-        preview.iter().any(|entry| entry.category == crate::StorageCategory::CurrentOutputs),
+        preview
+            .iter()
+            .any(|entry| entry.category == crate::StorageCategory::CurrentOutputs),
         "released product preview must include current outputs: {preview:?}"
     );
 
-    assert!(preview.iter().any(|entry| entry.category == crate::StorageCategory::RetainedRerun));
+    assert!(
+        preview
+            .iter()
+            .any(|entry| entry.category == crate::StorageCategory::RetainedRerun)
+    );
 
     assert!(preview.iter().all(|entry| !entry.removed && !entry.active));
     assert_eq!(file_bytes(&index), before);
@@ -96,7 +105,9 @@ fn active_product_storage_respects_every_context_filter() {
 
     // The held publication keeps its entry lease, so the product is still active work.
     assert!(
-        unfiltered.iter().any(|entry| entry.active && entry.category == crate::StorageCategory::ActiveWork),
+        unfiltered
+            .iter()
+            .any(|entry| entry.active && entry.category == crate::StorageCategory::ActiveWork),
         "{unfiltered:?}"
     );
 
@@ -134,7 +145,11 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
     let current =
         ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"never committed", None)]);
 
-    let store = current.generation().expect("fixture `generation` call must succeed").store().to_owned();
+    let store = current
+        .generation()
+        .expect("fixture `generation` call must succeed")
+        .store()
+        .to_owned();
 
     let public = output.path().join("application.brayd");
     let journal = store.join("pending-publication.json");
@@ -145,8 +160,13 @@ fn maintenance_removes_uncommitted_first_publication_and_abandoned_staging() {
 
     std::fs::write(&staging, b"partial output").expect("fixture contents must be written");
 
-    std::fs::remove_file(current.generation().expect("fixture `generation` call must succeed").reference())
-        .expect("fixture file must be removed");
+    std::fs::remove_file(
+        current
+            .generation()
+            .expect("fixture `generation` call must succeed")
+            .reference(),
+    )
+    .expect("fixture file must be removed");
 
     drop(current);
     wait_for_lease_release(&store.join("entry.lock"));
@@ -204,7 +224,11 @@ fn selective_clean_removes_previous_profile_and_staging_without_current_outputs(
 
     let current = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"current", None)]);
 
-    let store = current.generation().expect("fixture `generation` call must succeed").store().to_owned();
+    let store = current
+        .generation()
+        .expect("fixture `generation` call must succeed")
+        .store()
+        .to_owned();
 
     let current_directory = current
         .generation()
@@ -290,7 +314,11 @@ fn inactive_product_reclamation_removes_public_files_and_preserves_unmanaged_nei
 
     let product = ArtifactPublisher::new(&never_cancelled).publish(&plan, [contribution(&plan, b"old", None)]);
 
-    let store = product.generation().expect("fixture `generation` call must succeed").store().to_owned();
+    let store = product
+        .generation()
+        .expect("fixture `generation` call must succeed")
+        .store()
+        .to_owned();
 
     let public = output.path().join("application.brayd");
     let unmanaged = output.path().join("notes.txt");

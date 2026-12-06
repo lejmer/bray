@@ -100,10 +100,18 @@ impl Compilation {
             .unnamed_trait_implementations()
             .iter()
             .map(|implementation| {
-                (implementation.key(), ImplementationSymbolId::from(implementation.id()), implementation.origin())
+                (
+                    implementation.key(),
+                    ImplementationSymbolId::from(implementation.id()),
+                    implementation.origin(),
+                )
             })
             .chain(symbols.named_trait_implementations().iter().map(|implementation| {
-                (implementation.key(), ImplementationSymbolId::from(implementation.id()), implementation.origin())
+                (
+                    implementation.key(),
+                    ImplementationSymbolId::from(implementation.id()),
+                    implementation.origin(),
+                )
             }));
 
         for (key, implementation, origin) in implementations {
@@ -147,15 +155,18 @@ impl Compilation {
 
         let mut diagnostics = DiagnosticBag::new();
 
-        for declaration in
-            declarations.declarations().iter().filter(|declaration| declaration.kind() == DeclarationKind::Using)
+        for declaration in declarations
+            .declarations()
+            .iter()
+            .filter(|declaration| declaration.kind() == DeclarationKind::Using)
         {
             cancellation.check()?;
 
             let declaration_anchor = declaration.syntax_anchor();
 
-            let using_declaration =
-                declaration_anchor.find_descendant::<UsingDeclarationSyntax>(self.syntax_tree()).ok_or_else(|| {
+            let using_declaration = declaration_anchor
+                .find_descendant::<UsingDeclarationSyntax>(self.syntax_tree())
+                .ok_or_else(|| {
                     crate::compilation::SemanticQueryFailure::located_contract(
                         crate::compilation::SemanticQueryContext::ImplementationDomain(domain.clone()),
                         crate::compilation::SemanticQueryViolation::Missing(
@@ -180,7 +191,10 @@ impl Compilation {
                 continue;
             }
 
-            anchors_by_implementation.entry(bound.implementation()).or_default().insert(bound.using_declaration());
+            anchors_by_implementation
+                .entry(bound.implementation())
+                .or_default()
+                .insert(bound.using_declaration());
         }
 
         let mut participating = Vec::with_capacity(anchors_by_implementation.len());
@@ -362,9 +376,10 @@ impl First
 
         let domain = ImplementationCoherenceDomainKey::new(package.clone());
 
-        let panic =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compilation.implementation_participation(domain)))
-                .expect_err("compiler invariant must panic");
+        let panic = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            compilation.implementation_participation(domain)
+        }))
+        .expect_err("compiler invariant must panic");
 
         let message = bray_testing::panic_payload_text(panic.as_ref());
 
@@ -403,8 +418,12 @@ impl First
             gate.release();
 
             (
-                first.join().unwrap_or_else(|_| panic!("first participation thread must not panic")),
-                second.join().unwrap_or_else(|_| panic!("second participation thread must not panic")),
+                first
+                    .join()
+                    .unwrap_or_else(|_| panic!("first participation thread must not panic")),
+                second
+                    .join()
+                    .unwrap_or_else(|_| panic!("second participation thread must not panic")),
             )
         });
 
@@ -458,7 +477,13 @@ impl First
             .implementation_participation(domain())
             .unwrap_or_else(|error| panic!("baseline participation must publish: {error:?}"));
 
-        assert!(with_dependency.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
+        assert!(
+            with_dependency
+                .state
+                .loaded_dependency_interfaces
+                .iter()
+                .all(|interface| interface.get().is_none())
+        );
 
         let result = with_dependency
             .implementation_participation(domain())
@@ -466,7 +491,13 @@ impl First
 
         assert_eq!(result.as_ref(), baseline.as_ref());
 
-        assert!(with_dependency.state.loaded_dependency_interfaces.iter().all(|interface| interface.get().is_none()));
+        assert!(
+            with_dependency
+                .state
+                .loaded_dependency_interfaces
+                .iter()
+                .all(|interface| interface.get().is_none())
+        );
     }
 
     #[test]
@@ -558,7 +589,10 @@ impl First
             .unwrap_or_else(|error| panic!("participation result must publish: {error:?}"));
 
         assert_eq!(
-            participation.diagnostics().by_kind(bray_diagnostics::DiagnosticKind::BindingAmbiguousName).count(),
+            participation
+                .diagnostics()
+                .by_kind(bray_diagnostics::DiagnosticKind::BindingAmbiguousName)
+                .count(),
             1
         );
     }

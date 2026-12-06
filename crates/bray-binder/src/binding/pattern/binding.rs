@@ -347,7 +347,9 @@ where
             // The pending symbol and coherent-name lookup independently retain shared text.
             let lookup_name = name.clone();
 
-            let binding = self.unit_mut().push_binding(context.scope(), name, anchors, Some(ordinal), is_recovered)?;
+            let binding = self
+                .unit_mut()
+                .push_binding(context.scope(), name, anchors, Some(ordinal), is_recovered)?;
 
             bindings.push((lookup_name, binding));
         }
@@ -425,7 +427,11 @@ where
         pattern: &BoundPatternBinding,
     ) -> BindingResult<(), C::UpstreamError> {
         for binding in pattern.bindings() {
-            let contextual = pattern.contextual_bindings().iter().find(|(candidate, _)| candidate == binding).copied();
+            let contextual = pattern
+                .contextual_bindings()
+                .iter()
+                .find(|(candidate, _)| candidate == binding)
+                .copied();
 
             if let Some((_, owner)) = contextual {
                 let Some(name) = self.unit_view().pattern(owner).and_then(BoundPattern::name).cloned() else {
@@ -492,7 +498,10 @@ where
     }
 
     fn type_is_error(&self, ty: TypeId) -> bool {
-        matches!(self.binding_context().semantic_values().type_data(ty), bray_symbols::TypeData::Error)
+        matches!(
+            self.binding_context().semantic_values().type_data(ty),
+            bray_symbols::TypeData::Error
+        )
     }
 
     fn report_incoherent_alternative_pattern(&mut self, syntax: &impl SourceSyntaxNode) {
@@ -542,7 +551,10 @@ mod tests {
         };
 
         assert_eq!(
-            super::super::syntax::case_alternative_binding_occurrences(&pattern).into_iter().flatten().count(),
+            super::super::syntax::case_alternative_binding_occurrences(&pattern)
+                .into_iter()
+                .flatten()
+                .count(),
             2
         );
 
@@ -638,7 +650,10 @@ mod tests {
 
         assert_eq!(pattern.mode(), bray_bound_tree::BoundPatternMode::Assignment);
 
-        assert_eq!(pattern.target(), Some(bray_bound_tree::BoundPatternTarget::Local(existing.into())));
+        assert_eq!(
+            pattern.target(),
+            Some(bray_bound_tree::BoundPatternTarget::Local(existing.into()))
+        );
 
         assert!(bound.bindings().is_empty());
 
@@ -701,7 +716,11 @@ mod tests {
         );
 
         assert_eq!(
-            result.diagnostics().iter().map(bray_diagnostics::Diagnostic::kind).collect::<Vec<_>>(),
+            result
+                .diagnostics()
+                .iter()
+                .map(bray_diagnostics::Diagnostic::kind)
+                .collect::<Vec<_>>(),
             [bray_diagnostics::DiagnosticKind::BindingIncoherentAlternativePattern]
         );
     }
@@ -749,7 +768,10 @@ mod tests {
             panic!("constant pattern must be committed");
         };
 
-        assert!(matches!(pattern.target(), Some(bray_bound_tree::BoundPatternTarget::Surface(_))), "{pattern:?}");
+        assert!(
+            matches!(pattern.target(), Some(bray_bound_tree::BoundPatternTarget::Surface(_))),
+            "{pattern:?}"
+        );
 
         assert!(bound.bindings().is_empty());
     }

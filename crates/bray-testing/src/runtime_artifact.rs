@@ -25,8 +25,11 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
 
     let object_digest = NativeContentDigest::new(sha256_reader(&object_bytes[..]).expect("test bytes must hash"));
 
-    std::fs::write(native.join(NativeUnitKind::Object.file_name(object_digest, target)), object_bytes)
-        .expect("test role unit must be written");
+    std::fs::write(
+        native.join(NativeUnitKind::Object.file_name(object_digest, target)),
+        object_bytes,
+    )
+    .expect("test role unit must be written");
 
     let definitions = role_symbols
         .into_iter()
@@ -50,8 +53,11 @@ pub fn test_runtime_native_index<S: AsRef<str>>(
 
     let archive_digest = NativeContentDigest::new(sha256_file(archive).expect("test archive must hash"));
 
-    std::fs::copy(archive, native.join(NativeUnitKind::OpaqueArchive.file_name(archive_digest, target)))
-        .expect("test archive must be copied");
+    std::fs::copy(
+        archive,
+        native.join(NativeUnitKind::OpaqueArchive.file_name(archive_digest, target)),
+    )
+    .expect("test archive must be copied");
 
     let archive = NativeUnit::new(archive_digest, NativeUnitKind::OpaqueArchive, NativeUnitSummary::opaque([]), []);
 

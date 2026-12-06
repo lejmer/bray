@@ -48,13 +48,17 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             panic!("checked MIR effect translation violated an established compiler contract");
         };
 
-        let entry = host.entry(entry).expect("checked MIR effect translation requires an established mapping or value");
+        let entry = host
+            .entry(entry)
+            .expect("checked MIR effect translation requires an established mapping or value");
 
         let entry_result = entry.result();
         let asynchronous = matches!(entry.root(), RootExecution::Asynchronous { .. });
 
         let native_boundary = asynchronous
-            || host.requirements().requires_role(bray_runtime_interface::RuntimeAbiRole::SynchronousRootExecution);
+            || host
+                .requirements()
+                .requires_role(bray_runtime_interface::RuntimeAbiRole::SynchronousRootExecution);
 
         let (completed, result) = self.take_host_result(entry_result, native_boundary, panic)?;
 
@@ -126,13 +130,19 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             return Ok(status);
         };
 
-        let status = llvm(self.builder.build_select(completed, status, integer.const_int(1, false), "root.exit")).map(
-            |value| int_value(value).expect("checked MIR effect translation requires an established mapping or value"),
-        )?;
+        let status = llvm(
+            self.builder
+                .build_select(completed, status, integer.const_int(1, false), "root.exit"),
+        )
+        .map(|value| {
+            int_value(value).expect("checked MIR effect translation requires an established mapping or value")
+        })?;
 
         if asynchronous {
-            let root =
-                self.host_root.take().expect("checked MIR effect translation requires an established mapping or value");
+            let root = self
+                .host_root
+                .take()
+                .expect("checked MIR effect translation requires an established mapping or value");
 
             if self.host_role_implementation(completion) != RuntimeRoleImplementation::CompilerLowering {
                 let context = self.types.context();
@@ -185,7 +195,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                 let tag = self.union_tag(result, ty)?;
                 let success = self.union_variant_tag(ty, success_variant, tag.get_type())?;
 
-                llvm(self.builder.build_int_compare(IntPredicate::EQ, tag, success, "entry.succeeded"))
+                llvm(
+                    self.builder
+                        .build_int_compare(IntPredicate::EQ, tag, success, "entry.succeeded"),
+                )
             }
         }
     }
@@ -242,7 +255,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
                     "root.completion",
                 ))?;
 
-                Some(llvm(self.builder.build_load(self.types.context().i32_type(), pointer, "root.result"))?)
+                Some(llvm(self.builder.build_load(
+                    self.types.context().i32_type(),
+                    pointer,
+                    "root.result",
+                ))?)
             }
             ExecutableEntryResult::Fallible { ty, .. } => {
                 let pointer = llvm(self.builder.build_int_to_ptr(
@@ -268,7 +285,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(fallback, result_type.const_zero()))?;
 
-        let fallback = llvm(self.builder.build_ptr_to_int(fallback, payload.get_type(), "completion.unused.handle"))?;
+        let fallback = llvm(
+            self.builder
+                .build_ptr_to_int(fallback, payload.get_type(), "completion.unused.handle"),
+        )?;
 
         llvm(self.builder.build_select(completed, payload, fallback, "completion.handle")).map(|value| {
             int_value(value).expect("checked MIR effect translation requires an established mapping or value")

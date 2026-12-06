@@ -15,7 +15,9 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         exponent: MirOperand,
         machine_type: Option<TypeId>,
     ) -> Result<(MirBlockId, MirOperand), C::Error> {
-        let (bits, signed) = self.integer_shape(&base).expect("checked exact exponentiation retains integer base");
+        let (bits, signed) = self
+            .integer_shape(&base)
+            .expect("checked exact exponentiation retains integer base");
 
         let ty = match machine_type {
             Some(ty) => ty,
@@ -272,7 +274,11 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
             )?;
 
             let result = if operation == Operation::NotEqual {
-                self.value(block, MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: equal }, ty)?
+                self.value(
+                    block,
+                    MirOperationKind::Unary { operator: MirUnaryOperator::Not, operand: equal },
+                    ty,
+                )?
             } else {
                 equal
             };
@@ -298,7 +304,10 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
         );
 
         let Some(((left_bits, left_signed), (right_bits, right_signed))) = shapes else {
-            return Ok((block, self.value(block, MirOperationKind::Binary { operator, left, right }, ty)?));
+            return Ok((
+                block,
+                self.value(block, MirOperationKind::Binary { operator, left, right }, ty)?,
+            ));
         };
 
         if matches!(operation, Operation::Divide | Operation::Remainder) {

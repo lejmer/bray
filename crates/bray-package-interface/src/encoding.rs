@@ -69,10 +69,12 @@ pub(crate) fn encode_section(
             cause: InterfaceCompressionFailure::EncoderConfiguration,
         })?;
 
-    let compressed = compressor.compress(decoded).map_err(|_| InterfaceValidationError::Compression {
-        context,
-        cause: InterfaceCompressionFailure::Encoding,
-    })?;
+    let compressed = compressor
+        .compress(decoded)
+        .map_err(|_| InterfaceValidationError::Compression {
+            context,
+            cause: InterfaceCompressionFailure::Encoding,
+        })?;
 
     if compressed
         .len()
@@ -130,10 +132,13 @@ fn validate_zstd_frame_header(
     decoded_length: u64,
 ) -> Result<(), InterfaceValidationError> {
     let descriptor =
-        encoded.get(FRAME_HEADER_DESCRIPTOR_OFFSET).copied().ok_or(InterfaceValidationError::Compression {
-            context,
-            cause: InterfaceCompressionFailure::MissingHeaderByte { offset: FRAME_HEADER_DESCRIPTOR_OFFSET as u64 },
-        })?;
+        encoded
+            .get(FRAME_HEADER_DESCRIPTOR_OFFSET)
+            .copied()
+            .ok_or(InterfaceValidationError::Compression {
+                context,
+                cause: InterfaceCompressionFailure::MissingHeaderByte { offset: FRAME_HEADER_DESCRIPTOR_OFFSET as u64 },
+            })?;
 
     let single_segment = descriptor & SINGLE_SEGMENT_FLAG != 0;
     let has_checksum = descriptor & CONTENT_CHECKSUM_FLAG != 0;
@@ -151,10 +156,13 @@ fn validate_zstd_frame_header(
         decoded_length
     } else {
         let window_descriptor =
-            encoded.get(WINDOW_DESCRIPTOR_OFFSET).copied().ok_or(InterfaceValidationError::Compression {
-                context,
-                cause: InterfaceCompressionFailure::MissingHeaderByte { offset: WINDOW_DESCRIPTOR_OFFSET as u64 },
-            })?;
+            encoded
+                .get(WINDOW_DESCRIPTOR_OFFSET)
+                .copied()
+                .ok_or(InterfaceValidationError::Compression {
+                    context,
+                    cause: InterfaceCompressionFailure::MissingHeaderByte { offset: WINDOW_DESCRIPTOR_OFFSET as u64 },
+                })?;
 
         let exponent = u32::from(window_descriptor >> 3);
 
@@ -163,12 +171,11 @@ fn validate_zstd_frame_header(
             cause: InterfaceCompressionFailure::WindowSizeOverflow { descriptor: window_descriptor },
         })?;
 
-        base.checked_add(base / 8 * u64::from(window_descriptor & WINDOW_MANTISSA_MASK)).ok_or(
-            InterfaceValidationError::Compression {
+        base.checked_add(base / 8 * u64::from(window_descriptor & WINDOW_MANTISSA_MASK))
+            .ok_or(InterfaceValidationError::Compression {
                 context,
                 cause: InterfaceCompressionFailure::WindowSizeOverflow { descriptor: window_descriptor },
-            },
-        )?
+            })?
     };
 
     if window_size > MAXIMUM_WINDOW_SIZE {
@@ -203,15 +210,19 @@ pub(crate) fn decode_zstd_frame(
         cause: InterfaceCompressionFailure::DecoderInitialization,
     })?;
 
-    decompressor.window_log_max(MAXIMUM_WINDOW_LOG).map_err(|_| InterfaceValidationError::Compression {
-        context,
-        cause: InterfaceCompressionFailure::DecoderConfiguration,
-    })?;
+    decompressor
+        .window_log_max(MAXIMUM_WINDOW_LOG)
+        .map_err(|_| InterfaceValidationError::Compression {
+            context,
+            cause: InterfaceCompressionFailure::DecoderConfiguration,
+        })?;
 
-    let decoded = decompressor.decompress(encoded, capacity).map_err(|_| InterfaceValidationError::Compression {
-        context,
-        cause: InterfaceCompressionFailure::Decoding,
-    })?;
+    let decoded = decompressor
+        .decompress(encoded, capacity)
+        .map_err(|_| InterfaceValidationError::Compression {
+            context,
+            cause: InterfaceCompressionFailure::Decoding,
+        })?;
 
     if decoded.len() != capacity {
         return Err(InterfaceValidationError::Compression {
@@ -248,7 +259,10 @@ mod tests {
 
         assert_eq!(encoding, InterfaceSectionEncoding::ZstdFrame);
 
-        assert_eq!(validate_zstd_frame(InterfaceValidationContext::Artifact, &encoded, 4096), Ok(()));
+        assert_eq!(
+            validate_zstd_frame(InterfaceValidationContext::Artifact, &encoded, 4096),
+            Ok(())
+        );
 
         let decoded = decode_zstd_frame(InterfaceValidationContext::Artifact, &encoded, 4096)
             .unwrap_or_else(|error| panic!("canonical frame must decode: {error:?}"));

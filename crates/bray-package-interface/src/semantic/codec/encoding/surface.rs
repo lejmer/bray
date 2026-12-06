@@ -19,7 +19,9 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
     encode_record_table(&mut encoder, &semantics.implementations, |encoder, implementation| {
         encode_value(encoder, implementation);
 
-        let coherence = coherence_by_implementation.get(&implementation.implementation).map_or(&[][..], Vec::as_slice);
+        let coherence = coherence_by_implementation
+            .get(&implementation.implementation)
+            .map_or(&[][..], Vec::as_slice);
 
         write_count(encoder, coherence.len());
 
@@ -30,7 +32,11 @@ pub(super) fn encode_implementations(semantics: &InterfaceSemantics) -> EncodedS
 
     encode_record_table(&mut encoder, &semantics.coherence, encode_value);
 
-    section(InterfaceSectionTag::Implementations, semantics.implementations.len() + semantics.coherence.len(), encoder)
+    section(
+        InterfaceSectionTag::Implementations,
+        semantics.implementations.len() + semantics.coherence.len(),
+        encoder,
+    )
 }
 
 pub(super) fn encode_target_dependencies(semantics: &InterfaceSemantics) -> EncodedSemanticSection {

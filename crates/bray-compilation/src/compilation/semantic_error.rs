@@ -97,9 +97,10 @@ impl SemanticQueryContractFailure {
         source: Option<SourceSpan>,
     ) -> Self {
         let (data, value) = match violation {
-            SemanticQueryViolation::CapacityExceeded { data, value } => {
-                (data, u128::try_from(value).expect("a host index must fit the compiler's widest count"))
-            }
+            SemanticQueryViolation::CapacityExceeded { data, value } => (
+                data,
+                u128::try_from(value).expect("a host index must fit the compiler's widest count"),
+            ),
             SemanticQueryViolation::CountOverflow { data, value } => (data, u128::from(value)),
             _ => panic!(
                 "semantic query contract failed: context={context:?}, violation={violation:?}, source={source:?}"

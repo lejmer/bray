@@ -195,15 +195,17 @@ where
                 }
             };
 
-            Ok(match assembly_contract(request, arguments, literals, control, inputs, output, labels, continuation)? {
-                Some(contract) => TargetControlCheck::Valid(CheckedMemoryOperationKind::InlineAssembly {
-                    inputs,
-                    output,
-                    labels,
-                    contract: contract.into(),
-                }),
-                None => TargetControlCheck::Invalid,
-            })
+            Ok(
+                match assembly_contract(request, arguments, literals, control, inputs, output, labels, continuation)? {
+                    Some(contract) => TargetControlCheck::Valid(CheckedMemoryOperationKind::InlineAssembly {
+                        inputs,
+                        output,
+                        labels,
+                        contract: contract.into(),
+                    }),
+                    None => TargetControlCheck::Invalid,
+                },
+            )
         }
         _ => Ok(TargetControlCheck::NotApplicable),
     }
@@ -230,9 +232,15 @@ where
         [template, constraints, clobbers, features, options, inputs] if labels_type.is_none() => {
             (*template, *constraints, *clobbers, *features, *options, *inputs)
         }
-        [template, constraints, clobbers, features, options, inputs, _] if labels_type.is_some() => {
-            (*template, *constraints, *clobbers, *features, *options, *inputs)
-        }
+        [
+            template,
+            constraints,
+            clobbers,
+            features,
+            options,
+            inputs,
+            _,
+        ] if labels_type.is_some() => (*template, *constraints, *clobbers, *features, *options, *inputs),
         _ => panic!(
             "Semantic-selection inputs do not describe the requested bound unit or operation category. in assembly_contract"
         ),
@@ -476,8 +484,11 @@ where
         };
 
         let runtime_input = input.and_then(|_| {
-            (!matches!(parsed.kind(), InlineAssemblyOperandKind::Immediate | InlineAssemblyOperandKind::Symbol))
-                .then_some(runtime_input_index)
+            (!matches!(
+                parsed.kind(),
+                InlineAssemblyOperandKind::Immediate | InlineAssemblyOperandKind::Symbol
+            ))
+            .then_some(runtime_input_index)
         });
 
         descriptors[descriptor_index] = Some(InlineAssemblyOperand::new(
@@ -568,7 +579,10 @@ where
         },
         InlineAssemblyOperandKind::Symbol => matches!(request.semantic_values().type_data(ty), TypeData::Callable(_)),
         InlineAssemblyOperandKind::Memory => {
-            matches!(representation, Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer))
+            matches!(
+                representation,
+                Some(RepresentationRole::RawPointer | RepresentationRole::DevicePointer)
+            )
         }
         InlineAssemblyOperandKind::Label => label_type_valid(request, ty),
         InlineAssemblyOperandKind::Input
@@ -758,23 +772,50 @@ mod tests {
 
         use bray_bound_tree::InlineAssemblyOperandKind as Kind;
 
-        assert_eq!(parse_constraint(control, "+{rax}").map(|constraint| constraint.kind()), Some(Kind::InOut));
+        assert_eq!(
+            parse_constraint(control, "+{rax}").map(|constraint| constraint.kind()),
+            Some(Kind::InOut)
+        );
 
-        assert_eq!(parse_constraint(control, "+&reg").map(|constraint| constraint.kind()), Some(Kind::EarlyInOut));
+        assert_eq!(
+            parse_constraint(control, "+&reg").map(|constraint| constraint.kind()),
+            Some(Kind::EarlyInOut)
+        );
 
-        assert_eq!(parse_constraint(control, "=&reg").map(|constraint| constraint.kind()), Some(Kind::Output));
+        assert_eq!(
+            parse_constraint(control, "=&reg").map(|constraint| constraint.kind()),
+            Some(Kind::Output)
+        );
 
-        assert_eq!(parse_constraint(control, "=reg").map(|constraint| constraint.kind()), Some(Kind::LateOutput));
+        assert_eq!(
+            parse_constraint(control, "=reg").map(|constraint| constraint.kind()),
+            Some(Kind::LateOutput)
+        );
 
-        assert_eq!(parse_constraint(control, "reg").map(|constraint| constraint.kind()), Some(Kind::Input));
+        assert_eq!(
+            parse_constraint(control, "reg").map(|constraint| constraint.kind()),
+            Some(Kind::Input)
+        );
 
-        assert_eq!(parse_constraint(control, "i").map(|constraint| constraint.kind()), Some(Kind::Immediate));
+        assert_eq!(
+            parse_constraint(control, "i").map(|constraint| constraint.kind()),
+            Some(Kind::Immediate)
+        );
 
-        assert_eq!(parse_constraint(control, "s").map(|constraint| constraint.kind()), Some(Kind::Symbol));
+        assert_eq!(
+            parse_constraint(control, "s").map(|constraint| constraint.kind()),
+            Some(Kind::Symbol)
+        );
 
-        assert_eq!(parse_constraint(control, "m").map(|constraint| constraint.kind()), Some(Kind::Memory));
+        assert_eq!(
+            parse_constraint(control, "m").map(|constraint| constraint.kind()),
+            Some(Kind::Memory)
+        );
 
-        assert_eq!(parse_constraint(control, "label").map(|constraint| constraint.kind()), Some(Kind::Label));
+        assert_eq!(
+            parse_constraint(control, "label").map(|constraint| constraint.kind()),
+            Some(Kind::Label)
+        );
 
         assert!(parse_constraint(control, "={x0}").is_none());
         assert!(parse_constraint(control, "rax").is_none());

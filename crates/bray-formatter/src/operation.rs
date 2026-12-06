@@ -110,16 +110,15 @@ pub fn format_bytes(
 
     let mut loader = SourceLoader::new();
 
-    let snapshot =
-        loader.load_bytes(SourceIdentity::new(0), origin, SourceVersion::new(0), bytes.to_vec()).map_err(|error| {
-            match error {
-                SourceLoadError::InvalidUtf8(error) => {
-                    FormatBytesError::InvalidUtf8 { valid_up_to: error.valid_up_to().bytes() }
-                }
-                SourceLoadError::TextTooLarge(_) => FormatBytesError::SourceTooLarge { byte_count },
-                SourceLoadError::TooManySources { .. } => {
-                    unreachable!("a fresh formatter source loader must accept its first source")
-                }
+    let snapshot = loader
+        .load_bytes(SourceIdentity::new(0), origin, SourceVersion::new(0), bytes.to_vec())
+        .map_err(|error| match error {
+            SourceLoadError::InvalidUtf8(error) => {
+                FormatBytesError::InvalidUtf8 { valid_up_to: error.valid_up_to().bytes() }
+            }
+            SourceLoadError::TextTooLarge(_) => FormatBytesError::SourceTooLarge { byte_count },
+            SourceLoadError::TooManySources { .. } => {
+                unreachable!("a fresh formatter source loader must accept its first source")
             }
         })?;
 

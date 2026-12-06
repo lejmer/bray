@@ -28,7 +28,11 @@ where
         extend_pattern_bindings(request.view(), storage, pattern, result.entry(source).or_default());
     }
 
-    for plan in storage.access_plans().iter().filter(|plan| plan.purpose() == StorageAccessPurpose::Assignment) {
+    for plan in storage
+        .access_plans()
+        .iter()
+        .filter(|plan| plan.purpose() == StorageAccessPurpose::Assignment)
+    {
         let Some(root) = storage.root_identity(plan.access()) else {
             continue;
         };

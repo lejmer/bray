@@ -123,6 +123,8 @@ mod tests {
             assert!(text_contains_recovery_instruction(message), "{message}");
         }
 
-        assert!(!text_contains_recovery_instruction("selected target does not provide the required capability"));
+        assert!(!text_contains_recovery_instruction(
+            "selected target does not provide the required capability"
+        ));
     }
 }

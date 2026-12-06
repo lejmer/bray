@@ -40,7 +40,12 @@ impl<E: std::fmt::Display> std::fmt::Display for SymbolCompletionError<E> {
                 write!(formatter, "symbol completion evaluator failed: {error}")
             }
             Self::Query { request, error } => {
-                write!(formatter, "symbol query {:?} for {:?} failed: {error}", request.kind(), request.symbol())
+                write!(
+                    formatter,
+                    "symbol query {:?} for {:?} failed: {error}",
+                    request.kind(),
+                    request.symbol()
+                )
             }
             Self::Scheduler(error) => {
                 write!(formatter, "symbol completion scheduling failed: {error}")
@@ -368,7 +373,10 @@ mod tests {
         let completion =
             symbol_completion_error::<()>(BatchCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 }));
 
-        assert_eq!(completion, SymbolCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 }));
+        assert_eq!(
+            completion,
+            SymbolCompletionError::Scheduler(FactQueryError::SymbolCapacity { index: 0 })
+        );
     }
 
     #[test]
@@ -464,8 +472,10 @@ mod tests {
 
         fn evaluate(&self, request: SymbolCompletionQuery) -> Result<DiagnosticBag, Self::Error> {
             if request == self.first_request {
-                let mut later_completed =
-                    self.later_completed.lock().map_err(|_| CompletionEvaluationError::Coordination)?;
+                let mut later_completed = self
+                    .later_completed
+                    .lock()
+                    .map_err(|_| CompletionEvaluationError::Coordination)?;
 
                 while !*later_completed {
                     later_completed = self
@@ -478,8 +488,10 @@ mod tests {
             }
 
             if request == self.later_request {
-                let mut later_completed =
-                    self.later_completed.lock().map_err(|_| CompletionEvaluationError::Coordination)?;
+                let mut later_completed = self
+                    .later_completed
+                    .lock()
+                    .map_err(|_| CompletionEvaluationError::Coordination)?;
 
                 *later_completed = true;
 
@@ -524,7 +536,12 @@ mod tests {
 
         let compilation = match Compilation::load_sources(
             package.clone(),
-            vec![SourceInput::virtual_text(SourceIdentity::new(0), "completion.bray", SourceVersion::new(0), text)],
+            vec![SourceInput::virtual_text(
+                SourceIdentity::new(0),
+                "completion.bray",
+                SourceVersion::new(0),
+                text,
+            )],
         ) {
             Ok(compilation) => compilation,
             Err(error) => panic!("test compilation should load: {error:?}"),

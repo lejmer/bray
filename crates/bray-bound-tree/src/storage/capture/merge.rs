@@ -47,7 +47,8 @@ pub fn merge_storage_bindings(
     let incoming_no_payload = physical_absence(incoming);
 
     let physically_absent = |slot: &Target, physical: &[crate::StoragePath]| {
-        slot.storage_path().is_some_and(|slot| physical.iter().any(|parent| parent.contains_storage(slot)))
+        slot.storage_path()
+            .is_some_and(|slot| physical.iter().any(|parent| parent.contains_storage(slot)))
     };
 
     let target_absent = |slot: &Target| known_target_absent(slot) || physically_absent(slot, &target_no_payload);

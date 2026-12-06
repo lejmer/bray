@@ -170,7 +170,9 @@ impl AvailableCompilerKnownSymbols {
 
         let substitution = values.intern_generic_substitution(substitution)?;
 
-        values.intern_type(crate::TypeData::Named { definition, substitution }).map(Some)
+        values
+            .intern_type(crate::TypeData::Named { definition, substitution })
+            .map(Some)
     }
 
     /// Decomposes an available unary generic representation into its type argument.
@@ -283,7 +285,11 @@ impl AvailableCompilerKnownSymbols {
     pub fn iteration_protocol(&self) -> Option<CompilerKnownIterationProtocol> {
         let protocol = self.provider.role_registry().iteration_protocol()?;
 
-        protocol.symbols().into_iter().all(|symbol| self.contains(symbol)).then_some(protocol)
+        protocol
+            .symbols()
+            .into_iter()
+            .all(|symbol| self.contains(symbol))
+            .then_some(protocol)
     }
 
     /// Returns the available declarations defining the `Ordering` representation.
@@ -337,8 +343,9 @@ impl AvailableCompilerKnownSymbols {
             panic!("checked Result {ty:?} retains type-valued payload bindings");
         };
 
-        let representation =
-            self.result_representation().expect("checked Result retains its compiler-known representation");
+        let representation = self
+            .result_representation()
+            .expect("checked Result retains its compiler-known representation");
 
         Some(([success, error], representation))
     }
@@ -397,14 +404,20 @@ fn resolve_availability(
     resolved_availability: &mut BTreeMap<CompilerKnownDeclarationId, bool>,
     resolving: &mut BTreeSet<CompilerKnownDeclarationId>,
 ) -> bool {
-    resolve_owned_availability(declaration, direct_availability, resolved_availability, resolving, |declaration| {
-        let descriptor = catalog.compiler_known_declaration(declaration)?;
+    resolve_owned_availability(
+        declaration,
+        direct_availability,
+        resolved_availability,
+        resolving,
+        |declaration| {
+            let descriptor = catalog.compiler_known_declaration(declaration)?;
 
-        match descriptor.owner() {
-            CompilerKnownDeclarationOwner::Scope(_) => None,
-            CompilerKnownDeclarationOwner::Declaration(owner) => Some(owner),
-        }
-    })
+            match descriptor.owner() {
+                CompilerKnownDeclarationOwner::Scope(_) => None,
+                CompilerKnownDeclarationOwner::Declaration(owner) => Some(owner),
+            }
+        },
+    )
 }
 
 #[cfg(test)]
@@ -431,15 +444,30 @@ mod tests {
         assert!(view.declarations().len() < complete_count);
         assert_eq!(provider.declaration_symbols().len(), complete_count);
 
-        assert!(view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetReal16")).is_some());
+        assert!(
+            view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetReal16"))
+                .is_some()
+        );
 
-        assert_eq!(view.declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy")), None);
+        assert_eq!(
+            view.declaration_symbol::<FunctionSymbolId>(&declaration_key("MemoryCopy")),
+            None
+        );
 
-        assert_eq!(view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetReal128")), None);
+        assert_eq!(
+            view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetReal128")),
+            None
+        );
 
-        assert_eq!(view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetComplex32")), None);
+        assert_eq!(
+            view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetComplex32")),
+            None
+        );
 
-        assert_eq!(view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetComplex256")), None);
+        assert_eq!(
+            view.declaration_symbol::<StructSymbolId>(&declaration_key("TargetComplex256")),
+            None
+        );
     }
 
     #[test]
@@ -463,19 +491,29 @@ mod tests {
 
         let true_value = view.representation_value(RepresentationRole::BooleanTrue);
 
-        let unavailable_real =
-            provider.role_registry().representation_symbol::<StructSymbolId>(RepresentationRole::ScalarR16);
+        let unavailable_real = provider
+            .role_registry()
+            .representation_symbol::<StructSymbolId>(RepresentationRole::ScalarR16);
 
-        let unavailable_copy =
-            provider.role_registry().implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy).next();
+        let unavailable_copy = provider
+            .role_registry()
+            .implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy)
+            .next();
 
         assert!(bool_symbol.is_some());
 
-        assert_eq!(view.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarR16), None);
+        assert_eq!(
+            view.representation_symbol::<StructSymbolId>(RepresentationRole::ScalarR16),
+            None
+        );
 
         assert!(true_value.is_some());
 
-        assert_eq!(view.implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy).count(), 0);
+        assert_eq!(
+            view.implementation_symbols::<FunctionSymbolId>(ImplementationHook::MemoryCopy)
+                .count(),
+            0
+        );
 
         assert_eq!(
             bool_symbol.and_then(|symbol| view.symbol_representation(symbol)),
@@ -514,9 +552,15 @@ mod tests {
             .unwrap_or_else(|error| panic!("RunResult construction must read semantic values: {error:?}"))
             .unwrap_or_else(|| panic!("RunResult must be available"));
 
-        assert_eq!(view.unary_representation_argument(&values, RepresentationRole::Future, future), Some(completion));
+        assert_eq!(
+            view.unary_representation_argument(&values, RepresentationRole::Future, future),
+            Some(completion)
+        );
 
-        assert_eq!(view.unary_representation_argument(&values, RepresentationRole::Task, future), None);
+        assert_eq!(
+            view.unary_representation_argument(&values, RepresentationRole::Task, future),
+            None
+        );
 
         assert_eq!(
             view.unary_representation_argument(&values, RepresentationRole::RunResult, run_result,),

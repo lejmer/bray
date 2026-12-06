@@ -26,7 +26,10 @@ pub(super) fn build(
         CompilationKind::Application => (
             APPLICATION_SOURCE,
             "performance-application.cpp",
-            vec!["cxx_runtime".to_owned(), "performance_application".to_owned()],
+            vec![
+                "cxx_runtime".to_owned(),
+                "performance_application".to_owned(),
+            ],
             vec!["cxx_runtime".to_owned(), "translation_unit".to_owned()],
         ),
         CompilationKind::Library => (
@@ -90,7 +93,13 @@ pub(super) fn build(
 
             let reuse = reuse_evidence(std::slice::from_ref(&artifact), super::evidence::cpp_reuse_role);
 
-            (elapsed_nanoseconds, timed_configuration, Some(evidence), artifact.linker_map, reuse)
+            (
+                elapsed_nanoseconds,
+                timed_configuration,
+                Some(evidence),
+                artifact.linker_map,
+                reuse,
+            )
         }
         CompilationKind::Library => {
             let object = output.join(super::shared::object_name(target));
@@ -144,7 +153,11 @@ fn build_configuration(
         crate::performance::peer::append_cpp_linker_map(&mut arguments, target.object_format(), linker_map)?;
     }
 
-    arguments.extend([crate::path::slash_separated(source), "-o".to_owned(), crate::path::slash_separated(output)]);
+    arguments.extend([
+        crate::path::slash_separated(source),
+        "-o".to_owned(),
+        crate::path::slash_separated(output),
+    ]);
 
     Ok(super::shared::compiler_configuration(arguments))
 }

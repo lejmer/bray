@@ -49,7 +49,10 @@ pub(in crate::compilation::product::realization) fn atomic_storage_is_padding_fr
             };
 
             atomic_storage_is_padding_free(*element, mappings)
-                && element_layout.size().checked_mul(*length).is_some_and(|size| size == layout.size())
+                && element_layout
+                    .size()
+                    .checked_mul(*length)
+                    .is_some_and(|size| size == layout.size())
         }
         CodegenTypeKind::Opaque
         | CodegenTypeKind::Union { .. }
@@ -98,7 +101,9 @@ pub(in crate::compilation::product::realization) fn atomic_representation_for_ty
         return Ok(None);
     }
 
-    compilation.plain_storage_atomic_representation(ty, cancellation).map_err(CodegenPreparationError::from)
+    compilation
+        .plain_storage_atomic_representation(ty, cancellation)
+        .map_err(CodegenPreparationError::from)
 }
 
 pub(in crate::compilation::product::realization) const fn atomic_storage_role(
@@ -174,12 +179,14 @@ pub(in crate::compilation::product::realization) fn scalar_mapping(
         TargetScalarKind::U32 => (4, CodegenTypeKind::UnsignedInteger(nonzero_width(32))),
         TargetScalarKind::U64 => (8, CodegenTypeKind::UnsignedInteger(nonzero_width(64))),
         TargetScalarKind::U128 => (16, CodegenTypeKind::UnsignedInteger(nonzero_width(128))),
-        TargetScalarKind::Isize => {
-            (u64::from(pointer_width.div_ceil(8)), CodegenTypeKind::SignedInteger(nonzero_width(pointer_width)))
-        }
-        TargetScalarKind::Usize => {
-            (u64::from(pointer_width.div_ceil(8)), CodegenTypeKind::UnsignedInteger(nonzero_width(pointer_width)))
-        }
+        TargetScalarKind::Isize => (
+            u64::from(pointer_width.div_ceil(8)),
+            CodegenTypeKind::SignedInteger(nonzero_width(pointer_width)),
+        ),
+        TargetScalarKind::Usize => (
+            u64::from(pointer_width.div_ceil(8)),
+            CodegenTypeKind::UnsignedInteger(nonzero_width(pointer_width)),
+        ),
         TargetScalarKind::R16 => (2, CodegenTypeKind::Float(nonzero_width(16))),
         TargetScalarKind::R32 => (4, CodegenTypeKind::Float(nonzero_width(32))),
         TargetScalarKind::R64 => (8, CodegenTypeKind::Float(nonzero_width(64))),
@@ -206,7 +213,11 @@ pub(in crate::compilation::product::realization) fn pointer_mapping(
     target: &CodegenTarget,
     address_space: TargetAddressSpaceKind,
 ) -> CodegenTypeMapping {
-    CodegenTypeMapping::new(ty, pointer_layout(target), CodegenTypeKind::Pointer { target: pointee, address_space })
+    CodegenTypeMapping::new(
+        ty,
+        pointer_layout(target),
+        CodegenTypeKind::Pointer { target: pointee, address_space },
+    )
 }
 
 pub(in crate::compilation::product::realization) fn pointer_layout(target: &CodegenTarget) -> TargetValueLayout {

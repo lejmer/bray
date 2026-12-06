@@ -19,7 +19,11 @@ pub(super) fn invocation(
 ) -> Result<ExternalToolInvocation, ArchiveInvocationBuildError> {
     validate_plan(plan)?;
 
-    let output = plan.primary_output().ok_or(ArchiveInvocationBuildError::InvalidPlan)?.destination().path();
+    let output = plan
+        .primary_output()
+        .ok_or(ArchiveInvocationBuildError::InvalidPlan)?
+        .destination()
+        .path();
 
     let input_paths = plan
         .inputs()
@@ -75,7 +79,11 @@ fn validate_plan(plan: &LinkPlan) -> Result<(), ArchiveInvocationBuildError> {
 
     let output = plan.outputs()[0].destination().path();
 
-    if plan.inputs().iter().any(|input| matches!(input.source(), LinkInputSource::File(path) if path == output)) {
+    if plan
+        .inputs()
+        .iter()
+        .any(|input| matches!(input.source(), LinkInputSource::File(path) if path == output))
+    {
         return Err(ArchiveInvocationBuildError::InvalidPlan);
     }
 

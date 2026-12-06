@@ -35,8 +35,12 @@ fn staged_completion_retains_its_payload_when_the_root_uses_the_same_slot() {
 
     let destination = storage.0.as_mut_ptr().addr();
 
-    transfer_outcome(NativeRunOutcome::new(NativeRunState::COMPLETED, destination + 8), destination, result_layout())
-        .expect("fixture `transfer_outcome` call must succeed");
+    transfer_outcome(
+        NativeRunOutcome::new(NativeRunState::COMPLETED, destination + 8),
+        destination,
+        result_layout(),
+    )
+    .expect("fixture `transfer_outcome` call must succeed");
 
     assert_eq!(storage.0[0], COMPLETED_TAG);
     assert_eq!(&storage.0[8..16], &completed.to_ne_bytes());
@@ -62,21 +66,34 @@ fn terminal_outcomes_form_their_selected_run_result_variants() {
     let completed = 42_u64;
 
     let cases = [
-        (NativeRunOutcome::new(NativeRunState::COMPLETED, (&raw const completed).addr()), COMPLETED_TAG, completed),
-        (NativeRunOutcome::panicked(bray_runtime_abi::NativePanicReport::empty()), PANICKED_TAG, 0),
+        (
+            NativeRunOutcome::new(NativeRunState::COMPLETED, (&raw const completed).addr()),
+            COMPLETED_TAG,
+            completed,
+        ),
+        (
+            NativeRunOutcome::panicked(bray_runtime_abi::NativePanicReport::empty()),
+            PANICKED_TAG,
+            0,
+        ),
         (NativeRunOutcome::new(NativeRunState::CANCELLED, 0), CANCELLED_TAG, 0),
     ];
 
     for (outcome, expected_tag, expected_payload) in cases {
         let mut storage = ResultStorage([0xff; RESULT_SIZE]);
 
-        assert_eq!(transfer_outcome(outcome, storage.0.as_mut_ptr().addr(), result_layout()), Ok(()));
+        assert_eq!(
+            transfer_outcome(outcome, storage.0.as_mut_ptr().addr(), result_layout()),
+            Ok(())
+        );
 
         assert_eq!(storage.0[0], expected_tag);
 
         assert_eq!(
             u64::from_ne_bytes(
-                storage.0[8..16].try_into().unwrap_or_else(|_| panic!("payload must occupy eight bytes"))
+                storage.0[8..16]
+                    .try_into()
+                    .unwrap_or_else(|_| panic!("payload must occupy eight bytes"))
             ),
             expected_payload
         );
@@ -103,8 +120,12 @@ fn transferred_panic_header_owns_its_message_until_destination_disposal() {
 
     let mut destination = PanicDestination { tag: 0, report: NativePanicReport::empty() };
 
-    transfer_outcome(NativeRunOutcome::panicked(report), std::ptr::from_mut(&mut destination).addr(), result_layout())
-        .expect("fixture `transfer_outcome` call must succeed");
+    transfer_outcome(
+        NativeRunOutcome::panicked(report),
+        std::ptr::from_mut(&mut destination).addr(),
+        result_layout(),
+    )
+    .expect("fixture `transfer_outcome` call must succeed");
 
     assert_eq!(destination.tag, u64::from(PANICKED_TAG));
 

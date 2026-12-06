@@ -146,7 +146,8 @@ impl Lowerer<'_> {
         let join = self.builder.push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
 
         let result =
-            self.builder.push_block_parameter(join, Self::retained_source(source), conversion.target_type())?;
+            self.builder
+                .push_block_parameter(join, Self::retained_source(source), conversion.target_type())?;
 
         self.set_terminator(
             current,
@@ -161,7 +162,11 @@ impl Lowerer<'_> {
 
         let payload = MirPlace::new(
             place.storage(),
-            [MirProjection::new(MirProjectionKind::NullableValue, conversion.source_type(), child.source_type())],
+            [MirProjection::new(
+                MirProjectionKind::NullableValue,
+                conversion.source_type(),
+                child.source_type(),
+            )],
             child.source_type(),
         );
 
@@ -193,7 +198,10 @@ impl Lowerer<'_> {
             Self::retained_source(source),
             MirTerminatorKind::Goto(MirEdge::new(
                 join,
-                [Self::immediate_operand(conversion.target_type(), MirImmediateValue::NullableAbsent)],
+                [Self::immediate_operand(
+                    conversion.target_type(),
+                    MirImmediateValue::NullableAbsent,
+                )],
             )),
         )?;
 

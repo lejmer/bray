@@ -95,7 +95,11 @@ fn deferred_producers_publish_witnesses_after_await() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -151,7 +155,10 @@ fn deferred_body_effects_apply_when_driven_and_harmless_await_preserves_evidence
 
 #[test]
 fn deferred_completion_guarantees_do_not_escape_a_caught_panic() {
-    for (body, valid) in [("await produce(&value);", true), ("_ = catch { await produce(&value); };", false)] {
+    for (body, valid) in [
+        ("await produce(&value);", true),
+        ("_ = catch { await produce(&value); };", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -189,7 +196,10 @@ fn deferred_completion_guarantees_do_not_escape_a_caught_panic() {
 
 #[test]
 fn failing_cleanup_does_not_publish_normal_completion_guarantees_to_a_catch() {
-    for (body, valid) in [("{ let value = Producer {}; };", true), ("_ = catch { let value = Producer {}; };", false)] {
+    for (body, valid) in [
+        ("{ let value = Producer {}; };", true),
+        ("_ = catch { let value = Producer {}; };", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -223,7 +233,10 @@ fn failing_cleanup_does_not_publish_normal_completion_guarantees_to_a_catch() {
 
 #[test]
 fn failing_scoped_exit_does_not_publish_guarantees_to_a_catch() {
-    for (body, valid) in [("with lease = resource {};", true), ("_ = catch { with lease = resource {}; };", false)] {
+    for (body, valid) in [
+        ("with lease = resource {};", true),
+        ("_ = catch { with lease = resource {}; };", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;

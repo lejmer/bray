@@ -126,10 +126,18 @@ mod tests {
 
         assert_eq!(
             diagnostic.args(),
-            &[DiagnosticArg::new(DiagnosticArgName::WorkerCount, DiagnosticArgValue::WorkerCount(0))]
+            &[DiagnosticArg::new(
+                DiagnosticArgName::WorkerCount,
+                DiagnosticArgValue::WorkerCount(0)
+            )]
         );
 
-        assert_eq!(diagnostic.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::WorkerBudgetMustBePositive)]);
+        assert_eq!(
+            diagnostic.notes(),
+            &[DiagnosticNote::new(
+                DiagnosticNoteKind::WorkerBudgetMustBePositive
+            )]
+        );
 
         bray_testing::assert_goal_state_diagnostic_kind(
             &bray_diagnostics::DiagnosticBag::single(diagnostic),

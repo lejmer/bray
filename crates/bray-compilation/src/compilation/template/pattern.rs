@@ -90,18 +90,24 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let checked = self.patterns.pattern(pattern).expect("checked pattern retains its semantics");
 
-        let boolean = self.context.compilation().target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+        let boolean = self
+            .context
+            .compilation()
+            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
 
         let alternative = self.unit.view().pattern(pattern).expect("checked pattern exists").kind()
             == bray_bound_tree::BoundPatternKind::Alternative;
 
         let mut condition = match checked.test() {
-            Some(PatternPredicate::ActiveUnionVariant(variant)) => {
-                self.push_node(CheckedTemplateOperation::VariantTest { subject, variant: variant.into() }, boolean)
-            }
+            Some(PatternPredicate::ActiveUnionVariant(variant)) => self.push_node(
+                CheckedTemplateOperation::VariantTest { subject, variant: variant.into() },
+                boolean,
+            ),
             Some(PatternPredicate::Literal(literal)) => {
-                let value =
-                    self.context.semantic_values().intern_constant_term(ConstantTermData::Value(literal.value()))?;
+                let value = self
+                    .context
+                    .semantic_values()
+                    .intern_constant_term(ConstantTermData::Value(literal.value()))?;
 
                 let right = self.push_node(
                     CheckedTemplateOperation::Constant { term: value, usage: Default::default() },
@@ -147,7 +153,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     .semantic_values()
                     .intern_constant_value(ConstantValueData::new(boolean, ConstantValueKind::Boolean(!alternative)))?;
 
-                let term = self.context.semantic_values().intern_constant_term(ConstantTermData::Value(value))?;
+                let term = self
+                    .context
+                    .semantic_values()
+                    .intern_constant_term(ConstantTermData::Value(value))?;
 
                 self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, boolean)
             }

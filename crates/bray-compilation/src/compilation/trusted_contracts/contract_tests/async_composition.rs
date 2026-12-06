@@ -10,7 +10,10 @@ fn async_ownership_composition_checks_real_source_transitions() {
         crate::test_support::production_standard_library_compilation(crate::SelectedTarget::baseline(), source);
 
     let source_id = source_function_body_key(&compilation, "main").source().syntax().source_id();
-    let keys = compilation.declared_unit_keys_for_test().expect("composition units are declared");
+
+    let keys = compilation
+        .declared_unit_keys_for_test()
+        .expect("composition units are declared");
 
     for key in keys.iter().filter(|key| {
         key.kind() == bray_bound_tree::BoundUnitKind::CallableBody && key.source().syntax().source_id() == source_id
@@ -19,10 +22,15 @@ fn async_ownership_composition_checks_real_source_transitions() {
             .execution_properties(key.clone())
             .expect("every composition function and lifecycle body is certified");
 
-        assert!(!properties.diagnostics().has_errors(), "{key:?}: {:?}", properties.diagnostics());
+        assert!(
+            !properties.diagnostics().has_errors(),
+            "{key:?}: {:?}",
+            properties.diagnostics()
+        );
 
-        let checked =
-            compilation.lowered_unit(key.clone()).expect("every composition function and lifecycle body lowers");
+        let checked = compilation
+            .lowered_unit(key.clone())
+            .expect("every composition function and lifecycle body lowers");
 
         assert!(!checked.diagnostics().has_errors(), "{key:?}: {:?}", checked.diagnostics());
     }

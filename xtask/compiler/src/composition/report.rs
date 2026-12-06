@@ -13,9 +13,11 @@ pub(super) fn retained(workspace: &Path, case: &str) -> Result<RetainedProductGe
     let directory =
         ManagedOutputDirectory::try_new("native/release/composition").ok_or("invalid composition output directory")?;
 
-    let product =
-        ProductIdentity::try_new(PackageIdentity::try_new("composition").ok_or("invalid composition package")?, case)
-            .ok_or("invalid composition product")?;
+    let product = ProductIdentity::try_new(
+        PackageIdentity::try_new("composition").ok_or("invalid composition package")?,
+        case,
+    )
+    .ok_or("invalid composition product")?;
 
     retain_published_generation(
         ManagedFilesystemDestination::new(workspace.join("build"), directory),
@@ -33,7 +35,10 @@ pub(super) fn validate(
 ) -> Result<NativeTestReport, String> {
     if !output.status.success() {
         let diagnostics: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|error| {
-            format!("composition {case}: command output: {error}\n{}", xtask::command::failure(case, output))
+            format!(
+                "composition {case}: command output: {error}\n{}",
+                xtask::command::failure(case, output)
+            )
         })?;
 
         if diagnostics.get("has_errors").and_then(serde_json::Value::as_bool) == Some(true) {
@@ -45,7 +50,10 @@ pub(super) fn validate(
     }
 
     let report: NativeTestReport = serde_json::from_slice(&output.stdout).map_err(|error| {
-        format!("composition {case}: report decode: {error}\n{}", xtask::command::failure(case, output))
+        format!(
+            "composition {case}: report decode: {error}\n{}",
+            xtask::command::failure(case, output)
+        )
     })?;
 
     validate_structure(&report, case, no_build, output.status.success())
@@ -111,7 +119,9 @@ fn validate_catalog(report: &NativeTestReport, workspace: &Path, case: &str) -> 
     let expects_error = case == "typed-error";
     let retained = retained(workspace, case)?;
 
-    let catalog_path = retained.artifact_path(ArtifactKind::TestCatalog, 0).ok_or("composition catalog is absent")?;
+    let catalog_path = retained
+        .artifact_path(ArtifactKind::TestCatalog, 0)
+        .ok_or("composition catalog is absent")?;
 
     let bytes = std::fs::read(catalog_path).map_err(|error| xtask::workspace::io_error("read", catalog_path, error))?;
 
@@ -153,7 +163,12 @@ fn validate_catalog(report: &NativeTestReport, workspace: &Path, case: &str) -> 
 
 pub(super) fn same_generation(first: &NativeTestReport, rerun: &NativeTestReport) -> Result<(), String> {
     let generations = |report: &NativeTestReport| {
-        report.build.products.iter().map(|entry| (entry.product.clone(), entry.generation.clone())).collect::<Vec<_>>()
+        report
+            .build
+            .products
+            .iter()
+            .map(|entry| (entry.product.clone(), entry.generation.clone()))
+            .collect::<Vec<_>>()
     };
 
     if generations(first) != generations(rerun) || first.products[0].catalog_digest != rerun.products[0].catalog_digest
@@ -248,7 +263,10 @@ mod tests {
 
             let report = serde_json::from_value(altered).expect("fixture JSON must deserialize");
 
-            assert!(super::validate_structure(&report, "synchronous", true, true).is_err(), "{pointer}");
+            assert!(
+                super::validate_structure(&report, "synchronous", true, true).is_err(),
+                "{pointer}"
+            );
         }
     }
 }

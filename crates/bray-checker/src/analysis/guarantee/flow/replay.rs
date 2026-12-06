@@ -21,7 +21,10 @@ type CapturedCleanup = Vec<(Option<OutcomePath>, ExecutionState)>;
 impl<C: CheckerRequestContext + ?Sized> ExecutionFlow<'_, '_, C> {
     pub(in crate::analysis::guarantee) fn is_block_reachable(&self, block: AnalysisBlockId) -> bool {
         self.reached_acyclic.contains(&block)
-            || self.states.state(block).is_some_and(|outcomes| outcomes.states().next().is_some())
+            || self
+                .states
+                .state(block)
+                .is_some_and(|outcomes| outcomes.states().next().is_some())
     }
 
     pub(in crate::analysis::guarantee) fn entry(&self, block: AnalysisBlockId) -> Option<Cow<'_, ExecutionState>> {
@@ -97,7 +100,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let path = catch_path(edge, path)
             .or_else(|| edge_path(self.graph, edge, path, self.result_edges.contains(&edge.id()), row));
 
-        target.merge(path, Cow::Owned(state), |current, incoming| join_states(current, incoming, join))
+        target.merge(path, Cow::Owned(state), |current, incoming| {
+            join_states(current, incoming, join)
+        })
     }
 
     pub(super) fn replay_admission(
@@ -109,8 +114,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         let operation = point.kind();
         let invocation = operation.occurrence();
 
-        let flow =
-            self.checked_body.expect("execution admission retains its checked storage transition").storage_flow();
+        let flow = self
+            .checked_body
+            .expect("execution admission retains its checked storage transition")
+            .storage_flow();
 
         let retirements = flow.operation_retirements(point.id(), StorageValueBoundary::Admission, selection);
 
@@ -120,7 +127,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         // replace it at the same stable operation site.
         state.admitted_failure = None;
 
-        if !bray_symbols::DependencyFailureKind::ALL.into_iter().any(|kind| flow.invocation_can_fail(invocation, kind))
+        if !bray_symbols::DependencyFailureKind::ALL
+            .into_iter()
+            .any(|kind| flow.invocation_can_fail(invocation, kind))
         {
             return;
         }
@@ -143,8 +152,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
             return;
         }
 
-        if let Some(values) =
-            self.checked_body.and_then(|body| body.storage_flow().attempt_values(operation.id(), None))
+        if let Some(values) = self
+            .checked_body
+            .and_then(|body| body.storage_flow().attempt_values(operation.id(), None))
         {
             self.prepare_captured_values(state, invocation, values);
         }
@@ -333,7 +343,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         observe: &mut super::super::cleanup::Observer<'_>,
     ) -> bool {
         let cleanup = matches!(point.kind(), AnalysisOperationKind::ScopeExit { .. })
-            || self.checked_body.is_some_and(|body| body.storage_flow().cleanup_entry(point.id(), None).is_some());
+            || self
+                .checked_body
+                .is_some_and(|body| body.storage_flow().cleanup_entry(point.id(), None).is_some());
 
         let mut emit = |observation: super::super::cleanup::CleanupObservation<'_>| {
             if let super::super::cleanup::CleanupObservation::Continuation(state) = observation {
@@ -364,7 +376,9 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
     }
 
     fn boundary(&self) -> Self::State {
-        let body = self.checked_body.expect("execution certification reuses the checked storage flow");
+        let body = self
+            .checked_body
+            .expect("execution certification reuses the checked storage flow");
 
         self.entry_state(body.storage_flow().entry_observations())
             .map_or_else(FlowOutcomes::default, FlowOutcomes::entry)
@@ -372,10 +386,15 @@ impl<C: CheckerRequestContext + ?Sized> FixedPointDomain for ExecutionFlowDomain
 
     fn merge(&self, block: Option<AnalysisBlockId>, target: &mut Self::State, boundary: &Self::State) -> bool {
         let mut changed = false;
-        let join = block.map_or(ExecutionJoin::Boundary, |block| ExecutionJoin::incoming_block(self.graph, block));
+
+        let join = block.map_or(ExecutionJoin::Boundary, |block| {
+            ExecutionJoin::incoming_block(self.graph, block)
+        });
 
         for (path, state) in boundary.iter() {
-            changed |= target.merge(path.cloned(), Cow::Borrowed(state), |state, next| join_states(state, next, join));
+            changed |= target.merge(path.cloned(), Cow::Borrowed(state), |state, next| {
+                join_states(state, next, join)
+            });
         }
 
         changed

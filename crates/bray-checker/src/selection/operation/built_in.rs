@@ -143,7 +143,10 @@ const fn representation_supports_operation(role: RepresentationRole, operation: 
         | CompilerKnownOperationRole::BinaryDivide
         | CompilerKnownOperationRole::BinaryExponentiate => role.numeric_kind().is_some(),
         CompilerKnownOperationRole::BinaryRemainder => {
-            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real))
+            matches!(
+                role.numeric_kind(),
+                Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real)
+            )
         }
         CompilerKnownOperationRole::UnaryBitNot
         | CompilerKnownOperationRole::BinaryBitAnd
@@ -158,8 +161,10 @@ const fn representation_supports_operation(role: RepresentationRole, operation: 
                 || matches!(role, RepresentationRole::ScalarBool | RepresentationRole::ScalarChar)
         }
         CompilerKnownOperationRole::Comparison => {
-            matches!(role.numeric_kind(), Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real))
-                || matches!(role, RepresentationRole::ScalarChar)
+            matches!(
+                role.numeric_kind(),
+                Some(NumericRepresentationKind::Integer | NumericRepresentationKind::Real)
+            ) || matches!(role, RepresentationRole::ScalarChar)
         }
         CompilerKnownOperationRole::BinaryMatrixMultiply
         | CompilerKnownOperationRole::PlainConversion
@@ -179,11 +184,15 @@ mod tests {
 
     #[test]
     fn string_trait_satisfaction_requires_standard_library_implementations() {
-        assert!(!representation_supports_operation(RepresentationRole::String, CompilerKnownOperationRole::Equality,));
+        assert!(!representation_supports_operation(
+            RepresentationRole::String,
+            CompilerKnownOperationRole::Equality,
+        ));
 
-        assert!(
-            !representation_supports_operation(RepresentationRole::String, CompilerKnownOperationRole::Comparison,)
-        );
+        assert!(!representation_supports_operation(
+            RepresentationRole::String,
+            CompilerKnownOperationRole::Comparison,
+        ));
 
         assert!(representation_supports_operation(
             RepresentationRole::ScalarChar,

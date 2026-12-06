@@ -43,7 +43,10 @@ impl SyntaxTreeResult {
             diagnostic_bags.push(diagnostics);
         }
 
-        Self::new(SyntaxTree::compilation_unit(source_units), DiagnosticBag::merged_all(&diagnostic_bags))
+        Self::new(
+            SyntaxTree::compilation_unit(source_units),
+            DiagnosticBag::merged_all(&diagnostic_bags),
+        )
     }
 
     /// Returns the immutable syntax tree.
@@ -426,7 +429,10 @@ mod tests {
             ]
         );
 
-        assert_eq!(source_unit.tokens().last().map(|token| token.kind()), Some(SyntaxKind::EndOfFileToken));
+        assert_eq!(
+            source_unit.tokens().last().map(|token| token.kind()),
+            Some(SyntaxKind::EndOfFileToken)
+        );
     }
 
     #[test]

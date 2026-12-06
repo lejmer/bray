@@ -52,7 +52,9 @@ impl Compilation {
             .compiler_provided_heap_method(definition)
             .ok_or_else(|| missing(ProductDataKind::CallableFulfillment))?;
 
-        let callable = instance.callable_instance().ok_or_else(|| missing(ProductDataKind::CallableInstance))?;
+        let callable = instance
+            .callable_instance()
+            .ok_or_else(|| missing(ProductDataKind::CallableInstance))?;
 
         let values = self.semantic_value_store()?;
 
@@ -90,12 +92,14 @@ impl Compilation {
             .into());
         };
 
-        let argument = substitution.argument_for(GenericParameterSymbolId::Type(*parameter)).ok_or_else(|| {
-            ProductQueryFailure::missing(
-                ProductQueryContext::Symbol((*parameter).into()),
-                ProductDataKind::GenericSubstitution,
-            )
-        })?;
+        let argument = substitution
+            .argument_for(GenericParameterSymbolId::Type(*parameter))
+            .ok_or_else(|| {
+                ProductQueryFailure::missing(
+                    ProductQueryContext::Symbol((*parameter).into()),
+                    ProductDataKind::GenericSubstitution,
+                )
+            })?;
 
         let GenericArgument::Type(element) = argument else {
             panic!(
@@ -280,7 +284,10 @@ mod tests {
 
                 let rendered = bray_messages::DiagnosticRenderer::english().render(diagnostic);
 
-                assert_eq!(rendered.labels()[0].message(), "this box storage policy must contain exactly one type");
+                assert_eq!(
+                    rendered.labels()[0].message(),
+                    "this box storage policy must contain exactly one type"
+                );
 
                 assert!(rendered.message().contains("box storage policy"));
                 assert!(rendered.message().contains(policy));
@@ -301,11 +308,13 @@ mod tests {
         let compilation = Compilation::load(request).expect("fixture input must load");
         let cancellation = CancellationToken::new();
 
-        let binding =
-            compilation.binding_context(&cancellation).expect("fixture compilation must provide a binding context");
+        let binding = compilation
+            .binding_context(&cancellation)
+            .expect("fixture compilation must provide a binding context");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let heap = compilation
             .available_compiler_known_symbols()
@@ -327,7 +336,12 @@ mod tests {
             .codegen_target()
             .expect("fixture target must support code generation");
 
-        for member in ["StorageCreate", "StorageBorrow", "StorageBorrowMut", "StorageRelease"] {
+        for member in [
+            "StorageCreate",
+            "StorageBorrow",
+            "StorageBorrowMut",
+            "StorageRelease",
+        ] {
             let selected = selected_storage_callable(
                 &compilation,
                 &binding,
@@ -347,17 +361,20 @@ mod tests {
                 .concrete_codegen_callable(*callable, [], &target, &cancellation)
                 .expect("fixture `concrete_codegen_callable` call must succeed");
 
-            assert_eq!(instance.key().template(), &MirUnitKey::CompilerProvidedCallable(callable.definition()));
+            assert_eq!(
+                instance.key().template(),
+                &MirUnitKey::CompilerProvidedCallable(callable.definition())
+            );
 
-            let mir = compilation.codegen_heap_method_mir(&instance, MirUnitId::new(0), &cancellation).unwrap_or_else(
-                |error| {
+            let mir = compilation
+                .codegen_heap_method_mir(&instance, MirUnitId::new(0), &cancellation)
+                .unwrap_or_else(|error| {
                     panic!(
                         "{member}: {error:?}, substitution: {:?}, signature: {:?}",
                         values.generic_substitution_data(callable.substitution()),
                         compilation.codegen_instance_signature(&instance, &cancellation)
                     )
-                },
-            );
+                });
 
             assert_eq!(mir.key(), instance.key().template());
 
@@ -388,7 +405,9 @@ mod tests {
                 );
 
                 assert!(
-                    mir.operations().iter().any(|operation| matches!(operation.kind(), MirOperationKind::Cleanup {
+                    mir.operations()
+                        .iter()
+                        .any(|operation| matches!(operation.kind(), MirOperationKind::Cleanup {
                     phase: MirCleanupPhase::LifecycleResolution, place, .. } if place.ty() == element))
                 );
 

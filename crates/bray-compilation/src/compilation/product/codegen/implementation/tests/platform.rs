@@ -318,7 +318,9 @@ fn structural_assembly_emits_valid_native_units() {
         panic!("one checked label must produce one alternate trampoline");
     };
 
-    let alternate = mir.block(*alternate).unwrap_or_else(|| panic!("alternate trampoline must exist"));
+    let alternate = mir
+        .block(*alternate)
+        .unwrap_or_else(|| panic!("alternate trampoline must exist"));
 
     let calls = alternate
         .operations()
@@ -356,7 +358,10 @@ fn structural_assembly_emits_valid_native_units() {
     };
 
     assert!(matches!(
-        mir.block(completed.target()).expect("fixture MIR block must exist").terminator().kind(),
+        mir.block(completed.target())
+            .expect("fixture MIR block must exist")
+            .terminator()
+            .kind(),
         MirTerminatorKind::Unreachable
     ));
 
@@ -434,7 +439,10 @@ fn device_volatile_contracts_accept_device_pointer_storage_contracts() {
 
     let request = CompilationRequest::with_options(
         crate::test_support::package_identity(),
-        vec![crate::test_support::source_input(DEVICE_VOLATILE_CONTRACT_SOURCE, 0)],
+        vec![crate::test_support::source_input(
+            DEVICE_VOLATILE_CONTRACT_SOURCE,
+            0,
+        )],
         CompilationOptions::new(
             WorkerBudget::serial(),
             ProductKind::Library,
@@ -445,7 +453,11 @@ fn device_volatile_contracts_accept_device_pointer_storage_contracts() {
     let compilation = crate::Compilation::load(request)
         .unwrap_or_else(|error| panic!("device contract compilation must load: {error:?}"));
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -464,7 +476,11 @@ fn supported_atomic_generic_specializations_reach_codegen() {
 fn library_atomic_roots_exclude_open_generic_wrappers() {
     let compilation = crate::test_support::compilation_with_product(ATOMIC_LIBRARY_SOURCE, ProductKind::Library);
 
-    assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        compilation.check_diagnostics().is_empty(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 
     let roots = product_roots(&compilation).unwrap_or_else(|error| panic!("test roots must resolve: {error:?}"));
 
@@ -550,7 +566,12 @@ fn direct_platform_bindings_and_callback_entries_cover_every_native_target() {
             .map(|artifact| String::from_utf8_lossy(&artifact).into_owned())
             .collect::<String>();
 
-        assert!(backend_ir.lines().any(|line| line.contains(" call ") && line.contains(&callback_body)), "{target:?}");
+        assert!(
+            backend_ir
+                .lines()
+                .any(|line| line.contains(" call ") && line.contains(&callback_body)),
+            "{target:?}"
+        );
 
         let (_, platform_plan) = runtime_native_plan_for_sources_target_with_platform_services(
             &[platform_source],
@@ -685,14 +706,23 @@ fn assert_native_platform_cleanup_emits(
                 line.starts_with("define ") && line.contains("@bray_platform_standard_output_flush(")
             })?;
 
-            Some(ir.lines().skip(start).take_while(|line| *line != "}").collect::<Vec<_>>().join("\n"))
+            Some(
+                ir.lines()
+                    .skip(start)
+                    .take_while(|line| *line != "}")
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
         })
         .expect("the selected platform service must have an emitted definition");
 
     assert!(
         implementation.lines().any(|line| {
             line.contains("call ")
-                && line.contains(&format!("@{}(", report.native_symbol().expect("report role has its native symbol")))
+                && line.contains(&format!(
+                    "@{}(",
+                    report.native_symbol().expect("report role has its native symbol")
+                ))
         }),
         "{implementation}"
     );
@@ -700,7 +730,10 @@ fn assert_native_platform_cleanup_emits(
     assert!(!implementation.contains("@bray_runtime_current_run_cancellation_propagation("));
 
     if report == bray_runtime_interface::RuntimeAbiRole::PanicReporting {
-        assert!(implementation.lines().any(|line| line.trim_start().starts_with("ret ")), "{implementation}");
+        assert!(
+            implementation.lines().any(|line| line.trim_start().starts_with("ret ")),
+            "{implementation}"
+        );
     }
 }
 
@@ -873,9 +906,17 @@ fn bray_platform_service_implementations_are_native_fallbacks() {
             .any(|mapping| mapping.name().as_str() == symbol && mapping.linkage() == CodegenLinkage::Import)
     }));
 
-    assert!(backend_ir.lines().any(|line| line.starts_with("declare ") && line.contains(symbol)));
+    assert!(
+        backend_ir
+            .lines()
+            .any(|line| line.starts_with("declare ") && line.contains(symbol))
+    );
 
-    assert!(!backend_ir.lines().any(|line| line.starts_with("define ") && line.contains(symbol)));
+    assert!(
+        !backend_ir
+            .lines()
+            .any(|line| line.starts_with("define ") && line.contains(symbol))
+    );
 }
 
 fn assert_direct_platform_service(plan: &crate::compilation::product::codegen::NativeProductPlan, symbol: &str) {
@@ -887,7 +928,9 @@ fn assert_direct_platform_service(plan: &crate::compilation::product::codegen::N
         })
     }));
 
-    let host = plan.executable_host().unwrap_or_else(|| panic!("platform plan must retain an executable host"));
+    let host = plan
+        .executable_host()
+        .unwrap_or_else(|| panic!("platform plan must retain an executable host"));
 
     assert!(!host.requirements().requires_role(RuntimeAbiRole::ForeignCallbackExecution));
 }

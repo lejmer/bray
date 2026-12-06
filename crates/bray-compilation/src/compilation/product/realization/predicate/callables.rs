@@ -118,7 +118,10 @@ impl CompilationSyntheticLoweringContext<'_> {
             MirCallTarget::DefaultValue {
                 owner: MirDefaultOwner::Callable(bray_ir::MirCallableSelection::new(
                     MirCallableReference::new(callable, ty.abi()),
-                    dispatch.map(|dispatch| dispatch.trait_dispatch(self.values)).transpose()?.flatten(),
+                    dispatch
+                        .map(|dispatch| dispatch.trait_dispatch(self.values))
+                        .transpose()?
+                        .flatten(),
                     None,
                     witnesses.iter().copied(),
                 )),

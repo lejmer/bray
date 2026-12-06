@@ -106,7 +106,9 @@ pub(crate) fn defined_external_symbols(
     let mut symbols = parse_external_symbols(&symbols, object_format);
 
     if object_format == ObjectFormat::Coff
-        && symbols.iter().any(|symbol| !symbol.is_weak() && symbol.name().starts_with("bray_platform_"))
+        && symbols
+            .iter()
+            .any(|symbol| !symbol.is_weak() && symbol.name().starts_with("bray_platform_"))
     {
         let output = Command::new(bray_llvm_toolchain::tool_path(root, "llvm-readobj"))
             .arg("--symbols")
@@ -233,8 +235,11 @@ fn parse_coff_comdat_external_symbols(inventory: &str) -> BTreeSet<String> {
         }
     }
 
-    let comdat_sections =
-        records.iter().filter(|record| record.comdat).filter_map(CoffSymbolBlock::section_key).collect::<BTreeSet<_>>();
+    let comdat_sections = records
+        .iter()
+        .filter(|record| record.comdat)
+        .filter_map(CoffSymbolBlock::section_key)
+        .collect::<BTreeSet<_>>();
 
     let mut definitions = BTreeMap::<String, (bool, bool)>::new();
 
@@ -256,7 +261,10 @@ fn parse_coff_comdat_external_symbols(inventory: &str) -> BTreeSet<String> {
         }
     }
 
-    definitions.into_iter().filter_map(|(name, (regular, comdat))| (!regular && comdat).then_some(name)).collect()
+    definitions
+        .into_iter()
+        .filter_map(|(name, (regular, comdat))| (!regular && comdat).then_some(name))
+        .collect()
 }
 
 #[derive(Debug)]

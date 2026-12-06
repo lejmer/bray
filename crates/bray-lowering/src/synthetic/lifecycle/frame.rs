@@ -49,8 +49,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let place = MirPlace::new(owner, [], pointer).project(bray_ir::MirProjectionKind::Dereference, target);
 
         let (work, finished) = if matches!(role, MirGeneratedLifecycleRole::Destroy(_))
-            && matches!(self.context.semantic_values().type_data(target), TypeData::OwnedIndirection { .. })
-        {
+            && matches!(
+                self.context.semantic_values().type_data(target),
+                TypeData::OwnedIndirection { .. }
+            ) {
             let boolean = self.context.representation_type(RepresentationRole::ScalarBool)?;
 
             let guard = builder
@@ -137,7 +139,11 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             broadcast_end
         };
 
-        builder.set_terminator(broadcast_end, source.clone(), MirTerminatorKind::Return { value: None, report: None });
+        builder.set_terminator(
+            broadcast_end,
+            source.clone(),
+            MirTerminatorKind::Return { value: None, report: None },
+        );
 
         let collection = self.collection.take().expect("cleanup frame borrows its collection");
 
@@ -173,7 +179,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
     ) -> Result<crate::cleanup_outcome::CleanupOutcome, C::Error> {
         if self.frame.is_none()
             || matches!(
-                self.context.lifecycle_action(owner.ty(), bray_bound_tree::LifecyclePhase::Cancel)?,
+                self.context
+                    .lifecycle_action(owner.ty(), bray_bound_tree::LifecyclePhase::Cancel)?,
                 bray_bound_tree::LifecycleAction::None
             )
         {
@@ -201,7 +208,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             },
         )?;
 
-        let end = outcome.check(builder, broadcast, source, false).map_err(|cause| self.capacity_error(cause))?;
+        let end = outcome
+            .check(builder, broadcast, source, false)
+            .map_err(|cause| self.capacity_error(cause))?;
 
         builder.set_terminator(
             end,
@@ -210,7 +219,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         );
 
         // Extend the entry while sharing the checked captures and requirements.
-        Ok(outcome.clone().with_retention(Some(Arc::new(retention.as_ref().clone().with_broadcast(broadcast)))))
+        Ok(outcome
+            .clone()
+            .with_retention(Some(Arc::new(retention.as_ref().clone().with_broadcast(broadcast)))))
     }
 
     pub(super) fn finish_lifecycle_frame(
@@ -283,7 +294,10 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
         let outcome = self.cleanup_outcome(builder, block, source)?;
         let mut arguments = vec![self.borrow_frame_argument(builder, block, source, place)?];
 
-        if matches!(role, MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer) {
+        if matches!(
+            role,
+            MirGeneratedLifecycleRole::Destroy(_) | MirGeneratedLifecycleRole::ReleaseBuffer
+        ) {
             arguments.push(self.abandoned.clone().expect("destruction keeps its disposition"));
         }
 
@@ -324,7 +338,9 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
 
         let (block, _) = self.await_lifecycle_call(builder, block, source, value, unit, &outcome)?;
 
-        outcome.check(builder, block, source, false).map_err(|cause| self.capacity_error(cause))
+        outcome
+            .check(builder, block, source, false)
+            .map_err(|cause| self.capacity_error(cause))
     }
 
     fn borrow_frame_argument(
@@ -349,6 +365,8 @@ impl<C: SyntheticLoweringContext + ?Sized> SyntheticLowerer<'_, C> {
             )
             .map_err(|cause| self.capacity_error(cause))?;
 
-        Ok(MirOperand::Value(value.result().expect("cleanup frame captures its owner borrow")))
+        Ok(MirOperand::Value(
+            value.result().expect("cleanup frame captures its owner borrow"),
+        ))
     }
 }

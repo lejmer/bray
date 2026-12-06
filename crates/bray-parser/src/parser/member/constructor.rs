@@ -3,14 +3,24 @@ use bray_syntax::{ConstructorMemberModifiersSyntax, SyntaxKind, TypeConstructorM
 use crate::parser::member::body::{MEMBER_ITEM_RECOVERY_KINDS, MEMBER_KEYWORD_RECOVERY_KINDS};
 use crate::parser::state::Parser;
 
-const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::PublicKeyword, SyntaxKind::InternalKeyword, SyntaxKind::TrustedKeyword];
+const TYPE_CONSTRUCTOR_MEMBER_START_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::PublicKeyword,
+    SyntaxKind::InternalKeyword,
+    SyntaxKind::TrustedKeyword,
+];
 
-const CONSTRUCTOR_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] =
-    [SyntaxKind::OpenBraceToken, SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CONSTRUCTOR_CONTRACT_TAIL_BOUNDARY_KINDS: [SyntaxKind; 4] = [
+    SyntaxKind::OpenBraceToken,
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
-const CONSTRUCTOR_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] =
-    [SyntaxKind::SemicolonToken, SyntaxKind::CloseBraceToken, SyntaxKind::EndOfFileToken];
+const CONSTRUCTOR_BODY_MISSING_BOUNDARY_KINDS: [SyntaxKind; 3] = [
+    SyntaxKind::SemicolonToken,
+    SyntaxKind::CloseBraceToken,
+    SyntaxKind::EndOfFileToken,
+];
 
 impl Parser {
     pub(super) fn parse_type_constructor_member_declaration(&mut self) -> TypeConstructorMemberDeclarationSyntax {
@@ -133,16 +143,25 @@ mod tests {
         assert_eq!(constructor.full_text(), "public trusted construct origin() -> Self {} ");
 
         assert_eq!(
-            constructor.constructor_member_modifiers().visibility_token().map(|token| token.kind()),
+            constructor
+                .constructor_member_modifiers()
+                .visibility_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::PublicKeyword)
         );
 
         assert_eq!(
-            constructor.constructor_member_modifiers().trusted_token().map(|token| token.kind()),
+            constructor
+                .constructor_member_modifiers()
+                .trusted_token()
+                .map(|token| token.kind()),
             Some(SyntaxKind::TrustedKeyword)
         );
 
-        assert_eq!(constructor.identifier_token().map(|token| token.kind()), Some(SyntaxKind::IdentifierToken));
+        assert_eq!(
+            constructor.identifier_token().map(|token| token.kind()),
+            Some(SyntaxKind::IdentifierToken)
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -176,7 +195,9 @@ mod tests {
             panic!("expected one struct declaration: {declarations:?}");
         };
 
-        let body = declaration.struct_body().unwrap_or_else(|| panic!("test struct must have a body"));
+        let body = declaration
+            .struct_body()
+            .unwrap_or_else(|| panic!("test struct must have a body"));
 
         let constructors = body.type_constructor_member_declarations().collect::<Vec<_>>();
 

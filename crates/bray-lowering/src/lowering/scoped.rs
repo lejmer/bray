@@ -74,7 +74,10 @@ impl Lowerer<'_> {
 
             let place = bray_ir::MirPlace::new(place.storage(), projections, reached);
 
-            let arguments = [bray_ir::MirCallArgument::positional(0, MirOperand::Move(Self::retained_place(&place)))];
+            let arguments = [bray_ir::MirCallArgument::positional(
+                0,
+                MirOperand::Move(Self::retained_place(&place)),
+            )];
 
             let current = lowerer.lower_declared_requirements(
                 BoundExecutionSite::ScopedEnter(expression),
@@ -107,7 +110,10 @@ impl Lowerer<'_> {
                 false,
                 None,
                 std::sync::Arc::new(
-                    callable_type.phase_behaviors().clone().with_signature_cancellation(callable_type.abi()),
+                    callable_type
+                        .phase_behaviors()
+                        .clone()
+                        .with_signature_cancellation(callable_type.abi()),
                 ),
                 |operation, ty| lowerer.push_operation(current, Self::retained_source(&source), operation, ty),
             )?;
@@ -139,7 +145,9 @@ impl Lowerer<'_> {
                     Self::retained_source(&source),
                 )?;
 
-                let current = awaited.block.expect("scope entry await resumes before capability initialization");
+                let current = awaited
+                    .block
+                    .expect("scope entry await resumes before capability initialization");
 
                 let value = awaited.value.expect("scope entry await publishes its completion");
 
@@ -184,8 +192,11 @@ impl Lowerer<'_> {
                         .is_some()
                 };
 
-                let [can_enter, can_fail] =
-                    [representation.success_variant(), representation.error_variant()].map(reached);
+                let [can_enter, can_fail] = [
+                    representation.success_variant(),
+                    representation.error_variant(),
+                ]
+                .map(reached);
 
                 if can_fail {
                     lowerer.lower_scoped_entry_error(
@@ -266,8 +277,15 @@ impl Lowerer<'_> {
         error: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let storage = self.input.storage_plan();
-        let region = storage.value_slot(expression).expect("scoped error owns its checked result slot");
-        let access = storage.root_access(region).expect("scoped error owns its checked result access");
+
+        let region = storage
+            .value_slot(expression)
+            .expect("scoped error owns its checked result slot");
+
+        let access = storage
+            .root_access(region)
+            .expect("scoped error owns its checked result access");
+
         let place = self.place_for_access(access, false)?;
 
         self.push_operation(
@@ -323,7 +341,11 @@ impl Lowerer<'_> {
         )?;
 
         let guard = Self::retained_place(
-            &self.scoped_guards.get(&expression).expect("entered scope retains its cleanup duty").entered,
+            &self
+                .scoped_guards
+                .get(&expression)
+                .expect("entered scope retains its cleanup duty")
+                .entered,
         );
 
         self.set_boolean_guard(current, &source, &guard, true)?;
@@ -428,7 +450,10 @@ impl Lowerer<'_> {
                     true,
                     None,
                     std::sync::Arc::new(
-                        callable_type.phase_behaviors().clone().with_signature_cancellation(callable_type.abi()),
+                        callable_type
+                            .phase_behaviors()
+                            .clone()
+                            .with_signature_cancellation(callable_type.abi()),
                     ),
                     |operation, ty| lowerer.push_operation(block, Self::retained_source(source), operation, ty),
                 )?;
@@ -472,8 +497,9 @@ impl Lowerer<'_> {
                     let (success, _, error, failure) =
                         lowerer.branch_result_value(block, source, completion, result)?;
 
-                    let joined =
-                        lowerer.builder.push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
+                    let joined = lowerer
+                        .builder
+                        .push_block(Self::retained_source(source), lowerer.builder.block_kind(block))?;
 
                     lowerer.set_terminator(
                         success,
@@ -554,7 +580,8 @@ impl Lowerer<'_> {
             })?
             .0;
 
-        self.discharge_scoped_exit(block, source, expression, None).map(|(block, _)| block)
+        self.discharge_scoped_exit(block, source, expression, None)
+            .map(|(block, _)| block)
     }
 
     fn replace_scoped_result(
@@ -574,10 +601,17 @@ impl Lowerer<'_> {
             unreachable!("scoped replacement owns its checked displaced result storage");
         };
 
-        let access = storage.root_access(previous).expect("displaced scoped result retains its checked root access");
+        let access = storage
+            .root_access(previous)
+            .expect("displaced scoped result retains its checked root access");
+
         let previous = self.place_for_access(access, false)?;
 
-        assert_eq!(previous.ty(), pending.ty(), "the replacement stages the complete pending result");
+        assert_eq!(
+            previous.ty(),
+            pending.ty(),
+            "the replacement stages the complete pending result"
+        );
 
         self.push_operation(
             error,
@@ -605,7 +639,10 @@ impl Lowerer<'_> {
 
         // Publish ownership before discarding the former success value. A disposal
         // panic then cleans the error through the existing pending-result path.
-        assert!(self.cleanup_outcome.is_none(), "normal scoped replacement owns its cleanup collection");
+        assert!(
+            self.cleanup_outcome.is_none(),
+            "normal scoped replacement owns its cleanup collection"
+        );
 
         self.cleanup_outcome = Some(self.create_cleanup_outcome(error, source)?);
 
@@ -624,8 +661,9 @@ impl Lowerer<'_> {
                 .0;
         }
 
-        let mut lifecycle =
-            self.builder.push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
+        let mut lifecycle = self
+            .builder
+            .push_block(Self::retained_source(source), bray_ir::MirBlockKind::LifecycleResolution)?;
 
         crate::continuation::transfer_cleanup(
             &mut self.builder,
@@ -656,7 +694,10 @@ impl Lowerer<'_> {
             }
         }
 
-        let outcome = self.cleanup_outcome.take().expect("displaced scoped result retains its cleanup collection");
+        let outcome = self
+            .cleanup_outcome
+            .take()
+            .expect("displaced scoped result retains its cleanup collection");
 
         self.finish_finalizer_outcome(lifecycle, source, &outcome, None, &mut None)
     }
@@ -676,7 +717,10 @@ impl Lowerer<'_> {
         value: MirOperand,
     ) -> Result<(MirBlockId, MirOperand), LoweringError> {
         let reports = selected_outcome
-            && self.input.storage_flow().completion_reports(BoundExecutionSite::ScopedExit(expression));
+            && self
+                .input
+                .storage_flow()
+                .completion_reports(BoundExecutionSite::ScopedExit(expression));
 
         if let Some(outcome) = &self.cleanup_outcome {
             let (completed, value, continuation) =

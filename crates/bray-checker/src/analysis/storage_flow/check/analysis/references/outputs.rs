@@ -60,7 +60,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let inactive = self.inactive_output_paths(occurrence, &invocation, outcomes.clone());
 
         for payload in &inactive {
-            state.memory.stage_no_payload_alternative(occurrence, Target::storage(payload.clone()));
+            state
+                .memory
+                .stage_no_payload_alternative(occurrence, Target::storage(payload.clone()));
         }
 
         self.stage_owned_result(state, occurrence, &invocation, &inactive, outcomes.clone());
@@ -69,7 +71,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         references.sort_by_key(|reference| {
             let relation = reference.relation();
 
-            let depth = invocation.storage().subject(relation.exit()).map_or(0, |(_, path)| path.steps().len());
+            let depth = invocation
+                .storage()
+                .subject(relation.exit())
+                .map_or(0, |(_, path)| path.steps().len());
 
             (depth, relation.entry().is_some())
         });
@@ -131,8 +136,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let source = entry.and_then(|entry| entry.argument_storage(bray_symbols::SymbolOrdinal::new(0)));
 
         if let Some(source) = source {
-            let destination =
-                self.invocation_result(occurrence).expect("inline materialization retains its input slot");
+            let destination = self
+                .invocation_result(occurrence)
+                .expect("inline materialization retains its input slot");
 
             Source::Captured(source.clone()).stage(
                 &mut state.memory,
@@ -206,8 +212,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         let values = self.request.semantic_values();
         let root = Target::storage(Place::root(destination.root));
 
-        for (owner, (route, ty)) in
-            self.input.owned_backings.range(destination.clone()..).take_while(|(owner, _)| destination.contains(owner))
+        for (owner, (route, ty)) in self
+            .input
+            .owned_backings
+            .range(destination.clone()..)
+            .take_while(|(owner, _)| destination.contains(owner))
         {
             if inactive.iter().any(|absent| absent.contains(owner)) || route.reads().next().is_some() {
                 continue;
@@ -247,7 +256,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             };
 
             if let Some(backing) =
-                state.memory.stage_owned_backing(occurrence, location.clone(), owner.clone(), Some(*ty), heap)
+                state
+                    .memory
+                    .stage_owned_backing(occurrence, location.clone(), owner.clone(), Some(*ty), heap)
                 && let Some(source) = source
             {
                 source.stage(&mut state.memory, occurrence, backing);
@@ -259,8 +270,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
     fn storage_construction(&self, occurrence: BoundExecutionSite) -> Option<bray_symbols::CallableInstanceData> {
         use bray_bound_tree::{ConstructionTarget, SelectedOperation, SemanticSelection};
 
-        let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) =
-            occurrence.expression().and_then(|expression| self.execution.semantics.selections().expression(expression))
+        let Some(SemanticSelection::Operation(SelectedOperation::Construction(construction))) = occurrence
+            .expression()
+            .and_then(|expression| self.execution.semantics.selections().expression(expression))
         else {
             return None;
         };
@@ -330,14 +342,18 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         });
 
         let sources = if writes || observed.is_some() {
-            relation.entry().and_then(|entry| self.output_sources(state, occurrence, invocation, entry))
+            relation
+                .entry()
+                .and_then(|entry| self.output_sources(state, occurrence, invocation, entry))
         } else {
             None
         };
 
         let pointer_regions = (writes && sources.is_none())
             .then(|| {
-                relation.entry().and_then(|entry| self.output_pointer_regions(state, occurrence, invocation, entry))
+                relation
+                    .entry()
+                    .and_then(|entry| self.output_pointer_regions(state, occurrence, invocation, entry))
             })
             .flatten();
 
@@ -481,7 +497,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 if root == DependencySubjectRoot::Result && output {
                     let result = Target::storage((*result)?.clone());
 
-                    return state.memory.staged_reference_locations(occurrence, values, &result, &result, path);
+                    return state
+                        .memory
+                        .staged_reference_locations(occurrence, values, &result, &result, path);
                 }
 
                 if root.is_static() {
@@ -534,7 +552,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
 
                 let captured = entry.argument_storage(root.input_ordinal(*has_receiver)?)?;
 
-                state.memory.captured_reference_sources(self.request.semantic_values(), captured, path)
+                state
+                    .memory
+                    .captured_reference_sources(self.request.semantic_values(), captured, path)
             }
         }
     }
@@ -555,9 +575,10 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 self.execution.invocation_capture((*entry)?, occurrence, root)?,
                 self.invocation_reference_path(occurrence, root, path)?,
             ),
-            InvocationOutputs::Frame { entry, has_receiver, .. } => {
-                (entry.argument_storage(root.input_ordinal(*has_receiver)?)?, std::borrow::Cow::Borrowed(path))
-            }
+            InvocationOutputs::Frame { entry, has_receiver, .. } => (
+                entry.argument_storage(root.input_ordinal(*has_receiver)?)?,
+                std::borrow::Cow::Borrowed(path),
+            ),
             InvocationOutputs::Lifecycle { .. } => return None,
         };
 
@@ -627,7 +648,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 {
                     let captured = entry.argument_storage(input)?;
 
-                    state.memory.captured_reference_sources(self.request.semantic_values(), captured, path)?
+                    state
+                        .memory
+                        .captured_reference_sources(self.request.semantic_values(), captured, path)?
                 } else {
                     self.output_locations(state, occurrence, invocation, subject, path, output)?
                         .into_iter()
@@ -641,7 +664,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
         );
 
         for (destination, sources, complete) in transfers {
-            state.memory.stage_whole_sources(occurrence, destination, sources, complete, false);
+            state
+                .memory
+                .stage_whole_sources(occurrence, destination, sources, complete, false);
         }
     }
 
@@ -706,7 +731,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
                 occurrence,
                 destination,
                 logical,
-                reference.addressed_type().expect("independent reference retains its target type"),
+                reference
+                    .addressed_type()
+                    .expect("independent reference retains its target type"),
                 [],
             );
         } else {
@@ -757,9 +784,11 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             return;
         }
 
-        if let (Some(logical), Some(regions), Some(target)) =
-            (logical, pointer_regions, crate::representation::reference_target_type(self.request, ty))
-        {
+        if let (Some(logical), Some(regions), Some(target)) = (
+            logical,
+            pointer_regions,
+            crate::representation::reference_target_type(self.request, ty),
+        ) {
             memory.stage_returned_reference(occurrence, destination, logical.clone(), target, regions.iter().cloned());
         } else {
             memory.stage_unknown(occurrence, destination);
@@ -829,7 +858,9 @@ impl<C: CheckerRequestContext + ?Sized> StorageFlowCollector<'_, C> {
             }
 
             if !regions.is_empty() {
-                let ty = reference.addressed_type().expect("projected reference retains its reached type");
+                let ty = reference
+                    .addressed_type()
+                    .expect("projected reference retains its reached type");
 
                 memory.stage_reference_regions(occurrence, destination, logical, ty, regions);
             }

@@ -174,7 +174,9 @@ impl PackageImplementationArtifact {
 
         for pair in templates.windows(2) {
             if (pair[0].owner(), pair[0].identity()) == (pair[1].owner(), pair[1].identity()) {
-                return Err(PackageImplementationArtifactBuildError::DuplicateExecutableTemplate(pair[0].owner()));
+                return Err(PackageImplementationArtifactBuildError::DuplicateExecutableTemplate(
+                    pair[0].owner(),
+                ));
             }
         }
 
@@ -190,7 +192,9 @@ impl PackageImplementationArtifact {
 
         for pair in boundaries.windows(2) {
             if pair[0].owner() == pair[1].owner() {
-                return Err(PackageImplementationArtifactBuildError::DuplicateNativeBoundary(pair[0].owner()));
+                return Err(PackageImplementationArtifactBuildError::DuplicateNativeBoundary(
+                    pair[0].owner(),
+                ));
             }
         }
 
@@ -261,8 +265,11 @@ pub(super) fn implementation_identity(
     semantics: &InterfaceSemantics,
     configuration: PackageImplementationConfiguration,
 ) -> PackageImplementationIdentity {
-    let runtime_requirements =
-        semantics.runtime_requirements().iter().map(crate::InterfaceRuntimeRequirement::requirements).cloned();
+    let runtime_requirements = semantics
+        .runtime_requirements()
+        .iter()
+        .map(crate::InterfaceRuntimeRequirement::requirements)
+        .cloned();
 
     PackageImplementationIdentity::new(
         surface.identity().clone(),
@@ -289,11 +296,15 @@ fn validate_executable_template_families(
         };
 
         if template.identity() != MirExecutableTemplateId::ROOT {
-            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(template.owner()));
+            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(
+                template.owner(),
+            ));
         }
 
         if !platform_services.insert(role) {
-            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(template.owner()));
+            return Err(PackageImplementationArtifactBuildError::InvalidExecutableTemplateFamily(
+                template.owner(),
+            ));
         }
     }
 

@@ -72,7 +72,10 @@ fn record_written_input(
         writes.iter().find(|(existing_subject, _)| existing_subject.contains(&subject))
     {
         if existing_subject == &subject {
-            assert_eq!(existing_target, &target, "one formal input write retains one reached typed target");
+            assert_eq!(
+                existing_target, &target,
+                "one formal input write retains one reached typed target"
+            );
         }
 
         return;
@@ -117,7 +120,9 @@ impl StorageFlowState {
         &self,
         root: StorageIdentityId,
     ) -> impl Iterator<Item = &bray_bound_tree::StoragePath> + Clone {
-        self.initialization.no_payload(Some(root)).chain(self.memory.no_payload_paths(Some(root)))
+        self.initialization
+            .no_payload(Some(root))
+            .chain(self.memory.no_payload_paths(Some(root)))
     }
 
     pub(in crate::analysis::storage_flow) fn failure_at(
@@ -158,8 +163,11 @@ impl StorageFlowState {
             return None;
         }
 
-        let requirements =
-            self.reports.values().flat_map(|report| report.dependencies.requirements.iter().cloned()).collect();
+        let requirements = self
+            .reports
+            .values()
+            .flat_map(|report| report.dependencies.requirements.iter().cloned())
+            .collect();
 
         Some(self.result_dependencies.closed_requirements(requirements).into())
     }
@@ -167,7 +175,9 @@ impl StorageFlowState {
     pub(in crate::analysis::storage_flow) fn pending_report_boundaries(
         &self,
     ) -> impl Iterator<Item = Option<BoundExpressionId>> + '_ {
-        self.reports.iter().filter_map(|(boundary, reports)| reports.pending.then_some(*boundary))
+        self.reports
+            .iter()
+            .filter_map(|(boundary, reports)| reports.pending.then_some(*boundary))
     }
 
     pub(in crate::analysis::storage_flow) fn end_storage_lifetime(
@@ -229,12 +239,12 @@ impl StorageFlowState {
                 |path| Self::owns_cleanup(input, path.root),
             );
 
-        let reports =
-            self.reachable_reports(|_| true).flat_map(|report| report.subjects.iter().copied()).filter_map(|subject| {
-                match subject {
-                    BorrowCapability(borrow) => Some(borrow),
-                    _ => None,
-                }
+        let reports = self
+            .reachable_reports(|_| true)
+            .flat_map(|report| report.subjects.iter().copied())
+            .filter_map(|subject| match subject {
+                BorrowCapability(borrow) => Some(borrow),
+                _ => None,
             });
 
         for loan in loans.chain(reports) {
@@ -251,14 +261,17 @@ impl StorageFlowState {
         owner_remains: impl Fn(StorageIdentityId) -> bool + 'state,
     ) -> impl Iterator<Item = &'state ReportDependencies> + 'state {
         let carried = self.memory.carried_reports(move |target| {
-            target.storage_path().is_none_or(|path| self.value_is_live(path) && owner_remains(path.root))
+            target
+                .storage_path()
+                .is_none_or(|path| self.value_is_live(path) && owner_remains(path.root))
         });
 
         self.reports.values().map(|report| report.dependencies.as_ref()).chain(carried)
     }
 
     pub(super) fn retained_report_value_requires(&self, subject: bray_bound_tree::BoundDependencySubject) -> bool {
-        self.reachable_reports(|_| true).any(|report| report.subjects.contains(&subject))
+        self.reachable_reports(|_| true)
+            .any(|report| report.subjects.contains(&subject))
     }
 
     pub(in crate::analysis::storage_flow) fn retained_dependencies<'a>(
@@ -270,14 +283,18 @@ impl StorageFlowState {
             .filter(|owner| !self.initialization.is_fully_moved(*owner) && Self::owns_cleanup(input, *owner))
             .map(bray_bound_tree::BoundDependencySubject::Storage)
             .chain(self.carried_cleanup_subjects(input))
-            .chain(self.reachable_reports(|_| true).flat_map(|report| report.subjects.iter().copied()))
+            .chain(
+                self.reachable_reports(|_| true)
+                    .flat_map(|report| report.subjects.iter().copied()),
+            )
     }
 
     fn carried_cleanup_subjects<'a>(
         &'a self,
         input: &'a StorageFlowInput,
     ) -> impl Iterator<Item = bray_bound_tree::BoundDependencySubject> + 'a {
-        self.memory.carried_value_subjects(move |path| self.value_is_live(path) && Self::owns_cleanup(input, path.root))
+        self.memory
+            .carried_value_subjects(move |path| self.value_is_live(path) && Self::owns_cleanup(input, path.root))
     }
 
     fn value_is_live(&self, path: &bray_bound_tree::StoragePath) -> bool {
@@ -299,7 +316,9 @@ impl StorageFlowState {
 
         displaced.retain(|loan| {
             self.active_borrows.contains(loan)
-                && storage.borrow_capability(*loan).is_some_and(|borrow| borrow.entry_binding().is_none())
+                && storage
+                    .borrow_capability(*loan)
+                    .is_some_and(|borrow| borrow.entry_binding().is_none())
         });
 
         if displaced.is_empty() {
@@ -329,7 +348,10 @@ impl StorageFlowState {
     fn owns_cleanup(input: &StorageFlowInput, owner: StorageIdentityId) -> bool {
         input.cleanup_requirements.get(owner).is_some_and(|requirement| {
             !requirement.transfers()
-                && matches!(requirement.cleanup(), bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_))
+                && matches!(
+                    requirement.cleanup(),
+                    bray_bound_tree::AsyncStorageCleanupRequirement::Cleanup(_)
+                )
         })
     }
 
@@ -385,7 +407,10 @@ impl StorageFlowState {
             };
 
             let descriptor = bray_bound_tree::StoragePath { root: payload.root, projections: parent.into() };
-            let observed = discriminants.get(&descriptor.root).is_some_and(|paths| paths.contains(&descriptor));
+
+            let observed = discriminants
+                .get(&descriptor.root)
+                .is_some_and(|paths| paths.contains(&descriptor));
 
             invalidation.invalidates_discriminant(&descriptor, observed)
         });
@@ -418,7 +443,10 @@ impl StorageFlowState {
             let borrow = storage.borrow_capability(*capability).expect("entry capability is planned");
 
             if let Some(path) = storage.logical_path(borrow.access()) {
-                let ty = storage.access(borrow.access()).expect("entry borrow has a planned target").reached_type();
+                let ty = storage
+                    .access(borrow.access())
+                    .expect("entry borrow has a planned target")
+                    .reached_type();
 
                 memory.begin_entry_borrow(*capability, path.clone(), ty);
             }
@@ -468,7 +496,10 @@ impl StorageFlowState {
 
         let failure_changed = if let Some(branch) = &incoming.failure_entry {
             if let Some(previous) = &mut self.failure_entry {
-                assert_eq!(branch.occurrence, previous.occurrence, "merged attempts retain their admitted invocation");
+                assert_eq!(
+                    branch.occurrence, previous.occurrence,
+                    "merged attempts retain their admitted invocation"
+                );
 
                 !Arc::ptr_eq(&previous.state, &branch.state)
                     && Arc::make_mut(&mut previous.state).merge(&branch.state, join)
@@ -525,15 +556,19 @@ impl StorageFlowState {
         let definite_borrow_count = self.definitely_active_borrows.len();
         let was_recovered = self.recovered;
 
-        self.observed_pattern_bindings.retain(|storage| incoming.observed_pattern_bindings.contains(storage));
+        self.observed_pattern_bindings
+            .retain(|storage| incoming.observed_pattern_bindings.contains(storage));
 
-        let memory_changed = self.memory.merge(&incoming.memory, &self.initialization, &incoming.initialization);
+        let memory_changed = self
+            .memory
+            .merge(&incoming.memory, &self.initialization, &incoming.initialization);
 
         let initialization_changed = self.initialization.join(&incoming.initialization);
 
         self.active_borrows.extend(incoming.active_borrows.iter().copied());
 
-        self.definitely_active_borrows.retain(|borrow| incoming.definitely_active_borrows.contains(borrow));
+        self.definitely_active_borrows
+            .retain(|borrow| incoming.definitely_active_borrows.contains(borrow));
 
         self.recovered |= incoming.recovered;
 
@@ -583,7 +618,10 @@ impl StorageFlowState {
 
     pub(in crate::analysis::storage_flow) fn retain_live_storage(&mut self) {
         self.initialization.retain_live();
-        self.observed_pattern_bindings.retain(|identity| self.initialization.is_live(*identity));
+
+        self.observed_pattern_bindings
+            .retain(|identity| self.initialization.is_live(*identity));
+
         self.memory.retain_live(&self.initialization);
     }
 }

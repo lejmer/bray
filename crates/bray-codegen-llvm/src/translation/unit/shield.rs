@@ -150,7 +150,10 @@ fn shield_role(unit: &MirUnit, operation: MirOperationId) -> Option<RuntimeAbiRo
 
     match call.target() {
         MirCallTarget::Runtime(runtime)
-            if matches!(runtime.role(), RuntimeAbiRole::CleanupShieldEnter | RuntimeAbiRole::CleanupShieldLeave) =>
+            if matches!(
+                runtime.role(),
+                RuntimeAbiRole::CleanupShieldEnter | RuntimeAbiRole::CleanupShieldLeave
+            ) =>
         {
             Some(runtime.role())
         }
@@ -279,7 +282,10 @@ mod tests {
     fn shields_around_cancellation_free_cleanup_are_unobservable() {
         let (unit, [enter, cleanup, leave]) = shielded_cleanup();
 
-        assert_eq!(unobservable_shields(&unit, |operation| operation == cleanup), BTreeSet::from([enter, leave]));
+        assert_eq!(
+            unobservable_shields(&unit, |operation| operation == cleanup),
+            BTreeSet::from([enter, leave])
+        );
     }
 
     #[test]

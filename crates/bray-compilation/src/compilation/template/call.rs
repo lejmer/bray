@@ -40,13 +40,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let value = self.expression(receiver.expression())?;
 
-            let target = self.types.expression(expression).expect("range iteration retains its result").ty();
+            let target = self
+                .types
+                .expression(expression)
+                .expect("range iteration retains its result")
+                .ty();
 
             return Ok(CheckedTemplateOperation::Convert { value, target });
         }
 
-        let target =
-            call.resolution().declaration_source().map(BoundCallableTarget::Declaration).unwrap_or(call.target());
+        let target = call
+            .resolution()
+            .declaration_source()
+            .map(BoundCallableTarget::Declaration)
+            .unwrap_or(call.target());
 
         if matches!(target, BoundCallableTarget::Anonymous(_) | BoundCallableTarget::Indirect(_)) {
             return self.anonymous_call(expression, call);
@@ -116,7 +123,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                     let ty = receiver.input_type(self.context.semantic_values())?;
                     let node = CheckedTemplateNodeId::new(index(self.nodes.len()));
 
-                    self.nodes.push(CheckedTemplateNode::new(CheckedTemplateOperation::Borrow { kind, operand }, ty));
+                    self.nodes
+                        .push(CheckedTemplateNode::new(CheckedTemplateOperation::Borrow { kind, operand }, ty));
 
                     node
                 }
@@ -132,7 +140,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 continue;
             };
 
-            let ordinal = ordinal.checked_add(offset).expect("checked callable ordinal includes its receiver");
+            let ordinal = ordinal
+                .checked_add(offset)
+                .expect("checked callable ordinal includes its receiver");
 
             let value = if let Some(path) = state_paths.get(&ordinal) {
                 let (base, component) = self.prepare_state_path(path)?;
@@ -153,7 +163,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 continue;
             };
 
-            let count = ordinal.checked_add(offset).expect("checked default ordinal includes its receiver");
+            let count = ordinal
+                .checked_add(offset)
+                .expect("checked default ordinal includes its receiver");
 
             let mut preceding = vec![None; usize::try_from(count).expect("checked default input count fits host")];
 
@@ -163,8 +175,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 }
             }
 
-            let preceding =
-                preceding.into_iter().map(|value| value.expect("default invocation has every earlier argument"));
+            let preceding = preceding
+                .into_iter()
+                .map(|value| value.expect("default invocation has every earlier argument"));
 
             let provider = (*provider).into();
 
@@ -184,8 +197,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             let root = self.state_values[&path.root];
             let value = self.project_path(root, &path.projections)?;
 
-            let index =
-                ordinals.iter().position(|actual| actual == ordinal).expect("mutable formal retains its source input");
+            let index = ordinals
+                .iter()
+                .position(|actual| actual == ordinal)
+                .expect("mutable formal retains its source input");
 
             arguments[index] = value;
         }
@@ -200,7 +215,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let operation = operation.with_state_inputs(state_paths.keys().copied());
 
-        let result_type = self.types.expression(expression).expect("checked call retains its result type").ty();
+        let result_type = self
+            .types
+            .expression(expression)
+            .expect("checked call retains its result type")
+            .ty();
 
         let call = self.push_node(operation, result_type);
 
@@ -209,8 +228,10 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let component_type = self.nodes[usize::try_from(component.raw()).expect("component fits host")].ty();
 
-            let value =
-                self.push_node(CheckedTemplateOperation::StateAfter { operation: call, ordinal }, component_type);
+            let value = self.push_node(
+                CheckedTemplateOperation::StateAfter { operation: call, ordinal },
+                component_type,
+            );
 
             let subject = self.state_values[&path.root];
             let ty = self.nodes[usize::try_from(subject.raw()).expect("owner fits host")].ty();
@@ -332,7 +353,8 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                             let rebased =
                                 bray_bound_tree::CheckedTemplateTemporaryId::new(index(self.temporaries.len()));
 
-                            self.temporaries.push(bray_bound_tree::CheckedTemplateTemporary::new(initializer, ty));
+                            self.temporaries
+                                .push(bray_bound_tree::CheckedTemplateTemporary::new(initializer, ty));
 
                             temporaries[old] = Some(rebased);
 
@@ -406,7 +428,13 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             ordinals.push(parameter.ordinal());
         }
 
-        Ok(CheckedTemplateOperation::ordered_call(callable, substitution, arguments, ordinals, None))
+        Ok(CheckedTemplateOperation::ordered_call(
+            callable,
+            substitution,
+            arguments,
+            ordinals,
+            None,
+        ))
     }
     fn anonymous_call(
         &mut self,
@@ -426,9 +454,16 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             .ok_or_else(|| incomplete("checked callable value lacks its selected implementation"))?;
 
         // The application and cache retain the same immutable anonymous body key.
-        let body = self.context.compilation().constant_body_template(body.clone(), self.context.cancellation())?;
+        let body = self
+            .context
+            .compilation()
+            .constant_body_template(body.clone(), self.context.cancellation())?;
 
-        let body = body.result().value().as_ref().expect("admitted anonymous const call retains its checked body");
+        let body = body
+            .result()
+            .value()
+            .as_ref()
+            .expect("admitted anonymous const call retains its checked body");
 
         // Only a constant callable body names its checks, after those of its own callable.
         let postcondition_offset =
@@ -453,7 +488,11 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
         let result = self.apply_template(&body.template, &arguments, None, None, postcondition_offset)?;
 
-        let target = self.types.expression(expression).expect("admitted call retains its result type").ty();
+        let target = self
+            .types
+            .expression(expression)
+            .expect("admitted call retains its result type")
+            .ty();
 
         Ok(CheckedTemplateOperation::Convert { value: result, target })
     }
@@ -492,8 +531,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
                 .invocation_input_target(expression.into(), bray_symbols::SymbolOrdinal::new(ordinal))
                 .expect("admitted mutable input retains its exact checked referent");
 
-            let path =
-                target.inline_state_path().expect("admitted mutable input stays within its inline observation frame");
+            let path = target
+                .inline_state_path()
+                .expect("admitted mutable input stays within its inline observation frame");
 
             paths.insert(ordinal, path);
         }
@@ -547,14 +587,20 @@ impl SourceTemplateBuilder<'_, '_, '_> {
             OperatorTarget::Trait { fulfillment, witness, .. } => {
                 let (implementation, substitution) = self.implementation_reference(witness);
 
-                (fulfillment, bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution))
+                (
+                    fulfillment,
+                    bray_bound_tree::CheckedTemplateDispatch::Implementation(implementation, substitution),
+                )
             }
             OperatorTarget::TraitConstraint { member, dispatch, .. } => (member, self.constraint_dispatch(dispatch)?),
         };
 
         let (callable, substitution) = (callable.definition().symbol(), callable.substitution());
 
-        let arguments = operands.iter().map(|operand| self.expression(*operand)).collect::<Result<Vec<_>, _>>()?;
+        let arguments = operands
+            .iter()
+            .map(|operand| self.expression(*operand))
+            .collect::<Result<Vec<_>, _>>()?;
 
         let call = CheckedTemplateOperation::call(callable, substitution, arguments, Some(dispatch));
 

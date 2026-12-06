@@ -39,7 +39,9 @@ impl RuntimeRequirements {
         let roles = sorted_unique_shared_slice(roles);
 
         let capabilities = sorted_unique_shared_slice(
-            capabilities.into_iter().chain(roles.iter().flat_map(|role| role.required_capabilities().iter().copied())),
+            capabilities
+                .into_iter()
+                .chain(roles.iter().flat_map(|role| role.required_capabilities().iter().copied())),
         );
 
         Self {
@@ -136,8 +138,11 @@ impl RuntimeRequirements {
             RuntimeRequirementsMergeError::RuntimeIdentityMismatch,
         )?;
 
-        self.abi_version =
-            merge_version(self.abi_version, other.abi_version, RuntimeRequirementsMergeError::RuntimeAbiMismatch)?;
+        self.abi_version = merge_version(
+            self.abi_version,
+            other.abi_version,
+            RuntimeRequirementsMergeError::RuntimeAbiMismatch,
+        )?;
 
         self.frame_abi = match (self.frame_abi, other.frame_abi) {
             (Some(left), Some(right)) => {
@@ -231,8 +236,11 @@ mod tests {
             [RuntimeCapability::CooperativeExecution],
         );
 
-        let second =
-            requirements(RuntimeAbiVersion::new(1, 2), [RuntimeAbiRole::FrameResume], [RuntimeCapability::Reactor]);
+        let second = requirements(
+            RuntimeAbiVersion::new(1, 2),
+            [RuntimeAbiRole::FrameResume],
+            [RuntimeCapability::Reactor],
+        );
 
         let Ok(Some(merged)) = RuntimeRequirements::try_merge([first, second]) else {
             panic!("compatible runtime requirements must merge");
@@ -245,7 +253,13 @@ mod tests {
         assert!(merged.requires_role(RuntimeAbiRole::TaskStart));
         assert!(!merged.requires_role(RuntimeAbiRole::Wake));
 
-        assert_eq!(merged.capabilities(), [RuntimeCapability::CooperativeExecution, RuntimeCapability::Reactor]);
+        assert_eq!(
+            merged.capabilities(),
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::Reactor
+            ]
+        );
     }
 
     #[test]
@@ -282,7 +296,9 @@ mod tests {
 
         assert_eq!(
             RuntimeRequirements::try_merge([baseline, incompatible]),
-            Err(RuntimeRequirementsMergeError::FrameAbiMismatch(ProtectedFrameAbiOperation::Resume))
+            Err(RuntimeRequirementsMergeError::FrameAbiMismatch(
+                ProtectedFrameAbiOperation::Resume
+            ))
         );
     }
 

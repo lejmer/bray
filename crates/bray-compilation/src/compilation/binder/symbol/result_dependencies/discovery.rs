@@ -22,7 +22,9 @@ pub(super) fn source_component(
 
     let owner = component.iter().min().expect("call component is nonempty");
 
-    let key = body_key(compilation, owner).map_err(binder_error)?.expect("source component owner retains its body");
+    let key = body_key(compilation, owner)
+        .map_err(binder_error)?
+        .expect("source component owner retains its body");
 
     let published = compilation
         .unit_query(
@@ -113,7 +115,11 @@ fn source_members(
     }
 
     let components = bray_base::strongly_connected_components(units.iter(), |callable| {
-        edges.get(callable).into_iter().flatten().filter(|callee| units.contains(*callee))
+        edges
+            .get(callable)
+            .into_iter()
+            .flatten()
+            .filter(|callee| units.contains(*callee))
     });
 
     // Binding and query waits hold no index lock, so independent discovery stays parallel.
@@ -158,7 +164,10 @@ fn discovered_callees(
     };
 
     #[cfg(test)]
-    compilation.state.result_dependency_discoveries.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    compilation
+        .state
+        .result_dependency_discoveries
+        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 
     let behavior = compilation
         .selected_body_behavior_with_cancellation(key.clone(), context.cancellation)
@@ -168,10 +177,13 @@ fn discovered_callees(
         .prepared_body_analysis_with_cancellation(key.clone(), context.cancellation)
         .map_err(binder_error)?;
 
-    let expressions =
-        compilation.expression_semantics_with_cancellation(key.clone(), context.cancellation).map_err(binder_error)?;
+    let expressions = compilation
+        .expression_semantics_with_cancellation(key.clone(), context.cancellation)
+        .map_err(binder_error)?;
 
-    let bound = compilation.bound_unit_with_cancellation(key, context.cancellation).map_err(binder_error)?;
+    let bound = compilation
+        .bound_unit_with_cancellation(key, context.cancellation)
+        .map_err(binder_error)?;
 
     let mut callees = body_callees(
         bound.result().value(),
@@ -218,7 +230,10 @@ fn witness_members(
             .map_err(binder_error)?;
 
         members.extend(
-            fulfillments.callables.iter().map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))),
+            fulfillments
+                .callables
+                .iter()
+                .map(|member| ResultDependencyOwner::Declaration(AnySymbolId::from(*member))),
         );
 
         // An omitted member selects the trait's default body.
@@ -270,9 +285,9 @@ pub(super) fn body_callees<'a>(
         .calls()
         .iter()
         .filter_map(|call| match call.target() {
-            BoundCallableTarget::Declaration(instance) => {
-                Some(ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
-            }
+            BoundCallableTarget::Declaration(instance) => Some(ResultDependencyOwner::Declaration(
+                instance.definition().callable_symbol().into_any(),
+            )),
             BoundCallableTarget::Anonymous(_)
             | BoundCallableTarget::Predicate(_)
             | BoundCallableTarget::Indirect(_)
@@ -288,7 +303,9 @@ pub(super) fn body_callees<'a>(
                 .declaration_source()
                 .map(|instance| ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
                 .or_else(|| {
-                    call.resolution().anonymous_body().map(|(key, _)| ResultDependencyOwner::Anonymous(key.clone()))
+                    call.resolution()
+                        .anonymous_body()
+                        .map(|(key, _)| ResultDependencyOwner::Anonymous(key.clone()))
                 })
         }))
         .chain(expressions.selections().entries().iter().filter_map(|entry| {
@@ -297,7 +314,9 @@ pub(super) fn body_callees<'a>(
                 return None;
             };
 
-            Some(ResultDependencyOwner::Declaration(instance.definition().callable_symbol().into_any()))
+            Some(ResultDependencyOwner::Declaration(
+                instance.definition().callable_symbol().into_any(),
+            ))
         }))
         .chain(bound.tree().expressions().filter_map(|(_, node)| {
             let bray_bound_tree::BoundExpression::AnonymousCallable(body) = node else {
@@ -306,7 +325,12 @@ pub(super) fn body_callees<'a>(
 
             Some(ResultDependencyOwner::Anonymous(body.unit().clone()))
         }))
-        .chain(behavior.defaults().iter().map(|provider| ResultDependencyOwner::Declaration(provider.symbol())))
+        .chain(
+            behavior
+                .defaults()
+                .iter()
+                .map(|provider| ResultDependencyOwner::Declaration(provider.symbol())),
+        )
         .chain(
             behavior
                 .static_dependencies()
@@ -314,5 +338,9 @@ pub(super) fn body_callees<'a>(
                 .copied()
                 .map(|symbol| ResultDependencyOwner::Declaration(AnySymbolId::Static(symbol))),
         )
-        .chain(prepared.lifecycle_callees().map(|callable| ResultDependencyOwner::Declaration(callable.into_any())))
+        .chain(
+            prepared
+                .lifecycle_callees()
+                .map(|callable| ResultDependencyOwner::Declaration(callable.into_any())),
+        )
 }

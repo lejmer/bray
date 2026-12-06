@@ -454,7 +454,15 @@ fn propagate_control_transfer<C>(
         }
         BoundControlTransferKind::Break => {
             if let Some(variable) = regions.break_variable(target) {
-                add_transfer_value(request, variable, transfer.operand(), expression_id, variables, types, inference);
+                add_transfer_value(
+                    request,
+                    variable,
+                    transfer.operand(),
+                    expression_id,
+                    variables,
+                    types,
+                    inference,
+                );
             }
         }
         BoundControlTransferKind::Return | BoundControlTransferKind::Continue => {}
@@ -479,7 +487,12 @@ fn add_transfer_value<C>(
         .or_else(|| inference.evidence(target).filter(|expected| is_nullable(*expected)));
 
     if let (Some(expected), Some(operand)) = (nullable_expectation, operand) {
-        add_expectations(request, [ExpressionTypeExpectation::new(operand, expected)], variables, inference);
+        add_expectations(
+            request,
+            [ExpressionTypeExpectation::new(operand, expected)],
+            variables,
+            inference,
+        );
 
         inference.add_evidence(target, expected, transfer);
 
@@ -499,7 +512,12 @@ fn add_transfer_value<C>(
                 .filter(|expected| *expected != types.never && *expected != types.error)
                 .or_else(|| inference.unique_expectation(target))
             {
-                add_expectations(request, [ExpressionTypeExpectation::new(expression, expected)], variables, inference);
+                add_expectations(
+                    request,
+                    [ExpressionTypeExpectation::new(expression, expected)],
+                    variables,
+                    inference,
+                );
             }
 
             if inference.is_recovered(operand) {

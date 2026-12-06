@@ -107,7 +107,9 @@ impl BackendTargetCapabilities {
     }
 
     fn supports_machine(&self, machine: &TargetMachineProperties) -> bool {
-        self.configurations.iter().any(|configuration| configuration.machine() == machine)
+        self.configurations
+            .iter()
+            .any(|configuration| configuration.machine() == machine)
     }
 }
 
@@ -414,7 +416,10 @@ mod tests {
         assert_eq!(capabilities.targets().configurations().len(), 1);
         assert_eq!(capabilities.runtime().abi_versions().len(), 1);
 
-        assert_eq!(capabilities.optimization().levels(), &[OptimizationLevel::None, OptimizationLevel::Full]);
+        assert_eq!(
+            capabilities.optimization().levels(),
+            &[OptimizationLevel::None, OptimizationLevel::Full]
+        );
 
         assert_eq!(capabilities.outputs().artifacts(), &[BackendArtifactKind::Assembly]);
     }

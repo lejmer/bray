@@ -153,7 +153,9 @@ impl Compilation {
         let role = MirGeneratedLifecycleRole::from_reference(reference)
             .unwrap_or_else(|| panic!("lifecycle query requires a lifecycle helper, got {reference:?}"));
 
-        let ty = reference.lifecycle_type().expect("selected lifecycle helper retains its owner type");
+        let ty = reference
+            .lifecycle_type()
+            .expect("selected lifecycle helper retains its owner type");
 
         self.codegen_lifecycle_phase_is_trivial(ty, role.phase(), cancellation)
     }
@@ -219,7 +221,9 @@ impl Compilation {
         if graph.active.contains(&ty) {
             // Preserve the existing conservative structural phases. Suspension is
             // propagated from selected work across the cycle before publishing facts.
-            return Ok(CodegenLifecycleNeeds(CodegenLifecycleNeeds::ALL.0 & !CodegenLifecycleNeeds::SUSPEND.0));
+            return Ok(CodegenLifecycleNeeds(
+                CodegenLifecycleNeeds::ALL.0 & !CodegenLifecycleNeeds::SUSPEND.0,
+            ));
         }
 
         graph.active.push(ty);
@@ -460,7 +464,10 @@ mod tests {
     fn represented_lifecycle_combines_child_finalization_and_destruction() {
         let represented = CodegenLifecycleNeeds::represented(CodegenLifecycleNeeds::FINALIZE);
 
-        assert_eq!(represented, CodegenLifecycleNeeds::DESTROY.with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION));
+        assert_eq!(
+            represented,
+            CodegenLifecycleNeeds::DESTROY.with(CodegenLifecycleNeeds::LIFECYCLE_RESOLUTION)
+        );
     }
 
     #[test]

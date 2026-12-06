@@ -67,7 +67,11 @@ fn resolve_borrowed_access(
                 projections: shared_slice(path.projections.iter().chain(access.projections()).copied()),
             })),
         ),
-        Some(storage) => (storage, shared_slice(access.projections().iter().copied()), inherited.paths.clone()),
+        Some(storage) => (
+            storage,
+            shared_slice(access.projections().iter().copied()),
+            inherited.paths.clone(),
+        ),
     };
 
     Some(ResolvedStorageAccess {

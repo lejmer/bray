@@ -26,13 +26,20 @@ impl Compilation {
         mir: &'a bray_ir::MirUnit,
         cancellation: &'a CancellationToken,
     ) -> impl Iterator<Item = Result<Cow<'a, StaticReferenceSelection>, CodegenPreparationError>> + 'a {
-        let definition = owner.static_instance().cloned().map(StaticReferenceSelection::closed).map(Cow::Owned);
+        let definition = owner
+            .static_instance()
+            .cloned()
+            .map(StaticReferenceSelection::closed)
+            .map(Cow::Owned);
 
-        definition.into_iter().map(Ok).chain(mir.storages().iter().filter_map(move |storage| {
-            self.codegen_static_reference(storage.kind(), cancellation)
-                .transpose()
-                .map(|reference| reference.map(Cow::Borrowed))
-        }))
+        definition
+            .into_iter()
+            .map(Ok)
+            .chain(mir.storages().iter().filter_map(move |storage| {
+                self.codegen_static_reference(storage.kind(), cancellation)
+                    .transpose()
+                    .map(|reference| reference.map(Cow::Borrowed))
+            }))
     }
 
     pub(super) fn codegen_native_publication_metadata(

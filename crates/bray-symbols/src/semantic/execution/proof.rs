@@ -94,8 +94,10 @@ mod tests {
 
     #[test]
     fn missing_evidence_invalidates_transitive_consumers() {
-        let graph =
-            BTreeMap::from([((0, PURE), BTreeSet::from([(1, PURE)])), ((1, PURE), BTreeSet::from([(2, PURE)]))]);
+        let graph = BTreeMap::from([
+            ((0, PURE), BTreeSet::from([(1, PURE)])),
+            ((1, PURE), BTreeSet::from([(2, PURE)])),
+        ]);
 
         assert_eq!(
             check_execution_proof_dependencies(&graph),

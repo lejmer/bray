@@ -97,9 +97,9 @@ fn returned_address_origin_is_independent_of_its_lifetime_anchor() {
     assert_eq!(
         template.borrows().as_ref(),
         &[bray_symbols::DependencyBorrowRelation::new(
-            Some(bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Parameter(
-                bray_symbols::SymbolOrdinal::new(1)
-            ))),
+            Some(bray_symbols::DependencySubject::root(
+                bray_symbols::DependencySubjectRoot::Parameter(bray_symbols::SymbolOrdinal::new(1))
+            )),
             bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result),
             bray_symbols::DependencyReferenceKind::Borrow,
         )]
@@ -123,9 +123,18 @@ fn raw_entry_addresses_do_not_replace_borrowed_owners_at_completion() {
             "#,
             true,
         ),
-        ("let owner = borrow_owner(&pointer, pointer); visit(owner, callback); visit(owner, callback);", true),
-        ("let owner = borrow_owner(&pointer, pointer); loop { visit(owner, callback); if !again { return; } }", true),
-        ("let owner = borrow_owner(&pointer, pointer); clear_slot(capability, pointer); visit(owner, callback);", true),
+        (
+            "let owner = borrow_owner(&pointer, pointer); visit(owner, callback); visit(owner, callback);",
+            true,
+        ),
+        (
+            "let owner = borrow_owner(&pointer, pointer); loop { visit(owner, callback); if !again { return; } }",
+            true,
+        ),
+        (
+            "let owner = borrow_owner(&pointer, pointer); clear_slot(capability, pointer); visit(owner, callback);",
+            true,
+        ),
         (
             "let owner = borrow_owner(&pointer, pointer); pointer = std.memory.null<Owner>(); visit(owner, callback);",
             false,
@@ -294,7 +303,10 @@ trusted func caller(pos owner: &Owner)
 fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
     for (storage, retained) in [
         ("core.memory.uninit_from<State>(state)", true),
-        ("{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }", false),
+        (
+            "{ _ = core.memory.uninit_from<State>(state); yield core.memory.uninit<State>(); }",
+            false,
+        ),
     ] {
         let source = format!(
             r#"
@@ -344,11 +356,13 @@ fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
 
         if !retained {
             assert!(
-                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                    diagnostic.primary_span().is_some_and(|span| {
-                        diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.write<Context>")
-                    })
-                }),
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        diagnostic.primary_span().is_some_and(|span| {
+                            diagnostic_at_call(diagnostic, span.source_id(), &source, "core.memory.write<Context>")
+                        })
+                    }),
                 "{diagnostics:#?}"
             );
         }
@@ -357,7 +371,10 @@ fn raw_write_admission_retains_the_permit_of_an_initialized_payload() {
 
 #[test]
 fn raw_writes_invalidate_only_the_reached_witness_observations() {
-    for (field, ty, value, valid) in [("payload", "u64", "1", true), ("lease.active", "bool", "false", false)] {
+    for (field, ty, value, valid) in [
+        ("payload", "u64", "1", true),
+        ("lease.active", "bool", "false", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;
@@ -956,7 +973,11 @@ fn raw_read_uses_declared_storage_obligations() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -988,24 +1009,38 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
 
         if !valid {
             assert!(
-                diagnostics.by_kind(DiagnosticKind::CheckingTrustedObligationNotProven).any(|diagnostic| {
-                    diagnostic.primary_span().is_some_and(|span| {
-                        crate::test_support::diagnostic_at_call(
-                            diagnostic,
-                            span.source_id(),
-                            &source,
-                            "core.memory.read<u8>(pointer)",
-                        )
-                    })
-                }),
+                diagnostics
+                    .by_kind(DiagnosticKind::CheckingTrustedObligationNotProven)
+                    .any(|diagnostic| {
+                        diagnostic.primary_span().is_some_and(|span| {
+                            crate::test_support::diagnostic_at_call(
+                                diagnostic,
+                                span.source_id(),
+                                &source,
+                                "core.memory.read<u8>(pointer)",
+                            )
+                        })
+                    }),
                 "{diagnostics:?}"
             );
         }
     }
 
     for (pointee, result, access, capabilities, body) in [
-        ("u8", "u8", "write", "raw_memory, unchecked_init", "trusted core.memory.write<u8>(pointer, 1); return 0;"),
-        ("Owner", "Owner", "read", "raw_memory", "return trusted core.memory.read<Owner>(pointer);"),
+        (
+            "u8",
+            "u8",
+            "write",
+            "raw_memory, unchecked_init",
+            "trusted core.memory.write<u8>(pointer, 1); return 0;",
+        ),
+        (
+            "Owner",
+            "Owner",
+            "read",
+            "raw_memory",
+            "return trusted core.memory.read<Owner>(pointer);",
+        ),
     ] {
         let source = format!(
             r#"
@@ -1059,7 +1094,11 @@ fn checked_raw_primitives_complete_only_on_their_required_storage_domains() {
 
 #[test]
 fn shared_borrows_keep_their_storage_across_raw_writes() {
-    for (observed, valid) in [("", true), ("observe_current(selected);", true), ("observe_holder(holder);", false)] {
+    for (observed, valid) in [
+        ("", true),
+        ("observe_current(selected);", true),
+        ("observe_holder(holder);", false),
+    ] {
         let source = format!(
             r#"
             trusted module app;

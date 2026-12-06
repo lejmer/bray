@@ -27,8 +27,11 @@ impl Compilation {
 
         let inputs = self.execution_contract_input_mapping(fulfillment, requirement, cancellation)?;
 
-        let mut diagnostics =
-            DiagnosticBag::merged_all([required.diagnostics(), provided.diagnostics(), inputs.diagnostics()]);
+        let mut diagnostics = DiagnosticBag::merged_all([
+            required.diagnostics(),
+            provided.diagnostics(),
+            inputs.diagnostics(),
+        ]);
 
         let mut valid = !diagnostics.has_errors();
 
@@ -117,7 +120,13 @@ impl Compilation {
             }
 
             for domain in declared.value().domains() {
-                let anchors = declared.value().requirements().iter().chain(&domain.guards).copied().collect::<Vec<_>>();
+                let anchors = declared
+                    .value()
+                    .requirements()
+                    .iter()
+                    .chain(&domain.guards)
+                    .copied()
+                    .collect::<Vec<_>>();
 
                 let entry = self.execution_condition_inputs(&owner, &anchors, cancellation)?;
 
@@ -221,7 +230,11 @@ impl Compilation {
         if let Some(owner) = self.execution_contract_owner(symbol)? {
             let declared = self.execution_declaration(owner.source().syntax())?;
 
-            if declared.value().domains().iter().all(|domain| domain.guards.is_empty() || domain.properties.is_empty())
+            if declared
+                .value()
+                .domains()
+                .iter()
+                .all(|domain| domain.guards.is_empty() || domain.properties.is_empty())
             {
                 diagnostics.add_range(declared.diagnostics().iter().cloned());
 
@@ -401,7 +414,12 @@ mod tests {
     #[test]
     fn storage_projections_require_checked_pure_total_bodies() {
         for (contract, shared, mutable, valid) in [
-            ("executes(pure, total)", "return &storage.value;", "return &mut storage.value;", true),
+            (
+                "executes(pure, total)",
+                "return &storage.value;",
+                "return &mut storage.value;",
+                true,
+            ),
             ("", "return &storage.value;", "return &mut storage.value;", false),
             ("executes(pure)", "return &storage.value;", "return &mut storage.value;", false),
             ("executes(total)", "return &storage.value;", "return &mut storage.value;", false),
@@ -417,10 +435,25 @@ mod tests {
                 "return &mut storage.value;",
                 false,
             ),
-            ("when(true) { executes(pure, total) }", "return &storage.value;", "return &mut storage.value;", true),
-            ("executes(pure, total)", r#"panic("failure");"#, "return &mut storage.value;", false),
+            (
+                "when(true) { executes(pure, total) }",
+                "return &storage.value;",
+                "return &mut storage.value;",
+                true,
+            ),
+            (
+                "executes(pure, total)",
+                r#"panic("failure");"#,
+                "return &mut storage.value;",
+                false,
+            ),
             ("executes(pure, total)", "return &storage.value;", "loop {}", false),
-            ("executes(pure, total)", "return &storage.value;", "storage.value = 1; return &mut storage.value;", false),
+            (
+                "executes(pure, total)",
+                "return &storage.value;",
+                "storage.value = 1; return &mut storage.value;",
+                false,
+            ),
         ] {
             let source = format!(
                 r#"
@@ -530,9 +563,12 @@ mod tests {
 
     #[test]
     fn trait_guarded_postconditions_follow_completion_evidence() {
-        for (post, body, valid) in
-            [("result", "true", true), ("!result", "false", false), ("result", "false", false), ("true", "true", false)]
-        {
+        for (post, body, valid) in [
+            ("result", "true", true),
+            ("!result", "false", false),
+            ("result", "false", false),
+            ("true", "true", false),
+        ] {
             let source = r#"
                 module app;
                 trait Readable
@@ -560,8 +596,14 @@ mod tests {
     #[test]
     fn trait_fulfillments_ignore_contract_assertions() {
         for (required, provided) in [
-            ("requires(value > 0) ensures(result > 0)", "requires(assert(value > 0)) ensures(assert(result > 0))"),
-            ("requires(assert(value > 0)) ensures(assert(result > 0))", "requires(value > 0) ensures(result > 0)"),
+            (
+                "requires(value > 0) ensures(result > 0)",
+                "requires(assert(value > 0)) ensures(assert(result > 0))",
+            ),
+            (
+                "requires(assert(value > 0)) ensures(assert(result > 0))",
+                "requires(value > 0) ensures(result > 0)",
+            ),
         ] {
             let source = r#"
                 module app;
@@ -592,7 +634,11 @@ mod tests {
 
     #[test]
     fn trait_fulfillments_cannot_invent_execution_properties() {
-        for (provided, valid) in [("executes(pure, total)", true), ("executes(total)", false), ("", false)] {
+        for (provided, valid) in [
+            ("executes(pure, total)", true),
+            ("executes(total)", false),
+            ("", false),
+        ] {
             let source = r#"
                 module app;
 

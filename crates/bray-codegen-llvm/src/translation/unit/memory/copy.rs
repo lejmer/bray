@@ -83,8 +83,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             && let Some(CodegenTypeKind::Array { length, .. }) =
                 self.type_mapping(*target).map(|mapping| mapping.kind())
         {
-            let result =
-                memory.result_type().expect("checked MIR memory translation requires an established mapping or value");
+            let result = memory
+                .result_type()
+                .expect("checked MIR memory translation requires an established mapping or value");
 
             return Ok(self.types.map(result)?.into_int_type().const_int(*length, false).into());
         }

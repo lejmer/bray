@@ -118,7 +118,10 @@ pub(super) fn declare_static_host_entry<'context>(
     };
 
     let initializer = entry_type.const_named_struct(&[
-        context.i32_type().const_int(u64::from(bray_runtime_abi::PRODUCT_HOST_ABI_VERSION), false).into(),
+        context
+            .i32_type()
+            .const_int(u64::from(bray_runtime_abi::PRODUCT_HOST_ABI_VERSION), false)
+            .into(),
         context.i32_type().const_int(duration, false).into(),
         crate::native::identity_value(context, host_mapping.identity().bytes()).into(),
         // The final descriptor supplies order. Reusable records must be product independent.
@@ -166,7 +169,13 @@ fn declare_static_dependency_lookup<'context>(
 
     let dependency = module.add_function(
         &name,
-        context.void_type().fn_type(&[context.ptr_type(inkwell::AddressSpace::default()).into(), usize.into()], false),
+        context.void_type().fn_type(
+            &[
+                context.ptr_type(inkwell::AddressSpace::default()).into(),
+                usize.into(),
+            ],
+            false,
+        ),
         Some(Linkage::WeakODR),
     );
 
@@ -175,8 +184,10 @@ fn declare_static_dependency_lookup<'context>(
         crate::native::indirect_result_attribute(context, static_identity_type(context).into())?,
     );
 
-    let destination =
-        dependency.get_first_param().expect("dependency lookup owns its result slot").into_pointer_value();
+    let destination = dependency
+        .get_first_param()
+        .expect("dependency lookup owns its result slot")
+        .into_pointer_value();
 
     dependency.as_global_value().set_visibility(GlobalVisibility::Hidden);
 
@@ -222,7 +233,9 @@ fn declare_static_dependency_lookup<'context>(
         .expect("static-storage realization requires an established mapping or value")
         .into_int_value();
 
-    builder.build_switch(index, invalid, &cases).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_switch(index, invalid, &cases)
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(dependency)
 }
@@ -280,7 +293,10 @@ pub(super) fn declare_product_host<'context>(
     };
 
     let descriptor_initializer = descriptor_type.const_named_struct(&[
-        context.i32_type().const_int(u64::from(bray_runtime_abi::PRODUCT_HOST_ABI_VERSION), false).into(),
+        context
+            .i32_type()
+            .const_int(u64::from(bray_runtime_abi::PRODUCT_HOST_ABI_VERSION), false)
+            .into(),
         context
             .i32_type()
             .const_int(
@@ -348,8 +364,9 @@ pub(super) fn declare_product_host<'context>(
 
     builder.position_at_end(entry);
 
-    let operation =
-        control.get_last_param().expect("static-storage realization requires an established mapping or value");
+    let operation = control
+        .get_last_param()
+        .expect("static-storage realization requires an established mapping or value");
 
     let observation = crate::native::invoke_product_control(
         context,
@@ -360,10 +377,14 @@ pub(super) fn declare_product_host<'context>(
         operation.into_int_value(),
     )?;
 
-    let destination =
-        control.get_first_param().expect("product control owns its observation output").into_pointer_value();
+    let destination = control
+        .get_first_param()
+        .expect("product control owns its observation output")
+        .into_pointer_value();
 
-    builder.build_store(destination, observation).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(destination, observation)
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
@@ -382,13 +403,25 @@ fn declare_static_host_lookup<'context>(
 
     let lookup = module.add_function(
         &name,
-        context.void_type().fn_type(&[context.ptr_type(inkwell::AddressSpace::default()).into(), usize.into()], false),
+        context.void_type().fn_type(
+            &[
+                context.ptr_type(inkwell::AddressSpace::default()).into(),
+                usize.into(),
+            ],
+            false,
+        ),
         Some(Linkage::WeakODR),
     );
 
-    lookup.add_attribute(AttributeLoc::Param(0), crate::native::indirect_result_attribute(context, entry_type.into())?);
+    lookup.add_attribute(
+        AttributeLoc::Param(0),
+        crate::native::indirect_result_attribute(context, entry_type.into())?,
+    );
 
-    let destination = lookup.get_first_param().expect("static lookup owns its result slot").into_pointer_value();
+    let destination = lookup
+        .get_first_param()
+        .expect("static lookup owns its result slot")
+        .into_pointer_value();
 
     lookup.as_global_value().set_visibility(GlobalVisibility::Hidden);
 
@@ -421,7 +454,9 @@ fn declare_static_host_lookup<'context>(
             )
             .map_err(CodegenFailure::backend_library)?;
 
-        builder.build_store(destination, value).map_err(CodegenFailure::backend_library)?;
+        builder
+            .build_store(destination, value)
+            .map_err(CodegenFailure::backend_library)?;
 
         builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
@@ -436,7 +471,9 @@ fn declare_static_host_lookup<'context>(
 
     builder.position_at_end(invalid);
 
-    builder.build_store(destination, entry_type.const_zero()).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(destination, entry_type.const_zero())
+        .map_err(CodegenFailure::backend_library)?;
 
     builder.build_return(None).map_err(CodegenFailure::backend_library)?;
 
@@ -447,7 +484,9 @@ fn declare_static_host_lookup<'context>(
         .expect("static-storage realization requires an established mapping or value")
         .into_int_value();
 
-    builder.build_switch(index, invalid, &cases).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_switch(index, invalid, &cases)
+        .map_err(CodegenFailure::backend_library)?;
 
     Ok(lookup)
 }
@@ -480,7 +519,15 @@ fn static_finalizer_type<'context>(
     context: &'context inkwell::context::Context,
     pointer: PointerType<'context>,
 ) -> StructType<'context> {
-    context.struct_type(&[context.i32_type().into(), pointer.into(), pointer.into(), pointer.into()], false)
+    context.struct_type(
+        &[
+            context.i32_type().into(),
+            pointer.into(),
+            pointer.into(),
+            pointer.into(),
+        ],
+        false,
+    )
 }
 
 fn static_finalizer_value<'context>(
@@ -571,5 +618,8 @@ fn usize_type<'context>(types: &LlvmTypeMappings<'context, '_>) -> Result<IntTyp
     let width = std::num::NonZeroU32::new(u32::from(types.target().machine().pointer_width_bits().get()))
         .expect("static-storage realization requires an established mapping or value");
 
-    types.context().custom_width_int_type(width).map_err(CodegenFailure::backend_library)
+    types
+        .context()
+        .custom_width_int_type(width)
+        .map_err(CodegenFailure::backend_library)
 }

@@ -23,9 +23,9 @@ impl StoragePlan {
             crate::BoundExecutionSite::Iterate(_)
             | crate::BoundExecutionSite::Next(_)
             | crate::BoundExecutionSite::ScopedEnter(_)
-            | crate::BoundExecutionSite::ScopedExit(_) => {
-                self.occurrence_plans(occurrence).find(|plan| plan.purpose() != crate::StorageAccessPurpose::Initialize)
-            }
+            | crate::BoundExecutionSite::ScopedExit(_) => self
+                .occurrence_plans(occurrence)
+                .find(|plan| plan.purpose() != crate::StorageAccessPurpose::Initialize),
             _ => None,
         }
     }
@@ -42,7 +42,10 @@ impl StoragePlan {
             panic!("staged call input has an owned storage identity: {binding:?}");
         };
 
-        Some(self.root_access(identity).expect("staged call input retains its complete root access"))
+        Some(
+            self.root_access(identity)
+                .expect("staged call input retains its complete root access"),
+        )
     }
 
     /// Returns a separately planned invocation result, including a custom indexer's returned borrow.
@@ -53,7 +56,10 @@ impl StoragePlan {
             panic!("invocation result binding owns its result slot: {occurrence:?}");
         };
 
-        Some(self.root_access(identity).expect("invocation result has its complete root access"))
+        Some(
+            self.root_access(identity)
+                .expect("invocation result has its complete root access"),
+        )
     }
 
     /// Returns the payload initialized by a fallible with expression's success yield.
@@ -79,7 +85,9 @@ impl StoragePlan {
     /// Returns the checked type stored by one persistent storage origin.
     pub fn storage_type(&self, identity: StorageIdentityId) -> Option<TypeId> {
         self.identity_type(identity).or_else(|| {
-            self.root_access(identity).and_then(|access| self.access(access)).map(StorageAccess::reached_type)
+            self.root_access(identity)
+                .and_then(|access| self.access(access))
+                .map(StorageAccess::reached_type)
         })
     }
 }

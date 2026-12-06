@@ -20,7 +20,10 @@ use crate::{
 pub(crate) use crate::testing::push_expression;
 
 pub(crate) fn error_expression() -> BoundExpression {
-    BoundExpression::Error(BoundErrorExpression::new(BoundNodeOrigin::source(source_anchor()), error_type()))
+    BoundExpression::Error(BoundErrorExpression::new(
+        BoundNodeOrigin::source(source_anchor()),
+        error_type(),
+    ))
 }
 
 pub(crate) fn error_type() -> bray_symbols::TypeId {
@@ -175,10 +178,9 @@ fn module_declaration(snapshot: SourceSnapshot) -> SourceUnitModuleDeclarationSy
 
     declaration.push_module_modifiers(ModuleModifiersSyntax::builder(snapshot.clone(), TextSize::ZERO).build());
 
-    declaration.push_module_keyword(
-        token(SyntaxKind::ModuleKeyword, 0, 6)
-            .with_trailing_trivia([SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7)))]),
-    );
+    declaration.push_module_keyword(token(SyntaxKind::ModuleKeyword, 0, 6).with_trailing_trivia([
+        SyntaxTrivia::whitespace(TextRange::new(TextSize::new(6), TextSize::new(7))),
+    ]));
 
     let mut path = PathSyntax::builder(snapshot);
 

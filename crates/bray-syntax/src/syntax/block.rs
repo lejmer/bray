@@ -242,8 +242,14 @@ define_source_syntax_node! {
 impl LocalBindingDeclarationSyntax {
     /// Returns the optional type annotation child.
     pub fn type_annotation(&self) -> Option<TypeAnnotationSyntax> {
-        child_nodes(&self.source, &self.node, self.start, SyntaxKind::TypeAnnotation, TypeAnnotationSyntax::from_green)
-            .next()
+        child_nodes(
+            &self.source,
+            &self.node,
+            self.start,
+            SyntaxKind::TypeAnnotation,
+            TypeAnnotationSyntax::from_green,
+        )
+        .next()
     }
 
     /// Returns the initializer expression child.
@@ -344,7 +350,10 @@ mod tests {
 
         assert_eq!(sequence.full_text(), "value;");
 
-        assert_eq!(sequence.expression().map(|expression| expression.full_text()), Some(String::from("value")));
+        assert_eq!(
+            sequence.expression().map(|expression| expression.full_text()),
+            Some(String::from("value"))
+        );
     }
 
     fn local_binding_item(snapshot: SourceSnapshot) -> BlockItemSyntax {

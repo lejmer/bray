@@ -13,7 +13,10 @@ use super::current::resolved_availability;
 pub(in crate::analysis::guarantee::flow) fn stable_observations(
     left: &ExecutionState,
     right: &ExecutionState,
-) -> (std::collections::BTreeSet<ExecutionCondition>, std::collections::BTreeSet<ExecutionCondition>) {
+) -> (
+    std::collections::BTreeSet<ExecutionCondition>,
+    std::collections::BTreeSet<ExecutionCondition>,
+) {
     let mut values = std::collections::BTreeSet::new();
     let mut identities = std::collections::BTreeSet::new();
 
@@ -108,9 +111,10 @@ pub(super) fn common_join_conditions(
             continue;
         }
 
-        for (state, inputs, candidates) in
-            [(left, &mut left_inputs, &mut left_candidates), (right, &mut right_inputs, &mut right_candidates)]
-        {
+        for (state, inputs, candidates) in [
+            (left, &mut left_inputs, &mut left_candidates),
+            (right, &mut right_inputs, &mut right_candidates),
+        ] {
             // A terminal snapshot does not hold the joined value. Its stale data
             // would rename unrelated occurrences of that value, such as a literal.
             if resolved_availability(state, place) == ValueAvailability::Absent {
@@ -159,7 +163,10 @@ pub(super) fn common_join_conditions(
             })
             .collect::<Vec<_>>();
 
-        let substitutions = names.iter().map(|names| ExecutionSubstitution::new(names, &no_owners)).collect::<Vec<_>>();
+        let substitutions = names
+            .iter()
+            .map(|names| ExecutionSubstitution::new(names, &no_owners))
+            .collect::<Vec<_>>();
 
         for (condition, holds) in &state.assumptions {
             // A disjunction between values records which branches this predecessor took.
@@ -186,9 +193,11 @@ pub(super) fn common_join_conditions(
                 let proposal = (proposed, *holds);
 
                 // The join keeps a fact that both predecessors hold and no rename changes.
-                let kept = [(left, left_renames), (right, right_renames)].into_iter().all(|(state, renames)| {
-                    state.assumptions.contains(&proposal) && renames.value(&proposal.0) == proposal.0
-                });
+                let kept = [(left, left_renames), (right, right_renames)]
+                    .into_iter()
+                    .all(|(state, renames)| {
+                        state.assumptions.contains(&proposal) && renames.value(&proposal.0) == proposal.0
+                    });
 
                 if !kept {
                     candidates.insert(proposal);
@@ -204,13 +213,15 @@ pub(super) fn common_join_conditions(
     candidates
         .into_iter()
         .filter(|(condition, holds)| {
-            [(left, &left_inputs), (right, &right_inputs)].into_iter().all(|(state, inputs)| {
-                let instantiated = inputs.apply(condition);
+            [(left, &left_inputs), (right, &right_inputs)]
+                .into_iter()
+                .all(|(state, inputs)| {
+                    let instantiated = inputs.apply(condition);
 
-                let proven = instantiated.prove_ordinary(&state.assumptions, Some(&state.proofs));
+                    let proven = instantiated.prove_ordinary(&state.assumptions, Some(&state.proofs));
 
-                proven == Some(*holds)
-            })
+                    proven == Some(*holds)
+                })
         })
         .collect()
 }
@@ -262,8 +273,12 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         return;
     }
 
-    if value.ownership_identity().is_some_and(|(_, owner)| owner.observation_path().is_some())
-        && joined.ownership_identity().is_some_and(|(_, owner)| owner.observation_path().is_some())
+    if value
+        .ownership_identity()
+        .is_some_and(|(_, owner)| owner.observation_path().is_some())
+        && joined
+            .ownership_identity()
+            .is_some_and(|(_, owner)| owner.observation_path().is_some())
     {
         borrowed_replacements(value, joined, stable_values, values);
     }
@@ -291,7 +306,9 @@ pub(in crate::analysis::guarantee::flow) fn result_replacements(
         // selected payload, never to both the nullable root and its child.
         result_replacements(
             payload,
-            &joined_contents.clone().project(bray_bound_tree::StorageProjection::NullableValue),
+            &joined_contents
+                .clone()
+                .project(bray_bound_tree::StorageProjection::NullableValue),
             stable_values,
             stable_identities,
             values,
@@ -688,7 +705,12 @@ mod tests {
                 &mut identities,
             );
 
-            assert_eq!(values.is_empty(), retired, "only a live observation contributes a value replacement");
+            assert_eq!(
+                values.is_empty(),
+                retired,
+                "only a live observation contributes a value replacement"
+            );
+
             assert!(identities.is_empty(), "loan contents cannot replace their physical identity");
 
             assert_eq!(

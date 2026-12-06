@@ -45,7 +45,9 @@ impl super::check::TrustedChecks {
                     .ty()
             });
 
-            result.clone().coerce(domain.request.semantic_values(), result_type, result_type)
+            result
+                .clone()
+                .coerce(domain.request.semantic_values(), result_type, result_type)
         } else {
             result.clone()
         };
@@ -215,7 +217,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
         guard.clone().assume(true, selected.to_mut());
 
-        feasible_layout(ownership, &selected, &|term| entry.bind_term(self.request.semantic_values(), term, result))
+        feasible_layout(ownership, &selected, &|term| {
+            entry.bind_term(self.request.semantic_values(), term, result)
+        })
     }
 }
 

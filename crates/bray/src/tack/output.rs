@@ -102,7 +102,13 @@ impl CompilerJsonReports {
             stderr.push_str(&child_stderr);
 
             if compiler_output_missing(child_success, output_format, &stdout, &child_stderr) {
-                return Err(missing_compiler_output(subject, exit_code, output_format, String::new(), stderr));
+                return Err(missing_compiler_output(
+                    subject,
+                    exit_code,
+                    output_format,
+                    String::new(),
+                    stderr,
+                ));
             }
 
             let product = subject.expect("compiler outputs name the product they compiled");

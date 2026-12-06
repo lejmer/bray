@@ -13,9 +13,11 @@ pub(crate) fn local_region_key(key: &BoundUnitKey) -> LocalSymbolRegionKey {
 
 fn local_region_key_parts(key: &BoundUnitKey) -> (SymbolKey, LocalSymbolRegionRole, Vec<SyntaxAnchor>) {
     match key.data() {
-        BoundUnitKeyData::CallableBody(unit) => {
-            (shared_symbol_key(unit.owner()), LocalSymbolRegionRole::CallableBody, vec![unit.source().syntax()])
-        }
+        BoundUnitKeyData::CallableBody(unit) => (
+            shared_symbol_key(unit.owner()),
+            LocalSymbolRegionRole::CallableBody,
+            vec![unit.source().syntax()],
+        ),
         BoundUnitKeyData::AnonymousCallable(unit) => {
             let (owner, _, mut anchors) = local_region_key_parts(unit.enclosing());
 
@@ -37,9 +39,11 @@ fn local_region_key_parts(key: &BoundUnitKey) -> (SymbolKey, LocalSymbolRegionRo
             LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::ConstantDefinition),
             vec![unit.source().syntax()],
         ),
-        BoundUnitKeyData::EmbeddedConstant(unit) => {
-            (shared_symbol_key(unit.owner()), LocalSymbolRegionRole::EmbeddedConstant, vec![unit.source().syntax()])
-        }
+        BoundUnitKeyData::EmbeddedConstant(unit) => (
+            shared_symbol_key(unit.owner()),
+            LocalSymbolRegionRole::EmbeddedConstant,
+            vec![unit.source().syntax()],
+        ),
         BoundUnitKeyData::PredicateDefinition(unit) => (
             shared_symbol_key(unit.owner()),
             LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::PredicateDefinition),
@@ -60,9 +64,11 @@ fn local_region_key_parts(key: &BoundUnitKey) -> (SymbolKey, LocalSymbolRegionRo
             LocalSymbolRegionRole::DeclarationQuery(SymbolQueryKind::CallableContracts),
             vec![callable.syntax(), declaration.source().syntax()],
         ),
-        BoundUnitKeyData::TargetGate(unit) => {
-            (shared_symbol_key(unit.owner()), LocalSymbolRegionRole::TargetGate, vec![unit.source().syntax()])
-        }
+        BoundUnitKeyData::TargetGate(unit) => (
+            shared_symbol_key(unit.owner()),
+            LocalSymbolRegionRole::TargetGate,
+            vec![unit.source().syntax()],
+        ),
     }
 }
 

@@ -584,7 +584,11 @@ impl RecoverySyntaxSink for EnsuresClauseSyntaxBuilder {
     }
 }
 
-impl_recovery_syntax_sink!(ExecutesClauseSyntaxBuilder, ExecutionPropertySyntaxBuilder, WhenClauseSyntaxBuilder);
+impl_recovery_syntax_sink!(
+    ExecutesClauseSyntaxBuilder,
+    ExecutionPropertySyntaxBuilder,
+    WhenClauseSyntaxBuilder
+);
 
 impl RecoverySyntaxSink for WithClauseSyntaxBuilder {
     fn push_skipped_tokens(&mut self, tokens: Vec<SyntaxToken>) {

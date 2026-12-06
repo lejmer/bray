@@ -285,8 +285,12 @@ mod tests {
 
     #[test]
     fn parser_parses_overload_declarations_in_block_module_bodies() {
-        let source =
-            concat!("module main { ", "overload draw = {draw_fast} ", "overload Point(Shape) = {point_shape} ", "}");
+        let source = concat!(
+            "module main { ",
+            "overload draw = {draw_fast} ",
+            "overload Point(Shape) = {point_shape} ",
+            "}"
+        );
 
         let sources = source_store([source]);
         let result = parse_compilation_unit(&sources);
@@ -349,7 +353,13 @@ mod tests {
 
         assert_eq!(union_declaration.union_body().callable_overload_declarations().count(), 1);
 
-        assert_eq!(implementation_declaration.implementation_body().callable_overload_declarations().count(), 1);
+        assert_eq!(
+            implementation_declaration
+                .implementation_body()
+                .callable_overload_declarations()
+                .count(),
+            1
+        );
 
         assert!(result.diagnostics().is_empty());
     }
@@ -411,14 +421,23 @@ mod tests {
         assert_eq!(source_unit.full_text(), source);
         assert_eq!(first.full_text(), "fast");
 
-        assert!(recovered.path().identifier_tokens().next().is_some_and(|token| token.is_missing()));
+        assert!(
+            recovered
+                .path()
+                .identifier_tokens()
+                .next()
+                .is_some_and(|token| token.is_missing())
+        );
 
         assert_eq!(last.full_text(), "slow");
         assert_eq!(skipped.full_text(), "$");
 
         assert_eq!(
             parse_diagnostic_kinds(&result),
-            [DiagnosticKind::LexicalInvalidCharacter, DiagnosticKind::SyntaxExpectedToken,]
+            [
+                DiagnosticKind::LexicalInvalidCharacter,
+                DiagnosticKind::SyntaxExpectedToken,
+            ]
         );
     }
 }

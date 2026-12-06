@@ -146,7 +146,9 @@ where
         let (expression, kind) = match &self.input {
             CallInstantiationInput::Inputs { inputs, .. } => {
                 return inputs.iter().find_map(|(actual, access, _)| {
-                    (*actual == root).then(|| self.storage.access(*access)?.root().borrow_capability()).flatten()
+                    (*actual == root)
+                        .then(|| self.storage.access(*access)?.root().borrow_capability())
+                        .flatten()
                 });
             }
             CallInstantiationInput::Selected { call, .. } if call.stages_inputs() => {
@@ -221,7 +223,9 @@ where
                 if matches!(root, DependencySubjectRoot::Result | DependencySubjectRoot::EvaluationStorage) {
                     *result
                 } else {
-                    inputs.iter().find_map(|(actual, access, _)| (*actual == root).then_some(*access))
+                    inputs
+                        .iter()
+                        .find_map(|(actual, access, _)| (*actual == root).then_some(*access))
                 }
             }
             CallInstantiationInput::Selected { expression, call } if call.stages_inputs() => {
@@ -287,7 +291,10 @@ where
         }
 
         if let Some(capability) = self.storage.access(access).and_then(|access| access.root().borrow_capability())
-            && self.storage.borrow_capability(capability).is_some_and(|capability| capability.kind() == kind)
+            && self
+                .storage
+                .borrow_capability(capability)
+                .is_some_and(|capability| capability.kind() == kind)
         {
             return Some(capability);
         }
@@ -384,7 +391,9 @@ where
             CallInstantiationInput::Selected { call, .. } if call.stages_inputs() => self.hidden_access(root),
             CallInstantiationInput::Inputs { .. } => self.hidden_access(root).filter(|access| {
                 matches!(
-                    self.storage.root_identity(*access).and_then(|identity| self.storage.identity(identity)),
+                    self.storage
+                        .root_identity(*access)
+                        .and_then(|identity| self.storage.identity(identity)),
                     Some(StorageIdentity::InvocationInput { .. })
                 )
             }),
@@ -421,7 +430,10 @@ where
                 requirement
             };
 
-            return Ok(BoundDependencyRequirement::direct(BoundDependencySubject::StorageAccess(base), kind.into()));
+            return Ok(BoundDependencyRequirement::direct(
+                BoundDependencySubject::StorageAccess(base),
+                kind.into(),
+            ));
         };
 
         if let DependencyRequirementKind::BorrowCapabilityActive(kind) = requirement {
@@ -456,7 +468,11 @@ where
                 projections
             };
 
-            let ty = self.storage.access(base).expect("dependency source access exists").reached_type();
+            let ty = self
+                .storage
+                .access(base)
+                .expect("dependency source access exists")
+                .reached_type();
 
             if projections.is_empty()
                 && prefix.is_empty()
@@ -522,7 +538,9 @@ pub(super) fn expression_access(storage: &StoragePlan, expression: BoundExpressi
 pub(super) fn identity_access(storage: &StoragePlan, identity: StorageIdentity) -> Option<StorageAccessId> {
     let identity = match identity {
         StorageIdentity::Temporary(expression) => storage.temporary(expression)?,
-        _ => storage.identity_entries().find_map(|(id, candidate)| (candidate == identity).then_some(id))?,
+        _ => storage
+            .identity_entries()
+            .find_map(|(id, candidate)| (candidate == identity).then_some(id))?,
     };
 
     storage.root_access(identity)

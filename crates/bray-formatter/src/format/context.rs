@@ -41,7 +41,10 @@ pub(super) fn token_spacing(
     });
 
     let leading_dot_pattern = current == SyntaxKind::DotToken
-        && matches!(previous, SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword | SyntaxKind::MatchesKeyword);
+        && matches!(
+            previous,
+            SyntaxKind::CaseKeyword | SyntaxKind::LetKeyword | SyntaxKind::MatchesKeyword
+        );
 
     let member = (previous == SyntaxKind::DotToken
         || current == SyntaxKind::DotToken && (can_end_expression(previous) || previous_was_generic_delimiter))
@@ -139,7 +142,10 @@ pub(super) const fn list_layout_rule(parent: Option<SyntaxKind>) -> Option<(Form
             | SyntaxKind::BooleanFoldExpression
             | SyntaxKind::TupleExpression
             | SyntaxKind::TypeExpression,
-        ) => Some((FormatterRule::ParenthesizedListLayout, FormatterDecision::ParenthesizedListBreaks)),
+        ) => Some((
+            FormatterRule::ParenthesizedListLayout,
+            FormatterDecision::ParenthesizedListBreaks,
+        )),
         Some(SyntaxKind::ArrayExpression | SyntaxKind::ElementIndexOperation | SyntaxKind::SliceIndexOperation) => {
             Some((FormatterRule::BracketedListLayout, FormatterDecision::BracketedListBreaks))
         }
@@ -268,7 +274,10 @@ fn punctuation_spacing(previous: SyntaxKind, current: SyntaxKind) -> Option<Toke
             Some(no_space(FormatterRule::ParenthesizedListLayout))
         }
         SyntaxKind::OpenBracketToken
-            if matches!(previous, SyntaxKind::MutKeyword | SyntaxKind::LetKeyword | SyntaxKind::CaseKeyword) =>
+            if matches!(
+                previous,
+                SyntaxKind::MutKeyword | SyntaxKind::LetKeyword | SyntaxKind::CaseKeyword
+            ) =>
         {
             Some(space(FormatterRule::WordSpacing))
         }
@@ -316,7 +325,10 @@ fn is_word(kind: SyntaxKind) -> bool {
 }
 
 fn closes_delimiter(kind: SyntaxKind) -> bool {
-    matches!(kind, SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::CloseBraceToken)
+    matches!(
+        kind,
+        SyntaxKind::CloseParenToken | SyntaxKind::CloseBracketToken | SyntaxKind::CloseBraceToken
+    )
 }
 
 fn can_end_expression(kind: SyntaxKind) -> bool {
@@ -359,7 +371,10 @@ fn is_module_declaration(kind: SyntaxKind) -> bool {
 
 fn is_ordinary_module_declaration(kind: SyntaxKind) -> bool {
     is_module_declaration(kind)
-        && !matches!(kind, SyntaxKind::SourceUnitModuleDeclaration | SyntaxKind::BlockModuleDeclaration)
+        && !matches!(
+            kind,
+            SyntaxKind::SourceUnitModuleDeclaration | SyntaxKind::BlockModuleDeclaration
+        )
 }
 
 fn is_separated_member(kind: SyntaxKind) -> bool {

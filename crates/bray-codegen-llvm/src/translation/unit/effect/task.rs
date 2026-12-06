@@ -23,7 +23,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             Some(completion) => {
                 let destination = self.storage(completion)?;
 
-                llvm(self.builder.build_ptr_to_int(destination, self.pointer_integer_type(), "awaited.destination"))?
+                llvm(
+                    self.builder
+                        .build_ptr_to_int(destination, self.pointer_integer_type(), "awaited.destination"),
+                )?
             }
             None => self.pointer_integer_type().const_zero(),
         };
@@ -82,7 +85,15 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         .as_global_value()
         .as_pointer_value();
 
-        self.invoke_native_runtime(runtime, &[storage.into(), callback.into(), ready.into(), outcome.into()])?;
+        self.invoke_native_runtime(
+            runtime,
+            &[
+                storage.into(),
+                callback.into(),
+                ready.into(),
+                outcome.into(),
+            ],
+        )?;
 
         Ok(())
     }
@@ -121,8 +132,11 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         llvm(self.builder.build_store(frame_storage, frame))?;
 
-        let frame_transfer =
-            llvm(self.builder.build_ptr_to_int(frame_storage, self.pointer_integer_type(), "task.frame.transfer"))?;
+        let frame_transfer = llvm(self.builder.build_ptr_to_int(
+            frame_storage,
+            self.pointer_integer_type(),
+            "task.frame.transfer",
+        ))?;
 
         let status = self
             .invoke_native_runtime(start, &[task.into(), frame_transfer.into(), context.into()])?
@@ -263,22 +277,33 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let glue = self.allocate_temporary(glue_type, "observation.glue")?;
 
-        let affinity = llvm(self.builder.build_select(
-            llvm(self.builder.build_int_compare(
-                inkwell::IntPredicate::NE,
-                llvm(self.builder.build_and(requirements, context.i32_type().const_int(4, false), "observation.main"))?,
+        let affinity =
+            llvm(self.builder.build_select(
+                llvm(self.builder.build_int_compare(
+                    inkwell::IntPredicate::NE,
+                    llvm(self.builder.build_and(
+                        requirements,
+                        context.i32_type().const_int(4, false),
+                        "observation.main",
+                    ))?,
+                    context.i32_type().const_zero(),
+                    "observation.main.required",
+                ))?,
+                context.i32_type().const_int(2, false),
                 context.i32_type().const_zero(),
-                "observation.main.required",
-            ))?,
-            context.i32_type().const_int(2, false),
-            context.i32_type().const_zero(),
-            "observation.affinity",
-        ))?;
+                "observation.affinity",
+            ))?;
 
         let state =
-            llvm(self.builder.build_insert_value(state_type.const_zero(), affinity, 0, "observation.affinity.state"))?;
+            llvm(
+                self.builder
+                    .build_insert_value(state_type.const_zero(), affinity, 0, "observation.affinity.state"),
+            )?;
 
-        let state = llvm(self.builder.build_insert_value(state, requirements, 1, "observation.requirements"))?;
+        let state = llvm(
+            self.builder
+                .build_insert_value(state, requirements, 1, "observation.requirements"),
+        )?;
 
         let provider = crate::mapping::provider::key(self.module, &self.builder, self.types)?;
         let mut value = glue_type.const_zero();
@@ -308,7 +333,13 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let outcome = self.checked_call_panic_report_context()?;
 
-        let arguments = [task.into(), boolean.into(), layout.into(), glue.into(), outcome.into()];
+        let arguments = [
+            task.into(),
+            boolean.into(),
+            layout.into(),
+            glue.into(),
+            outcome.into(),
+        ];
 
         let token = self
             .invoke_native_runtime(*runtime, &arguments)?
@@ -371,8 +402,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .cloned()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let represented =
-            mapping.layout().expect("checked MIR effect translation requires an established mapping or value");
+        let represented = mapping
+            .layout()
+            .expect("checked MIR effect translation requires an established mapping or value");
 
         let CodegenTypeKind::Union { tag, .. } = mapping.kind() else {
             panic!("checked MIR effect translation violated an established compiler contract");
@@ -395,8 +427,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             .first()
             .expect("checked MIR effect translation requires an established mapping or value");
 
-        let panicked_field =
-            panicked.fields().first().expect("checked MIR effect translation requires an established mapping or value");
+        let panicked_field = panicked
+            .fields()
+            .first()
+            .expect("checked MIR effect translation requires an established mapping or value");
 
         let completed_layout = self
             .type_mapping(completed_field.ty())
@@ -429,17 +463,23 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             usize_constant(represented.alignment().get()),
             usize_constant(tag_size),
             tag_constant(
-                completed.tag().expect("checked MIR effect translation requires an established mapping or value"),
+                completed
+                    .tag()
+                    .expect("checked MIR effect translation requires an established mapping or value"),
             ),
             usize_constant(completed_field.offset_bytes()),
             usize_constant(completed_layout.size()),
             usize_constant(completed_layout.alignment().get()),
             tag_constant(
-                panicked.tag().expect("checked MIR effect translation requires an established mapping or value"),
+                panicked
+                    .tag()
+                    .expect("checked MIR effect translation requires an established mapping or value"),
             ),
             usize_constant(panicked_field.offset_bytes()),
             tag_constant(
-                cancelled.tag().expect("checked MIR effect translation requires an established mapping or value"),
+                cancelled
+                    .tag()
+                    .expect("checked MIR effect translation requires an established mapping or value"),
             ),
         ]);
 
@@ -504,7 +544,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
             MirFrameInitializer::Callable(call) => self.translate_call(operation_id, call),
             MirFrameInitializer::TaskObservation { task, result, variants, request_cancellation, .. } => {
                 let future_type = self.operation_result_type(
-                    self.unit.operation(operation_id).expect("task-observation creation retains its MIR operation"),
+                    self.unit
+                        .operation(operation_id)
+                        .expect("task-observation creation retains its MIR operation"),
                 );
 
                 let cancellation = next_helper(

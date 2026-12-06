@@ -33,7 +33,12 @@ pub(super) fn identity_failure_detail(
     name: &'static str,
     identity: &impl std::hash::Hash,
 ) -> DiagnosticNativeProductFailureDetail {
-    failure_detail(reason, [crate::fact::diagnostic_context::identity_field(name, identity)])
+    failure_detail(
+        reason,
+        [crate::fact::diagnostic_context::identity_field(
+            name, identity,
+        )],
+    )
 }
 
 pub(super) const fn protected_frame_abi_operation(

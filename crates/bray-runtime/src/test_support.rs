@@ -139,7 +139,12 @@ impl TestFrame {
     }
 
     pub(crate) fn invalid_suspension() -> Self {
-        Self::sequence([FrameProgress::Suspended(FrameSuspension::new(ProtectedFrameStateId::new(9)))], 1)
+        Self::sequence(
+            [FrameProgress::Suspended(FrameSuspension::new(
+                ProtectedFrameStateId::new(9),
+            ))],
+            1,
+        )
     }
 
     pub(crate) fn panicking() -> Self {
@@ -195,9 +200,9 @@ impl ProtectedFrame for TestFrame {
         let frame = self.get_mut();
 
         let progress = match &mut frame.behavior {
-            TestFrameBehavior::Sequence(progress) => {
-                progress.pop_front().unwrap_or_else(|| panic!("test frame must have another transition"))
-            }
+            TestFrameBehavior::Sequence(progress) => progress
+                .pop_front()
+                .unwrap_or_else(|| panic!("test frame must have another transition")),
             TestFrameBehavior::CancellationAware if context.cancellation_requested() => FrameProgress::Cancelled,
             TestFrameBehavior::CancellationAware => {
                 FrameProgress::Suspended(FrameSuspension::new(ProtectedFrameStateId::new(0)))
@@ -336,5 +341,9 @@ pub(crate) fn assert_native_abort(test: &str, environment: &str) {
 
     assert!(!status.success(), "invalid native context must fail fast");
 
-    assert_ne!(status.code(), Some(101), "ordinary test failure must not substitute for an invariant abort");
+    assert_ne!(
+        status.code(),
+        Some(101),
+        "ordinary test failure must not substitute for an invariant abort"
+    );
 }

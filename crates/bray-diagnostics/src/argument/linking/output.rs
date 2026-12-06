@@ -8,17 +8,26 @@ impl DiagnosticArg {
 
     /// Creates the ordinal of a conflicting linked output staging destination.
     pub const fn conflicting_link_output_ordinal(ordinal: u32) -> Self {
-        Self::new(DiagnosticArgName::ConflictingLinkOutputOrdinal, DiagnosticArgValue::Count(ordinal as u64))
+        Self::new(
+            DiagnosticArgName::ConflictingLinkOutputOrdinal,
+            DiagnosticArgValue::Count(ordinal as u64),
+        )
     }
 
     /// Creates the linked artifact category found while building a link plan.
     pub const fn actual_linked_artifact_kind(kind: DiagnosticLinkedArtifactKind) -> Self {
-        Self::new(DiagnosticArgName::ActualLinkedArtifactKind, DiagnosticArgValue::LinkedArtifactKind(kind))
+        Self::new(
+            DiagnosticArgName::ActualLinkedArtifactKind,
+            DiagnosticArgValue::LinkedArtifactKind(kind),
+        )
     }
 
     /// Creates the linked product category found while building a link plan.
     pub const fn actual_linked_product_kind(kind: DiagnosticLinkedProductKind) -> Self {
-        Self::new(DiagnosticArgName::ActualLinkedProductKind, DiagnosticArgValue::LinkedProductKind(kind))
+        Self::new(
+            DiagnosticArgName::ActualLinkedProductKind,
+            DiagnosticArgValue::LinkedProductKind(kind),
+        )
     }
 }
 

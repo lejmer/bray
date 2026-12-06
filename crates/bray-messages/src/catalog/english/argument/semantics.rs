@@ -11,13 +11,21 @@ use bray_diagnostics::{
 use std::fmt::Write as _;
 
 pub(super) fn format_english_pattern_coverage(coverage: &DiagnosticPatternCoverage) -> String {
-    let mut missing = coverage.missing().iter().map(format_english_pattern_missing_case).collect::<Vec<_>>();
+    let mut missing = coverage
+        .missing()
+        .iter()
+        .map(format_english_pattern_missing_case)
+        .collect::<Vec<_>>();
 
     if coverage.omitted_count() != 0 {
         missing.push(format!("{} additional cases", coverage.omitted_count()));
     }
 
-    format!("{} is missing {}", format_english_type(coverage.subject_type()), missing.join(", "))
+    format!(
+        "{} is missing {}",
+        format_english_type(coverage.subject_type()),
+        missing.join(", ")
+    )
 }
 
 fn format_english_pattern_missing_case(case: &DiagnosticPatternMissingCase) -> String {
@@ -57,7 +65,10 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
             format!("layout mode {mode:?} is not supported")
         }
         DiagnosticLayoutProblem::DuplicateOption(option) => {
-            format!("the {} option is declared more than once", format_english_layout_option(*option))
+            format!(
+                "the {} option is declared more than once",
+                format_english_layout_option(*option)
+            )
         }
         DiagnosticLayoutProblem::UnknownOption(option) => {
             format!("layout option {option:?} is not recognized")
@@ -66,17 +77,26 @@ pub(super) fn format_english_layout_problem(problem: &DiagnosticLayoutProblem) -
             String::from("the layout directive has an extra positional argument")
         }
         DiagnosticLayoutProblem::OptionNotConstant(option) => {
-            format!("the {} option is not a nonnegative integer constant", format_english_layout_option(*option))
+            format!(
+                "the {} option is not a nonnegative integer constant",
+                format_english_layout_option(*option)
+            )
         }
         DiagnosticLayoutProblem::OptionNotPowerOfTwo { option, value } => {
-            format!("the {} value {value} is not a power of two", format_english_layout_option(*option))
+            format!(
+                "the {} value {value} is not a power of two",
+                format_english_layout_option(*option)
+            )
         }
         DiagnosticLayoutProblem::TransparentUnion => String::from("transparent layout cannot represent a union"),
         DiagnosticLayoutProblem::TransparentFieldCount { actual } => {
             format!("transparent layout requires exactly one field but the type has {actual}")
         }
         DiagnosticLayoutProblem::TransparentOption(option) => {
-            format!("transparent layout cannot also specify {}", format_english_layout_option(*option))
+            format!(
+                "transparent layout cannot also specify {}",
+                format_english_layout_option(*option)
+            )
         }
         DiagnosticLayoutProblem::PackingRequiresStable => String::from("packing is supported only by stable layout"),
         DiagnosticLayoutProblem::PackingRequiresPlainStorage => {
@@ -157,7 +177,9 @@ fn format_integer_bounds(signed: bool, width_bits: u16) -> String {
     if signed {
         let magnitude_bits = width.saturating_sub(1);
 
-        let maximum = 1_u128.checked_shl(magnitude_bits).map_or(u128::MAX, |bound| bound.saturating_sub(1));
+        let maximum = 1_u128
+            .checked_shl(magnitude_bits)
+            .map_or(u128::MAX, |bound| bound.saturating_sub(1));
 
         let minimum_magnitude = 1_u128.checked_shl(magnitude_bits).unwrap_or(u128::MAX);
 
@@ -475,7 +497,10 @@ pub(super) fn format_english_storage_access(access: &DiagnosticStorageAccess) ->
         }
     }
 
-    format!("{purpose} of {root}{path} with type {}", format_english_type(access.reached_type()))
+    format!(
+        "{purpose} of {root}{path} with type {}",
+        format_english_type(access.reached_type())
+    )
 }
 
 const fn format_english_yield_cardinality(cardinality: DiagnosticYieldCardinality) -> &'static str {

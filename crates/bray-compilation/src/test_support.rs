@@ -242,8 +242,10 @@ pub(crate) fn production_fixture(
     build: impl FnOnce(&str, crate::SelectedTarget) -> Compilation,
 ) -> Compilation {
     let fixture = {
-        let mut fixtures =
-            fixtures.get_or_init(Mutex::default).lock().expect("production fixture cache must remain available");
+        let mut fixtures = fixtures
+            .get_or_init(Mutex::default)
+            .lock()
+            .expect("production fixture cache must remain available");
 
         Arc::clone(fixtures.entry(target.clone()).or_default())
     };
@@ -313,7 +315,9 @@ impl FactEvaluationLog {
         let keys = Arc::clone(&self.keys);
 
         FactEvaluationTestObserver::new(move |key| {
-            keys.lock().unwrap_or_else(|_| panic!("fact evaluation log must remain available")).push(key.clone());
+            keys.lock()
+                .unwrap_or_else(|_| panic!("fact evaluation log must remain available"))
+                .push(key.clone());
         })
     }
 
@@ -357,7 +361,9 @@ impl FactTestGate {
             changed.notify_all();
 
             while event == held_event && !state.released {
-                state = changed.wait(state).unwrap_or_else(|_| panic!("fact test gate must remain available"));
+                state = changed
+                    .wait(state)
+                    .unwrap_or_else(|_| panic!("fact test gate must remain available"));
             }
         })
     }
@@ -428,8 +434,9 @@ pub(crate) fn package_version() -> PackageVersion {
 pub(crate) fn runtime_standard_library_dependency(target: &crate::SelectedTarget) -> DependencyInterfaceInput {
     let dependencies = RUNTIME_STANDARD_LIBRARY_DEPENDENCIES.get_or_init(Mutex::default);
 
-    let mut dependencies =
-        dependencies.lock().unwrap_or_else(|_| panic!("runtime standard-library fixture cache must remain available"));
+    let mut dependencies = dependencies
+        .lock()
+        .unwrap_or_else(|_| panic!("runtime standard-library fixture cache must remain available"));
 
     if let Some(dependency) = dependencies.get(target) {
         return dependency.clone();
@@ -464,16 +471,20 @@ fn build_runtime_standard_library_dependency(target: crate::SelectedTarget) -> D
 
     let request = CompilationRequest::with_options(
         package.clone(),
-        [RUNTIME_MEMORY_SOURCE, RUNTIME_TEXT_SOURCE, RUNTIME_CHARACTER_SOURCE]
-            .into_iter()
-            .enumerate()
-            .map(|(index, source)| {
-                source_input(
-                    source,
-                    u32::try_from(index).unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
-                )
-            })
-            .collect(),
+        [
+            RUNTIME_MEMORY_SOURCE,
+            RUNTIME_TEXT_SOURCE,
+            RUNTIME_CHARACTER_SOURCE,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, source)| {
+            source_input(
+                source,
+                u32::try_from(index).unwrap_or_else(|_| panic!("runtime source identity must fit u32")),
+            )
+        })
+        .collect(),
         CompilationOptions::new(WorkerBudget::serial(), bray_symbols::ProductKind::Library, target),
     )
     .with_standard_library_source_authority()
@@ -566,7 +577,9 @@ pub(crate) fn compilation_with_product(source: &str, product_kind: bray_symbols:
 
 /// Returns the symbol graph of a compilation whose symbols build.
 pub(crate) fn symbol_graph(compilation: &Compilation) -> &bray_symbols::SymbolGraph {
-    compilation.symbol_graph().unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
+    compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("test symbol graph must build: {error:?}"))
 }
 
 /// Lowers a source function without errors and returns the type of its first parameter.
@@ -610,8 +623,9 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
     implementation_name: &str,
     member_name: &str,
 ) -> BoundUnitKey {
-    let symbols =
-        compilation.symbol_graph().unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
+    let symbols = compilation
+        .symbol_graph()
+        .unwrap_or_else(|error| panic!("symbol graph must be available: {error:?}"));
 
     let implementation = symbols
         .named_trait_implementations()
@@ -630,7 +644,9 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
         .find(|member| {
             member.origin() == SymbolOrigin::Source
                 && symbols.containing_symbol(member.id().into()) == Some(implementation.id().into())
-                && symbols.member_name(member.id().into()).is_some_and(|name| name.as_str() == member_name)
+                && symbols
+                    .member_name(member.id().into())
+                    .is_some_and(|name| name.as_str() == member_name)
         })
         .unwrap_or_else(|| panic!("source trait callable fulfillment {implementation_name}.{member_name} must exist"));
 
@@ -638,7 +654,10 @@ pub(crate) fn source_named_trait_callable_fulfillment_body_key(
 }
 
 pub(crate) fn callable_body_key(declaration: u32) -> BoundUnitKey {
-    valid_key(BoundUnitKey::callable_body(symbol_key(SymbolKind::Function, declaration), source_anchor()))
+    valid_key(BoundUnitKey::callable_body(
+        symbol_key(SymbolKind::Function, declaration),
+        source_anchor(),
+    ))
 }
 
 fn source_anchor() -> BoundSourceAnchor {
@@ -820,7 +839,11 @@ pub(crate) fn assert_boolean_constants(compilation: &Compilation, expected: &[(&
         let constant = graph
             .constants()
             .iter()
-            .find(|constant| graph.member_name(constant.id().into()).is_some_and(|member| member.as_str() == *name))
+            .find(|constant| {
+                graph
+                    .member_name(constant.id().into())
+                    .is_some_and(|member| member.as_str() == *name)
+            })
             .expect("expected source constant must exist");
 
         let definition = bray_symbols::AnyConstantDefinitionId::Constant(constant.id());
@@ -831,8 +854,9 @@ pub(crate) fn assert_boolean_constants(compilation: &Compilation, expected: &[(&
         let substitution =
             bray_symbols::GenericSubstitutionData::try_new(owner, [], []).expect("constant has no generic arguments");
 
-        let substitution =
-            values.intern_generic_substitution(substitution).expect("non-generic constant has an empty substitution");
+        let substitution = values
+            .intern_generic_substitution(substitution)
+            .expect("non-generic constant has an empty substitution");
 
         let result = compilation
             .constant_instance(bray_symbols::ConstantInstanceKey::new(definition, substitution, None))
@@ -906,7 +930,10 @@ mod fixture_tests {
                 production_fixture(&fixtures, "module app;", target.clone(), &counted_build)
             });
 
-            (first.join().expect("first fixture caller"), second.join().expect("second fixture caller"))
+            (
+                first.join().expect("first fixture caller"),
+                second.join().expect("second fixture caller"),
+            )
         });
 
         assert_eq!(constructions.load(Ordering::Relaxed), 1);
@@ -951,7 +978,9 @@ mod fixture_tests {
 
         assert!(std::ptr::eq(
             first.source_unit_syntax(bray_source::SourceId::new(1)).expect("base syntax"),
-            revised.source_unit_syntax(bray_source::SourceId::new(1)).expect("reused syntax"),
+            revised
+                .source_unit_syntax(bray_source::SourceId::new(1))
+                .expect("reused syntax"),
         ));
 
         assert_eq!(constructions.load(Ordering::Relaxed), 1);
@@ -976,14 +1005,19 @@ pub(crate) fn diagnostic_source_fragments(
     diagnostics
         .iter()
         .flat_map(|diagnostic| {
-            diagnostic.primary_span().into_iter().chain(diagnostic.labels().iter().map(|label| label.span()))
+            diagnostic
+                .primary_span()
+                .into_iter()
+                .chain(diagnostic.labels().iter().map(|label| label.span()))
         })
         .collect::<std::collections::BTreeSet<_>>()
         .into_iter()
         .map(|span| {
             let source = compilation.source(span.source_id()).expect("test diagnostic source must exist");
 
-            let text = source.text_slice(span.range()).expect("test diagnostic span must belong to its source");
+            let text = source
+                .text_slice(span.range())
+                .expect("test diagnostic span must belong to its source");
 
             (span, text.to_owned())
         })

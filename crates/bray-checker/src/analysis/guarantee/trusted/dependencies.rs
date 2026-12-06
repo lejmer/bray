@@ -17,11 +17,16 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         owners: &BTreeMap<bray_bound_tree::BoundExecutionSite, GuaranteeSource>,
         address_subjects: &[TrustedAddressSubject],
         instantiate: &impl Fn(&ExecutionCondition) -> ExecutionCondition,
-    ) -> (BTreeSet<crate::ExecutionPlace>, crate::execution_guarantees::AddressDependencies) {
+    ) -> (
+        BTreeSet<crate::ExecutionPlace>,
+        crate::execution_guarantees::AddressDependencies,
+    ) {
         // An owning carrier can also carry a raw access promise. That promise still
         // expires with every possible physical input region of the address.
-        let owning =
-            owning && !address_subjects.iter().any(|address| &address.condition == guarantee && !address.owning);
+        let owning = owning
+            && !address_subjects
+                .iter()
+                .any(|address| &address.condition == guarantee && !address.owning);
 
         let arguments = entry;
         let mut retained = BTreeSet::new();
@@ -109,7 +114,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                         && origins.all(|relation| relation.entry().is_none() && !relation.is_backing_region());
 
                     if let Some(owners) = sources.get(&address) {
-                        addresses.entry(address).or_insert_with(BTreeSet::new).extend(owners.iter().cloned());
+                        addresses
+                            .entry(address)
+                            .or_insert_with(BTreeSet::new)
+                            .extend(owners.iter().cloned());
                     } else if subject.observes_completion_result() && retained_input && !independent {
                         self.retain_result_address_sources(
                             &mut addresses,
@@ -141,7 +149,9 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
 
                     !(owning && relation.provenance() == bray_symbols::DependencyReferenceProvenance::InputRegions)
                         && relation.exit().subject_root() == bray_symbols::DependencySubjectRoot::Result
-                        && relation.entry().and_then(|entry| call.input_site(expression, entry.subject_root()))
+                        && relation
+                            .entry()
+                            .and_then(|entry| call.input_site(expression, entry.subject_root()))
                             == Some(*input)
                 })
                 .peekable();
@@ -169,7 +179,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
                 );
 
                 if guarantee.observes_trusted(&address) {
-                    let entry = reference.relation().entry().expect("selected returned borrow retains its input");
+                    let entry = reference
+                        .relation()
+                        .entry()
+                        .expect("selected returned borrow retains its input");
 
                     let input =
                         entry_subject(arguments, &reference_subject(self.request.semantic_values(), call, entry));
@@ -232,7 +245,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }
 
         if !known || unknown {
-            addresses.entry(address.clone()).or_default().extend(sources.values().flatten().cloned());
+            addresses
+                .entry(address.clone())
+                .or_default()
+                .extend(sources.values().flatten().cloned());
         }
     }
 }
@@ -358,11 +374,10 @@ impl<C: CheckerRequestContext + ?Sized> ExecutionFlowDomain<'_, '_, C> {
         }) {
             let entry = reference.relation().entry()?;
 
-            origins.entry(call.input_site(expression, entry.subject_root())?).or_default().insert(reference_subject(
-                self.request.semantic_values(),
-                call,
-                entry,
-            ));
+            origins
+                .entry(call.input_site(expression, entry.subject_root())?)
+                .or_default()
+                .insert(reference_subject(self.request.semantic_values(), call, entry));
         }
 
         (!origins.is_empty()).then_some(origins)
@@ -392,7 +407,8 @@ fn reference_subject(
         ExecutionCondition::result()
     } else {
         ExecutionCondition::new(crate::ExecutionConditionKind::Input(crate::ValueName::argument(
-            call.input_ordinal(subject.subject_root()).expect("checked reference has its formal input"),
+            call.input_ordinal(subject.subject_root())
+                .expect("checked reference has its formal input"),
         )))
     };
 

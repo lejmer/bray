@@ -13,8 +13,10 @@ pub(in crate::dependency) struct ResultKey {
     pub(in crate::dependency) output: bray_symbols::DependencyCallOutput,
 }
 
-pub(in crate::dependency) type ResultIdentity =
-    (ResultKey, Option<std::sync::Arc<[(bray_symbols::GenericParameterSymbolId, bool)]>>);
+pub(in crate::dependency) type ResultIdentity = (
+    ResultKey,
+    Option<std::sync::Arc<[(bray_symbols::GenericParameterSymbolId, bool)]>>,
+);
 
 #[derive(Default)]
 pub(in crate::dependency) struct ResultParameters {
@@ -86,7 +88,10 @@ impl ResultParameters {
             panic!("The canonical semantic value store rejected a construction or lookup operation. in key: {error:?}")
         });
 
-        Ok((ResultKey { callable, ..selected }, (!conditions.is_empty()).then(|| bray_base::shared_slice(conditions))))
+        Ok((
+            ResultKey { callable, ..selected },
+            (!conditions.is_empty()).then(|| bray_base::shared_slice(conditions)),
+        ))
     }
 
     fn discover<C: CheckerRequestContext + ?Sized>(
@@ -215,7 +220,12 @@ impl ResultParameters {
                 let empty = retain_parameters(values, *original, None)
                     .and_then(|callable| values.intern_callable_instance(callable)).unwrap_or_else(|error| panic!("The canonical semantic value store rejected a construction or lookup operation. in local_requirements: {error:?}"));
 
-                Ok(vec![DependencyRequirement::result_call(empty, *requirement, inputs, *output)])
+                Ok(vec![DependencyRequirement::result_call(
+                    empty,
+                    *requirement,
+                    inputs,
+                    *output,
+                )])
             })())
         })
     }

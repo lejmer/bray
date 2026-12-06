@@ -43,7 +43,9 @@ pub(super) fn decode_pre_specialized_mir(
     let key = decode_specialization_key(&mut reader, limits)?;
 
     let mir_schema_revision = ImplementationMirSchemaRevision::new(
-        reader.read_u16().map_err(wire_error(InterfaceValidationField::SchemaRevision))?,
+        reader
+            .read_u16()
+            .map_err(wire_error(InterfaceValidationField::SchemaRevision))?,
     );
 
     if mir_schema_revision != CURRENT_MIR_SCHEMA_REVISION {
@@ -61,12 +63,15 @@ pub(super) fn decode_pre_specialized_mir(
     let length =
         usize::try_from(length).map_err(|_| numeric_overflow(InterfaceValidationField::RecordLength, length))?;
 
-    let payload = reader.read_bytes(length).map_err(wire_error(InterfaceValidationField::RecordPayload))?;
+    let payload = reader
+        .read_bytes(length)
+        .map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
-    InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload))
-        .ok_or(crate::implementation::invalid_value(crate::InterfaceValidationField::RecordPayload))
+    InterfacePreSpecializedMir::new(key, mir_schema_revision, Arc::<[u8]>::from(payload)).ok_or(
+        crate::implementation::invalid_value(crate::InterfaceValidationField::RecordPayload),
+    )
 }
 
 pub(super) fn specialization_discriminator(key: &PackageImplementationSpecializationKey) -> [u8; 32] {
@@ -116,12 +121,14 @@ pub(super) fn decode_native_binding(
 
     reader.finish().map_err(wire_error(InterfaceValidationField::RecordPayload))?;
 
-    Ok(InterfaceNativeBinding::new(owner, key, producer_options, unit, symbol).with_lane_requirements(
-        ExecutionLaneRequirement::ALL
-            .into_iter()
-            .enumerate()
-            .filter_map(|(bit, lane)| (lanes & 1 << bit != 0).then_some(lane)),
-    ))
+    Ok(
+        InterfaceNativeBinding::new(owner, key, producer_options, unit, symbol).with_lane_requirements(
+            ExecutionLaneRequirement::ALL
+                .into_iter()
+                .enumerate()
+                .filter_map(|(bit, lane)| (lanes & 1 << bit != 0).then_some(lane)),
+        ),
+    )
 }
 
 fn encode_producer_options(options: CodegenOptions, encoder: &mut WireEncoder) {
@@ -203,7 +210,13 @@ fn decode_producer_options(reader: &mut WireReader<'_>) -> Result<CodegenOptions
         actual => return Err(invalid_discriminant(actual)),
     };
 
-    Ok(CodegenOptions::new(optimization, size_preference, debug_information, reproducibility, runtime_observations))
+    Ok(CodegenOptions::new(
+        optimization,
+        size_preference,
+        debug_information,
+        reproducibility,
+        runtime_observations,
+    ))
 }
 
 pub(super) fn encode_native_boundary(boundary: &InterfaceNativeBoundary) -> Vec<u8> {
@@ -416,16 +429,20 @@ fn read_nonempty_string(
 
     let offset = reader.position();
 
-    let bytes = reader.read_bytes(length).map_err(wire_error(InterfaceValidationField::String))?;
+    let bytes = reader
+        .read_bytes(length)
+        .map_err(wire_error(InterfaceValidationField::String))?;
 
     let value = std::str::from_utf8(bytes).map_err(|cause| InterfaceValidationError::InvalidUtf8 {
         context: InterfaceValidationContext::Artifact,
         field: InterfaceValidationField::String,
         offset: offset as u64,
         length: length as u64,
-        cause: cause.error_len().map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
-            InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
-        }),
+        cause: cause
+            .error_len()
+            .map_or(InterfaceUtf8Failure::IncompleteSequence, |error_length| {
+                InterfaceUtf8Failure::InvalidSequence { error_length: Some(error_length as u64) }
+            }),
     })?;
 
     NonEmptySharedStr::try_new(value)

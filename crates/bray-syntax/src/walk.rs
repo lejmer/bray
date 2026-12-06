@@ -261,8 +261,11 @@ fn walk_source_unit_inner<'syntax>(
     source_unit: &'syntax SourceUnitSyntax,
     visitor: &mut impl FnMut(SyntaxWalkEvent<'syntax>) -> SyntaxWalkControl,
 ) -> bool {
-    let root =
-        SyntaxNodeView::new(GreenSourceSyntaxNode::source(source_unit), source_unit.green_node(), source_unit.start());
+    let root = SyntaxNodeView::new(
+        GreenSourceSyntaxNode::source(source_unit),
+        source_unit.green_node(),
+        source_unit.start(),
+    );
 
     walk_node(root, visitor)
 }
@@ -316,7 +319,10 @@ fn walk_child<'syntax>(
 ) -> bool {
     match child {
         GreenElement::Token(token) => {
-            matches!(visitor(SyntaxWalkEvent::Token(token.syntax_token(start))), SyntaxWalkControl::Stop)
+            matches!(
+                visitor(SyntaxWalkEvent::Token(token.syntax_token(start))),
+                SyntaxWalkControl::Stop
+            )
         }
         GreenElement::Node(node) => {
             let view = SyntaxNodeView::new(source, node, start);
@@ -505,7 +511,13 @@ mod tests {
             SyntaxWalkControl::Continue
         });
 
-        assert_eq!(kinds, [SyntaxKind::IdentifierListItem, SyntaxKind::IdentifierListItem,]);
+        assert_eq!(
+            kinds,
+            [
+                SyntaxKind::IdentifierListItem,
+                SyntaxKind::IdentifierListItem,
+            ]
+        );
     }
 
     #[test]
@@ -614,7 +626,9 @@ mod tests {
     fn eof_source_unit(source_name: &'static str) -> SourceUnitSyntax {
         let source = snapshot(source_name, "");
 
-        SourceUnitSyntax::builder(source).tokens([SyntaxToken::end_of_file(TextSize::ZERO)]).build()
+        SourceUnitSyntax::builder(source)
+            .tokens([SyntaxToken::end_of_file(TextSize::ZERO)])
+            .build()
     }
 
     fn event_name(event: SyntaxWalkEvent<'_>) -> String {

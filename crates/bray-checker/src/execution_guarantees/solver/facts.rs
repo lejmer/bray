@@ -34,8 +34,10 @@ impl FactGroups {
 
     fn group(&self, facts: Vec<Fact>) -> Arc<Mutex<Group>> {
         // The group keeps its conditions, so no other condition gets their addresses.
-        let mut key =
-            facts.iter().map(|(condition, holds)| condition.address() + usize::from(*holds)).collect::<Vec<_>>();
+        let mut key = facts
+            .iter()
+            .map(|(condition, holds)| condition.address() + usize::from(*holds))
+            .collect::<Vec<_>>();
 
         key.sort_unstable();
 
@@ -71,8 +73,10 @@ impl Facts {
         // The groups keep the conditions, which share their operands.
         let mut seen = HashSet::new();
 
-        let facts =
-            facts.filter(|(condition, holds)| seen.insert((condition.address(), *holds))).cloned().collect::<Vec<_>>();
+        let facts = facts
+            .filter(|(condition, holds)| seen.insert((condition.address(), *holds)))
+            .cloned()
+            .collect::<Vec<_>>();
 
         let mut owners = HashMap::<u64, usize>::new();
         let mut parents = (0..facts.len()).collect::<Vec<_>>();
@@ -176,7 +180,11 @@ impl Facts {
             .flat_map(|group| {
                 let group = self.group(group, cache).lock().expect(POISONED);
 
-                group.graph.known().map(|(condition, holds)| (condition.clone(), holds)).collect::<Vec<_>>()
+                group
+                    .graph
+                    .known()
+                    .map(|(condition, holds)| (condition.clone(), holds))
+                    .collect::<Vec<_>>()
             })
             .collect()
     }

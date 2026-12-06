@@ -7,7 +7,10 @@ use super::core::{PredicateLowerer, PredicateLoweringContext, capacity};
 
 impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     pub(super) fn parameter(&mut self, block: MirBlockId, ty: TypeId) -> Result<MirValueId, C::Error> {
-        let value = self.builder.push_block_parameter(block, self.source.clone(), ty).map_err(capacity)?;
+        let value = self
+            .builder
+            .push_block_parameter(block, self.source.clone(), ty)
+            .map_err(capacity)?;
 
         self.value_blocks.insert(value, block);
 
@@ -15,7 +18,12 @@ impl<C: PredicateLoweringContext + ?Sized> PredicateLowerer<'_, C> {
     }
 
     fn local_value(&mut self, block: MirBlockId, value: MirValueId) -> Result<MirValueId, C::Error> {
-        if *self.value_blocks.get(&value).expect("predicate SSA value retains its defining block") == block {
+        if *self
+            .value_blocks
+            .get(&value)
+            .expect("predicate SSA value retains its defining block")
+            == block
+        {
             return Ok(value);
         }
 

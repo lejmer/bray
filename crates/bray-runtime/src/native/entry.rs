@@ -64,7 +64,9 @@ extern "C" fn invoke(context: usize, destination: &mut NativeRunOutcome, records
         return;
     }
 
-    let callback = CURRENT.get().expect("test callback remains installed through its synchronous native call");
+    let callback = CURRENT
+        .get()
+        .expect("test callback remains installed through its synchronous native call");
 
     let mut published = NativeRunOutcome::new(NativeRunState::COMPLETED, 0);
     let result = crate::root::contain_callback(|| callback(context, &mut published), &mut admitted);

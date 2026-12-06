@@ -52,7 +52,9 @@ impl SourceTemplateBuilder<'_, '_, '_> {
 
             let value = self.push_node(CheckedTemplateOperation::LoopValue { initial }, ty);
 
-            self.loops[ordinal].bindings.insert(root, LoopBinding { original: current, value });
+            self.loops[ordinal]
+                .bindings
+                .insert(root, LoopBinding { original: current, value });
 
             self.state_values.insert(root, value);
         }

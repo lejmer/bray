@@ -16,8 +16,11 @@ unsafe extern "C" {
 }
 
 pub(crate) fn current_runtime_thread() -> Option<RuntimeThread> {
-    RuntimeThread::from_native_identity(bray_runtime_current_native_thread_identity())
-        .or_else(|| CLEANUP_THREAD.get().and_then(|thread| RuntimeThread::from_native_identity(thread.raw())))
+    RuntimeThread::from_native_identity(bray_runtime_current_native_thread_identity()).or_else(|| {
+        CLEANUP_THREAD
+            .get()
+            .and_then(|thread| RuntimeThread::from_native_identity(thread.raw()))
+    })
 }
 
 #[cfg(test)]
@@ -207,7 +210,9 @@ mod tests {
         assert_eq!(nested.finish(), 0);
 
         assert_eq!(
-            current_runtime_thread().expect("fixture `current_runtime_thread` call must succeed").id(),
+            current_runtime_thread()
+                .expect("fixture `current_runtime_thread` call must succeed")
+                .id(),
             identity
         );
 
@@ -239,7 +244,11 @@ mod tests {
 
             let panic = result.expect_err("the retiring identity callback must unwind");
 
-            assert_eq!(bray_testing::panic_payload_text(panic.as_ref()), "exercise callback observation restoration");
+            assert_eq!(
+                bray_testing::panic_payload_text(panic.as_ref()),
+                "exercise callback observation restoration"
+            );
+
             assert!(current_runtime_thread().is_none());
 
             1

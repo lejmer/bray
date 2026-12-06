@@ -53,7 +53,9 @@ pub(in crate::compilation::product) fn substitute_contextual_self(
         return Ok(ty);
     };
 
-    values.substitute_contextual_self(ty, context, replacement).map_err(FactQueryError::SemanticValueStore)
+    values
+        .substitute_contextual_self(ty, context, replacement)
+        .map_err(FactQueryError::SemanticValueStore)
 }
 
 pub(in crate::compilation::product) fn substitute_contextual_self_in_application(
@@ -109,7 +111,9 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     if let Some(witness) = instance.contextual_self_witness() {
         let requirement = implementation_instance_requirement(binding_context, witness)?;
 
-        let application = binding_context.semantic_values().trait_application_data(requirement.trait_application());
+        let application = binding_context
+            .semantic_values()
+            .trait_application_data(requirement.trait_application());
 
         if let Some(callable) = instance.callable_instance() {
             let container = binding_context
@@ -160,8 +164,9 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     let context = match SelfTypeContext::try_new(declaration) {
         Some(context) => context,
         None => {
-            let Some(context) =
-                binding_context.enclosing_self_type_context(declaration).map_err(binding_query_error)?
+            let Some(context) = binding_context
+                .enclosing_self_type_context(declaration)
+                .map_err(binding_query_error)?
             else {
                 return Ok(None);
             };
@@ -183,9 +188,9 @@ pub(in crate::compilation::product) fn codegen_instance_contextual_self(
     };
 
     let subject = match instance.substitution() {
-        Some(substitution) => {
-            values.substitute_type(subject, substitution).map_err(FactQueryError::SemanticValueStore)?
-        }
+        Some(substitution) => values
+            .substitute_type(subject, substitution)
+            .map_err(FactQueryError::SemanticValueStore)?,
         None => subject,
     };
 

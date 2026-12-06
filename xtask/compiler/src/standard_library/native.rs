@@ -229,7 +229,11 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
         },
     ),
     OutcomeCase::new("recoverable-error", "recoverable_error", OutcomeExpectation::ReturnedError),
-    OutcomeCase::timed("timeout-observes-cancellation", "timeout_observes_cancellation", OutcomeExpectation::TimedOut),
+    OutcomeCase::timed(
+        "timeout-observes-cancellation",
+        "timeout_observes_cancellation",
+        OutcomeExpectation::TimedOut,
+    ),
     OutcomeCase::timed(
         "timeout-requires-forced-termination",
         "timeout_requires_forced_termination",
@@ -268,7 +272,10 @@ pub(super) fn test(parts: &[TestPart], profile_output: Option<&Path>) -> Result<
     println!("Native standard-library execution target: {}", target.as_str());
 
     for unavailable in NativeTarget::ALL.into_iter().filter(|other| *other != target) {
-        println!("  execution unavailable in this run for {}, requires a matching native host", unavailable.as_str());
+        println!(
+            "  execution unavailable in this run for {}, requires a matching native host",
+            unavailable.as_str()
+        );
     }
 
     crate::native_toolchain::build_compiler(&root).map_err(|error| BuildError::conformance("native", error))?;
@@ -342,9 +349,10 @@ fn test_in(
         }
 
         if selected(parts, TestPart::Outcomes) {
-            xtask::progress::run(&format!("Checking native test outcomes ({} cases)", OUTCOME_CASES.len()), || {
-                audit_outcomes(root, &workspace, &toolchain, target, profile_output, &graph)
-            })?;
+            xtask::progress::run(
+                &format!("Checking native test outcomes ({} cases)", OUTCOME_CASES.len()),
+                || audit_outcomes(root, &workspace, &toolchain, target, profile_output, &graph),
+            )?;
         }
     }
 
@@ -385,15 +393,29 @@ fn audit_api(
 
     let request = test_batch_request([
         test_batch_plan("startup-byte-buffer", ["byte_buffer_mutation"], 1, Some(1000))?,
-        test_batch_plan("startup-output-lock", ["repeated_standard_output_locks_are_released"], 1, Some(1000))?,
+        test_batch_plan(
+            "startup-output-lock",
+            ["repeated_standard_output_locks_are_released"],
+            1,
+            Some(1000),
+        )?,
         test_batch_plan("api-sequential", std::iter::empty::<&str>(), 1, Some(5000))?,
         test_batch_plan("api-parallel", std::iter::empty::<&str>(), 2, Some(5000))?,
         test_batch_plan("api-filtered", ["standard_output"], 2, Some(1000))?,
         test_batch_plan("concurrency-model", ["concurrency_model_"], 2, Some(5000))?,
     ])?;
 
-    let output =
-        run_test_batch(root, workspace, toolchain, target, API_PRODUCT, &request, profile_output, "api", false)?;
+    let output = run_test_batch(
+        root,
+        workspace,
+        toolchain,
+        target,
+        API_PRODUCT,
+        &request,
+        profile_output,
+        "api",
+        false,
+    )?;
 
     require_success("native API batch", &output)?;
 
@@ -450,9 +472,24 @@ fn audit_no_build_rerun(
     catalog: &VerifiedTestCatalog,
     original: &[NativeTestProductGeneration],
 ) -> Result<(), BuildError> {
-    let request = test_batch_request([test_batch_plan("no-build", ["byte_buffer_mutation"], 1, Some(1000))?])?;
+    let request = test_batch_request([test_batch_plan(
+        "no-build",
+        ["byte_buffer_mutation"],
+        1,
+        Some(1000),
+    )?])?;
 
-    let output = run_test_batch(root, workspace, toolchain, target, API_PRODUCT, &request, None, "no-build", true)?;
+    let output = run_test_batch(
+        root,
+        workspace,
+        toolchain,
+        target,
+        API_PRODUCT,
+        &request,
+        None,
+        "no-build",
+        true,
+    )?;
 
     require_success("native no-build rerun", &output)?;
 
@@ -514,7 +551,10 @@ fn audit_outcomes(
     )?;
 
     if output.status.success() {
-        return Err(BuildError::conformance("native outcomes", "the failing outcome batch unexpectedly succeeded"));
+        return Err(BuildError::conformance(
+            "native outcomes",
+            "the failing outcome batch unexpectedly succeeded",
+        ));
     }
 
     let batch = parse_batch_report("native outcomes", &output, &request)?;
@@ -540,7 +580,10 @@ pub(super) fn outcome_plan_identities(catalog: &VerifiedTestCatalog) -> Result<V
     let mut identities = Vec::new();
 
     for case in OUTCOME_CASES {
-        identities.extend(catalog.focused(&[&format!("bray.standard_library_tests.outcomes.{}", case.test_identity)])?);
+        identities.extend(catalog.focused(&[&format!(
+            "bray.standard_library_tests.outcomes.{}",
+            case.test_identity
+        )])?);
     }
 
     catalog.require_plan_coverage(&identities)?;
@@ -615,7 +658,12 @@ fn audit_explicit_source(
 
     let product = graph
         .package(&package)
-        .and_then(|package| package.products().iter().find(|product| product.identity().name() == product_name))
+        .and_then(|package| {
+            package
+                .products()
+                .iter()
+                .find(|product| product.identity().name() == product_name)
+        })
         .expect("standard library outcome sources must have known products");
 
     let expected_source = product
@@ -716,12 +764,23 @@ fn bytes_preview(bytes: &[u8]) -> String {
         return format!("{bytes:?}");
     }
 
-    format!("{:?} followed by {} more bytes", &bytes[..MAXIMUM_PREVIEW_LENGTH], bytes.len() - MAXIMUM_PREVIEW_LENGTH,)
+    format!(
+        "{:?} followed by {} more bytes",
+        &bytes[..MAXIMUM_PREVIEW_LENGTH],
+        bytes.len() - MAXIMUM_PREVIEW_LENGTH,
+    )
 }
 
 fn require_catalog_separation(bytes: &[u8]) -> Result<(), BuildError> {
-    for source_message in ["expected assertion failure", "expected explicit failure", "expected panic"] {
-        if bytes.windows(source_message.len()).any(|window| window == source_message.as_bytes()) {
+    for source_message in [
+        "expected assertion failure",
+        "expected explicit failure",
+        "expected panic",
+    ] {
+        if bytes
+            .windows(source_message.len())
+            .any(|window| window == source_message.as_bytes())
+        {
             return Err(BuildError::conformance(
                 "catalog metadata",
                 format!("catalog contains source body text {source_message:?}"),
@@ -787,7 +846,9 @@ fn run_test_batch(
         .arg("--standard-library-source");
 
     if let Some(profile_output) = profile_output {
-        command.args(["--profile", "trace", "--profile-output"]).arg(profile_output.join(profile_identity));
+        command
+            .args(["--profile", "trace", "--profile-output"])
+            .arg(profile_output.join(profile_identity));
     }
 
     command.args(["--format", "json", "test"]);
@@ -802,7 +863,9 @@ fn run_test_batch(
         .map_err(|error| BuildError::conformance("native link inputs", error))?;
 
     for input in native_links {
-        command.arg("--native-link-input").arg(format!("{}={}", input.name(), input.kind().as_str()));
+        command
+            .arg("--native-link-input")
+            .arg(format!("{}={}", input.name(), input.kind().as_str()));
     }
 
     command
@@ -831,7 +894,10 @@ fn parse_batch_report(
     let report = serde_json::from_slice::<NativeTestBatchReport>(&output.stdout).map_err(|error| {
         BuildError::conformance(
             operation,
-            format!("could not decode JSON report: {error}. {}", xtask::command::failure(operation, output)),
+            format!(
+                "could not decode JSON report: {error}. {}",
+                xtask::command::failure(operation, output)
+            ),
         )
     })?;
 
@@ -858,7 +924,10 @@ fn native_product_destination(
         bray_emitter::ManagedOutputDirectory::try_new(format!("{}/release/{PACKAGE_IDENTITY}", target_name(target)))
             .ok_or_else(|| BuildError::conformance("native artifacts", "invalid output directory"))?;
 
-    Ok(bray_emitter::ManagedFilesystemDestination::new(workspace.join("build"), directory))
+    Ok(bray_emitter::ManagedFilesystemDestination::new(
+        workspace.join("build"),
+        directory,
+    ))
 }
 
 fn read_artifact(path: &Path) -> Result<Vec<u8>, BuildError> {
@@ -1019,7 +1088,10 @@ struct NativeTestBatchReport {
 impl NativeTestBatchReport {
     fn validate(&self, request: &TestBatchRequest) -> Result<(), BuildError> {
         if self.format != 1 || self.plans.len() != request.plans().len() {
-            return Err(BuildError::conformance("native test batch", "the report header does not match the request"));
+            return Err(BuildError::conformance(
+                "native test batch",
+                "the report header does not match the request",
+            ));
         }
 
         for (actual, expected) in self.plans.iter().zip(request.plans()) {
@@ -1040,9 +1112,13 @@ impl NativeTestBatchReport {
     }
 
     fn report(&self, identity: &str) -> Result<&NativeTestReport, BuildError> {
-        self.plans.iter().find(|plan| plan.identity == identity).map(|plan| &plan.report).ok_or_else(|| {
-            BuildError::conformance("native test batch", format!("the {identity} plan report is absent"))
-        })
+        self.plans
+            .iter()
+            .find(|plan| plan.identity == identity)
+            .map(|plan| &plan.report)
+            .ok_or_else(|| {
+                BuildError::conformance("native test batch", format!("the {identity} plan report is absent"))
+            })
     }
 }
 
@@ -1068,7 +1144,9 @@ fn anchors_fail_call(contents: &str, start: usize, end: usize, message: &str) ->
 
     callee_path.is_empty()
         || callee_path.ends_with('.')
-            && callee_path.chars().all(|character| character == '.' || character == '_' || character.is_alphanumeric())
+            && callee_path
+                .chars()
+                .all(|character| character == '.' || character == '_' || character.is_alphanumeric())
 }
 
 #[cfg(test)]
@@ -1126,7 +1204,11 @@ mod tests {
         let decoded = serde_json::from_slice::<bray_test_protocol::TestBatchRequest>(&encoded)
             .unwrap_or_else(|error| panic!("batch request must decode: {error:?}"));
 
-        let identities = decoded.plans().iter().map(bray_test_protocol::TestBatchPlan::identity).collect::<Vec<_>>();
+        let identities = decoded
+            .plans()
+            .iter()
+            .map(bray_test_protocol::TestBatchPlan::identity)
+            .collect::<Vec<_>>();
 
         assert_eq!(identities, ["sequential", "filtered"]);
         assert_eq!(decoded.plans()[0].maximum_concurrency(), 1);
@@ -1148,8 +1230,10 @@ mod tests {
 
     #[test]
     fn batch_report_rejects_a_child_report_with_an_unknown_format() {
-        let request = super::test_batch_request([super::test_batch_plan("plan", std::iter::empty::<&str>(), 1, None)
-            .unwrap_or_else(|error| panic!("plan must build: {error:?}"))])
+        let request = super::test_batch_request([
+            super::test_batch_plan("plan", std::iter::empty::<&str>(), 1, None)
+                .unwrap_or_else(|error| panic!("plan must build: {error:?}")),
+        ])
         .unwrap_or_else(|error| panic!("batch request must build: {error:?}"));
 
         let report = serde_json::from_value::<super::NativeTestBatchReport>(serde_json::json!({
@@ -1223,7 +1307,11 @@ mod tests {
             "products":[], "summary":{"passed":0,"failed":0}
         });
 
-        for identities in [vec!["first"], vec!["second", "first"], vec!["first", "first"]] {
+        for identities in [
+            vec!["first"],
+            vec!["second", "first"],
+            vec!["first", "first"],
+        ] {
             let batch: super::NativeTestBatchReport = serde_json::from_value(serde_json::json!({
                 "format":1,
                 "build":{"reused":false,"compilation":true,"emission":true,"linking":true,"products":[]},

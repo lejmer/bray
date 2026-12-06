@@ -17,10 +17,16 @@ pub(super) fn planning_failure_context(
     match failure {
         Failure::ProductArtifactMismatch { product, artifact } => vec![
             field("product_kind", DiagnosticEmissionFieldValueJson::ProductKind(product.as_str())),
-            field("artifact_kind", DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str())),
+            field(
+                "artifact_kind",
+                DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()),
+            ),
         ],
         Failure::PackageInterfaceProductMismatch { expected, actual } => {
-            vec![text_field("expected_product", expected), text_field("actual_product", actual)]
+            vec![
+                text_field("expected_product", expected),
+                text_field("actual_product", actual),
+            ]
         }
         Failure::UnsupportedBackendTarget(target) => vec![text_field("target", target)],
         Failure::UnsupportedBackendArtifact(artifact)
@@ -29,20 +35,38 @@ pub(super) fn planning_failure_context(
         | Failure::InvalidGeneratedFileName(artifact)
         | Failure::ExplicitOutputSuffixMismatch(artifact)
         | Failure::ArtifactOrdinalOverflow(artifact) => {
-            vec![field("artifact_kind", DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()))]
+            vec![field(
+                "artifact_kind",
+                DiagnosticEmissionFieldValueJson::ArtifactKind(artifact.as_str()),
+            )]
         }
         Failure::UnsupportedDebugInformation(mode) => {
-            vec![field("debug_information", DiagnosticEmissionFieldValueJson::DebugInformationMode(mode.as_str()))]
+            vec![field(
+                "debug_information",
+                DiagnosticEmissionFieldValueJson::DebugInformationMode(mode.as_str()),
+            )]
         }
         Failure::UnsupportedDebugOutput(mode) => {
-            vec![field("debug_output", DiagnosticEmissionFieldValueJson::DebugOutputMode(mode.as_str()))]
+            vec![field(
+                "debug_output",
+                DiagnosticEmissionFieldValueJson::DebugOutputMode(mode.as_str()),
+            )]
         }
         Failure::UnsupportedAssemblySyntax(syntax) => {
-            vec![field("assembly_syntax", DiagnosticEmissionFieldValueJson::AssemblySyntax(syntax.as_str()))]
+            vec![field(
+                "assembly_syntax",
+                DiagnosticEmissionFieldValueJson::AssemblySyntax(syntax.as_str()),
+            )]
         }
         Failure::InvalidDebugOutput { information, output } => vec![
-            field("debug_information", DiagnosticEmissionFieldValueJson::DebugInformationMode(information.as_str())),
-            field("debug_output", DiagnosticEmissionFieldValueJson::DebugOutputMode(output.as_str())),
+            field(
+                "debug_information",
+                DiagnosticEmissionFieldValueJson::DebugInformationMode(information.as_str()),
+            ),
+            field(
+                "debug_output",
+                DiagnosticEmissionFieldValueJson::DebugOutputMode(output.as_str()),
+            ),
         ],
         Failure::OutputCollision(sink) => vec![field(
             "output_sink",
@@ -321,23 +345,38 @@ pub(super) fn link_plan_failure_context(
         }
         Failure::OutputKindMismatch { artifact, actual } => vec![
             artifact_field("artifact", *artifact),
-            field("actual_output_kind", DiagnosticEmissionFieldValueJson::LinkedArtifactKind(actual.as_str())),
+            field(
+                "actual_output_kind",
+                DiagnosticEmissionFieldValueJson::LinkedArtifactKind(actual.as_str()),
+            ),
         ],
         Failure::InvalidStartupInputKind(kind)
         | Failure::InvalidNativeInputKind(kind)
         | Failure::InvalidTerminationInputKind(kind) => {
-            vec![field("input_kind", DiagnosticEmissionFieldValueJson::LinkInputKind(kind.as_str()))]
+            vec![field(
+                "input_kind",
+                DiagnosticEmissionFieldValueJson::LinkInputKind(kind.as_str()),
+            )]
         }
         Failure::DuplicateInput(ordinal) | Failure::UnexpectedStartupInput(ordinal) => {
             vec![count_field("input_ordinal", *ordinal)]
         }
         Failure::DuplicateOutput(ordinal) => vec![count_field("output_ordinal", *ordinal)],
         Failure::OutputPathCollision { first, second } => {
-            vec![count_field("first_output", *first), count_field("second_output", *second)]
+            vec![
+                count_field("first_output", *first),
+                count_field("second_output", *second),
+            ]
         }
         Failure::IncompatibleOutputKind { product, artifact } => vec![
-            field("product_kind", DiagnosticEmissionFieldValueJson::LinkedProductKind(product.as_str())),
-            field("artifact_kind", DiagnosticEmissionFieldValueJson::LinkedArtifactKind(artifact.as_str())),
+            field(
+                "product_kind",
+                DiagnosticEmissionFieldValueJson::LinkedProductKind(product.as_str()),
+            ),
+            field(
+                "artifact_kind",
+                DiagnosticEmissionFieldValueJson::LinkedArtifactKind(artifact.as_str()),
+            ),
         ],
         Failure::InvalidOutputPath(path) => vec![field(
             "path",
@@ -405,7 +444,10 @@ mod tests {
             DiagnosticFailureValue::Evaluation(Box::new(DiagnosticEmissionEvaluationFailure::Cycle(
                 DiagnosticEvaluationFailureDetail::new(
                     "missing_owner",
-                    [DiagnosticFailureField::new("owner", DiagnosticFailureValue::Count(29))],
+                    [DiagnosticFailureField::new(
+                        "owner",
+                        DiagnosticFailureValue::Count(29),
+                    )],
                 ),
             ))),
         )]);
@@ -467,11 +509,10 @@ mod tests {
 
     #[test]
     fn semantic_value_failures_preserve_capacity_kind() {
-        let context =
-            serde_json::to_value(semantic_value_failure_context(DiagnosticSemanticValueFailure::CapacityExhausted {
-                kind: "constant_term",
-            }))
-            .expect("fixture JSON must serialize");
+        let context = serde_json::to_value(semantic_value_failure_context(
+            DiagnosticSemanticValueFailure::CapacityExhausted { kind: "constant_term" },
+        ))
+        .expect("fixture JSON must serialize");
 
         assert_eq!(context[0]["value"]["value"], "binding_semantic_value_capacity_exhausted");
 

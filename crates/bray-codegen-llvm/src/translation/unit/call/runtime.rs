@@ -13,7 +13,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let key = CodegenSymbolKey::Runtime(runtime);
 
         let symbol = self.request.mappings().symbol(&key).unwrap_or_else(|| {
-            panic!("runtime call {runtime:?} lacks its established symbol or declaration in {:?}", self.unit.key())
+            panic!(
+                "runtime call {runtime:?} lacks its established symbol or declaration in {:?}",
+                self.unit.key()
+            )
         });
 
         if runtime.role().native_signature().is_some() {
@@ -27,7 +30,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         }
 
         let function = self.module.get_function(symbol.name().as_str()).unwrap_or_else(|| {
-            panic!("runtime call {runtime:?} lacks its established symbol or declaration in {:?}", self.unit.key())
+            panic!(
+                "runtime call {runtime:?} lacks its established symbol or declaration in {:?}",
+                self.unit.key()
+            )
         });
 
         self.invoke_function(function, symbol.signature(), arguments, runtime.role().as_str())
@@ -51,7 +57,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let key = bray_codegen::CodegenSymbolKey::Runtime(runtime);
 
         let symbol = self.request.mappings().symbol(&key).unwrap_or_else(|| {
-            panic!("native runtime call {runtime:?} lacks its established mapping in {:?}", self.unit.key())
+            panic!(
+                "native runtime call {runtime:?} lacks its established mapping in {:?}",
+                self.unit.key()
+            )
         });
 
         let function = self.module.get_function(symbol.name().as_str()).unwrap_or_else(|| {
@@ -140,7 +149,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         helper: &CodegenHelperMapping,
         arguments: &[BasicValueEnum<'context>],
     ) -> Result<Option<BasicValueEnum<'context>>, CodegenFailure> {
-        let key = helper.symbol().expect("checked MIR call translation requires an established mapping or value");
+        let key = helper
+            .symbol()
+            .expect("checked MIR call translation requires an established mapping or value");
 
         if let CodegenSymbolKey::Runtime(runtime) = key {
             return self.invoke_runtime(*runtime, arguments);

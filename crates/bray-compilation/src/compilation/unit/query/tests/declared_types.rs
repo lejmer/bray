@@ -40,15 +40,33 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
 
     assert!(has_value_kind(analysis.value(), SymbolKind::LocalConstant));
 
-    assert!(analysis.value().evidence().iter().any(|entry| matches!(entry.term(), DeclaredValueTypeTerm::Pattern(_))));
+    assert!(
+        analysis
+            .value()
+            .evidence()
+            .iter()
+            .any(|entry| matches!(entry.term(), DeclaredValueTypeTerm::Pattern(_)))
+    );
 
-    assert!(matches!(analysis.value().callable_result(), Some(TypeExpressionTemplate::Array { .. })));
+    assert!(matches!(
+        analysis.value().callable_result(),
+        Some(TypeExpressionTemplate::Array { .. })
+    ));
 
-    assert!(has_constraint_kind(analysis.value(), DeclaredValueTypeConstraintKind::Initializer));
+    assert!(has_constraint_kind(
+        analysis.value(),
+        DeclaredValueTypeConstraintKind::Initializer
+    ));
 
-    assert!(has_constraint_kind(analysis.value(), DeclaredValueTypeConstraintKind::PatternBinding));
+    assert!(has_constraint_kind(
+        analysis.value(),
+        DeclaredValueTypeConstraintKind::PatternBinding
+    ));
 
-    assert!(has_constraint_kind(analysis.value(), DeclaredValueTypeConstraintKind::DefinitionUse));
+    assert!(has_constraint_kind(
+        analysis.value(),
+        DeclaredValueTypeConstraintKind::DefinitionUse
+    ));
 
     assert_eq!(compilation.state.checked_control_flow.is_published(&key), Ok(false));
 
@@ -84,7 +102,10 @@ fn declared_value_type_templates_publish_lazy_source_evidence_and_constraints() 
 
     assert!(has_value_kind(nested_templates.value(), SymbolKind::GenericConstParameter));
 
-    assert!(matches!(nested_templates.value().callable_result(), Some(TypeExpressionTemplate::Array { .. })));
+    assert!(matches!(
+        nested_templates.value().callable_result(),
+        Some(TypeExpressionTemplate::Array { .. })
+    ));
 
     assert_eq!(compilation.state.checked_control_flow.is_published(&nested), Ok(false));
 }
@@ -117,7 +138,10 @@ fn declared_value_type_templates_cover_declaration_surface_categories() {
 
     assert!(has_value_kind(constant.value(), SymbolKind::Constant));
 
-    assert!(has_constraint_kind(constant.value(), DeclaredValueTypeConstraintKind::Initializer));
+    assert!(has_constraint_kind(
+        constant.value(),
+        DeclaredValueTypeConstraintKind::Initializer
+    ));
 
     let predicate = types_for_kind(&compilation, &keys, BoundUnitKind::PredicateDefinition);
 
@@ -182,9 +206,17 @@ fn runtime_defaults_publish_their_exact_parameter_type_template() {
 
     assert_eq!(templates.len(), 2);
 
-    assert!(templates.iter().any(|template| matches!(template, TypeExpressionTemplate::Resolved(_))));
+    assert!(
+        templates
+            .iter()
+            .any(|template| matches!(template, TypeExpressionTemplate::Resolved(_)))
+    );
 
-    assert!(templates.iter().any(|template| matches!(template, TypeExpressionTemplate::Array { .. })));
+    assert!(
+        templates
+            .iter()
+            .any(|template| matches!(template, TypeExpressionTemplate::Array { .. }))
+    );
 }
 
 #[test]
@@ -212,7 +244,13 @@ fn recovered_declared_value_type_syntax_is_deterministic_and_panic_free() {
 
     assert!(Arc::ptr_eq(&first, &second));
 
-    assert!(first.value().evidence().iter().any(|entry| matches!(entry.term(), DeclaredValueTypeTerm::Pattern(_))));
+    assert!(
+        first
+            .value()
+            .evidence()
+            .iter()
+            .any(|entry| matches!(entry.term(), DeclaredValueTypeTerm::Pattern(_)))
+    );
 }
 
 #[test]
@@ -302,7 +340,11 @@ fn closed_array_extents_share_literal_named_and_computed_types() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -331,7 +373,11 @@ fn substituted_array_extents_close_before_callable_and_field_comparison() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -515,7 +561,10 @@ fn mutually_dependent_type_member_bindings_report_one_cycle() {
 
     let diagnostics = compilation.check_diagnostics();
 
-    assert_eq!(crate::test_support::diagnostic_kinds(diagnostics), [DiagnosticKind::BindingCyclicTypeDefinition]);
+    assert_eq!(
+        crate::test_support::diagnostic_kinds(diagnostics),
+        [DiagnosticKind::BindingCyclicTypeDefinition]
+    );
 
     bray_testing::assert_goal_state_diagnostic_kind(diagnostics, DiagnosticKind::BindingCyclicTypeDefinition);
 
@@ -572,7 +621,11 @@ fn const_array_extents_normalize_signatures_nodes_defaults_and_anonymous_calls()
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -602,7 +655,11 @@ fn nested_generic_array_extents_close_computed_helper_arguments() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]
@@ -629,7 +686,11 @@ fn closed_generic_array_extents_check_even_unused_helper_arguments() {
         let compilation = compilation(&source);
 
         if valid {
-            assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+            assert!(
+                !compilation.check_diagnostics().has_errors(),
+                "{:#?}",
+                compilation.check_diagnostics()
+            );
         } else {
             bray_testing::assert_goal_state_diagnostic_kind(
                 compilation.check_diagnostics(),
@@ -642,11 +703,9 @@ fn closed_generic_array_extents_check_even_unused_helper_arguments() {
                 .next()
                 .expect("invalid u8 argument has a conversion diagnostic");
 
-            assert!(
-                diagnostic
-                    .args()
-                    .contains(&bray_diagnostics::DiagnosticArg::actual_type(bray_diagnostics::DiagnosticType::U8,))
-            );
+            assert!(diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::actual_type(
+                bray_diagnostics::DiagnosticType::U8,
+            )));
         }
     }
 }
@@ -676,5 +735,9 @@ fn const_array_extents_normalize_mutated_component_types() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:#?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:#?}",
+        compilation.check_diagnostics()
+    );
 }

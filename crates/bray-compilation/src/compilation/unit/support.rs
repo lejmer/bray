@@ -66,12 +66,15 @@ pub(in crate::compilation) fn expression_candidates_in_syntax(
     bound: &BoundUnit,
     syntax: Option<bray_syntax::SyntaxNodeView<'_>>,
 ) -> Result<DiagnosticResult<Vec<ExpressionCandidateSet>>, FactQueryError> {
-    let owner = binding_context.symbols().symbol_for_key(bound.key().declared_owner()).ok_or_else(|| {
-        unit_contract_failure(
-            bound.key(),
-            crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
-        )
-    })?;
+    let owner = binding_context
+        .symbols()
+        .symbol_for_key(bound.key().declared_owner())
+        .ok_or_else(|| {
+            unit_contract_failure(
+                bound.key(),
+                crate::compilation::SemanticQueryViolation::Missing(crate::compilation::SemanticDataKind::Symbol),
+            )
+        })?;
 
     let type_scope = type_scope(binding_context, owner).map_err(binding_query_error)?;
 

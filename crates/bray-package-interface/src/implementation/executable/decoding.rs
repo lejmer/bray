@@ -133,7 +133,9 @@ pub fn decode_executable_template(
         let parameter_slots = decoder.slots()?;
         let operation_slots = decoder.slots()?;
 
-        let block = builder.push_block(source.clone(), kind).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let block = builder
+            .push_block(source.clone(), kind)
+            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         blocks.push(block);
 
@@ -149,8 +151,9 @@ pub fn decode_executable_template(
         let kind = decoder.storage_kind()?;
         let ty = decoder.ty()?;
 
-        let storage =
-            builder.push_storage(source.clone(), kind, ty).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let storage = builder
+            .push_storage(source.clone(), kind, ty)
+            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         storages.push(storage);
     }
@@ -289,7 +292,11 @@ fn read_panic_source(
             return Err(ExecutableTemplateDecodeError::Malformed);
         }
 
-        Ok((namespace, SourceSpan::new(source, TextRange::new(start, end)), SourceVersion::new(version)))
+        Ok((
+            namespace,
+            SourceSpan::new(source, TextRange::new(start, end)),
+            SourceVersion::new(version),
+        ))
     })
     .transpose()
 }
@@ -362,7 +369,9 @@ fn operation_owners(
         let block = u32::try_from(block).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         for operation in &record.operation_slots {
-            let owner = owners.get_mut(index(*operation)?).ok_or(ExecutableTemplateDecodeError::Malformed)?;
+            let owner = owners
+                .get_mut(index(*operation)?)
+                .ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
             if owner.replace(block).is_some() {
                 return Err(ExecutableTemplateDecodeError::Malformed);
@@ -370,7 +379,10 @@ fn operation_owners(
         }
     }
 
-    owners.into_iter().collect::<Option<Vec<_>>>().ok_or(ExecutableTemplateDecodeError::Malformed)
+    owners
+        .into_iter()
+        .collect::<Option<Vec<_>>>()
+        .ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn validate_block_parameters(
@@ -396,7 +408,11 @@ fn validate_block_parameters(
         }
     }
 
-    if values.iter().zip(seen).any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) != seen) {
+    if values
+        .iter()
+        .zip(seen)
+        .any(|(value, seen)| matches!(value.origin, ValueRecordOrigin::Block(_)) != seen)
+    {
         return Err(ExecutableTemplateDecodeError::Malformed);
     }
 
@@ -459,7 +475,10 @@ fn push_values_and_operations(
                     Some(value.ty),
                 )?;
 
-                require_slot(commit.result().ok_or(ExecutableTemplateDecodeError::Malformed)?.slot(), value_slot)?;
+                require_slot(
+                    commit.result().ok_or(ExecutableTemplateDecodeError::Malformed)?.slot(),
+                    value_slot,
+                )?;
 
                 next_operation += 1;
             }
@@ -467,7 +486,15 @@ fn push_values_and_operations(
     }
 
     while next_operation < operations.len() {
-        push_operation(builder, source.clone(), blocks, operation_owners, operations, next_operation, None)?;
+        push_operation(
+            builder,
+            source.clone(),
+            blocks,
+            operation_owners,
+            operations,
+            next_operation,
+            None,
+        )?;
 
         next_operation += 1;
     }
@@ -613,7 +640,11 @@ impl<R: InterfaceSymbolResolver> SemanticDecoder<SymbolIds> for Decoder<'_, '_, 
     fn dependency_contract(&mut self) -> Result<DependencyContractTemplateId, Self::Error> {
         let slot = self.slot(TemplateTable::DependencyContract)?;
 
-        self.semantics.dependency_contracts().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .dependency_contracts()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn callable_instance(&mut self) -> Result<CallableInstanceId, Self::Error> {
@@ -720,7 +751,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 left: self.operand()?,
                 right: self.operand()?,
             }),
-            5 => Ok(MirOperationKind::Aggregate(MirAggregate::new(self.aggregate_kind()?, self.operands()?))),
+            5 => Ok(MirOperationKind::Aggregate(MirAggregate::new(
+                self.aggregate_kind()?,
+                self.operands()?,
+            ))),
             6 => {
                 let target = self.construction_target()?;
                 let count = self.count()?;
@@ -1128,8 +1162,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         let mut witnesses = self.items(witness_count)?;
 
         for _ in 0..witness_count {
-            witnesses
-                .push(SelectedImplementationWitness::new(self.implementation_requirement()?, self.implementation()?));
+            witnesses.push(SelectedImplementationWitness::new(
+                self.implementation_requirement()?,
+                self.implementation()?,
+            ));
         }
 
         Ok(MirCall::imported(
@@ -1204,7 +1240,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn call_result(&mut self) -> Result<BoundCallResult, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(BoundCallResult::Immediate(self.ty()?)),
-            1 => Ok(BoundCallResult::LazyFuture(BoundFutureConstruction::new(self.ty()?, self.ty()?))),
+            1 => Ok(BoundCallResult::LazyFuture(BoundFutureConstruction::new(
+                self.ty()?,
+                self.ty()?,
+            ))),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
@@ -1246,7 +1285,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn construction_input(&mut self) -> Result<MirConstructionInput, ExecutableTemplateDecodeError> {
-        Ok(MirConstructionInput::new(self.construction_input_id()?, read_u32(&mut self.reader)?, self.operand()?))
+        Ok(MirConstructionInput::new(
+            self.construction_input_id()?,
+            read_u32(&mut self.reader)?,
+            self.operand()?,
+        ))
     }
 
     fn construction_input_id(&mut self) -> Result<ConstructionInputId, ExecutableTemplateDecodeError> {
@@ -1303,8 +1346,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                 variant: self.exact_symbol()?,
                 field: self.exact_symbol()?,
             }),
-            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(read_u32(&mut self.reader)?))),
-            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(read_u32(&mut self.reader)?))),
+            3 => Ok(PatternProjection::ElementFromStart(SymbolOrdinal::new(read_u32(
+                &mut self.reader,
+            )?))),
+            4 => Ok(PatternProjection::ElementFromEnd(SymbolOrdinal::new(read_u32(
+                &mut self.reader,
+            )?))),
             5 => Ok(PatternProjection::NullableValue),
             6 => Ok(PatternProjection::OwnedTarget),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
@@ -1622,8 +1669,17 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 
             let length = self.reader.read_u16().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
-            *destination =
-                Some(InlineAssemblyOperand::new(kind, ty, input, runtime_input, output, constant, None, start, length));
+            *destination = Some(InlineAssemblyOperand::new(
+                kind,
+                ty,
+                input,
+                runtime_input,
+                output,
+                constant,
+                None,
+                start,
+                length,
+            ));
         }
 
         let count = u8::try_from(count).map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
@@ -1677,9 +1733,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
         expected: usize,
     ) -> Result<Vec<bray_symbols::TypeId>, ExecutableTemplateDecodeError> {
         let elements = match ty {
-            Some(ty) => {
-                self.semantics.assembly_value_element_types(ty).ok_or(ExecutableTemplateDecodeError::Malformed)?
-            }
+            Some(ty) => self
+                .semantics
+                .assembly_value_element_types(ty)
+                .ok_or(ExecutableTemplateDecodeError::Malformed)?,
             None if expected == 0 => Vec::new(),
             None => return Err(ExecutableTemplateDecodeError::Malformed),
         };
@@ -1694,7 +1751,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn optional_u16(&mut self) -> Result<Option<u16>, ExecutableTemplateDecodeError> {
         match read_u32(&mut self.reader)? {
             0 => Ok(None),
-            1 => self.reader.read_u16().map(Some).map_err(|_| ExecutableTemplateDecodeError::Malformed),
+            1 => self
+                .reader
+                .read_u16()
+                .map(Some)
+                .map_err(|_| ExecutableTemplateDecodeError::Malformed),
             _ => Err(ExecutableTemplateDecodeError::Malformed),
         }
     }
@@ -1850,7 +1911,11 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn run_result_variants(&mut self) -> Result<bray_ir::MirRunResultVariants, ExecutableTemplateDecodeError> {
-        Ok(bray_ir::MirRunResultVariants::new(self.exact_symbol()?, self.exact_symbol()?, self.exact_symbol()?))
+        Ok(bray_ir::MirRunResultVariants::new(
+            self.exact_symbol()?,
+            self.exact_symbol()?,
+            self.exact_symbol()?,
+        ))
     }
 
     fn frame_reference(&mut self) -> Result<MirFrameReference, ExecutableTemplateDecodeError> {
@@ -1955,15 +2020,17 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
                     alternates.push(self.block_id()?);
                 }
 
-                Ok(MirTerminatorKind::InlineAssembly(Box::new(bray_ir::MirInlineAssemblyTerminator::new(
-                    contract,
-                    inputs,
-                    inputs_type,
-                    output_type,
-                    normal,
-                    alternates,
-                    self.callable_references()?,
-                ))))
+                Ok(MirTerminatorKind::InlineAssembly(Box::new(
+                    bray_ir::MirInlineAssemblyTerminator::new(
+                        contract,
+                        inputs,
+                        inputs_type,
+                        output_type,
+                        normal,
+                        alternates,
+                        self.callable_references()?,
+                    ),
+                )))
             }
             16 => Ok(MirTerminatorKind::RangeIterate {
                 cursor: self.place()?,
@@ -2227,13 +2294,21 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn ty(&mut self) -> Result<bray_symbols::TypeId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::Type)?;
 
-        self.semantics.types().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .types()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn constant_value(&mut self) -> Result<bray_symbols::ConstantValueId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantValue)?;
 
-        self.semantics.constant_values().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .constant_values()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn string_constant_value(
@@ -2264,8 +2339,12 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     ) -> Result<(bray_symbols::ConstantValueId, AssemblyConstantPayload), ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantValue)?;
 
-        let value =
-            self.semantics.constant_values().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)?;
+        let value = self
+            .semantics
+            .constant_values()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
         let kind = self
             .semantics
@@ -2282,25 +2361,41 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     fn constant_term(&mut self) -> Result<bray_symbols::ConstantTermId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ConstantTerm)?;
 
-        self.semantics.constant_terms().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .constant_terms()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn substitution(&mut self) -> Result<bray_symbols::GenericSubstitutionId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::Substitution)?;
 
-        self.semantics.substitutions().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .substitutions()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn trait_application(&mut self) -> Result<bray_symbols::TraitApplicationId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::TraitApplication)?;
 
-        self.semantics.trait_applications().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .trait_applications()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn implementation(&mut self) -> Result<bray_symbols::ImplementationInstanceId, ExecutableTemplateDecodeError> {
         let slot = self.slot(TemplateTable::ImplementationInstance)?;
 
-        self.semantics.implementation_instances().get(slot).copied().ok_or(ExecutableTemplateDecodeError::Malformed)
+        self.semantics
+            .implementation_instances()
+            .get(slot)
+            .copied()
+            .ok_or(ExecutableTemplateDecodeError::Malformed)
     }
 
     fn symbol(&mut self) -> Result<AnySymbolId, ExecutableTemplateDecodeError> {
@@ -2340,7 +2435,10 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
     }
 
     fn frame_id(&mut self) -> Result<ProtectedAsyncFrameId, ExecutableTemplateDecodeError> {
-        let digest = self.reader.read_array::<32>().map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
+        let digest = self
+            .reader
+            .read_array::<32>()
+            .map_err(|_| ExecutableTemplateDecodeError::Malformed)?;
 
         Ok(ProtectedAsyncFrameId::new(digest))
     }
@@ -2361,7 +2459,9 @@ impl<R: InterfaceSymbolResolver> Decoder<'_, '_, R> {
 fn decoded_atomic_kind(
     kind: CheckedMemoryOperationKind,
 ) -> Result<CheckedMemoryOperationKind, ExecutableTemplateDecodeError> {
-    kind.has_valid_atomic_ordering().then_some(kind).ok_or(ExecutableTemplateDecodeError::Malformed)
+    kind.has_valid_atomic_ordering()
+        .then_some(kind)
+        .ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn validate_decoded_protected_memory_types(
@@ -2496,7 +2596,9 @@ fn validate_decoded_atomic_result(
 
     let result = result.ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
-    let elements = semantics.tuple_element_types(result).ok_or(ExecutableTemplateDecodeError::Malformed)?;
+    let elements = semantics
+        .tuple_element_types(result)
+        .ok_or(ExecutableTemplateDecodeError::Malformed)?;
 
     let boolean = bray_compiler_known::CompilerKnownDeclarationKey::try_new("Bool")
         .ok_or(ExecutableTemplateDecodeError::Malformed)?;
@@ -2587,7 +2689,10 @@ fn decoded_inline_assembly_types(
     outputs: &[bray_symbols::TypeId],
     labels: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract.operand_types_valid(inputs, outputs, labels).then_some(()).ok_or(ExecutableTemplateDecodeError::Malformed)
+    contract
+        .operand_types_valid(inputs, outputs, labels)
+        .then_some(())
+        .ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 fn decoded_inline_assembly_value_types(
@@ -2595,7 +2700,10 @@ fn decoded_inline_assembly_value_types(
     inputs: &[bray_symbols::TypeId],
     outputs: &[bray_symbols::TypeId],
 ) -> Result<(), ExecutableTemplateDecodeError> {
-    contract.value_types_valid(inputs, outputs).then_some(()).ok_or(ExecutableTemplateDecodeError::Malformed)
+    contract
+        .value_types_valid(inputs, outputs)
+        .then_some(())
+        .ok_or(ExecutableTemplateDecodeError::Malformed)
 }
 
 #[cfg(test)]
@@ -2712,7 +2820,10 @@ mod tests {
         };
 
         let values = SemanticValueStore::try_new().expect("fixture semantic value store must be valid");
-        let dependency = values.empty_dependency_contract_template().expect("fixture contract must intern");
+
+        let dependency = values
+            .empty_dependency_contract_template()
+            .expect("fixture contract must intern");
 
         let behavior = CallablePhaseBehavior::empty(dependency)
             .with_may_unwind(false)
@@ -2722,7 +2833,10 @@ mod tests {
 
         let phases = CallablePhaseBehaviors::synchronous(behavior)
             .with_predicates([entry], [entry])
-            .with_execution_promises([CallableExecutionPromise::new([entry], [ExecutionProperty::Pure])]);
+            .with_execution_promises([CallableExecutionPromise::new(
+                [entry],
+                [ExecutionProperty::Pure],
+            )]);
 
         let mut symbols =
             ProjectionSymbols(bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(7)).into());
@@ -2730,7 +2844,10 @@ mod tests {
         let bytes =
             super::super::encoding::encode_phases_for_test(&phases, &mut symbols).expect("fixture phases must encode");
 
-        assert_eq!(decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()), Ok(Some(phases)));
+        assert_eq!(
+            decode_with(&bytes, &symbols, &values, |decoder| decoder.phase_behaviors()),
+            Ok(Some(phases))
+        );
     }
 
     #[test]
@@ -2752,18 +2869,19 @@ mod tests {
 
             assert!(matches!(
                 decode_projection(&bytes[..bytes.len() - 1], &symbols),
-                Err(ExecutableTemplateDecodeError::Validation(crate::InterfaceValidationError::Truncated {
-                    expected_length: 4,
-                    actual_length: 3,
-                    ..
-                }))
+                Err(ExecutableTemplateDecodeError::Validation(
+                    crate::InterfaceValidationError::Truncated { expected_length: 4, actual_length: 3, .. }
+                ))
             ));
 
             let wrong_kind = ProjectionSymbols(
                 bray_symbols::FunctionSymbolId::from_symbol_id(bray_symbols::SymbolId::new(8)).into(),
             );
 
-            assert_eq!(decode_projection(&bytes, &wrong_kind), Err(ExecutableTemplateDecodeError::Malformed));
+            assert_eq!(
+                decode_projection(&bytes, &wrong_kind),
+                Err(ExecutableTemplateDecodeError::Malformed)
+            );
         }
     }
 
@@ -2828,7 +2946,11 @@ mod tests {
         let element = fixture.element;
 
         let valid = [
-            (CheckedMemoryOperationKind::UninitNew { element }, Vec::new(), Some(fixture.uninit)),
+            (
+                CheckedMemoryOperationKind::UninitNew { element },
+                Vec::new(),
+                Some(fixture.uninit),
+            ),
             (
                 CheckedMemoryOperationKind::UninitPointer { kind: MemoryAddressKind::Shared, element },
                 vec![fixture.shared_storage],
@@ -2844,8 +2966,16 @@ mod tests {
                 vec![fixture.mutable_storage, element],
                 Some(fixture.mutable_result),
             ),
-            (CheckedMemoryOperationKind::UninitAssumeInitialized { element }, vec![fixture.uninit], Some(element)),
-            (CheckedMemoryOperationKind::UninitMove { element }, vec![fixture.mutable_storage], Some(element)),
+            (
+                CheckedMemoryOperationKind::UninitAssumeInitialized { element },
+                vec![fixture.uninit],
+                Some(element),
+            ),
+            (
+                CheckedMemoryOperationKind::UninitMove { element },
+                vec![fixture.mutable_storage],
+                Some(element),
+            ),
             (
                 CheckedMemoryOperationKind::BorrowFrom { kind: MemoryAddressKind::Shared, pointee: element },
                 vec![fixture.shared_authority, fixture.pointer],
@@ -2856,7 +2986,11 @@ mod tests {
                 vec![fixture.mutable_authority, fixture.pointer],
                 Some(fixture.mutable_result),
             ),
-            (CheckedMemoryOperationKind::UninitFrom { element }, vec![element], Some(fixture.uninit)),
+            (
+                CheckedMemoryOperationKind::UninitFrom { element },
+                vec![element],
+                Some(fixture.uninit),
+            ),
         ];
 
         for (kind, operands, result) in &valid {
@@ -2871,7 +3005,11 @@ mod tests {
             (valid[4].0.clone(), vec![fixture.other], valid[4].2),
             (valid[5].0.clone(), vec![fixture.shared_storage], valid[5].2),
             (valid[6].0.clone(), vec![fixture.mutable_authority, fixture.pointer], valid[6].2),
-            (valid[7].0.clone(), vec![fixture.mutable_authority, fixture.pointer], Some(fixture.shared_result)),
+            (
+                valid[7].0.clone(),
+                vec![fixture.mutable_authority, fixture.pointer],
+                Some(fixture.shared_result),
+            ),
             (valid[8].0.clone(), vec![fixture.other], valid[8].2),
             (valid[8].0.clone(), vec![element], Some(element)),
         ];
@@ -2886,7 +3024,9 @@ mod tests {
             .unwrap_or_else(|error| panic!("test semantic values must be available: {error:?}"));
 
         let intern = |data| {
-            values.intern_type(data).unwrap_or_else(|error| panic!("test protected type must intern: {error:?}"))
+            values
+                .intern_type(data)
+                .unwrap_or_else(|error| panic!("test protected type must intern: {error:?}"))
         };
 
         let element = intern(TypeData::Error);
@@ -2968,11 +3108,23 @@ mod tests {
 
         let is_boolean = |candidate| candidate == boolean;
 
-        assert!(atomic_compare_exchange_result_elements_valid(value, &[value, boolean], is_boolean,));
+        assert!(atomic_compare_exchange_result_elements_valid(
+            value,
+            &[value, boolean],
+            is_boolean,
+        ));
 
-        assert!(!atomic_compare_exchange_result_elements_valid(value, &[other, boolean], is_boolean,));
+        assert!(!atomic_compare_exchange_result_elements_valid(
+            value,
+            &[other, boolean],
+            is_boolean,
+        ));
 
-        assert!(!atomic_compare_exchange_result_elements_valid(value, &[value, other], is_boolean,));
+        assert!(!atomic_compare_exchange_result_elements_valid(
+            value,
+            &[value, other],
+            is_boolean,
+        ));
 
         assert!(!atomic_compare_exchange_result_elements_valid(value, &[value], is_boolean,));
     }
@@ -3096,7 +3248,10 @@ mod tests {
 
         assert!(decode(operands, 1, "use $0", "reg").is_ok());
 
-        assert_eq!(decode(operands, 1, "use $1", "reg"), Err(ExecutableTemplateDecodeError::Malformed));
+        assert_eq!(
+            decode(operands, 1, "use $1", "reg"),
+            Err(ExecutableTemplateDecodeError::Malformed)
+        );
 
         let mut reserved_register = operands;
 
@@ -3112,7 +3267,10 @@ mod tests {
             1,
         ));
 
-        assert_eq!(decode(reserved_register, 1, "", "m"), Err(ExecutableTemplateDecodeError::Malformed));
+        assert_eq!(
+            decode(reserved_register, 1, "", "m"),
+            Err(ExecutableTemplateDecodeError::Malformed)
+        );
 
         let contract = decode(operands, 1, "", "reg")
             .unwrap_or_else(|error| panic!("valid package contract must decode: {error:?}"));
@@ -3166,8 +3324,17 @@ mod tests {
             1,
         ));
 
-        mixed[4] =
-            Some(InlineAssemblyOperand::new(InlineAssemblyOperandKind::Label, ty, None, None, None, None, None, 10, 5));
+        mixed[4] = Some(InlineAssemblyOperand::new(
+            InlineAssemblyOperandKind::Label,
+            ty,
+            None,
+            None,
+            None,
+            None,
+            None,
+            10,
+            5,
+        ));
 
         let mixed = decode(mixed, 5, "", "reg,m,i,s,label")
             .unwrap_or_else(|error| panic!("mixed package contract must decode: {error:?}"));
@@ -3190,7 +3357,10 @@ mod tests {
             3,
         ));
 
-        assert_eq!(decode(duplicate_runtime, 2, "", "reg,reg"), Err(ExecutableTemplateDecodeError::Malformed));
+        assert_eq!(
+            decode(duplicate_runtime, 2, "", "reg,reg"),
+            Err(ExecutableTemplateDecodeError::Malformed)
+        );
 
         let mut sparse = operands;
 

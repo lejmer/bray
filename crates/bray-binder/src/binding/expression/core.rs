@@ -74,7 +74,10 @@ impl ExpressionBinder {
             return self.bind_call_member(binder, &member, member_origin, call);
         }
 
-        let expression = if syntax.operator_token().is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword) {
+        let expression = if syntax
+            .operator_token()
+            .is_some_and(|token| token.kind() == SyntaxKind::MatchesKeyword)
+        {
             self.bind_pattern_condition(binder, scope, scope, syntax)?
         } else if let Some(primary) = syntax.primary_expression() {
             self.bind_primary(binder, scope, &primary)?
@@ -406,7 +409,10 @@ impl ExpressionBinder {
     where
         C: BindingQueryContext + ?Sized,
     {
-        self.push(binder, BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)))
+        self.push(
+            binder,
+            BoundExpression::Error(BoundErrorExpression::new(origin, self.error_type)),
+        )
     }
 
     fn push_missing_error<C>(&self, binder: &mut Binder<'_, C>) -> BindingResult<BoundExpressionId, C::UpstreamError>
@@ -570,7 +576,11 @@ mod tests {
 
         let result = binder.finish();
 
-        assert!(result.diagnostics().is_empty(), "unexpected diagnostics: {:?}", result.diagnostics());
+        assert!(
+            result.diagnostics().is_empty(),
+            "unexpected diagnostics: {:?}",
+            result.diagnostics()
+        );
 
         let mut saw_add = false;
         let mut saw_add_assignment = false;

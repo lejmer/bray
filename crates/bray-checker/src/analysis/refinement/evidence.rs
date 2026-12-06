@@ -108,7 +108,9 @@ pub(super) fn pattern_refinements(
         .iter()
         .copied()
         .filter(|child| {
-            patterns.pattern(*child).is_some_and(|entry| entry.refutability() != PatternRefutability::Irrefutable)
+            patterns
+                .pattern(*child)
+                .is_some_and(|entry| entry.refutability() != PatternRefutability::Irrefutable)
         })
         .collect::<Vec<_>>();
 
@@ -133,7 +135,10 @@ pub(super) fn pattern_refinements(
             pair => pair,
         };
 
-        result.push(Refinement::new(RefinementKind::Pattern { subject, predicate, access, value }, [access]));
+        result.push(Refinement::new(
+            RefinementKind::Pattern { subject, predicate, access, value },
+            [access],
+        ));
     }
 
     if value {

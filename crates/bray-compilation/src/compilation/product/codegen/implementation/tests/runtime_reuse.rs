@@ -161,7 +161,10 @@ fn static_cleanup_retains_runtime_providers_without_ordering_co_emitted_trivial_
     assert_eq!(host.statics()[1].identity(), provider_identity);
     assert_eq!(host.statics()[2].identity().bytes(), companion.identity());
 
-    assert!(host.statics()[0].dependencies().is_empty(), "reusable records must not capture the final runtime binding");
+    assert!(
+        host.statics()[0].dependencies().is_empty(),
+        "reusable records must not capture the final runtime binding"
+    );
 }
 
 #[test]
@@ -320,12 +323,18 @@ fn direct_native_imports_close_runtime_and_lifecycle_before_host_mapping() {
         )
         .expect("fixture input must load");
 
-        assert!(compilation.check_diagnostics().is_empty(), "{:#?}", compilation.check_diagnostics());
+        assert!(
+            compilation.check_diagnostics().is_empty(),
+            "{:#?}",
+            compilation.check_diagnostics()
+        );
 
         let cancellation = CancellationToken::new();
 
-        let target =
-            compilation.requested_target().codegen_target().expect("fixture target must support code generation");
+        let target = compilation
+            .requested_target()
+            .codegen_target()
+            .expect("fixture target must support code generation");
 
         let semantic = compilation.product_semantics().expect("fixture product semantics must resolve");
 
@@ -379,8 +388,11 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
 
     let compilation = native_fixture_compilation(dependency, ProductKind::Executable, None);
 
-    let target =
-        compilation.selected_target().target().codegen_target().expect("fixture target must support code generation");
+    let target = compilation
+        .selected_target()
+        .target()
+        .codegen_target()
+        .expect("fixture target must support code generation");
 
     let directory = bray_testing::temporary_directory();
     let archive = directory.path().join("runtime.lib");
@@ -462,8 +474,9 @@ fn runtime_native_references_select_ordinary_library_dependencies() {
         let runtime = RuntimeArtifact::try_new(metadata, directory.path().to_owned(), [imported.clone(), imported])
             .expect("fixture runtime artifact must be valid");
 
-        let runtime =
-            runtime.plan(RuntimeArtifactPurpose::Product, &requirements).expect("fixture `plan` call must succeed");
+        let runtime = runtime
+            .plan(RuntimeArtifactPurpose::Product, &requirements)
+            .expect("fixture `plan` call must succeed");
 
         let result = compilation.product_link_inputs(
             &[],

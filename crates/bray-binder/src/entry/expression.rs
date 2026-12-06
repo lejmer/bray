@@ -110,8 +110,10 @@ where
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
     let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
-        let owner =
-            binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| missing_owner(&key, None))?;
+        let owner = binding_context
+            .symbols()
+            .symbol_for_key(key.declared_owner())
+            .ok_or_else(|| missing_owner(&key, None))?;
 
         callable_normal_completion_has_value(binding_context, owner).map_err(map_query_error)?
     } else {
@@ -200,9 +202,13 @@ where
     let syntax = anchored_descendant::<_, ExpressionSyntax>(binding_context, key.source().syntax())
         .ok_or_else(|| missing_syntax(&key))?;
 
-    bind_expression_root_unit(binding_context, unit, key, configure_scope, move |expression_binder, binder, scope| {
-        expression_binder.bind_expression(binder, scope, Some(&syntax))
-    })
+    bind_expression_root_unit(
+        binding_context,
+        unit,
+        key,
+        configure_scope,
+        move |expression_binder, binder, scope| expression_binder.bind_expression(binder, scope, Some(&syntax)),
+    )
 }
 
 fn bind_expression_root_unit<C>(
@@ -353,8 +359,10 @@ where
     C::SymbolSemantics: SymbolQueryProvider<CallableSignatureQuery>,
 {
     let has_result = if key.source().syntax().syntax_kind() == SyntaxKind::EnsuresClause {
-        let owner =
-            binding_context.symbols().symbol_for_key(key.declared_owner()).ok_or_else(|| missing_owner(&key, None))?;
+        let owner = binding_context
+            .symbols()
+            .symbol_for_key(key.declared_owner())
+            .ok_or_else(|| missing_owner(&key, None))?;
 
         callable_normal_completion_has_value(binding_context, owner).map_err(map_query_error)?
     } else {
@@ -387,7 +395,11 @@ pub fn bind_callable_type_clause<C>(
     context: &C,
     unit: BoundUnitId,
     key: BoundUnitKey,
-    parameters: &[(bray_symbols::CallableParameterName, bray_symbols::TypeId, bray_declarations::SyntaxAnchor)],
+    parameters: &[(
+        bray_symbols::CallableParameterName,
+        bray_symbols::TypeId,
+        bray_declarations::SyntaxAnchor,
+    )],
     result: bray_symbols::TypeId,
     expressions: Vec<ExpressionSyntax>,
 ) -> Result<(BoundUnitComputation, Vec<bray_bound_tree::BoundReferenceTarget>), BoundUnitBindingError<C::UpstreamError>>
@@ -480,7 +492,10 @@ where
 
     let is_recovered = is_recovered
         || roots.iter().any(|root| {
-            binder.unit_view().expression(*root).is_none_or(bray_bound_tree::BoundExpression::is_recovered)
+            binder
+                .unit_view()
+                .expression(*root)
+                .is_none_or(bray_bound_tree::BoundExpression::is_recovered)
         });
 
     let block = BoundBlock::new(origin, roots.iter().copied().map(BoundBlockItem::Expression), is_recovered);
@@ -515,7 +530,10 @@ where
         SyntaxKind::EnsuresClause => anchored_descendant::<_, EnsuresClauseSyntax>(binding_context, anchor)
             .map(|clause| clause.expressions().collect()),
         SyntaxKind::WithClause => anchored_descendant::<_, WithClauseSyntax>(binding_context, anchor).map(|clause| {
-            clause.expressions().filter(|expression| expression.trait_satisfaction_constraint().is_none()).collect()
+            clause
+                .expressions()
+                .filter(|expression| expression.trait_satisfaction_constraint().is_none())
+                .collect()
         }),
         _ => None,
     }

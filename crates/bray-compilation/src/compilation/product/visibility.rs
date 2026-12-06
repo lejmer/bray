@@ -188,7 +188,9 @@ where
     for<'binding> CompilationBindingContext<'binding>:
         bray_binder::SymbolQueryErrorProvider<UpstreamError = FactQueryError> + SymbolQueryProvider<C>,
 {
-    let result = binder.resolve_symbol_query(SymbolQueryRequest::<C>::new(owner)).map_err(binding_query_error)?;
+    let result = binder
+        .resolve_symbol_query(SymbolQueryRequest::<C>::new(owner))
+        .map_err(binding_query_error)?;
 
     *diagnostics = diagnostics.merged(result.diagnostics());
 
@@ -373,7 +375,12 @@ pub(super) fn resolved_type_internal_dependency(
     symbols: &SymbolGraph,
     declarations: &DeclarationTable,
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
-    Ok(semantic_value_internal_dependency(SemanticReference::Type(ty), semantic_values, symbols, declarations))
+    Ok(semantic_value_internal_dependency(
+        SemanticReference::Type(ty),
+        semantic_values,
+        symbols,
+        declarations,
+    ))
 }
 
 pub(super) fn substitution_internal_dependency(

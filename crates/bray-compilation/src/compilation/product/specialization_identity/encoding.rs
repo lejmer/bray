@@ -144,10 +144,11 @@ impl<'binding_context, 'compilation> StructuralValueEncoder<'binding_context, 'c
     }
 
     pub(super) fn symbol(&mut self, id: AnySymbolId) -> Result<(), FactQueryError> {
-        let key =
-            self.binding_context.symbol_key(id).map_err(binding_query_error)?.ok_or_else(|| {
-                ProductQueryFailure::missing(ProductQueryContext::Symbol(id), ProductDataKind::SymbolKey)
-            })?;
+        let key = self
+            .binding_context
+            .symbol_key(id)
+            .map_err(binding_query_error)?
+            .ok_or_else(|| ProductQueryFailure::missing(ProductQueryContext::Symbol(id), ProductDataKind::SymbolKey))?;
 
         key.hash(&mut self.digest);
 
@@ -177,7 +178,9 @@ mod tests {
 
         let compilation = crate::test_support::compilation("module app;");
 
-        let context = compilation.binding_context(&compilation.state.cancellation).expect("fixture binding context");
+        let context = compilation
+            .binding_context(&compilation.state.cancellation)
+            .expect("fixture binding context");
 
         let mut by_order = Vec::new();
 
@@ -210,11 +213,13 @@ mod tests {
                 let transfers = [0, 1].map(|ordinal| {
                     DependencyOwnedTransfer::new(
                         inputs[&ordinal],
-                        [ConstantProjectionKind::TupleElement(SymbolOrdinal::new(if swapped {
-                            1 - ordinal
-                        } else {
-                            ordinal
-                        }))],
+                        [ConstantProjectionKind::TupleElement(SymbolOrdinal::new(
+                            if swapped {
+                                1 - ordinal
+                            } else {
+                                ordinal
+                            },
+                        ))],
                     )
                     .with_condition(guard.map(|ordinal| inputs[&ordinal]))
                 });
@@ -235,9 +240,11 @@ mod tests {
 
                 let contract = values
                     .intern_dependency_contract_template(
-                        DependencyContractTemplateData::new([]).with_possible_effects([]).with_captured_values([
-                            bray_symbols::CapturedValueOutcome::new(None, []).with_ownership(ownership),
-                        ]),
+                        DependencyContractTemplateData::new([])
+                            .with_possible_effects([])
+                            .with_captured_values([
+                                bray_symbols::CapturedValueOutcome::new(None, []).with_ownership(ownership)
+                            ]),
                     )
                     .expect("fixture ownership contract");
 
@@ -296,8 +303,9 @@ mod tests {
         "#,
             );
 
-            let values =
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+            let values = compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store");
 
             let context = compilation
                 .binding_context(&compilation.state.cancellation)
@@ -376,9 +384,17 @@ mod tests {
                         allow_static_address: false,
                     };
 
-                    combined.extend(values.dependency_contract_template_data(contract).requirements().iter().cloned());
+                    combined.extend(
+                        values
+                            .dependency_contract_template_data(contract)
+                            .requirements()
+                            .iter()
+                            .cloned(),
+                    );
 
-                    encoder.dependency_contract(contract).expect("fixture `dependency_contract` call must succeed");
+                    encoder
+                        .dependency_contract(contract)
+                        .expect("fixture `dependency_contract` call must succeed");
 
                     identities.insert(encoder.digest.finalize());
                 }
@@ -397,7 +413,9 @@ mod tests {
                 allow_static_address: false,
             };
 
-            encoder.dependency_contract(combined).expect("fixture `dependency_contract` call must succeed");
+            encoder
+                .dependency_contract(combined)
+                .expect("fixture `dependency_contract` call must succeed");
 
             by_query_order.push((identities, encoder.digest.finalize()));
         }
@@ -409,14 +427,17 @@ mod tests {
     fn callable_execution_properties_distinguish_specialization_identities() {
         let compilation = crate::test_support::compilation("module app;");
 
-        let values =
-            compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+        let values = compilation
+            .semantic_value_store()
+            .expect("fixture compilation must provide its semantic value store");
 
         let context = compilation
             .binding_context(&compilation.state.cancellation)
             .expect("fixture compilation must provide a binding context");
 
-        let result = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
+        let result = values
+            .intern_type(TypeData::Tuple([].into()))
+            .expect("fixture type must be interned");
 
         let dependencies = CallableDependencyContracts::synchronous(
             values
@@ -424,27 +445,33 @@ mod tests {
                 .expect("fixture `empty_dependency_contract_template` call must succeed"),
         );
 
-        let identities = [vec![], vec![ExecutionProperty::Pure], vec![ExecutionProperty::Total]]
-            .into_iter()
-            .map(|properties| {
-                let phases = CallablePhaseBehaviors::empty(dependencies).with_execution_properties(properties);
+        let identities = [
+            vec![],
+            vec![ExecutionProperty::Pure],
+            vec![ExecutionProperty::Total],
+        ]
+        .into_iter()
+        .map(|properties| {
+            let phases = CallablePhaseBehaviors::empty(dependencies).with_execution_properties(properties);
 
-                let callable = CallableTypeData::new(
-                    [],
-                    result,
-                    CallableConstness::Runtime,
-                    CallableTrust::Safe,
-                    CallableAbi::Bray,
-                    dependencies,
-                )
-                .with_phase_behaviors(phases);
+            let callable = CallableTypeData::new(
+                [],
+                result,
+                CallableConstness::Runtime,
+                CallableTrust::Safe,
+                CallableAbi::Bray,
+                dependencies,
+            )
+            .with_phase_behaviors(phases);
 
-                let ty = values.intern_type(TypeData::Callable(callable)).expect("fixture type must be interned");
+            let ty = values
+                .intern_type(TypeData::Callable(callable))
+                .expect("fixture type must be interned");
 
-                structural_type_identity(values, &context, ty)
-                    .expect("fixture `structural_type_identity` call must succeed")
-            })
-            .collect::<std::collections::BTreeSet<_>>();
+            structural_type_identity(values, &context, ty)
+                .expect("fixture `structural_type_identity` call must succeed")
+        })
+        .collect::<std::collections::BTreeSet<_>>();
 
         assert_eq!(identities.len(), 3);
     }
@@ -453,7 +480,11 @@ mod tests {
     fn reference_slot_shapes_distinguish_specialization_identities() {
         let compilation = crate::test_support::compilation("module app;");
         let values = compilation.semantic_value_store().expect("fixture semantic store");
-        let context = compilation.binding_context(&compilation.state.cancellation).expect("fixture binding context");
+
+        let context = compilation
+            .binding_context(&compilation.state.cancellation)
+            .expect("fixture binding context");
+
         let result = bray_symbols::DependencySubject::root(bray_symbols::DependencySubjectRoot::Result);
         let kind = bray_symbols::DependencyReferenceKind::Address;
 
@@ -504,8 +535,9 @@ mod tests {
 
             let values = compilation.semantic_value_store().expect("fixture semantic store");
 
-            let context =
-                compilation.binding_context(&compilation.state.cancellation).expect("fixture binding context");
+            let context = compilation
+                .binding_context(&compilation.state.cancellation)
+                .expect("fixture binding context");
 
             let result = values.intern_type(TypeData::Tuple([].into())).expect("fixture result type");
 
@@ -588,8 +620,9 @@ mod tests {
         for order in [[false, true], [true, false]] {
             let compilation = crate::test_support::compilation("module app;");
 
-            let values =
-                compilation.semantic_value_store().expect("fixture compilation must provide its semantic value store");
+            let values = compilation
+                .semantic_value_store()
+                .expect("fixture compilation must provide its semantic value store");
 
             let context = compilation
                 .binding_context(&compilation.state.cancellation)
@@ -599,7 +632,9 @@ mod tests {
                 .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
                 .expect("fixture `target_property_type` call must succeed");
 
-            let result = values.intern_type(TypeData::Tuple([].into())).expect("fixture type must be interned");
+            let result = values
+                .intern_type(TypeData::Tuple([].into()))
+                .expect("fixture type must be interned");
 
             let dependency = values
                 .empty_dependency_contract_template()
@@ -635,8 +670,13 @@ mod tests {
                 bray_symbols::PredicateDomain::Execution,
             ]
             .into_iter()
-            .flat_map(|domain| [(domain, None), (domain, Some(None)), (domain, Some(Some(message)))])
-            {
+            .flat_map(|domain| {
+                [
+                    (domain, None),
+                    (domain, Some(None)),
+                    (domain, Some(Some(message))),
+                ]
+            }) {
                 for condition in &conditions {
                     let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
                         .with_condition(Some(*condition), domain)

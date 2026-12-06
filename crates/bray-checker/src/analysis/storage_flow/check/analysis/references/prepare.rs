@@ -25,7 +25,9 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         let ty = if value.projections.is_empty() {
             storage.storage_type(value.root)
         } else {
-            value.access_id(storage).and_then(|access| storage.access(access).map(|access| access.reached_type()))
+            value
+                .access_id(storage)
+                .and_then(|access| storage.access(access).map(|access| access.reached_type()))
         };
 
         self.footprint.complete_reference_types.get(&ty?).copied()
@@ -36,7 +38,12 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         memory: &crate::analysis::storage_flow::memory::State,
         storage: &bray_bound_tree::StoragePlan,
         value: &Place,
-    ) -> Option<Vec<(crate::analysis::storage_flow::memory::Target, bray_symbols::DependencyReferenceKind)>> {
+    ) -> Option<
+        Vec<(
+            crate::analysis::storage_flow::memory::Target,
+            bray_symbols::DependencyReferenceKind,
+        )>,
+    > {
         if self.reference_free(storage, value)? {
             // Loading a scalar or a reference-free field does not publish its
             // owner's address. Its evaluation loan is not a stored pointer.
@@ -49,9 +56,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
         // The owning shape walk identifies every inline reference. Reuse its prepared paths.
         // Missing or unresolved fields retain the opaque fallback, never an empty origin bound.
-        self.value_references.get(&value.root).into_iter().flat_map(|paths| paths.keys()).try_fold(
-            Vec::new(),
-            |mut targets, path| {
+        self.value_references
+            .get(&value.root)
+            .into_iter()
+            .flat_map(|paths| paths.keys())
+            .try_fold(Vec::new(), |mut targets, path| {
                 let slot = crate::analysis::storage_flow::memory::Target::storage(path.clone());
 
                 let kind = if memory.reached_borrow_capability(&slot).is_some() {
@@ -63,8 +72,7 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 targets.extend(memory.referenced_regions(&slot)?.into_iter().map(|target| (target, kind)));
 
                 Some(targets)
-            },
-        )
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn reference_target(
@@ -91,7 +99,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         let (_, path) = storage.reference_route(access)?;
 
         if !path.steps().is_empty()
-            || path.projections().iter().any(|projection| matches!(projection, StorageProjection::Element(_)))
+            || path
+                .projections()
+                .iter()
+                .any(|projection| matches!(projection, StorageProjection::Element(_)))
         {
             return None;
         }
@@ -143,15 +154,20 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
         memory: &State,
         storage: &'storage StoragePlan,
         access: StorageAccessId,
-    ) -> Option<(Target, &'storage StorageReferencePath, Option<(Target, bray_bound_tree::BorrowCapabilityId)>)> {
+    ) -> Option<(
+        Target,
+        &'storage StorageReferencePath,
+        Option<(Target, bray_bound_tree::BorrowCapabilityId)>,
+    )> {
         let logical = storage.logical_path(access)?;
 
         let (_, path) = storage.reference_route(access)?;
 
-        let entry =
-            storage.access(access)?.root().borrow_capability().filter(|borrow| {
-                storage.borrow_capability(*borrow).is_some_and(|borrow| borrow.entry_binding().is_some())
-            });
+        let entry = storage.access(access)?.root().borrow_capability().filter(|borrow| {
+            storage
+                .borrow_capability(*borrow)
+                .is_some_and(|borrow| borrow.entry_binding().is_some())
+        });
 
         let root_borrow = match (entry, path.reads().next()) {
             (Some(capability), Some((0, 0, ty, bray_symbols::DependencyReferenceKind::Borrow))) => {
@@ -177,7 +193,11 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
                 && crate::representation::reference_kind(request, reached.reached_type())
                     == Some(bray_symbols::DependencyReferenceKind::Borrow);
 
-            if storage.reference_route(access).is_some_and(|(_, route)| route.steps().is_empty()) && !stored_loan {
+            if storage
+                .reference_route(access)
+                .is_some_and(|(_, route)| route.steps().is_empty())
+                && !stored_loan
+            {
                 self.direct_observation_accesses.entry(path.root).or_default().push(access);
             } else {
                 self.indirect_observation_accesses.push(access);
@@ -213,7 +233,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
                     let mut path = Place::root(identity);
 
-                    path.projections = [bray_bound_tree::StorageProjection::ElementFromStart(ordinal)].into();
+                    path.projections = [bray_bound_tree::StorageProjection::ElementFromStart(
+                        ordinal,
+                    )]
+                    .into();
 
                     self.reference_constructions.entry(expression).or_default().push((
                         (*operand).into(),
@@ -267,7 +290,10 @@ impl crate::analysis::storage_flow::model::StorageFlowInput {
 
                         (
                             (*operand).into(),
-                            types.expression(*operand).expect("construction input has its checked type").ty(),
+                            types
+                                .expression(*operand)
+                                .expect("construction input has its checked type")
+                                .ty(),
                         )
                     };
 
@@ -325,12 +351,13 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
         execution: &crate::analysis::guarantee::ExecutionState,
         access: StorageAccessId,
     ) -> Option<ReachedAccess> {
-        self.input.reached_access(self.request.semantic_values(), memory, self.storage, access, |selector| {
-            let value = self.execution.operand_value(execution, selector);
-            let element = self.evaluated_element(&value);
+        self.input
+            .reached_access(self.request.semantic_values(), memory, self.storage, access, |selector| {
+                let value = self.execution.operand_value(execution, selector);
+                let element = self.evaluated_element(&value);
 
-            element
-        })
+                element
+            })
     }
 
     pub(in crate::analysis::storage_flow) fn evaluated_element(
@@ -357,8 +384,12 @@ impl<C: CheckerRequestContext + ?Sized> super::super::core::StorageFlowCollector
             Kind::Input(name) if name.projections.is_empty() => {
                 let input = name.reference()?;
 
-                let ordinal =
-                    self.request.trusted_contracts()?.inputs.iter().position(|candidate| *candidate == input)?;
+                let ordinal = self
+                    .request
+                    .trusted_contracts()?
+                    .inputs
+                    .iter()
+                    .position(|candidate| *candidate == input)?;
 
                 let ordinal = u32::try_from(ordinal).expect("checked input ordinal fits the callable signature");
 

@@ -171,7 +171,15 @@ fn audit_library_host(
         ],
     )?;
 
-    reject_evidence(&report, &["SHARED_COUNTER", "THREAD_ANSWER", "GENERIC_VALUE", "ZERO_VALUE"])?;
+    reject_evidence(
+        &report,
+        &[
+            "SHARED_COUNTER",
+            "THREAD_ANSWER",
+            "GENERIC_VALUE",
+            "ZERO_VALUE",
+        ],
+    )?;
 
     let control = report_symbol(&report, target, "bray_product_host_control_", None)?;
 
@@ -197,8 +205,14 @@ fn audit_library_host(
         },
     )?;
 
-    let harness =
-        compile_fixture(root, target, runtime, loaded.path(), STATIC_STORAGE_HOST, TargetOutputKind::Executable)?;
+    let harness = compile_fixture(
+        root,
+        target,
+        runtime,
+        loaded.path(),
+        STATIC_STORAGE_HOST,
+        TargetOutputKind::Executable,
+    )?;
 
     let command = subprocess::Exec::cmd(&harness)
         .args([&first_copy, &second_copy])
@@ -244,7 +258,10 @@ fn thread_static_identities(output: &Path, package: &str) -> Result<[String; 2],
         return Err("static fixture must own exactly two thread-local statics".to_owned());
     };
 
-    Ok([bray_base::lowercase_hex(&answer.identity()), bray_base::lowercase_hex(&cleanup.identity())])
+    Ok([
+        bray_base::lowercase_hex(&answer.identity()),
+        bray_base::lowercase_hex(&cleanup.identity()),
+    ])
 }
 
 pub(super) fn build_library(
@@ -277,7 +294,9 @@ pub(super) fn build_library(
     command.arg(runtime).args(["--output"]);
     command.arg(output);
 
-    command.arg("--standard-library-root").arg(crate::runtime_artifact::standard_library_directory(root, target));
+    command
+        .arg("--standard-library-root")
+        .arg(crate::runtime_artifact::standard_library_directory(root, target));
 
     command.args([
         "--artifact",
@@ -293,14 +312,22 @@ pub(super) fn build_library(
     }
 
     if let Some(dependency) = dependency {
-        command.args(["--dependency-product", &format!("{ARCHIVE_PACKAGE}/{PRODUCT_NAME}")]);
+        command.args([
+            "--dependency-product",
+            &format!("{ARCHIVE_PACKAGE}/{PRODUCT_NAME}"),
+        ]);
 
         for (argument, kind) in [
             ("--dependency-interface", bray_emitter::ArtifactKind::PackageInterface),
             ("--dependency-implementation", bray_emitter::ArtifactKind::PackageImplementation),
-            ("--native-implementation", bray_emitter::ArtifactKind::PackageNativeImplementation),
+            (
+                "--native-implementation",
+                bray_emitter::ArtifactKind::PackageNativeImplementation,
+            ),
         ] {
-            command.arg(argument).arg(published_library(dependency, ARCHIVE_PACKAGE, kind)?.path());
+            command
+                .arg(argument)
+                .arg(published_library(dependency, ARCHIVE_PACKAGE, kind)?.path());
         }
     }
 
@@ -349,8 +376,9 @@ pub(super) fn compile_fixture(
             .load_implementation()
             .map_err(|error| format!("could not load resident bootstrap implementation: {error:?}"))?;
 
-    let standard_library =
-        xtask::workspace::cargo_target(root).join("runtime-bootstrap-standard-library").join(target.as_str());
+    let standard_library = xtask::workspace::cargo_target(root)
+        .join("runtime-bootstrap-standard-library")
+        .join(target.as_str());
 
     let (inputs, links) =
         crate::native_package::standard_library_inputs(&[implementation], target, &standard_library, [], output)?;

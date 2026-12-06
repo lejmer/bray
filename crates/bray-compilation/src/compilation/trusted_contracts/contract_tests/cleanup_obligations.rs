@@ -140,7 +140,12 @@ fn cleanup_checks_destructor_against_finalizer_completion() {
     for (guarantee, execution, body, valid) in [
         ("ensures(trusted finished(&self))", "executes(total)", "", true),
         ("ensures(trusted finished(&self))", "", "", true),
-        ("ensures(trusted finished(&self))", "", "if self.epoch == 2 { panic(\"stopped\"); }", false),
+        (
+            "ensures(trusted finished(&self))",
+            "",
+            "if self.epoch == 2 { panic(\"stopped\"); }",
+            false,
+        ),
         ("", "executes(total)", "", false),
     ] {
         let source = format!(
@@ -243,7 +248,11 @@ fn recursive_owned_cleanup_does_not_require_infinite_type_expansion() {
     "#,
     );
 
-    assert!(!compilation.check_diagnostics().has_errors(), "{:?}", compilation.check_diagnostics());
+    assert!(
+        !compilation.check_diagnostics().has_errors(),
+        "{:?}",
+        compilation.check_diagnostics()
+    );
 }
 
 #[test]

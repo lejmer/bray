@@ -190,7 +190,10 @@ mod tests {
             ]
         );
 
-        assert_eq!(too_many.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceIdsAreCompact)]);
+        assert_eq!(
+            too_many.notes(),
+            &[DiagnosticNote::new(DiagnosticNoteKind::SourceIdsAreCompact)]
+        );
 
         let too_large = source_load_diagnostic(
             DiagnosticId::new(8),
@@ -202,13 +205,22 @@ mod tests {
             SourceLoadError::TextTooLarge(TextSizeOverflow::new(usize::MAX)),
         );
 
-        assert_eq!(too_large.notes(), &[DiagnosticNote::new(DiagnosticNoteKind::SourceTextOffsetsAreCompact)]);
+        assert_eq!(
+            too_large.notes(),
+            &[DiagnosticNote::new(
+                DiagnosticNoteKind::SourceTextOffsetsAreCompact
+            )]
+        );
 
-        assert!(too_large.args().contains(&DiagnosticArg::source_input(DiagnosticSourceInput::new(
-            3,
-            SourceInputKind::LspOpenDocument,
-            DiagnosticSourceInputOrigin::Uri(bray_testing::diagnostic_snippet("file:///main.bray"))
-        ))));
+        assert!(
+            too_large
+                .args()
+                .contains(&DiagnosticArg::source_input(DiagnosticSourceInput::new(
+                    3,
+                    SourceInputKind::LspOpenDocument,
+                    DiagnosticSourceInputOrigin::Uri(bray_testing::diagnostic_snippet("file:///main.bray"))
+                )))
+        );
 
         if let Some(byte_count) = DiagnosticArg::byte_count(usize::MAX) {
             assert!(too_large.args().contains(&byte_count));

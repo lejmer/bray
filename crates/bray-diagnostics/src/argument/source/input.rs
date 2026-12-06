@@ -56,6 +56,9 @@ impl DiagnosticArg {
 
     /// Creates a conflicting declaration-directive syntax-kind argument.
     pub const fn conflicting_directive_kind(kind: SyntaxKind) -> Self {
-        Self::new(DiagnosticArgName::ConflictingDirectiveKind, DiagnosticArgValue::SyntaxKind(kind))
+        Self::new(
+            DiagnosticArgName::ConflictingDirectiveKind,
+            DiagnosticArgValue::SyntaxKind(kind),
+        )
     }
 }

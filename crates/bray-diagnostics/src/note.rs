@@ -267,12 +267,20 @@ mod tests {
 
     #[test]
     fn notes_carry_kind_and_typed_args() {
-        let note = DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8)
-            .with_arg(DiagnosticArg::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(2)));
+        let note = DiagnosticNote::new(DiagnosticNoteKind::SourceMustBeUtf8).with_arg(DiagnosticArg::new(
+            DiagnosticArgName::ByteCount,
+            DiagnosticArgValue::ByteCount(2),
+        ));
 
         assert_eq!(note.kind(), DiagnosticNoteKind::SourceMustBeUtf8);
         assert_eq!(note.kind().as_str(), "source_must_be_utf8");
 
-        assert_eq!(note.args(), &[DiagnosticArg::new(DiagnosticArgName::ByteCount, DiagnosticArgValue::ByteCount(2))]);
+        assert_eq!(
+            note.args(),
+            &[DiagnosticArg::new(
+                DiagnosticArgName::ByteCount,
+                DiagnosticArgValue::ByteCount(2)
+            )]
+        );
     }
 }

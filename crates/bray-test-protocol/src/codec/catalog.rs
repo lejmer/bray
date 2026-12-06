@@ -75,7 +75,9 @@ pub fn decode_test_catalog(bytes: &[u8]) -> Result<(TestCatalog, TestCatalogDige
         return Err(TestProtocolError::ResourceLimit.into());
     }
 
-    let entries = (0..entry_count).map(|_| decode_entry(&mut decoder, &product)).collect::<Result<Vec<_>, _>>()?;
+    let entries = (0..entry_count)
+        .map(|_| decode_entry(&mut decoder, &product))
+        .collect::<Result<Vec<_>, _>>()?;
 
     decoder.finish()?;
 
@@ -141,7 +143,9 @@ fn decode_entry(decoder: &mut Decoder<'_>, product: &ProductIdentity) -> Result<
         return Err(TestProtocolError::Malformed);
     }
 
-    let segments = (0..segment_count).map(|_| decoder.string().map(str::to_owned)).collect::<Result<Vec<_>, _>>()?;
+    let segments = (0..segment_count)
+        .map(|_| decoder.string().map(str::to_owned))
+        .collect::<Result<Vec<_>, _>>()?;
 
     let module = ModulePathKey::try_new(segments).ok_or(TestProtocolError::Malformed)?;
     let name = SymbolName::try_new(decoder.string()?).ok_or(TestProtocolError::Malformed)?;
@@ -183,7 +187,9 @@ fn decode_entry(decoder: &mut Decoder<'_>, product: &ProductIdentity) -> Result<
 
     let source = TestSourceAnchor::new(package, SourceSpan::new(source, TextRange::new(start, end)), version);
 
-    Ok(TestEntryMetadata::new(identity, source, execution, constraint, result, error_type))
+    Ok(TestEntryMetadata::new(
+        identity, source, execution, constraint, result, error_type,
+    ))
 }
 
 fn encode_product(encoder: &mut Encoder, product: &ProductIdentity) -> Result<(), TestProtocolError> {
@@ -262,9 +268,9 @@ mod tests {
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
-            Err(crate::TestCatalogDecodeError::Entries(crate::TestCatalogBuildError::DuplicateIdentity(
-                entry.identity().clone()
-            )))
+            Err(crate::TestCatalogDecodeError::Entries(
+                crate::TestCatalogBuildError::DuplicateIdentity(entry.identity().clone())
+            ))
         );
     }
 
@@ -289,9 +295,9 @@ mod tests {
 
         assert_eq!(
             super::decode_test_catalog(&encoder.finish().expect("catalog encoding")),
-            Err(crate::TestCatalogDecodeError::Entries(crate::TestCatalogBuildError::InvalidResultMetadata(
-                entry.identity().clone()
-            )))
+            Err(crate::TestCatalogDecodeError::Entries(
+                crate::TestCatalogBuildError::InvalidResultMetadata(entry.identity().clone())
+            ))
         );
     }
 }

@@ -242,8 +242,9 @@ fn selection_internal_dependency(
         }
     }
 
-    let internal =
-        dependencies.into_iter().find(|symbol| source_symbol_is_not_publicly_reachable(*symbol, declarations, symbols));
+    let internal = dependencies
+        .into_iter()
+        .find(|symbol| source_symbol_is_not_publicly_reachable(*symbol, declarations, symbols));
 
     Ok(semantic_internal.or(internal))
 }
@@ -260,8 +261,13 @@ fn push_member_dependencies(
     let mut internal = resolved_type_internal_dependency(target.result_type(), semantic_values, symbols, declarations)?;
 
     for witness in target.witnesses() {
-        internal =
-            internal.or(push_witness_dependencies(semantic_values, symbols, declarations, *witness, dependencies)?);
+        internal = internal.or(push_witness_dependencies(
+            semantic_values,
+            symbols,
+            declarations,
+            *witness,
+            dependencies,
+        )?);
     }
 
     Ok(internal)
@@ -276,13 +282,22 @@ fn push_iteration_dependencies(
 ) -> Result<Option<AnySymbolId>, FactQueryError> {
     let mut internal = None;
 
-    for ty in [iteration.source_type(), iteration.cursor_type(), iteration.element_type()] {
+    for ty in [
+        iteration.source_type(),
+        iteration.cursor_type(),
+        iteration.element_type(),
+    ] {
         if internal.is_none() {
             internal = resolved_type_internal_dependency(ty, semantic_values, symbols, declarations)?;
         }
     }
 
-    for target in [iteration.iterate_member(), iteration.iterate(), iteration.next_member(), iteration.next()] {
+    for target in [
+        iteration.iterate_member(),
+        iteration.iterate(),
+        iteration.next_member(),
+        iteration.next(),
+    ] {
         dependencies.push(target.definition().symbol());
 
         if internal.is_none() {
@@ -294,8 +309,13 @@ fn push_iteration_dependencies(
         SelectedImplementationWitness::new(iteration.iterable_requirement(), iteration.iterable_witness()),
         SelectedImplementationWitness::new(iteration.iterator_requirement(), iteration.iterator_witness()),
     ] {
-        internal =
-            internal.or(push_witness_dependencies(semantic_values, symbols, declarations, witness, dependencies)?);
+        internal = internal.or(push_witness_dependencies(
+            semantic_values,
+            symbols,
+            declarations,
+            witness,
+            dependencies,
+        )?);
     }
 
     Ok(internal)
@@ -357,13 +377,21 @@ fn push_operation_dependencies(
             internal = push_conversion_dependencies(semantic_values, symbols, declarations, conversion, dependencies)?;
         }
         SelectedOperation::TraitView { requirement, methods, defaults, .. } => {
-            dependencies
-                .push(semantic_values.trait_application_data(requirement.trait_application()).definition().into());
+            dependencies.push(
+                semantic_values
+                    .trait_application_data(requirement.trait_application())
+                    .definition()
+                    .into(),
+            );
 
             internal =
                 resolved_type_internal_dependency(requirement.subject(), semantic_values, symbols, declarations)?;
 
-            for target in methods.iter().flatten().chain(defaults.iter().flatten().map(|(target, _)| target)) {
+            for target in methods
+                .iter()
+                .flatten()
+                .chain(defaults.iter().flatten().map(|(target, _)| target))
+            {
                 internal = internal.or(push_member_dependencies(
                     semantic_values,
                     symbols,

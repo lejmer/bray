@@ -31,7 +31,10 @@ pub fn build_package_interface_surface(
 fn canonical_symbols(
     symbols: impl IntoIterator<Item = ExportSymbolInput>,
 ) -> Result<
-    (Vec<ImportedSymbolIdentityInput>, BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>),
+    (
+        Vec<ImportedSymbolIdentityInput>,
+        BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
+    ),
     PackageInterfaceExportSurfaceError,
 > {
     // External keys are Arc-backed stable identities shared by inputs, indexes, and records.
@@ -61,7 +64,10 @@ fn canonical_symbols(
         .map(|symbol| {
             let id = resolve_symbol(&symbol_ids, symbol.key())?;
 
-            let containing = symbol.containing_symbol().map(|owner| resolve_symbol(&symbol_ids, owner)).transpose()?;
+            let containing = symbol
+                .containing_symbol()
+                .map(|owner| resolve_symbol(&symbol_ids, owner))
+                .transpose()?;
 
             Ok(ImportedSymbolIdentityInput::new(
                 id,
@@ -135,7 +141,10 @@ fn resolve_symbol(
     symbols: &BTreeMap<bray_symbols::ExternalSymbolKey, InterfaceSymbolId>,
     key: &bray_symbols::ExternalSymbolKey,
 ) -> Result<InterfaceSymbolId, PackageInterfaceExportSurfaceError> {
-    symbols.get(key).copied().ok_or_else(|| PackageInterfaceExportSurfaceError::MissingSymbol(key.clone()))
+    symbols
+        .get(key)
+        .copied()
+        .ok_or_else(|| PackageInterfaceExportSurfaceError::MissingSymbol(key.clone()))
 }
 
 #[cfg(test)]

@@ -77,13 +77,19 @@ fn packed_file_reads_only_metadata_and_demanded_bodies_and_shares_parallel_cache
     assert_eq!(artifact.decoded.iter().filter(|cell| cell.get().is_some()).count(), 1);
 
     assert_eq!(
-        input.clone().load_implementation().expect("fixture implementation must load").access_statistics(),
+        input
+            .clone()
+            .load_implementation()
+            .expect("fixture implementation must load")
+            .access_statistics(),
         demanded
     );
 
     assert!(demanded.payload_bytes_hashed < 8192);
 
-    artifact.verify_all().expect("fixture MIR must satisfy its structural contracts");
+    artifact
+        .verify_all()
+        .expect("fixture MIR must satisfy its structural contracts");
 
     // Complete acquisition verification streams unread bodies without retaining them.
     assert_eq!(artifact.decoded.iter().filter(|cell| cell.get().is_some()).count(), 1);
@@ -170,13 +176,22 @@ fn object_only_selection_leaves_bitcode_payloads_untouched() {
         .expect("fixture artifact must encode");
 
     let variants = artifact
-        .try_native_only_artifact(&[(NativeUnitKind::Object, &object), (NativeUnitKind::Bitcode, &bitcode)], &[])
+        .try_native_only_artifact(
+            &[
+                (NativeUnitKind::Object, &object),
+                (NativeUnitKind::Bitcode, &bitcode),
+            ],
+            &[],
+        )
         .expect("fixture native only artifact must succeed");
 
     let directory = bray_testing::temporary_directory();
     let path = directory.path().join("library.brayimpl");
 
-    let mut bytes = variants.shared_bytes().expect("fixture `shared_bytes` call must succeed").to_vec();
+    let mut bytes = variants
+        .shared_bytes()
+        .expect("fixture `shared_bytes` call must succeed")
+        .to_vec();
 
     let bitcode_entry = variants
         .directory
@@ -204,7 +219,9 @@ fn object_only_selection_leaves_bitcode_payloads_untouched() {
 
     assert!(matches!(
         loaded.native_representation(Some("llvm-test")),
-        Err(crate::PackageNativeArtifactError::Validation(InterfaceValidationError::PayloadChecksumMismatch { .. }))
+        Err(crate::PackageNativeArtifactError::Validation(
+            InterfaceValidationError::PayloadChecksumMismatch { .. }
+        ))
     ));
 
     assert!(loaded.verify_all().is_err());
@@ -237,8 +254,9 @@ fn packed_read_errors_preserve_path_and_exact_io_cause() {
 
     std::fs::write(&path, &bytes).expect("fixture contents must be written");
 
-    let selected =
-        crate::PackageArtifactInput::file(&path, None).load_implementation().expect("fixture implementation must load");
+    let selected = crate::PackageArtifactInput::file(&path, None)
+        .load_implementation()
+        .expect("fixture implementation must load");
 
     std::fs::OpenOptions::new()
         .write(true)
@@ -247,8 +265,10 @@ fn packed_read_errors_preserve_path_and_exact_io_cause() {
         .set_len(super::super::HEADER_LENGTH as u64)
         .expect("fixture `set_len` call must succeed");
 
-    assert!(matches!(selected.constant_callable_body(fixture.body.owner(), fixture.bundle.surface()),
-        Err(InterfaceValidationError::Read { path: actual, kind: std::io::ErrorKind::UnexpectedEof }) if actual == path));
+    assert!(
+        matches!(selected.constant_callable_body(fixture.body.owner(), fixture.bundle.surface()),
+        Err(InterfaceValidationError::Read { path: actual, kind: std::io::ErrorKind::UnexpectedEof }) if actual == path)
+    );
 }
 
 #[test]
@@ -265,14 +285,15 @@ fn packed_read_diagnostic_supplies_the_message_protocol_arguments() {
 
     assert!(diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::file_path(path)));
 
-    assert!(
-        diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::io_error_kind(
-            bray_diagnostics::DiagnosticIoErrorKind::NotFound
-        ))
-    );
+    assert!(diagnostic.args().contains(&bray_diagnostics::DiagnosticArg::io_error_kind(
+        bray_diagnostics::DiagnosticIoErrorKind::NotFound
+    )));
 
     assert!(
-        bray_messages::DiagnosticRenderer::english().render(&diagnostic).message().contains("missing/library.brayimpl")
+        bray_messages::DiagnosticRenderer::english()
+            .render(&diagnostic)
+            .message()
+            .contains("missing/library.brayimpl")
     );
 }
 
@@ -302,7 +323,9 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
 
     assert!(matches!(
         crate::PackageArtifactInput::packed_file(&path, [0; 32]).read(),
-        Err(crate::PackageArtifactLoadError::Validation(InterfaceValidationError::ArtifactHashMismatch { .. }))
+        Err(crate::PackageArtifactLoadError::Validation(
+            InterfaceValidationError::ArtifactHashMismatch { .. }
+        ))
     ));
 
     let input = crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash());
@@ -322,5 +345,9 @@ fn complete_reads_enforce_metadata_promises_and_share_their_immutable_snapshot()
             .is_some()
     );
 
-    assert!(crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash()).load_implementation().is_err());
+    assert!(
+        crate::PackageArtifactInput::packed_file(&path, *artifact.artifact_hash())
+            .load_implementation()
+            .is_err()
+    );
 }

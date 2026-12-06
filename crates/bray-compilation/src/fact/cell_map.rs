@@ -70,8 +70,10 @@ where
 
             let cell = Arc::clone(&entry.cell);
 
-            let indexed_key =
-                state.accesses.remove(&previous_access).expect("cached fact must have exactly one access identity");
+            let indexed_key = state
+                .accesses
+                .remove(&previous_access)
+                .expect("cached fact must have exactly one access identity");
 
             state.accesses.insert(access, indexed_key);
             reclaim_entries(&mut state, self.retention_limit, Some(access));
@@ -88,7 +90,9 @@ where
 
         state.accesses.insert(access, Arc::clone(&key));
 
-        state.cells.insert(key, FactCellMapEntry { cell: Arc::clone(&cell), last_access: access });
+        state
+            .cells
+            .insert(key, FactCellMapEntry { cell: Arc::clone(&cell), last_access: access });
 
         Ok(cell)
     }
@@ -100,7 +104,10 @@ where
     ) -> Self {
         // Snapshot reuse has no fallible boundary. Poison here is a violated compiler invariant,
         // while ordinary query access reports the exact synchronization component.
-        let state = self.state.lock().unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         // The new map owns its keys while ready cells share their immutable publication storage.
         let mut cells = state
@@ -137,7 +144,10 @@ where
     where
         K: Clone,
     {
-        let state = self.state.lock().unwrap_or_else(|_| panic!("fact cache map must remain available"));
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact cache map must remain available"));
 
         state.cells.keys().map(|key| (**key).clone()).collect()
     }
@@ -192,7 +202,10 @@ where
                     return false;
                 }
 
-                let entry = state.cells.get(key.as_ref()).expect("indexed access must identify a cached fact");
+                let entry = state
+                    .cells
+                    .get(key.as_ref())
+                    .expect("indexed access must identify a cached fact");
 
                 entry.cell.get().is_some() || (Arc::strong_count(&entry.cell) == 1 && entry.cell.is_vacant())
             })
@@ -202,10 +215,15 @@ where
             return;
         };
 
-        let key = state.accesses.remove(&oldest_access).expect("selected access must remain indexed until removal");
+        let key = state
+            .accesses
+            .remove(&oldest_access)
+            .expect("selected access must remain indexed until removal");
 
-        let entry =
-            state.cells.remove(key.as_ref()).expect("selected access must retain its cached fact until removal");
+        let entry = state
+            .cells
+            .remove(key.as_ref())
+            .expect("selected access must retain its cached fact until removal");
 
         assert_eq!(entry.last_access, oldest_access, "fact access indexes must agree");
     }
@@ -230,7 +248,9 @@ mod tests {
         publish(&cache, &runtime, &cancellation, 1);
         publish(&cache, &runtime, &cancellation, 2);
 
-        let _ = cache.cell(1).unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
+        let _ = cache
+            .cell(1)
+            .unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
 
         publish(&cache, &runtime, &cancellation, 3);
 
@@ -276,8 +296,9 @@ mod tests {
 
         let _ = cache.cell(1).expect("published fact must remain available");
 
-        let updated =
-            cache.updated(&BTreeSet::from([CompilationFactKey::SyntaxTree]), |_| CompilationFactKey::SyntaxTree);
+        let updated = cache.updated(&BTreeSet::from([CompilationFactKey::SyntaxTree]), |_| {
+            CompilationFactKey::SyntaxTree
+        });
 
         assert!(cache.shares_cell_with(&updated, &1));
         assert!(cache.shares_cell_with(&updated, &2));
@@ -296,7 +317,10 @@ mod tests {
         assert_eq!(state.cells.len(), state.accesses.len());
 
         for (key, entry) in &state.cells {
-            let indexed = state.accesses.get(&entry.last_access).expect("every cached key must have an access entry");
+            let indexed = state
+                .accesses
+                .get(&entry.last_access)
+                .expect("every cached key must have an access entry");
 
             assert!(Arc::ptr_eq(key, indexed));
         }
@@ -308,15 +332,20 @@ mod tests {
         let runtime = FactRuntime::default();
         let cancellation = CancellationToken::new();
 
-        let cells = [1, 2, 3]
-            .map(|key| cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}")));
+        let cells = [1, 2, 3].map(|key| {
+            cache
+                .cell(key)
+                .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"))
+        });
 
         for (key, cell) in [1, 2, 3].into_iter().zip(cells) {
             cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || Ok(key))
                 .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));
         }
 
-        let _ = cache.cell(3).unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
+        let _ = cache
+            .cell(3)
+            .unwrap_or_else(|error| panic!("cached fact must remain readable: {error:?}"));
 
         assert_eq!(cache.keys().len(), 2);
         assert!(cache.keys().contains(&3));
@@ -329,7 +358,9 @@ mod tests {
         let cancellation = CancellationToken::new();
 
         for key in 0..32 {
-            let cell = cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
+            let cell = cache
+                .cell(key)
+                .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
 
             let result = cell.get_or_compute(&runtime, CompilationFactKey::SyntaxTree, &cancellation, || {
                 Err(FactQueryError::SymbolCapacity { index: 0 })
@@ -345,7 +376,11 @@ mod tests {
     fn exhausted_access_identity_reports_the_bounded_resource() {
         let cache = FactCellMap::<u32, u32>::with_retention_limit(2);
 
-        cache.state.lock().unwrap_or_else(|_| panic!("test cell map should begin available")).next_access = u64::MAX;
+        cache
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("test cell map should begin available"))
+            .next_access = u64::MAX;
 
         let error = match cache.cell(1) {
             Ok(_) => panic!("an exhausted access identity must reject another cell access"),
@@ -367,7 +402,9 @@ mod tests {
     }
 
     fn publish(cache: &FactCellMap<u32, u32>, runtime: &FactRuntime, cancellation: &CancellationToken, key: u32) {
-        let cell = cache.cell(key).unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
+        let cell = cache
+            .cell(key)
+            .unwrap_or_else(|error| panic!("fact cell must be available: {error:?}"));
 
         cell.get_or_compute(runtime, CompilationFactKey::SyntaxTree, cancellation, || Ok(key))
             .unwrap_or_else(|error| panic!("fact must publish: {error:?}"));

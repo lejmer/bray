@@ -196,8 +196,12 @@ fn terminal_failure_diagnostics(failure: &EmissionFailure, artifacts: &EmittedAr
     };
 
     let diagnostic = Diagnostic::new(DiagnosticId::new(0), DiagnosticKind::EmissionFailed, SeverityKind::Error)
-        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(&artifacts.product())))
-        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(&artifacts.target())))
+        .with_arg(DiagnosticArg::actual_product_identity(bray_diagnostics::DiagnosticName::of(
+            &artifacts.product(),
+        )))
+        .with_arg(DiagnosticArg::target_triple(bray_diagnostics::DiagnosticName::of(
+            &artifacts.target(),
+        )))
         .with_arg(DiagnosticArg::emission_failure(failure));
 
     DiagnosticBag::single(diagnostic)
@@ -268,6 +272,9 @@ mod tests {
 
         let outcome = EmissionOutcome::complete(artifacts, None, diagnostics);
 
-        assert!(matches!(outcome.status(), EmissionStatus::Failed(EmissionFailure::IncompleteProduct)));
+        assert!(matches!(
+            outcome.status(),
+            EmissionStatus::Failed(EmissionFailure::IncompleteProduct)
+        ));
     }
 }

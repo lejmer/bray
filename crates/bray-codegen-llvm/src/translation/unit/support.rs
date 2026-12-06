@@ -35,7 +35,9 @@ pub(super) fn next_helper<'mapping>(
     helpers: &mut impl Iterator<Item = &'mapping CodegenHelperMapping>,
     expected: &MirHelperReference,
 ) -> &'mapping CodegenHelperMapping {
-    let helper = helpers.next().unwrap_or_else(|| panic!("checked MIR is missing helper {expected:?}"));
+    let helper = helpers
+        .next()
+        .unwrap_or_else(|| panic!("checked MIR is missing helper {expected:?}"));
 
     if helper.reference() != expected {
         panic!("checked MIR expected helper {expected:?}, got {:?}", helper.reference());
@@ -87,7 +89,9 @@ pub(super) fn extract_value<'context>(
         index < aggregate_value_length(aggregate),
         "LLVM aggregate projection {index} is outside {aggregate:?} in function {:?}",
         builder.get_insert_block().and_then(|block| {
-            block.get_parent().map(|function| function.get_name().to_string_lossy().into_owned())
+            block
+                .get_parent()
+                .map(|function| function.get_name().to_string_lossy().into_owned())
         }),
     );
 
@@ -168,7 +172,10 @@ pub(super) fn physical_aggregate_element(
     field_size: impl Fn(&bray_codegen::CodegenFieldLayout) -> Result<u64, CodegenFailure>,
 ) -> Result<u32, CodegenFailure> {
     if semantic_index >= fields.len() {
-        panic!("aggregate semantic field index {semantic_index} exceeds field count {}", fields.len());
+        panic!(
+            "aggregate semantic field index {semantic_index} exceeds field count {}",
+            fields.len()
+        );
     }
 
     let mut element = 0_u32;
@@ -187,7 +194,10 @@ pub(super) fn physical_aggregate_element(
 
         let field_size = field_size(field)?;
 
-        previous_end = field.offset_bytes().checked_add(field_size).ok_or(CodegenFailure::ResourceExhausted)?;
+        previous_end = field
+            .offset_bytes()
+            .checked_add(field_size)
+            .ok_or(CodegenFailure::ResourceExhausted)?;
     }
 
     panic!("checked MIR translation violated an established compiler contract")
@@ -234,10 +244,13 @@ pub(crate) fn real_words(bits: RealConstantBits) -> Vec<u64> {
         RealConstantBits::Binary32(bits) => vec![u64::from(bits)],
         RealConstantBits::Binary64(bits) => vec![bits],
         RealConstantBits::Binary128(bits) => {
-            let high = u64::from_be_bytes([bits[0], bits[1], bits[2], bits[3], bits[4], bits[5], bits[6], bits[7]]);
+            let high = u64::from_be_bytes([
+                bits[0], bits[1], bits[2], bits[3], bits[4], bits[5], bits[6], bits[7],
+            ]);
 
-            let low =
-                u64::from_be_bytes([bits[8], bits[9], bits[10], bits[11], bits[12], bits[13], bits[14], bits[15]]);
+            let low = u64::from_be_bytes([
+                bits[8], bits[9], bits[10], bits[11], bits[12], bits[13], bits[14], bits[15],
+            ]);
 
             vec![low, high]
         }
@@ -346,9 +359,15 @@ mod tests {
             panic!("test type must intern");
         };
 
-        let adjacent = [CodegenFieldLayout::new(None, ty, 0), CodegenFieldLayout::new(None, ty, 4)];
+        let adjacent = [
+            CodegenFieldLayout::new(None, ty, 0),
+            CodegenFieldLayout::new(None, ty, 4),
+        ];
 
-        let padded = [CodegenFieldLayout::new(None, ty, 0), CodegenFieldLayout::new(None, ty, 8)];
+        let padded = [
+            CodegenFieldLayout::new(None, ty, 0),
+            CodegenFieldLayout::new(None, ty, 8),
+        ];
 
         assert_eq!(physical_aggregate_element(&adjacent, 1, |_| Ok(4)), Ok(1));
 

@@ -248,13 +248,25 @@ mod tests {
         let implementation_result =
             parse_declaration_fragment(&source(&implementation_sources, 0), DeclarationFragmentContext::Implementation);
 
-        assert!(matches!(struct_result.declaration(), Some(DeclarationFragmentSyntax::StructField(_))));
+        assert!(matches!(
+            struct_result.declaration(),
+            Some(DeclarationFragmentSyntax::StructField(_))
+        ));
 
-        assert!(matches!(trait_result.declaration(), Some(DeclarationFragmentSyntax::TraitCallableMember(_))));
+        assert!(matches!(
+            trait_result.declaration(),
+            Some(DeclarationFragmentSyntax::TraitCallableMember(_))
+        ));
 
-        assert!(matches!(union_result.declaration(), Some(DeclarationFragmentSyntax::UnionVariant(_))));
+        assert!(matches!(
+            union_result.declaration(),
+            Some(DeclarationFragmentSyntax::UnionVariant(_))
+        ));
 
-        assert!(matches!(union_variant_result.declaration(), Some(DeclarationFragmentSyntax::UnionPayloadField(_))));
+        assert!(matches!(
+            union_variant_result.declaration(),
+            Some(DeclarationFragmentSyntax::UnionPayloadField(_))
+        ));
 
         assert!(matches!(
             implementation_result.declaration(),
@@ -314,7 +326,10 @@ mod tests {
         assert!(valid.diagnostics().is_empty());
         assert!(!valid.is_recovered());
 
-        assert_eq!(diagnostic_kinds(invalid.diagnostics()), [DiagnosticKind::LexicalInvalidCharacter]);
+        assert_eq!(
+            diagnostic_kinds(invalid.diagnostics()),
+            [DiagnosticKind::LexicalInvalidCharacter]
+        );
 
         assert!(invalid.is_recovered());
 

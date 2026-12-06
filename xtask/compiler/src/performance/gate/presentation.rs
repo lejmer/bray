@@ -33,10 +33,10 @@ pub(super) fn render(report: &GateReport) -> Result<String, String> {
     html.push_str("<section><h2>Workload decisions</h2><table><thead><tr><th>Workload</th><th>Metric</th><th>Baseline</th><th>Candidate</th><th>State</th><th>Evidence</th><th>Waiver</th></tr></thead><tbody>");
 
     for decision in &report.decisions {
-        let waiver = decision
-            .waiver
-            .as_ref()
-            .map_or_else(|| "None".to_owned(), |waiver| format!("{} until {}", waiver.issue, waiver.expires_on));
+        let waiver = decision.waiver.as_ref().map_or_else(
+            || "None".to_owned(),
+            |waiver| format!("{} until {}", waiver.issue, waiver.expires_on),
+        );
 
         let _ = write!(
             html,
@@ -86,8 +86,11 @@ pub(super) fn render(report: &GateReport) -> Result<String, String> {
         let json = serde_json::to_string_pretty(checkpoint)
             .map_err(|error| format!("could not render consumer checkpoint: {error}"))?;
 
-        let _ =
-            write!(html, "<section><h2>Early complete-consumer checkpoint</h2><pre>{}</pre></section>", escape(&json));
+        let _ = write!(
+            html,
+            "<section><h2>Early complete-consumer checkpoint</h2><pre>{}</pre></section>",
+            escape(&json)
+        );
     }
 
     finish(html)

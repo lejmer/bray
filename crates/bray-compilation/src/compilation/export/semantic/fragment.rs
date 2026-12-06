@@ -43,7 +43,10 @@ impl SemanticFragment {
         symbol: AnySymbolId,
     ) -> Result<Self, PackageInterfaceExportError> {
         let identity = keys.get(&symbol).cloned().unwrap_or_else(|| {
-            panic!("export IncompletePublicDeclarationSemantics contract failed: declaration={:?}", symbol.kind())
+            panic!(
+                "export IncompletePublicDeclarationSemantics contract failed: declaration={:?}",
+                symbol.kind()
+            )
         });
 
         let mut export = SemanticExporter::new(compilation, graph, surface, keys, values).with_declaration(symbol);
@@ -89,9 +92,15 @@ impl SemanticFragment {
         &self,
         graph: &bray_symbols::SymbolGraph,
     ) -> Result<bray_diagnostics::DiagnosticInterfaceSymbolIdentity, PackageInterfaceExportError> {
-        graph.symbol_key(self.symbol).map(bray_symbols::diagnostic_symbol_identity).ok_or_else(|| {
-            panic!("export MissingSemanticFragmentSymbol contract failed: declaration={:?}", self.identity)
-        })
+        graph
+            .symbol_key(self.symbol)
+            .map(bray_symbols::diagnostic_symbol_identity)
+            .ok_or_else(|| {
+                panic!(
+                    "export MissingSemanticFragmentSymbol contract failed: declaration={:?}",
+                    self.identity
+                )
+            })
     }
 
     pub(super) fn diagnostic_span(&self, graph: &bray_symbols::SymbolGraph) -> Option<bray_source::SourceSpan> {
@@ -130,7 +139,12 @@ impl SemanticValueOrigins {
                 export.callable_instances,
                 export.implementation_instances,
             )
-            .with_values(export.dependency_contracts, export.types, export.constant_values, export.constant_terms)
+            .with_values(
+                export.dependency_contracts,
+                export.types,
+                export.constant_values,
+                export.constant_terms,
+            )
             .with_contracts(declarations.constraints, [])
             .with_declarations(
                 declarations.signatures,

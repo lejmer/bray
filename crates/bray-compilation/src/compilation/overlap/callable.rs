@@ -95,7 +95,10 @@ fn selection_parameters(
 }
 
 fn positional_prefix_len(parameters: &[SelectionParameter]) -> usize {
-    parameters.iter().take_while(|parameter| parameter.position == CallablePosition::PositionalOrNamed).count()
+    parameters
+        .iter()
+        .take_while(|parameter| parameter.position == CallablePosition::PositionalOrNamed)
+        .count()
 }
 
 fn call_shape_may_overlap(
@@ -114,11 +117,15 @@ fn call_shape_may_overlap(
         }
     }
 
-    let left_named =
-        left[positional_count..].iter().map(|parameter| (&parameter.name, &parameter.ty)).collect::<BTreeMap<_, _>>();
+    let left_named = left[positional_count..]
+        .iter()
+        .map(|parameter| (&parameter.name, &parameter.ty))
+        .collect::<BTreeMap<_, _>>();
 
-    let right_named =
-        right[positional_count..].iter().map(|parameter| (&parameter.name, &parameter.ty)).collect::<BTreeMap<_, _>>();
+    let right_named = right[positional_count..]
+        .iter()
+        .map(|parameter| (&parameter.name, &parameter.ty))
+        .collect::<BTreeMap<_, _>>();
 
     if left_named.len() != left.len() - positional_count
         || right_named.len() != right.len() - positional_count
@@ -150,8 +157,9 @@ mod tests {
         let target = SemanticValueStore::try_new()
             .unwrap_or_else(|error| panic!("target semantic store should build: {error:?}"));
 
-        let foreign =
-            source.intern_type(TypeData::Error).unwrap_or_else(|error| panic!("source type should intern: {error:?}"));
+        let foreign = source
+            .intern_type(TypeData::Error)
+            .unwrap_or_else(|error| panic!("source type should intern: {error:?}"));
 
         let signature = CallableSignatureTemplate::new(
             TypeExpressionTemplate::Resolved(foreign),

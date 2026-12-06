@@ -172,7 +172,11 @@ impl RuntimeArtifactMetadata {
 
         indexes.sort_by_key(RuntimeNativeIndexMetadata::purpose);
 
-        if indexes.iter().map(RuntimeNativeIndexMetadata::purpose).ne(RuntimeArtifactPurpose::ALL) {
+        if indexes
+            .iter()
+            .map(RuntimeNativeIndexMetadata::purpose)
+            .ne(RuntimeArtifactPurpose::ALL)
+        {
             return Err(RuntimeArtifactMetadataBuildError::InvalidNativeIndexes);
         }
 
@@ -246,7 +250,11 @@ impl RuntimeArtifactMetadata {
             .map(|name| RuntimeCapability::from_name(name).ok_or(RuntimeArtifactMetadataDecodeError::UnknownCapability))
             .collect::<Result<Vec<_>, _>>()?;
 
-        let bindings = wire.roles.into_iter().map(RoleWire::into_binding).collect::<Result<Vec<_>, _>>()?;
+        let bindings = wire
+            .roles
+            .into_iter()
+            .map(RoleWire::into_binding)
+            .collect::<Result<Vec<_>, _>>()?;
 
         let contract = RuntimeContract::try_new(
             identity,
@@ -260,11 +268,17 @@ impl RuntimeArtifactMetadata {
         )
         .map_err(RuntimeArtifactMetadataDecodeError::InvalidContract)?;
 
-        let components =
-            wire.components.into_iter().map(ComponentWire::into_metadata).collect::<Result<Vec<_>, _>>()?;
+        let components = wire
+            .components
+            .into_iter()
+            .map(ComponentWire::into_metadata)
+            .collect::<Result<Vec<_>, _>>()?;
 
-        let indexes =
-            wire.native_indexes.into_iter().map(NativeIndexWire::into_metadata).collect::<Result<Vec<_>, _>>()?;
+        let indexes = wire
+            .native_indexes
+            .into_iter()
+            .map(NativeIndexWire::into_metadata)
+            .collect::<Result<Vec<_>, _>>()?;
 
         Self::try_new(contract, components, indexes).map_err(RuntimeArtifactMetadataDecodeError::InvalidMetadata)
     }
@@ -400,7 +414,11 @@ impl ArtifactWire {
             frame_abi: FrameAbiWire::from_versions(contract.frame_abi()),
             target: contract.target().as_str().to_owned(),
             panic_abi: contract.panic_abi().as_str().to_owned(),
-            capabilities: contract.capabilities().iter().map(|capability| capability.as_str().to_owned()).collect(),
+            capabilities: contract
+                .capabilities()
+                .iter()
+                .map(|capability| capability.as_str().to_owned())
+                .collect(),
             roles: contract.role_bindings().iter().map(RoleWire::from_binding).collect(),
             components: metadata.components().iter().map(ComponentWire::from_metadata).collect(),
             native_indexes: metadata.native_indexes().iter().map(NativeIndexWire::from_metadata).collect(),
@@ -453,8 +471,16 @@ impl ComponentWire {
             identity: metadata.identity().as_str().to_owned(),
             purpose: metadata.purpose().as_str().to_owned(),
             roles: metadata.roles().iter().map(|role| role.as_str().to_owned()).collect(),
-            capabilities: metadata.capabilities().iter().map(|capability| capability.as_str().to_owned()).collect(),
-            platform_services: metadata.platform_services().iter().map(|role| role.as_str().to_owned()).collect(),
+            capabilities: metadata
+                .capabilities()
+                .iter()
+                .map(|capability| capability.as_str().to_owned())
+                .collect(),
+            platform_services: metadata
+                .platform_services()
+                .iter()
+                .map(|role| role.as_str().to_owned())
+                .collect(),
         }
     }
 
@@ -638,7 +664,10 @@ mod tests {
             serde_json::from_slice(&metadata.encode_json().expect("fixture `encode_json` call must succeed"))
                 .expect("test metadata must parse");
 
-        document.as_object_mut().expect("metadata must be an object").remove("native_indexes");
+        document
+            .as_object_mut()
+            .expect("metadata must be an object")
+            .remove("native_indexes");
 
         assert_eq!(
             RuntimeArtifactMetadata::decode_json(
@@ -655,7 +684,10 @@ mod tests {
             Err(RuntimeArtifactMetadataDecodeError::SizeLimitExceeded)
         );
 
-        assert_eq!(RuntimeArtifactMetadata::decode_json(b"{}"), Err(RuntimeArtifactMetadataDecodeError::Malformed));
+        assert_eq!(
+            RuntimeArtifactMetadata::decode_json(b"{}"),
+            Err(RuntimeArtifactMetadataDecodeError::Malformed)
+        );
 
         let mut document = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
 
@@ -664,7 +696,10 @@ mod tests {
 
         document.extend_from_slice(br#","unknown":true}"#);
 
-        assert_eq!(RuntimeArtifactMetadata::decode_json(&document), Err(RuntimeArtifactMetadataDecodeError::Malformed));
+        assert_eq!(
+            RuntimeArtifactMetadata::decode_json(&document),
+            Err(RuntimeArtifactMetadataDecodeError::Malformed)
+        );
 
         let encoded = metadata().encode_json().unwrap_or_else(|_| panic!("test metadata must encode"));
 
@@ -732,7 +767,9 @@ mod tests {
 
             (
                 unit.digest(),
-                index.payload_directory().join(unit.kind().file_name(unit.digest(), index.index().target())),
+                index
+                    .payload_directory()
+                    .join(unit.kind().file_name(unit.digest(), index.index().target())),
             )
         };
 
@@ -743,7 +780,10 @@ mod tests {
             .unwrap_or_else(|error| panic!("unread payloads must not fail runtime loading: {error:?}"));
 
         let plan = artifact
-            .plan(RuntimeArtifactPurpose::TestRunner, &requirements([RuntimeAbiRole::MainThreadLaneStartup], []))
+            .plan(
+                RuntimeArtifactPurpose::TestRunner,
+                &requirements([RuntimeAbiRole::MainThreadLaneStartup], []),
+            )
             .unwrap_or_else(|error| panic!("role selection must succeed: {error:?}"));
 
         let resolver = bray_native_artifact::NativeUnitResolver::new([plan.native_index().clone()]);
@@ -755,7 +795,9 @@ mod tests {
         assert_eq!(selection.units().len(), 1);
         assert_eq!(selection.units()[0].digest, unit);
 
-        let error = plan.finish(&selection, 0).expect_err("a selected corrupt payload must not be linked");
+        let error = plan
+            .finish(&selection, 0)
+            .expect_err("a selected corrupt payload must not be linked");
 
         assert_eq!(error.path, path);
 
@@ -902,7 +944,11 @@ mod tests {
             digest,
             NativeUnitKind::Object,
             NativeUnitSummary::Exact {
-                definitions: [NativeDefinition::new(symbol, NativeDefinitionSelection::Ordinary)].into(),
+                definitions: [NativeDefinition::new(
+                    symbol,
+                    NativeDefinitionSelection::Ordinary,
+                )]
+                .into(),
                 references: [].into(),
                 roots: [].into(),
             },
@@ -940,7 +986,10 @@ mod tests {
             ProtectedFrameAbiVersions::uniform(RuntimeAbiVersion::new(1, 0)),
             TargetIdentity::try_new("x86_64-pc-windows-msvc").unwrap_or_else(|| panic!("target must be valid")),
             PanicAbiIdentity::try_new("bray.panic.unwind").unwrap_or_else(|| panic!("panic ABI must be valid")),
-            [RuntimeCapability::CooperativeExecution, RuntimeCapability::MainThreadLane],
+            [
+                RuntimeCapability::CooperativeExecution,
+                RuntimeCapability::MainThreadLane,
+            ],
             [RuntimeRoleBinding::new(
                 RuntimeAbiRole::MainThreadLaneStartup,
                 BinarySymbolName::try_new(MAIN_THREAD_LANE_STARTUP_SYMBOL)

@@ -29,7 +29,10 @@ impl ReportCandidates {
     }
 
     pub(crate) fn admitted(&self, accepts: impl Fn(usize) -> bool) -> Option<Arc<ReportDependencies>> {
-        let mut selected = self.0.iter().filter_map(|(row, report)| row.is_none_or(&accepts).then_some(report));
+        let mut selected = self
+            .0
+            .iter()
+            .filter_map(|(row, report)| row.is_none_or(&accepts).then_some(report));
 
         let mut report = Arc::clone(selected.next()?);
 
@@ -98,7 +101,10 @@ impl State {
         row: Option<usize>,
         dependencies: Arc<ReportDependencies>,
     ) {
-        self.report_candidates.entry((occurrence, output)).or_default().insert(row, dependencies);
+        self.report_candidates
+            .entry((occurrence, output))
+            .or_default()
+            .insert(row, dependencies);
     }
 
     pub(crate) fn take_report_candidates(
@@ -117,7 +123,8 @@ impl State {
         }
 
         for failure in bray_symbols::DependencyFailureKind::ALL.map(Some).into_iter().chain([None]) {
-            self.report_candidates.remove(&(occurrence, CallReportOutput::Abnormal(failure)));
+            self.report_candidates
+                .remove(&(occurrence, CallReportOutput::Abnormal(failure)));
         }
 
         self.report_candidates.remove(&(occurrence, CallReportOutput::Completed));
@@ -162,12 +169,14 @@ impl State {
             }
             Some(bray_bound_tree::StorageIdentity::ScopedCapability { expression, .. }) => {
                 values.extend(
-                    self.value_requirements(bray_bound_tree::BoundExecutionSite::ScopedEnter(expression)).cloned(),
+                    self.value_requirements(bray_bound_tree::BoundExecutionSite::ScopedEnter(expression))
+                        .cloned(),
                 );
             }
             Some(bray_bound_tree::StorageIdentity::ScopedResultReplacement(expression)) => {
                 values.extend(
-                    self.value_requirements(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into())).cloned(),
+                    self.value_requirements(bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()))
+                        .cloned(),
                 );
             }
             Some(
@@ -217,7 +226,11 @@ impl State {
             return;
         };
 
-        let expression = transfer.invocation.expression().expect("scoped region retains its source expression");
+        let expression = transfer
+            .invocation
+            .expression()
+            .expect("scoped region retains its source expression");
+
         let site = expression.into();
 
         let requirements = if transfer.source.is_some() {
@@ -229,7 +242,11 @@ impl State {
         if displaced.is_some() {
             let previous = self.take_value(site);
 
-            assign(&mut self.values, bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()), previous);
+            assign(
+                &mut self.values,
+                bray_bound_tree::BoundExecutionSite::Cleanup(expression.into()),
+                previous,
+            );
         }
 
         assign(&mut self.values, site, requirements);
@@ -266,7 +283,10 @@ impl State {
             self.call_definitions.get(&ordinal).cloned().unwrap_or_default()
         });
 
-        vec![DependencyRequirement::fixed_point(definitions, requirements)]
+        vec![DependencyRequirement::fixed_point(
+            definitions,
+            requirements,
+        )]
     }
 }
 

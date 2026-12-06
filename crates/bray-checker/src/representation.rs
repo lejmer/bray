@@ -22,15 +22,19 @@ pub(crate) fn reference_target_type<C: CheckerRequestContext + ?Sized>(
     ty: TypeId,
 ) -> Option<TypeId> {
     borrow_target_type(request.semantic_values(), ty).or_else(|| {
-        [RepresentationRole::RawPointer, RepresentationRole::FunctionPointer, RepresentationRole::DevicePointer]
-            .into_iter()
-            .find_map(|role| {
-                request.available_compiler_known_symbols().unary_representation_argument(
-                    request.semantic_values(),
-                    role,
-                    ty,
-                )
-            })
+        [
+            RepresentationRole::RawPointer,
+            RepresentationRole::FunctionPointer,
+            RepresentationRole::DevicePointer,
+        ]
+        .into_iter()
+        .find_map(|role| {
+            request.available_compiler_known_symbols().unary_representation_argument(
+                request.semantic_values(),
+                role,
+                ty,
+            )
+        })
     })
 }
 
@@ -251,7 +255,9 @@ pub(crate) fn type_representation_for_context<C>(request: &C, ty: TypeId) -> Opt
 where
     C: CheckerRequestContext + ?Sized,
 {
-    request.available_compiler_known_symbols().type_representation(request.semantic_values(), ty)
+    request
+        .available_compiler_known_symbols()
+        .type_representation(request.semantic_values(), ty)
 }
 
 /// Returns both representations only for a conversion between built-in integer scalars.
@@ -260,7 +266,10 @@ pub fn integer_conversion_representations(
     available: &AvailableCompilerKnownSymbols,
     source: TypeId,
     target: TypeId,
-) -> Option<(bray_compiler_known::IntegerRepresentation, bray_compiler_known::IntegerRepresentation)> {
+) -> Option<(
+    bray_compiler_known::IntegerRepresentation,
+    bray_compiler_known::IntegerRepresentation,
+)> {
     Some((
         available.type_representation(values, source)?.integer_representation()?,
         available.type_representation(values, target)?.integer_representation()?,
@@ -278,7 +287,9 @@ pub fn representation_type_for_context<C>(request: &C, role: RepresentationRole)
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(definition) = request.available_compiler_known_symbols().representation_symbol::<StructSymbolId>(role)
+    let Some(definition) = request
+        .available_compiler_known_symbols()
+        .representation_symbol::<StructSymbolId>(role)
     else {
         panic!(
             "A required compiler-known representation is unavailable for the selected target. in representation_type_for_context, role: {:?}",
@@ -297,7 +308,9 @@ pub(crate) fn representation_union_type<C>(
 where
     C: CheckerRequestContext + ?Sized,
 {
-    let Some(definition) = request.available_compiler_known_symbols().representation_symbol::<UnionSymbolId>(role)
+    let Some(definition) = request
+        .available_compiler_known_symbols()
+        .representation_symbol::<UnionSymbolId>(role)
     else {
         panic!(
             "A required compiler-known representation is unavailable for the selected target. in representation_union_type, role: {:?}",
@@ -317,7 +330,11 @@ where
         );
     }
 
-    let parameters = symbol.generic_type_parameters().iter().copied().map(GenericParameterSymbolId::Type);
+    let parameters = symbol
+        .generic_type_parameters()
+        .iter()
+        .copied()
+        .map(GenericParameterSymbolId::Type);
 
     let arguments = arguments.into_iter().map(GenericArgument::Type);
 
@@ -364,7 +381,10 @@ pub(crate) fn union_variant<C: CheckerRequestContext + ?Sized>(
     let key = bray_compiler_known::CompilerKnownDeclarationKey::try_new(variant)
         .expect("union selection uses a compiler-known variant");
 
-    request.available_compiler_known_symbols().declaration_symbol(&key).expect("recognized union retains its variant")
+    request
+        .available_compiler_known_symbols()
+        .declaration_symbol(&key)
+        .expect("recognized union retains its variant")
 }
 
 pub(crate) fn union_payload<C: CheckerRequestContext + ?Sized>(
@@ -377,5 +397,10 @@ pub(crate) fn union_payload<C: CheckerRequestContext + ?Sized>(
     let field = bray_compiler_known::CompilerKnownDeclarationKey::try_new(field)
         .expect("union payload uses a compiler-known payload");
 
-    (union_variant(request, variant), symbols.declaration_symbol(&field).expect("recognized union retains its payload"))
+    (
+        union_variant(request, variant),
+        symbols
+            .declaration_symbol(&field)
+            .expect("recognized union retains its payload"),
+    )
 }

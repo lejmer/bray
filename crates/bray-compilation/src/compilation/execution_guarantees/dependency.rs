@@ -45,7 +45,10 @@ impl Compilation {
             ExecutionDependencyTarget::Callable(
                 BoundCallableTarget::Indirect(ty) | BoundCallableTarget::TraitView { ty, .. },
             ) => Some(CallableExecutionTarget::Indirect(
-                substitution.map(|parent| values.substitute_type(ty, parent)).transpose()?.unwrap_or(ty),
+                substitution
+                    .map(|parent| values.substitute_type(ty, parent))
+                    .transpose()?
+                    .unwrap_or(ty),
             )),
             ExecutionDependencyTarget::Requirement { callable, dispatch } => {
                 let binding = self.binding_context(cancellation)?;
@@ -102,7 +105,11 @@ impl Compilation {
 
         // Fulfillment checking owns this unconditional trait promise. Generic proof
         // retains the exact requirement, without inferring a new public premise.
-        Ok(contracts.value().invocation_behavior().execution_properties().contains(&property)
+        Ok(contracts
+            .value()
+            .invocation_behavior()
+            .execution_properties()
+            .contains(&property)
             || self.is_constant_callable(callable, cancellation)?)
     }
 
@@ -142,7 +149,9 @@ impl Compilation {
                 let selected = if promised {
                     None
                 } else {
-                    context.witness_callable(callable, requirement, witnesses).map_err(FactQueryError::from)?
+                    context
+                        .witness_callable(callable, requirement, witnesses)
+                        .map_err(FactQueryError::from)?
                 };
 
                 match selected {
@@ -180,7 +189,10 @@ impl Compilation {
                 let behavior = callable.phase_behaviors().invocation();
 
                 let promises = behavior.execution_properties().contains(&property)
-                    || behavior.execution_promises().iter().any(|promise| promise.properties().contains(&property));
+                    || behavior
+                        .execution_promises()
+                        .iter()
+                        .any(|promise| promise.properties().contains(&property));
 
                 if !promises {
                     return Ok(None);

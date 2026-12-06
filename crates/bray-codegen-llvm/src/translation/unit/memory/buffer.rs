@@ -175,7 +175,9 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
         let capacity = self.memory_aggregate_integer(value, &fields, 1)?;
         let stride = self.memory_layout(element).size();
 
-        let alignment = self.pointer_integer_type().const_int(self.memory_layout(element).alignment().get(), false);
+        let alignment = self
+            .pointer_integer_type()
+            .const_int(self.memory_layout(element).alignment().get(), false);
 
         let bytes = llvm(self.builder.build_int_mul(
             capacity,
@@ -278,7 +280,10 @@ impl<'context, 'module, 'request, 'types> UnitTranslator<'context, 'module, 'req
 
         let alignment = crate::conversion::target_value(layout.alignment().get(), "memory_buffer_alignment")?;
 
-        llvm(self.builder.build_memcpy(destination_pointer, alignment, source_pointer, alignment, bytes))?;
+        llvm(
+            self.builder
+                .build_memcpy(destination_pointer, alignment, source_pointer, alignment, bytes),
+        )?;
 
         self.observe_memory_copy(bytes)?;
 

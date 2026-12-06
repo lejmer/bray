@@ -41,8 +41,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         let subject_type = self.context.semantic_values().unborrowed_type(subject_type);
         let term = self.nullable_absence_term(subject_type)?;
 
-        let right =
-            self.push_node(CheckedTemplateOperation::Constant { term, usage: Default::default() }, subject_type);
+        let right = self.push_node(
+            CheckedTemplateOperation::Constant { term, usage: Default::default() },
+            subject_type,
+        );
 
         Ok(CheckedTemplateOperation::Binary {
             operation: if present {
@@ -97,8 +99,15 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         &mut self,
         expression_id: BoundExpressionId,
     ) -> Result<CheckedTemplateNodeId, FactQueryError> {
-        if self.execution.is_some_and(|execution| !execution.is_reachable(expression_id.into())) {
-            let ty = self.types.expression(expression_id).expect("excluded checked expression retains its type").ty();
+        if self
+            .execution
+            .is_some_and(|execution| !execution.is_reachable(expression_id.into()))
+        {
+            let ty = self
+                .types
+                .expression(expression_id)
+                .expect("excluded checked expression retains its type")
+                .ty();
 
             return Ok(self.unreachable_node(ty));
         }
@@ -106,7 +115,10 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
         // Consume the owning alias analysis for value reads. An alias binding's initializer
         // is not a new snapshot of the storage reached by subsequent accesses.
         if self.types.expression(expression_id).is_some_and(|ty| {
-            !matches!(self.context.semantic_values().type_data(ty.ty()), bray_symbols::TypeData::Borrow { .. })
+            !matches!(
+                self.context.semantic_values().type_data(ty.ty()),
+                bray_symbols::TypeData::Borrow { .. }
+            )
         }) {
             let path = self
                 .storage
@@ -139,8 +151,11 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             return Ok(*node);
         }
 
-        let expression =
-            self.unit.view().expression(expression_id).ok_or_else(|| incomplete("missing_bound_expression"))?;
+        let expression = self
+            .unit
+            .view()
+            .expression(expression_id)
+            .ok_or_else(|| incomplete("missing_bound_expression"))?;
 
         if expression.is_recovered() {
             return Err(incomplete("recovered_bound_expression"));

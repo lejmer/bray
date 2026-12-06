@@ -48,7 +48,9 @@ pub(crate) fn acquire<'context>(
 
     let slot = crate::translation::allocate_temporary(context, builder, ty, "provider.root")?;
 
-    builder.build_store(slot, ty.const_zero()).map_err(CodegenFailure::backend_library)?;
+    builder
+        .build_store(slot, ty.const_zero())
+        .map_err(CodegenFailure::backend_library)?;
 
     let acquire = crate::native::declare_runtime_function(
         module,

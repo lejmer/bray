@@ -91,7 +91,12 @@ mod tests {
 
         let fixed = self::document("module app; func main() { _ = 1; }");
 
-        assert!(diagnostics(&fixed, &cancellation).expect("fixture `diagnostics` call must succeed").items.is_empty());
+        assert!(
+            diagnostics(&fixed, &cancellation)
+                .expect("fixture `diagnostics` call must succeed")
+                .items
+                .is_empty()
+        );
 
         assert!(!contains_symbol(
             &document_symbols(&fixed, &cancellation).expect("fixed fixture source must resolve its document symbols"),
@@ -181,7 +186,13 @@ mod tests {
 
         let ranges = references
             .iter()
-            .map(|location| (location.range.start.line, location.range.start.character, location.range.end.character))
+            .map(|location| {
+                (
+                    location.range.start.line,
+                    location.range.start.character,
+                    location.range.end.character,
+                )
+            })
             .collect::<Vec<_>>();
 
         // Each use is reported at `.helper`, not at the whole `app.helper<i32>` application.
@@ -273,7 +284,10 @@ mod tests {
 
         cancellation.cancel();
 
-        assert!(matches!(semantic_tokens(&document, &cancellation, false), Err(QueryError::Cancelled)));
+        assert!(matches!(
+            semantic_tokens(&document, &cancellation, false),
+            Err(QueryError::Cancelled)
+        ));
     }
 
     #[test]
@@ -400,7 +414,9 @@ mod tests {
     }
 
     fn contains_symbol(symbols: &[crate::model::DocumentSymbol], name: &str) -> bool {
-        symbols.iter().any(|symbol| symbol.name == name || contains_symbol(&symbol.children, name))
+        symbols
+            .iter()
+            .any(|symbol| symbol.name == name || contains_symbol(&symbol.children, name))
     }
 
     fn absolute_tokens(data: &[u32]) -> Vec<(u32, u32, u32, u32)> {

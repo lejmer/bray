@@ -50,7 +50,9 @@ mod tests {
         for (source_text, expected_text, expected_keyword) in cases {
             let (expression, diagnostics) = parse_expression_until_semicolon_for_test(source_text);
 
-            let fold = expression.primary_expression().and_then(|primary| primary.boolean_fold_expressions().next());
+            let fold = expression
+                .primary_expression()
+                .and_then(|primary| primary.boolean_fold_expressions().next());
 
             let fold = match fold {
                 Some(fold) => fold,

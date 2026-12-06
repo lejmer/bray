@@ -11,13 +11,20 @@ pub(super) fn verify(mut arguments: impl Iterator<Item = String>) -> Result<(), 
         return Err(BuildError::UnexpectedArgument(argument));
     }
 
-    xtask::progress::run("Checking standard library OS bindings", || crate::standard_library::os_bindings::verify())
-        .map_err(BuildError::OsBindings)?;
+    xtask::progress::run("Checking standard library OS bindings", || {
+        crate::standard_library::os_bindings::verify()
+    })
+    .map_err(BuildError::OsBindings)?;
 
-    xtask::progress::run("Checking standard library Unicode data", || crate::standard_library::unicode_data::verify())
-        .map_err(BuildError::UnicodeData)?;
+    xtask::progress::run("Checking standard library Unicode data", || {
+        crate::standard_library::unicode_data::verify()
+    })
+    .map_err(BuildError::UnicodeData)?;
 
-    xtask::progress::run("Checking standard library source for every native target", verify_source_targets)?;
+    xtask::progress::run(
+        "Checking standard library source for every native target",
+        verify_source_targets,
+    )?;
 
     let directory = xtask::workspace::scratch_directory("bray-standard-library-verification-")
         .map_err(BuildError::TemporaryDirectory)?;

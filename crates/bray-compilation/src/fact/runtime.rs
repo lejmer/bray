@@ -97,7 +97,10 @@ impl FactRuntime {
         inputs: CompilationInputs,
         profile: Option<Arc<ProfileSession>>,
     ) -> (Self, BTreeSet<CompilationFactKey>) {
-        let state = self.state.lock().unwrap_or_else(|_| panic!("fact dependency state must remain available"));
+        let state = self
+            .state
+            .lock()
+            .unwrap_or_else(|_| panic!("fact dependency state must remain available"));
 
         let identity_namespace_matches = self.inputs.has_same_identity_namespace(&inputs);
 
@@ -200,9 +203,9 @@ impl FactRuntime {
 
         let priority = self.current_priority()?.unwrap_or(QueryPriority::Normal);
 
-        let results = self
-            .scheduler
-            .map_indexed(priority, len, |index| run_with_evaluations(&evaluations, || Ok(operation(index))))?;
+        let results = self.scheduler.map_indexed(priority, len, |index| {
+            run_with_evaluations(&evaluations, || Ok(operation(index)))
+        })?;
 
         results.into_iter().collect()
     }
@@ -409,7 +412,10 @@ impl FactRuntime {
             }
 
             let fingerprint = self.inputs.get(input).unwrap_or_else(|| {
-                panic!("fact {key:?}, task {:?}: fixed input {input:?} has no fingerprint", context.identity())
+                panic!(
+                    "fact {key:?}, task {:?}: fixed input {input:?} has no fingerprint",
+                    context.identity()
+                )
             });
 
             input_dependencies.insert(input.clone(), fingerprint);
@@ -487,7 +493,10 @@ impl FactRuntime {
     ) -> Result<Option<Box<[CompilationFactKey]>>, FactQueryError> {
         let state = self.state_for(Some(key), None)?;
 
-        Ok(state.records.get(key).map(|record| record.facts().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
+        Ok(state
+            .records
+            .get(key)
+            .map(|record| record.facts().iter().map(|(key, _)| key.clone()).collect::<Box<[_]>>()))
     }
 
     #[cfg(test)]
@@ -545,7 +554,10 @@ fn direct_invalidations(
         .iter()
         .filter(|(key, record)| {
             (!identity_namespace_matches && !key.has_stable_snapshot_identity())
-                || record.inputs().iter().any(|(key, fingerprint)| inputs.get(key) != Some(*fingerprint))
+                || record
+                    .inputs()
+                    .iter()
+                    .any(|(key, fingerprint)| inputs.get(key) != Some(*fingerprint))
                 || record.facts().iter().any(|(key, fingerprint)| {
                     state.records.get(key).map(FactDependencyRecord::fingerprint) != Some(*fingerprint)
                 })
@@ -919,7 +931,9 @@ mod tests {
         assert_eq!(repeated, Ok(&7));
 
         assert_eq!(
-            *observed.lock().unwrap_or_else(|_| panic!("evaluation log must remain available")),
+            *observed
+                .lock()
+                .unwrap_or_else(|_| panic!("evaluation log must remain available")),
             [CompilationFactKey::SyntaxTree]
         );
     }
@@ -1116,7 +1130,10 @@ mod tests {
         let runtime = FactRuntime::default();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime.state.lock().unwrap_or_else(|_| panic!("test runtime state should begin available"));
+            let _state = runtime
+                .state
+                .lock()
+                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
 
             panic!("poison runtime dependency state");
         }));
@@ -1143,7 +1160,10 @@ mod tests {
         let task = context.identity();
 
         let _ = catch_unwind(AssertUnwindSafe(|| {
-            let _state = runtime.state.lock().unwrap_or_else(|_| panic!("test runtime state should begin available"));
+            let _state = runtime
+                .state
+                .lock()
+                .unwrap_or_else(|_| panic!("test runtime state should begin available"));
 
             panic!("poison runtime evaluation state");
         }));

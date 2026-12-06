@@ -49,8 +49,9 @@ pub fn construct_package_archive_plan(
             );
 
             for (ordinal, member) in members.iter().enumerate() {
-                let planned =
-                    emission.artifact(member.artifact()).expect("archive member must belong to emission plan");
+                let planned = emission
+                    .artifact(member.artifact())
+                    .expect("archive member must belong to emission plan");
 
                 let kind = match planned.id().kind() {
                     ArtifactKind::RelocatableObject => LinkInputKind::RelocatableObject,
