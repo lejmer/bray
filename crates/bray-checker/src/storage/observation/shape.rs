@@ -57,6 +57,15 @@ impl Shape {
     }
 }
 
+pub(crate) fn carries_no_borrows<C: CheckerRequestContext + ?Sized>(
+    request: CheckerUnitView<'_, C>,
+    ty: TypeId,
+) -> Result<bool, CheckerQueryError<C::UpstreamError>> {
+    let shape = paths(request, ty, &mut BTreeSet::new(), &mut BTreeMap::new())?;
+
+    Ok(shape.carries_no_borrows(request.semantic_values()))
+}
+
 fn known_shape<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     ty: TypeId,
@@ -159,7 +168,7 @@ pub(super) fn cached_shape<'a, C: CheckerRequestContext + ?Sized>(
     })
 }
 
-pub(super) fn paths<C: CheckerRequestContext + ?Sized>(
+fn paths<C: CheckerRequestContext + ?Sized>(
     request: CheckerUnitView<'_, C>,
     ty: TypeId,
     visiting: &mut BTreeSet<NamedTypeSymbolId>,
