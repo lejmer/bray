@@ -40,8 +40,9 @@ func clamp(pos value: i32, min: i32, max: i32) -> i32
 [Contract and borrow validity](../ownership-and-borrowing/contract-and-borrow-validity.md) defines when those conditions
 remain usable.
 
-Postconditions are not available on panic, cancellation, propagation, or any path that does not complete normally
-through the declaration result described by the clause.
+Postconditions are not available on panic, cancellation, or any path that does not complete normally through the
+declaration result described by the clause. A returned `Result.Error`, including one that result propagation returns, is
+a normal completion.
 
 After a successful assertion, its asserted condition is available for subsequent contract reasoning.
 
