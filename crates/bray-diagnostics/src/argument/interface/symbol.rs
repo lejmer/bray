@@ -1,22 +1,6 @@
-use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue, DiagnosticName};
+use super::super::{DiagnosticArg, DiagnosticArgName, DiagnosticArgValue};
 
 impl DiagnosticArg {
-    /// Creates an exact symbol-category argument.
-    pub const fn actual_symbol_kind(kind: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ActualSymbolKind,
-            DiagnosticArgValue::SymbolKind(kind),
-        )
-    }
-
-    /// Creates the symbol category required by an artifact contract.
-    pub const fn expected_symbol_kind(kind: DiagnosticName) -> Self {
-        Self::new(
-            DiagnosticArgName::ExpectedSymbolKind,
-            DiagnosticArgValue::SymbolKind(kind),
-        )
-    }
-
     /// Creates an exact imported symbol-graph construction problem argument.
     pub fn interface_symbol_graph_problem(
         problem: crate::DiagnosticInterfaceSymbolGraphProblem,

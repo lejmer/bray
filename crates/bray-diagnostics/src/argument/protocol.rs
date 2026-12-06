@@ -177,10 +177,6 @@ pub enum DiagnosticArgName {
     RelatedInterfaceRecordIndex,
     /// Package-interface dependency-table index.
     InterfaceDependencyIndex,
-    /// Symbol category supplied by an artifact or request.
-    ActualSymbolKind,
-    /// Symbol category required by an artifact contract.
-    ExpectedSymbolKind,
     /// Exact imported symbol-graph construction problem.
     InterfaceSymbolGraphProblem,
     /// Exact recursive symbol identity named by an imported artifact diagnostic.
@@ -387,8 +383,6 @@ impl DiagnosticArgName {
             Self::ActualInterfaceRecordIndex => "actual_interface_record_index",
             Self::RelatedInterfaceRecordIndex => "related_interface_record_index",
             Self::InterfaceDependencyIndex => "interface_dependency_index",
-            Self::ActualSymbolKind => "actual_symbol_kind",
-            Self::ExpectedSymbolKind => "expected_symbol_kind",
             Self::InterfaceSymbolGraphProblem => "interface_symbol_graph_problem",
             Self::InterfaceSymbolIdentity => "interface_symbol_identity",
             Self::InterfaceSemanticProblem => "interface_semantic_problem",
@@ -502,8 +496,6 @@ pub enum DiagnosticArgValue {
     PackageIdentity(DiagnosticName),
     /// Stable package-product identity.
     ProductIdentity(DiagnosticName),
-    /// Stable symbol-category key.
-    SymbolKind(DiagnosticName),
     /// Exact imported symbol-graph construction problem.
     InterfaceSymbolGraphProblem(crate::DiagnosticInterfaceSymbolGraphProblem),
     /// Exact recursive symbol identity retained from an imported artifact.

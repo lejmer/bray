@@ -102,7 +102,6 @@ pub(crate) fn format_value(name: DiagnosticArgName, value: &DiagnosticArgValue) 
         }
         DiagnosticArgValue::PackageIdentity(identity) => format_english_quoted_text(identity.as_str()),
         DiagnosticArgValue::ProductIdentity(identity) => format_english_quoted_text(identity.as_str()),
-        DiagnosticArgValue::SymbolKind(kind) => format_english_quoted_text(&kind.as_str().replace('_', " ")),
         DiagnosticArgValue::TargetTriple(target) => format_english_quoted_text(target.as_str()),
         DiagnosticArgValue::TargetIdentity(target) => format_english_quoted_text(target.as_str()),
         DiagnosticArgValue::TargetFact(fact) => format_english_target_fact(fact),

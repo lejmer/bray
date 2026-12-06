@@ -72,7 +72,6 @@ pub(in crate::output::diagnostic::json) enum DiagnosticArgValueJson {
     LinkedArtifactKind(&'static str),
     LinkedProductKind(&'static str),
     ProductKind(&'static str),
-    SymbolKind(String),
     DebugInformationMode(&'static str),
     DebugOutputMode(&'static str),
     AssemblySyntax(&'static str),
@@ -182,7 +181,6 @@ impl DiagnosticArgValueJson {
             DiagnosticArgValue::ProductIdentity(identity) => {
                 Self::ProductIdentity(identity.as_str().to_owned())
             }
-            DiagnosticArgValue::SymbolKind(kind) => Self::SymbolKind(kind.as_str().to_owned()),
             DiagnosticArgValue::TargetTriple(target) => Self::TargetTriple(target.as_str().to_owned()),
             DiagnosticArgValue::TargetIdentity(target) => Self::TargetIdentity(target.as_str().to_owned()),
             DiagnosticArgValue::TargetFact(fact) => Self::TargetFact(fact.into()),
