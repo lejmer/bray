@@ -83,8 +83,10 @@ formatting and focused parse or check coverage.
 The default `bray-compilation` suite is the fast behavior tier. Its reference execution target is **120 seconds** on a
 development host with four available CPU workers and the pinned LLVM toolchain. Wall time is reported rather than used
 as a portable pass/fail threshold. Compilation is measured separately. The workspace uses an optimized compiler test
-profile and retains Cargo's incremental cache for local rebuilds. [Cost of a compiler edit](#cost-of-a-compiler-edit)
-explains its settings. The task harness remains unoptimized in the test profile.
+profile and retains Cargo's incremental cache for local rebuilds. The profile turns off the thin local LTO that Rust
+otherwise runs in optimized profiles, because that pass dominates each incremental rebuild of `bray-compilation`. The
+`tooling` profile keeps it, because the compiler tools build the runtime and standard-library bundles more slowly
+without it. The task harness remains unoptimized in the test profile.
 
 Run the measured suite with stable Cargo and Rust's standard test harness:
 
@@ -203,35 +205,6 @@ cargo test -p bray-compilation --lib
 
 `cargo xtask test compiler` discovers every test binary of the package, so `--tier`, `--shard`, and `--filter` select
 from the integration targets and the unit tests together.
-
-## Cost of a compiler edit
-
-These measurements show where a full local verification spends its time after a one-line edit to `bray-checker`. They
-come from a four-CPU Linux machine on 2026-12-06, with plain Cargo and without the [shared worktree
-cache](AGENTS.md#share-compilation-between-worktrees).
-
-| Step                                                | Wall time    | Main cost                                                                                    |
-|-----------------------------------------------------|--------------|----------------------------------------------------------------------------------------------|
-| `cargo test -p bray-compilation --lib -- <filter>`  | 25 s         | Rebuilding the unit-test library, 19 s                                                       |
-| `cargo xtask readiness`                             | 22 to 63 s   | Rebuilding the compiler in the `tooling` profile, 10 to 50 s. The audits take 5 s            |
-| `cargo xtask standard-library test --part outcomes` | 258 to 263 s | Rebuilding the runtime bundle, 190 s, and the standard library, 32 s. The cases take 30 s    |
-| `cargo xtask test compiler --tier proof`            | 431 s        | Running 117 tests on all four CPUs, 414 s. Rebuilding the library for `semantics` takes 17 s |
-
-Rust compilation takes about a tenth of this cycle. The rest is the compiler at work. A compiler edit changes the
-identity of the runtime and standard-library bundles, so the next task that needs them rebuilds them. Each edit compiles
-`bray-compilation` three times: the unit-test library and the normal library in the `test` profile, and the normal
-library in the `tooling` profile. Building the tests in the `tooling` profile would not remove a compile, because tests
-enable test-only features of the compiler crates, so their normal library differs from the one the tools link.
-
-Rust runs thin local LTO by default in optimized profiles. It took about two thirds of each incremental rebuild of
-`bray-compilation` in the `test` profile. That profile therefore turns it off and optimizes at level 3. Compared with
-optimization level 1 and thin local LTO, the rebuild after an edit to the compiler or to a unit test takes less than
-half as long, and a full build of every compiler test target takes 480 s instead of 570 to 608 s. The fast and proof
-tiers run 5 to 10% slower. The `tooling` profile keeps thin local LTO, because without it the compiler builds the
-runtime bundle a quarter slower. That costs more than the rebuild saves.
-
-More than half of the lines in `bray-compilation` are tests. They add about 30% to a full build of the unit-test
-library, but almost nothing to its rebuild after an edit outside the tests.
 
 ## Test a changed Rust crate
 

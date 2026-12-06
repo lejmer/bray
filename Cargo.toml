@@ -78,7 +78,7 @@ opt-level = 1
 
 # Compiler behavior tests exercise substantial analyses. Keep the local test loop optimized. Optimized profiles run
 # thin local LTO by default, and that pass dominates every incremental rebuild of `bray-compilation`. Turn it off and
-# optimize fully, so the tests stay nearly as fast and an edit rebuilds the compiler library in half the time.
+# optimize fully, so the tests stay nearly as fast while an edit rebuilds the compiler library much sooner.
 [profile.test]
 opt-level = 3
 debug = 1
@@ -111,7 +111,7 @@ debug = 0
 
 # `cargo xtask` builds its tools here. Keep release optimization and its codegen-unit count while enabling
 # incremental reuse, so a compiler edit does not rebuild the tools from scratch.
-# Keep thin local LTO. Without it the compiler builds the runtime bundle a quarter slower.
+# Keep thin local LTO. Without it the compiler builds the runtime and standard-library bundles more slowly.
 [profile.tooling]
 inherits = "release"
 incremental = true
