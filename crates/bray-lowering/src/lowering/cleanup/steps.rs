@@ -187,6 +187,7 @@ impl Lowerer<'_> {
         plans: &[&StorageExitDecision],
         temporaries: &[InputTemporary],
         pending: Option<&MirPlace>,
+        coverage: super::ParameterScopeCleanup,
         ordinary: Option<&mut OrdinaryCleanup<'_>>,
     ) -> Result<MirBlockId, LoweringError> {
         let previous = self.ordinary_cleanup_failure.take();
@@ -196,7 +197,7 @@ impl Lowerer<'_> {
             if let Some(ordinary) = ordinary {
                 let mut steps = Vec::new();
 
-                self.visit_cleanup_steps(phase, plans, temporaries, |_, scope, depth, step| {
+                self.visit_cleanup_steps(phase, plans, temporaries, coverage, |_, scope, depth, step| {
                     steps.push(ScheduledCleanup { scope, depth, step });
 
                     Ok(())
@@ -219,7 +220,7 @@ impl Lowerer<'_> {
                     }
                 }
             } else {
-                self.visit_cleanup_steps(phase, plans, temporaries, |lowerer, _, _, step| {
+                self.visit_cleanup_steps(phase, plans, temporaries, coverage, |lowerer, _, _, step| {
                     let pending_exit = step.occurrence.map(|occurrence| (occurrence.node(), pending));
 
                     block = lowerer.push_cleanup_step(block, source, phase, step, pending_exit)?;
@@ -254,7 +255,7 @@ impl Lowerer<'_> {
             steps.push(CleanupStep::abandonment(place, occurrence, source));
         }
 
-        self.visit_cleanup_steps(phase, plans, temporaries, |_, _, _, step| {
+        self.visit_cleanup_steps(phase, plans, temporaries, super::ParameterScopeCleanup::Whole, |_, _, _, step| {
             steps.push(step.into_owned());
 
             Ok(())
@@ -268,6 +269,7 @@ impl Lowerer<'_> {
         phase: MirCleanupPhase,
         plans: &[&StorageExitDecision],
         pending_inputs: &'input [InputTemporary],
+        coverage: super::ParameterScopeCleanup,
         mut visit: impl FnMut(&mut Self, Option<StorageScope>, usize, CleanupStep<&'input InputTemporary>) -> Result<(), LoweringError>,
     ) -> Result<(), LoweringError> {
         let mut temporaries = pending_inputs.iter().rev().peekable();
@@ -318,7 +320,8 @@ impl Lowerer<'_> {
                 && let schedule @ StorageCleanupSchedule::Conditional { priority, .. } = plan.lifecycle_schedule()
             {
                 let selected = priority.iter().copied().filter(|access| {
-                    !self.input.elides_generator_storage(*access)
+                    self.covers_cleanup(*access, coverage)
+                        && !self.input.elides_generator_storage(*access)
                         && !self.input_cleanup_owns(*access, phase, pending_inputs)
                 }).collect();
 
@@ -335,7 +338,8 @@ impl Lowerer<'_> {
             };
 
             for &access in accesses {
-                if self.input.elides_generator_storage(access)
+                if !self.covers_cleanup(access, coverage)
+                    || self.input.elides_generator_storage(access)
                     || self.input_cleanup_owns(access, phase, pending_inputs)
                 {
                     continue;
@@ -360,6 +364,23 @@ impl Lowerer<'_> {
         }
 
         Ok(())
+    }
+
+    /// Whether a cleanup covers an access, given which part of the parameter scope it cleans.
+    /// Once the body's locals are cleaned up, only the parameters remain.
+    fn covers_cleanup(&self, access: bray_bound_tree::StorageAccessId, coverage: super::ParameterScopeCleanup) -> bool {
+        let parameter = || {
+            self.input.storage_plan().root_identity(access)
+                .is_some_and(|identity| self.parameter_positions.contains_key(&identity))
+        };
+
+        let coverage = if self.body_locals_finished { super::ParameterScopeCleanup::Parameters } else { coverage };
+
+        match coverage {
+            super::ParameterScopeCleanup::Whole => true,
+            super::ParameterScopeCleanup::Locals => !parameter(),
+            super::ParameterScopeCleanup::Parameters => parameter(),
+        }
     }
 
     pub(super) fn push_cleanup_step(

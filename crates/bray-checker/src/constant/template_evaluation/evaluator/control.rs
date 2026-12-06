@@ -512,6 +512,11 @@ where
                     _ => self.evaluate_node(*right),
                 }
             }
+            CheckedTemplateOperation::PostconditionCheck {
+                value,
+                condition,
+                entry,
+            } => self.evaluate_postcondition_check(*value, *condition, *entry),
             CheckedTemplateOperation::Temporary(temporary) => {
                 let index = template_index(temporary.raw());
 
@@ -523,6 +528,26 @@ where
                 self.evaluate_node(temporary.initializer())
             }
         }
+    }
+
+    /// Produces a completed callable result when its asserted postcondition holds, and fails the
+    /// contract otherwise.
+    fn evaluate_postcondition_check(
+        &mut self,
+        value: CheckedTemplateNodeId,
+        condition: CheckedTemplateNodeId,
+        entry: Option<u32>,
+    ) -> Result<ConstantValueId, TemplateEvaluationFailure> {
+        let value = self.evaluate_node(value)?;
+        let condition = self.evaluate_node(condition)?;
+
+        if self.boolean(condition)? {
+            return Ok(value);
+        }
+
+        Err(TemplateEvaluationFailure::Diagnostic(
+            crate::constant::diagnostic::ConstantDiagnostic::Postcondition { entry },
+        ))
     }
 
     pub(in crate::constant::template_evaluation) fn evaluate_nodes(

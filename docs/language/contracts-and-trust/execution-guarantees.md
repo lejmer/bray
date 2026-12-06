@@ -85,6 +85,10 @@ cleanup exit violates this guarantee. Process termination and hardware failure a
 Every returned result case, including `Result.Error`, counts as normal completion. Postconditions describe the
 result case and state guaranteed at completion.
 
+An asserted requirement that isn't available at a call can panic, and so can an asserted postcondition that the body
+doesn't establish. A `total` body establishes them like ordinary conditions. Inside predicate expressions, an asserted
+requirement of a call must be available.
+
 Termination verification follows finite control flow, supported bounded iteration, and well-founded selected call
 dependencies. Each participating callable and cleanup step needs verified evidence. The compiler rejects live
 recursive proof cycles, including cycles through generic witnesses and implicit cleanup. A recursive function can

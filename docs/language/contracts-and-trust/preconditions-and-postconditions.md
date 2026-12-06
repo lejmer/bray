@@ -40,12 +40,44 @@ func clamp(pos value: i32, min: i32, max: i32) -> i32
 [Contract and borrow validity](../ownership-and-borrowing/contract-and-borrow-validity.md) defines when those conditions
 remain usable.
 
-Postconditions are not available on panic, cancellation, propagation, or any path that does not complete normally
-through the declaration result described by the clause.
+Postconditions are not available on panic, cancellation, or any path that does not complete normally through the
+declaration result described by the clause. A returned `Result.Error`, including one that result propagation returns, is
+a normal completion.
 
 After a successful assertion, its asserted condition is available for subsequent contract reasoning.
 
 Assertion expressions are defined in [Assertion expressions](../expressions/assertion-expressions.md).
+
+## Asserted conditions
+
+A contract assertion asks for a runtime check where a proof is missing. It is an
+[assertion expression](../expressions/assertion-expressions.md) that forms a whole entry of `requires(...)` or
+`ensures(...)`. Its condition is an ordinary predicate expression. Its message, when present, must be a string literal
+or `none`, and `none` means no message.
+
+```bray
+func area(pos side: u32) -> u32
+    requires(assert(side * side <= 100, "the side is at most 10"))
+{
+    return side * side;
+}
+```
+
+A caller doesn't have to establish an asserted requirement. When the condition isn't available at the call, the call
+checks it after evaluating the arguments and before entering the callable. A false condition panics. In the body, the
+condition is available as for any requirement.
+
+An asserted postcondition is checked when the declaration completes normally, unless the body establishes it. A false
+condition panics before control returns to the caller. After normal completion, the caller can rely on it as on any
+postcondition.
+
+`assert` doesn't change the condition. It only changes how the condition may be satisfied. A trusted condition or an
+[execution requirement](../async-and-concurrency/execution-requirements.md) can't be asserted, in `requires(...)` or
+`ensures(...)`, because a runtime check can't establish it.
+
+A failed check panics. The panic report uses the message when there is one, and otherwise names the condition. In
+constant evaluation, a false asserted condition fails the contract, and
+[constant evaluation rejects it](../declarations/constant-declarations.md).
 
 ## Ordinary requirement example
 

@@ -220,7 +220,8 @@ fn bind_callable_predicate_contracts(
                 .map_err(BindingQueryError::SemanticValue)?;
 
             let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
-                .with_condition(condition, predicate.domain());
+                .with_condition(condition, predicate.domain())
+                .with_assertion(predicate.assertion());
 
             predicates.push(CallableContractClause::new(
                 post.ordinal(),
@@ -1093,36 +1094,25 @@ fn bind_callable_predicates(
 ) -> BindingQueryResult<()> {
     let expressions = expressions.into_iter().collect::<Vec<_>>();
 
-    let ordinals = if syntax.kind() == SyntaxKind::WhenClause {
-        None
-    } else {
-        let callable =
-            CallableSymbolId::try_from_any(owner).expect("caller predicates belong to a callable");
+    let callable =
+        CallableSymbolId::try_from_any(owner).expect("caller predicates belong to a callable");
 
-        let template = context.resolve_symbol_query(SymbolQueryRequest::<
-            bray_symbols::CallableContractTemplateQuery,
-        >::new(callable))?;
+    let template = context.resolve_symbol_query(SymbolQueryRequest::<
+        bray_symbols::CallableContractTemplateQuery,
+    >::new(callable))?;
 
-        let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
-            panic!("source caller predicates retain their source template");
-        };
-
-        let anchor = bray_declarations::SyntaxAnchor::from_node(&syntax);
-
-        Some(
-            source
-                .expressions()
-                .iter()
-                .filter(|expression| {
-                    let expression = expression.expression().syntax();
-
-                    expression.source_id() == anchor.source_id()
-                        && anchor.full_range().contains_range(expression.full_range())
-                })
-                .map(|expression| expression.ordinal())
-                .collect::<Vec<_>>(),
-        )
+    let bray_symbols::CallableContractTemplate::Source(source) = template.value() else {
+        panic!("source caller predicates retain their source template");
     };
+
+    let anchor = bray_declarations::SyntaxAnchor::from_node(&syntax);
+
+    let ordinals = source
+        .expressions()
+        .iter()
+        .filter(|expression| expression.unit_syntax() == anchor)
+        .map(|expression| expression.ordinal())
+        .collect::<Vec<_>>();
 
     let checked = if context.symbols.symbol_origin(owner) == Some(SymbolOrigin::Source) {
         checked_callable_predicates(context, owner, syntax)?
@@ -1149,20 +1139,13 @@ fn bind_callable_predicates(
         execution_requirements.extend(checked.execution_requirements);
     }
 
-    if let Some(ordinals) = &ordinals {
-        assert_eq!(
-            ordinals.len(),
-            checked.predicates.len(),
-            "checked predicate clauses retain source identities"
-        );
-    }
+    assert_eq!(
+        ordinals.len(),
+        checked.predicates.len(),
+        "checked predicate clauses retain source identities"
+    );
 
-    for (index, predicate) in checked.predicates.into_iter().enumerate() {
-        let ordinal = match &ordinals {
-            Some(ordinals) => ordinals[index],
-            None => symbol_ordinal(predicates.len())?,
-        };
-
+    for (predicate, ordinal) in checked.predicates.into_iter().zip(ordinals) {
         predicates.push(CallableContractClause::new(ordinal, kind, predicate));
     }
 
@@ -1174,7 +1157,10 @@ fn checked_callable_predicates(
     owner: AnySymbolId,
     syntax: SyntaxNodeView<'_>,
 ) -> BindingQueryResult<CheckedSourcePredicateSequence> {
-    checked_source_predicate_sequence(context, contract_clause_key(context, owner, syntax)?)
+    checked_source_predicate_sequence(
+        context,
+        contract_clause_key(context, owner, bray_declarations::SyntaxAnchor::from_node(&syntax))?,
+    )
 }
 
 /// Returns the target facts that the constants in a source callable's contract read.
@@ -1193,7 +1179,12 @@ pub(in crate::compilation) fn contract_target_inputs(
     let mut targets = bray_symbols::TargetInputs::EMPTY;
 
     let mut include = |syntax: SyntaxNodeView<'_>| -> BindingQueryResult<()> {
-        let key = contract_clause_key(context, owner.into_any(), syntax)?;
+        let key = contract_clause_key(
+            context,
+            owner.into_any(),
+            bray_declarations::SyntaxAnchor::from_node(&syntax),
+        )?;
+
         let compilation = context.compilation();
 
         let bound = compilation
@@ -1232,10 +1223,40 @@ pub(in crate::compilation) fn contract_target_inputs(
     Ok(targets)
 }
 
+/// Returns the checked meaning of one source contract entry, before a group's guards combine with it.
+pub(in crate::compilation) fn contract_entry_predicate(
+    context: &CompilationBindingContext<'_>,
+    owner: CallableSymbolId,
+    entries: &[bray_symbols::CallableContractExpressionTemplate],
+    ordinal: bray_symbols::SymbolOrdinal,
+) -> BindingQueryResult<DiagnosticResult<Option<bray_symbols::PredicateSemanticSummary>>> {
+    let entry = entries
+        .iter()
+        .find(|entry| entry.ordinal() == ordinal)
+        .expect("selected contract entry retains its source expression");
+
+    // Entries of one clause share its unit and keep their source order.
+    let index = entries
+        .iter()
+        .filter(|other| other.unit_syntax() == entry.unit_syntax())
+        .position(|other| other.ordinal() == ordinal)
+        .expect("contract entry belongs to its own clause");
+
+    let checked = checked_source_predicate_sequence(
+        context,
+        contract_clause_key(context, owner.into_any(), entry.unit_syntax())?,
+    )?;
+
+    Ok(DiagnosticResult::new(
+        checked.predicates.get(index).copied(),
+        checked.diagnostics,
+    ))
+}
+
 fn contract_clause_key(
     context: &CompilationBindingContext<'_>,
     owner: AnySymbolId,
-    syntax: SyntaxNodeView<'_>,
+    syntax: bray_declarations::SyntaxAnchor,
 ) -> BindingQueryResult<bray_bound_tree::BoundUnitKey> {
     let owner_key = context.symbols.symbol_key(owner).cloned().ok_or_else(|| {
         query_contract(
@@ -1247,7 +1268,7 @@ fn contract_clause_key(
 
     let source = context
         .compilation()
-        .bound_source(bray_declarations::SyntaxAnchor::from_node(&syntax))
+        .bound_source(syntax)
         .map_err(super::binding::binder_error)?;
 
     bray_bound_tree::BoundUnitKey::contract_clause(owner_key, source).ok_or(

@@ -355,6 +355,8 @@ fn push_callable_contract_child(
             expressions,
         ),
         SyntaxKind::WhenClause => {
+            push_contract_expressions(owner, DeclarationPredicateClauseKind::Guard, node, expressions)?;
+
             push_callable_contract_children(owner, node, expressions, capabilities)
         }
         SyntaxKind::UsesClause => push_capabilities(node, capabilities),

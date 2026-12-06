@@ -31,7 +31,8 @@ uses(raw_memory, manual_alloc)
 
 A `requires(...)` clause lists conditions that must hold before the declaration body executes.
 
-An `ensures(...)` clause lists conditions established after the declaration completes normally.
+An `ensures(...)` clause describes the state when the declaration completes normally. It can't mention an owned
+parameter that the body changes or moves.
 
 Inside an `ensures(...)` clause for a declaration that completes with a value, `result` is the compiler-introduced
 postcondition binding for that normal completion value.

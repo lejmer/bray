@@ -23,6 +23,7 @@ bray-emitter = { path = "../bray-emitter" }
 bray-ir = { path = "../bray-ir" }
 bray-linker = { path = "../bray-linker" }
 bray-lowering = { path = "../bray-lowering" }
+bray-messages = { path = "../bray-messages" }
 bray-native-artifact = { path = "../bray-native-artifact" }
 bray-parser = { path = "../bray-parser" }
 bray-package-interface = { path = "../bray-package-interface" }
@@ -42,7 +43,6 @@ bray-bound-tree = { path = "../bray-bound-tree", features = ["test-support"] }
 bray-checker = { path = "../bray-checker", features = ["test-support"] }
 bray-codegen = { path = "../bray-codegen", features = ["test-support"] }
 bray-codegen-llvm = { path = "../bray-codegen-llvm" }
-bray-messages = { path = "../bray-messages" }
 bray-mir-construction = { path = "../bray-mir-construction" }
 bray-package-interface = { path = "../bray-package-interface", features = ["test-support"] }
 bray-standard-library = { path = "../bray-standard-library", features = ["test-support"] }

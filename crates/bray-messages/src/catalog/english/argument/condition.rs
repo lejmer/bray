@@ -31,7 +31,7 @@ pub(super) fn format_obligation(obligation: &DiagnosticContractObligation) -> St
     format!("{role} `{condition}`")
 }
 
-fn format_condition(condition: &DiagnosticCondition) -> String {
+pub(crate) fn format_condition(condition: &DiagnosticCondition) -> String {
     match condition {
         DiagnosticCondition::Source(value) | DiagnosticCondition::Literal(value) => value.to_string(),
         DiagnosticCondition::Named(path) => format_path(path),
@@ -119,6 +119,22 @@ const fn operation_token(operation: DiagnosticConstantOperation) -> &'static str
         DiagnosticConstantOperation::GreaterEqual => ">=",
         DiagnosticConstantOperation::MatrixMultiply => "@",
         DiagnosticConstantOperation::Conversion => "as",
+    }
+}
+
+pub(super) const fn format_owned_input_change(change: bray_diagnostics::DiagnosticOwnedInputChange) -> &'static str {
+    match change {
+        bray_diagnostics::DiagnosticOwnedInputChange::Changed => "changes",
+        bray_diagnostics::DiagnosticOwnedInputChange::Moved => "moves",
+    }
+}
+
+pub(super) const fn format_uncheckable_condition(
+    condition: bray_diagnostics::DiagnosticUncheckableCondition,
+) -> &'static str {
+    match condition {
+        bray_diagnostics::DiagnosticUncheckableCondition::Trusted => "a trusted condition",
+        bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement => "an execution requirement",
     }
 }
 

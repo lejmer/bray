@@ -70,6 +70,198 @@ func assertion_failure()
     assert(false, "expected assertion failure");
 }
 
+func opaque_zero() -> i32
+{
+    return 0;
+}
+
+func halve_positive(pos value: i32) -> i32
+    requires(assert(value > 0, "expected asserted requirement failure"))
+{
+    return value / 2;
+}
+
+func keep_positive(pos value: i32) -> i32
+    requires(assert(value > 0))
+{
+    return value;
+}
+
+// The guard reads `value` at entry, before the body changes it.
+func reset_zero(pos value: &mut i32) -> i32
+    when(value == 0)
+    {
+        ensures(assert(result == 1, "expected asserted postcondition failure"))
+    }
+{
+    if value == 0
+    {
+        value = 1;
+
+        return opaque_zero();
+    }
+
+    return 1;
+}
+
+func discard_text(pos text: string) {}
+
+// The check reads `value` and the result, after the body moved `text`.
+func discard_then_zero(pos text: string, pos value: i32) -> i32
+    ensures(assert(result > value, "expected asserted postcondition failure after a move"))
+{
+    discard_text(text);
+
+    return opaque_zero();
+}
+
+internal struct ScopedFlag
+{
+    mut held: bool;
+
+    mut enter() -> &mut ScopedFlag
+    {
+        return &mut self;
+    }
+
+    exit(pos lease: &mut ScopedFlag)
+    {
+        lease.held = false;
+    }
+}
+
+// The check follows the `with` exit, which clears the flag after the body set it.
+internal func hold_inside(pos flag: &mut ScopedFlag)
+    ensures(assert(flag.held, "expected asserted postcondition failure after a with exit"))
+{
+    flag.held = true;
+
+    with lease = flag
+    {
+        return;
+    }
+}
+
+internal struct FlagRelease
+{
+    flag: &mut ScopedFlag;
+
+    destruct()
+    {
+        self.flag.held = false;
+    }
+}
+
+// The check follows the destruction of the local, which clears the flag after the body set it.
+internal func hold_until_release(pos flag: &mut ScopedFlag)
+    ensures(assert(flag.held, "expected asserted postcondition failure after a local destructor"))
+{
+    flag.held = true;
+
+    let release: FlagRelease =
+    {
+        flag = flag,
+    };
+}
+
+async func zero_later() -> i32
+{
+    return 0;
+}
+
+// The guard reads `flag` at entry. The body clears it and suspends before it returns.
+async func clear_then_zero(pos mut flag: bool) -> i32
+    when(flag)
+    {
+        ensures(assert(result > 0, "expected asserted postcondition failure after a suspension"))
+    }
+{
+    flag = false;
+
+    let value: i32 = await zero_later();
+
+    return value;
+}
+
+@test
+func asserted_requirement_failure()
+{
+    _ = halve_positive(opaque_zero());
+}
+
+@test
+func asserted_requirement_condition_failure()
+{
+    _ = keep_positive(opaque_zero());
+}
+
+@test
+func asserted_postcondition_failure()
+{
+    let mut value: i32 = opaque_zero();
+
+    _ = reset_zero(&mut value);
+}
+
+@test
+func asserted_postcondition_after_move_failure()
+{
+    _ = discard_then_zero("moved", 0);
+}
+
+@test
+func asserted_postcondition_after_with_exit_failure()
+{
+    let mut flag: ScopedFlag =
+    {
+        held = false,
+    };
+
+    hold_inside(&mut flag);
+}
+
+@test
+func asserted_postcondition_after_local_destructor_failure()
+{
+    let mut flag: ScopedFlag =
+    {
+        held = false,
+    };
+
+    hold_until_release(&mut flag);
+}
+
+@test
+async func asserted_postcondition_after_suspension_failure()
+{
+    _ = await clear_then_zero(true);
+}
+
+@test
+func lambda_postcondition_check_failure()
+{
+    // The guard reads `value` at entry, before the body changes it.
+    let reset = lambda(pos value: &mut i32) -> i32
+        when(value == 0)
+        {
+            ensures(assert(result == 1, "expected lambda postcondition check failure"))
+        }
+    {
+        if value == 0
+        {
+            value = 1;
+
+            return opaque_zero();
+        }
+
+        return 1;
+    };
+
+    let mut value: i32 = opaque_zero();
+
+    _ = reset(&mut value);
+}
+
 @test
 trusted func invalid_allocation_alignment()
     uses(manual_alloc)

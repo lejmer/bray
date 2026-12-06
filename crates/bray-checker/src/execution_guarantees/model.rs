@@ -7,6 +7,15 @@ use bray_source::SourceSpan;
 
 use bray_symbols::ExecutionProperty;
 
+/// One source mention of a callable input in a postcondition entry.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PostconditionInputReference {
+    /// The mentioned input in the reference space of the checked body.
+    pub input: bray_bound_tree::BoundReferenceTarget,
+    /// The mention in the entry.
+    pub source: SourceSpan,
+}
+
 /// Certification failure retaining the source identity and specific known cause.
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub struct ExecutionVerificationFailure<Source> {

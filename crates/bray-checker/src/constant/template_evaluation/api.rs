@@ -164,9 +164,10 @@ where
         Err(TemplateEvaluationFailure::Diagnostic(problem)) => {
             let value = recovery_value(context.semantic_values(), request.result_type());
 
-            let diagnostic = match template_failure_diagnostic(
+            let diagnostic = match call_failure_diagnostic(
                 context,
-                request.result_type(),
+                resolver,
+                request,
                 problem,
                 diagnostic_span,
             ) {
@@ -412,6 +413,37 @@ where
         Err(TemplateEvaluationFailure::Upstream) => {
             CheckerOutcome::UpstreamFailure(evaluator.take_upstream_failure())
         }
+    }
+}
+
+/// Reports a failed constant call. A contract failure shows its entry of the called callable.
+fn call_failure_diagnostic<C>(
+    context: &C,
+    resolver: &dyn ConstantTemplateResolver<UpstreamError = C::UpstreamError>,
+    request: &ConstantCallRequest,
+    problem: super::super::diagnostic::ConstantDiagnostic,
+    span: Option<SourceSpan>,
+) -> Result<Diagnostic, CheckerQueryError<C::UpstreamError>>
+where
+    C: CheckerRequestContext + ?Sized,
+{
+    use super::super::diagnostic::ConstantDiagnostic;
+
+    let entry = match problem {
+        ConstantDiagnostic::Precondition { index } => {
+            Some(resolver.requirement_entry(request.target(), index)?)
+        }
+        ConstantDiagnostic::Postcondition { entry: Some(entry) } => {
+            Some(resolver.postcondition_entry(request.target(), entry)?)
+        }
+        _ => None,
+    };
+
+    let diagnostic = template_failure_diagnostic(context, request.result_type(), problem, span)?;
+
+    match entry {
+        Some(entry) => problem.with_contract_entry(context, diagnostic, &entry),
+        None => Ok(diagnostic),
     }
 }
 
@@ -1288,14 +1320,6 @@ mod tests {
             ))
         }
 
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<Option<SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
-        }
-
         fn resolve(
             &self,
             request: &ConstantCallRequest,
@@ -1349,6 +1373,22 @@ mod tests {
         {
             unreachable!("typed call template must not resolve statics")
         }
+
+        fn requirement_entry(
+            &self,
+            _target: &crate::ConstantCallTarget,
+            _index: usize,
+        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
+            panic!("this fixture has no failing callable requirements")
+        }
+
+        fn postcondition_entry(
+            &self,
+            _target: &crate::ConstantCallTarget,
+            _entry: u32,
+        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
+            unreachable!("typed call template has no postcondition checks")
+        }
     }
 
     impl ConstantCallResolver for UnusedTemplateResolver {
@@ -1370,14 +1410,6 @@ mod tests {
             bray_diagnostics::DiagnosticResult<Option<crate::ConstantCallContract>>,
         > {
             panic!("this fixture evaluates checked nodes without semantic contract queries")
-        }
-
-        fn requirement_origin(
-            &self,
-            _target: &crate::ConstantCallTarget,
-            _index: usize,
-        ) -> CheckerQueryResult<Option<SourceSpan>> {
-            panic!("this fixture has no failing callable requirements")
         }
 
         fn resolve(
@@ -1426,6 +1458,22 @@ mod tests {
         ) -> CheckerQueryResult<bray_diagnostics::DiagnosticResult<StaticReferenceSelection>>
         {
             unreachable!("closed test template must not resolve statics")
+        }
+
+        fn requirement_entry(
+            &self,
+            _target: &crate::ConstantCallTarget,
+            _index: usize,
+        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
+            panic!("this fixture has no failing callable requirements")
+        }
+
+        fn postcondition_entry(
+            &self,
+            _target: &crate::ConstantCallTarget,
+            _entry: u32,
+        ) -> CheckerQueryResult<crate::ConstantContractEntry> {
+            unreachable!("closed test template has no postcondition checks")
         }
     }
 }

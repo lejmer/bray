@@ -65,6 +65,7 @@ impl Compilation {
                     declared.value().dependency_contract(),
                     cancellation,
                 )?
+                .map(|template| template.map(|template| template.template))
             };
 
             (template, Some(span))

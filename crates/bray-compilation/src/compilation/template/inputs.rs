@@ -1,4 +1,6 @@
-use bray_bound_tree::{BoundReferenceTarget, CheckedTemplateInputKind};
+use bray_bound_tree::{
+    BoundReferenceTarget, CheckedTemplate, CheckedTemplateInput, CheckedTemplateInputKind,
+};
 use bray_symbols::{
     CallableSignatureTemplate, GenericParameterSymbolId, TypeData, TypeExpressionTemplate, TypeId,
 };
@@ -43,6 +45,23 @@ pub(in crate::compilation) fn callable_template_inputs(
     inputs.extend(generic_template_inputs(compilation, generic_parameters)?);
 
     Ok(inputs)
+}
+
+/// Returns the inputs that the helper of a contract entry takes, in order: the receiver and
+/// parameters that the entry reads, then the result when a postcondition reads it.
+pub(in crate::compilation) fn clause_helper_inputs(
+    template: &CheckedTemplate,
+) -> impl Iterator<Item = &CheckedTemplateInput> {
+    template.inputs().iter().zip(template.read_inputs()).filter_map(|(input, read)| {
+        (read
+            && matches!(
+                input.kind(),
+                CheckedTemplateInputKind::Receiver
+                    | CheckedTemplateInputKind::Parameter(_)
+                    | CheckedTemplateInputKind::PostconditionResult
+            ))
+        .then_some(input)
+    })
 }
 
 pub(in crate::compilation) fn predicate_template_inputs(
@@ -190,7 +209,7 @@ impl Compilation {
             let result = self.constant_body_template(key, cancellation)?;
 
             // Both publications retain the same immutable, Arc-backed operation graph.
-            return Ok(result.result().as_ref().clone());
+            return Ok(result.result().as_ref().clone().map(|body| body.map(|body| body.template)));
         }
 
         let context = self.binding_context(cancellation)?;

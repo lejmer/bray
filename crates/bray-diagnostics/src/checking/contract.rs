@@ -153,3 +153,41 @@ pub enum DiagnosticExecutionProofFailure {
         limit: u64,
     },
 }
+
+/// How a body leaves an owned input that a postcondition mentions.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticOwnedInputChange {
+    /// The body writes the input or one of its parts.
+    Changed,
+    /// The body transfers the input or one of its parts.
+    Moved,
+}
+
+impl DiagnosticOwnedInputChange {
+    /// Returns the stable machine key for this change.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Changed => "changed",
+            Self::Moved => "moved",
+        }
+    }
+}
+
+/// A condition that a contract assertion can't check, because a runtime check can't establish it.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum DiagnosticUncheckableCondition {
+    /// A trusted condition, which needs trusted evidence.
+    Trusted,
+    /// An execution requirement, which the execution context establishes.
+    ExecutionRequirement,
+}
+
+impl DiagnosticUncheckableCondition {
+    /// Returns the stable machine key for this condition.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Trusted => "trusted",
+            Self::ExecutionRequirement => "execution_requirement",
+        }
+    }
+}

@@ -9,45 +9,17 @@ use crate::ExecutionCondition;
 
 use super::{condition_literals, expression_condition};
 
-/// Normalizes checked contract predicates while preserving unknown meaning.
-pub fn execution_conditions(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    patterns: &bray_bound_tree::CheckedPatterns,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-) -> Result<Vec<ExecutionCondition>, bray_symbols::SemanticValueStoreError> {
-    Ok(predicate_conditions(unit, semantics, patterns, values, known)?
-        .into_iter()
-        .map(|(_, condition, _)| condition)
-        .collect())
-}
-
-/// Normalizes predicate meaning and preserves explicit trusted contract requirements.
-pub fn predicate_conditions(
-    unit: &BoundUnit,
-    semantics: &CheckedExpressionSemantics,
-    patterns: &bray_bound_tree::CheckedPatterns,
-    values: &SemanticValueStore,
-    known: &bray_symbols::AvailableCompilerKnownSymbols,
-) -> Result<
-    Vec<(
-        BoundExpressionId,
-        ExecutionCondition,
-        bray_symbols::PredicateDomain,
-    )>,
-    bray_symbols::SemanticValueStoreError,
-> {
-    predicate_conditions_with_inputs(
-        unit,
-        semantics,
-        patterns,
-        values,
-        known,
-        &BTreeMap::new(),
-        None,
-        None,
-    )
+/// The normalized meaning of one predicate entry of a clause.
+#[derive(Clone, Debug)]
+pub struct PredicateEntry {
+    /// The checked condition expression, inside any trust or assertion wrapper.
+    pub expression: BoundExpressionId,
+    /// The normalized condition.
+    pub condition: ExecutionCondition,
+    /// The checking authority of the condition.
+    pub domain: bray_symbols::PredicateDomain,
+    /// The assertion expression when the whole entry is a contract assertion.
+    pub assertion: Option<BoundExpressionId>,
 }
 
 /// Normalizes contract type clauses using exact declaration-local input placeholders.
@@ -62,14 +34,7 @@ pub fn predicate_conditions_with_inputs(
     predicates: Option<
         &BTreeMap<bray_symbols::PredicateInstanceData, crate::PredicateConditionInput>,
     >,
-) -> Result<
-    Vec<(
-        BoundExpressionId,
-        ExecutionCondition,
-        bray_symbols::PredicateDomain,
-    )>,
-    bray_symbols::SemanticValueStoreError,
-> {
+) -> Result<Vec<PredicateEntry>, bray_symbols::SemanticValueStoreError> {
     let roots = match unit.root() {
         BoundUnitRoot::Expression(expression) => vec![expression],
         BoundUnitRoot::ExpressionSequence(block) => unit
@@ -93,15 +58,28 @@ pub fn predicate_conditions_with_inputs(
         reference_conditions(plan, flow)
     });
 
+    // An assertion that forms a whole entry asks for a runtime check of its condition.
     let mut pending = roots
         .into_iter()
         .rev()
-        .map(|root| (root, false))
+        .map(|root| match unit.view().expression(root) {
+            Some(BoundExpression::Structured(structured))
+                if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion =>
+            {
+                let condition = *structured
+                    .operands()
+                    .first()
+                    .expect("checked assertion retains its condition");
+
+                (condition, false, Some(root))
+            }
+            _ => (root, false, None),
+        })
         .collect::<Vec<_>>();
 
     let mut conditions = Vec::new();
 
-    while let Some((root, trusted)) = pending.pop() {
+    while let Some((root, trusted, assertion)) = pending.pop() {
         match unit.view().expression(root) {
             Some(BoundExpression::Structured(structured))
                 if matches!(
@@ -116,6 +94,7 @@ pub fn predicate_conditions_with_inputs(
                         trusted
                             || structured.kind()
                                 == bray_bound_tree::BoundStructuredExpressionKind::TrustBoundary,
+                        assertion,
                     ));
 
                     continue;
@@ -148,7 +127,12 @@ pub fn predicate_conditions_with_inputs(
             condition = condition.requiring_trusted_predicates();
         }
 
-        conditions.push((root, condition, domain));
+        conditions.push(PredicateEntry {
+            expression: root,
+            condition,
+            domain,
+            assertion,
+        });
     }
 
     Ok(conditions)

@@ -95,7 +95,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
 
                     (
                         *input,
-                        self.apply_template(template, &[], Some(substitution))?,
+                        self.apply_template(template, &[], None, Some(substitution), None)?,
                         *ordinal,
                     )
                 }

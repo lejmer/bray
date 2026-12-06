@@ -83,6 +83,9 @@ pub struct PredicateSemanticSummary<I: SemanticIds = SymbolIds> {
     dependency_contract: I::DependencyContract,
     condition: Option<I::ConstantTerm>,
     domain: PredicateDomain,
+    /// The explicit message of an asserted entry, when the entry is asserted. A failed check
+    /// without one names the condition, which only its report renders.
+    assertion: Option<Option<I::ConstantValue>>,
 }
 
 impl<I: SemanticIds> PredicateSemanticSummary<I> {
@@ -92,7 +95,23 @@ impl<I: SemanticIds> PredicateSemanticSummary<I> {
             dependency_contract,
             condition: None,
             domain: PredicateDomain::Value,
+            assertion: None,
         }
+    }
+
+    /// Retains whether a contract entry is asserted, as `Some` with the explicit string literal
+    /// that its failed runtime check reports, if it has one.
+    ///
+    /// The assertion changes how the entry may be satisfied, not its condition.
+    pub const fn with_assertion(mut self, assertion: Option<Option<I::ConstantValue>>) -> Self {
+        self.assertion = assertion;
+
+        self
+    }
+
+    /// Returns the explicit message, if any, when this contract entry is asserted.
+    pub const fn assertion(self) -> Option<Option<I::ConstantValue>> {
+        self.assertion
     }
 
     /// Retains checked predicate meaning and its checking domain.

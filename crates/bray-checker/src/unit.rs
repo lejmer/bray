@@ -275,6 +275,20 @@ where
         CheckerUnitRoot::from_bound_root(self.unit.root())
     }
 
+    /// Returns whether `expression` is an assertion that forms a whole entry of
+    /// `requires(...)` or `ensures(...)`. Such an entry contributes only its condition here.
+    /// Its check runs where the contract applies.
+    pub(crate) fn is_contract_assertion(self, expression: bray_bound_tree::BoundExpressionId) -> bool {
+        matches!(self.view().expression(expression), Some(bray_bound_tree::BoundExpression::Structured(structured))
+                if structured.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion)
+            && matches!(self.unit.key().source().syntax().syntax_kind(),
+                bray_syntax::SyntaxKind::RequiresClause | bray_syntax::SyntaxKind::EnsuresClause)
+            && matches!(self.root(), CheckerUnitRoot::ExpressionSequence(block)
+                if self.view().block(block).is_some_and(|block| {
+                    block.items().iter().any(|item| item.expression() == Some(expression))
+                }))
+    }
+
     /// Returns the category-specific semantic inputs active at unit entry.
     pub const fn semantic_context(self) -> &'view SemanticUnitContext {
         self.semantic_context

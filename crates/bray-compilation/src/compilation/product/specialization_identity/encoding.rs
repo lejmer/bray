@@ -649,7 +649,8 @@ mod tests {
     }
 
     #[test]
-    fn callable_predicate_identities_cover_condition_domain_and_phase_independently_of_interning() {
+    fn callable_predicate_identities_cover_condition_domain_assertion_and_phase_independently_of_interning(
+    ) {
         let mut by_interning_order = Vec::new();
 
         for order in [[false, true], [true, false]] {
@@ -692,16 +693,25 @@ mod tests {
                 );
             }
 
+            // Any string constant can stand for an explicit assertion message.
+            let message = compilation
+                .target_property_value(bray_target::TargetPropertyKind::IdentityName)
+                .expect("fixture target name must be a constant string");
+
             let mut identities = std::collections::BTreeSet::new();
 
-            for domain in [
+            for (domain, assertion) in [
                 bray_symbols::PredicateDomain::Value,
                 bray_symbols::PredicateDomain::Trusted,
                 bray_symbols::PredicateDomain::Execution,
-            ] {
+            ]
+            .into_iter()
+            .flat_map(|domain| [(domain, None), (domain, Some(None)), (domain, Some(Some(message)))])
+            {
                 for condition in &conditions {
                     let predicate = bray_symbols::PredicateSemanticSummary::new(dependency)
-                        .with_condition(Some(*condition), domain);
+                        .with_condition(Some(*condition), domain)
+                        .with_assertion(assertion);
 
                     for guarantee in [false, true] {
                         for asynchronous in [false, true] {
@@ -743,7 +753,7 @@ mod tests {
                 }
             }
 
-            assert_eq!(identities.len(), 24);
+            assert_eq!(identities.len(), 72);
             by_interning_order.push(identities);
         }
 

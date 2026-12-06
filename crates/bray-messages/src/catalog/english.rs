@@ -17,7 +17,7 @@ pub(crate) use storage_report::message as storage_report_message;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use argument::{format_source_location, format_source_span, format_value};
+pub(crate) use argument::{format_condition, format_source_location, format_source_span, format_value};
 pub(crate) use build_progress::{
     action as build_progress_action, artifact as build_progress_artifact,
     fields as build_progress_fields, heading as build_progress_heading, operation as build_progress_operation,

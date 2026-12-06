@@ -2104,7 +2104,9 @@ pub(crate) const fn note_kind(kind: DiagnosticNoteKind) -> RenderedDiagnosticNot
         DiagnosticNoteKind::ReturnRequiredResult => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::ResolveFinalization => RenderedDiagnosticNoteKind::Help,
         DiagnosticNoteKind::RebuildRetainedProduct => RenderedDiagnosticNoteKind::Help,
-        DiagnosticNoteKind::DocumentFailureLocation => RenderedDiagnosticNoteKind::Note,
+        DiagnosticNoteKind::DocumentFailureLocation | DiagnosticNoteKind::FalseAssertedCondition => {
+            RenderedDiagnosticNoteKind::Note
+        }
         DiagnosticNoteKind::SourceFileMustBeReadable
         | DiagnosticNoteKind::SourceMustBeUtf8
         | DiagnosticNoteKind::SourceMustMatchFormatterOutput
@@ -2872,6 +2874,11 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
                 " has constant arguments that do not establish its requires clauses",
             ),
         ]),
+        DiagnosticKind::CheckingConstantCallPostconditionFailed => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ExpressionCategory),
+            MessageTemplatePart::Text(" completes with a result that falsifies an asserted ensures clause"),
+        ]),
         DiagnosticKind::CheckingExecutionRequirementNotProven => MessageTemplate::new(&[
             MessageTemplatePart::Text("cannot establish "),
             MessageTemplatePart::Arg(DiagnosticArgName::ContractObligation),
@@ -2879,6 +2886,21 @@ pub(crate) const fn diagnostic_template(kind: DiagnosticKind) -> MessageTemplate
         DiagnosticKind::CheckingPredicateBlockNotAllowed => MessageTemplate::new(&[
             MessageTemplatePart::Text("predicate expressions cannot contain a "),
             MessageTemplatePart::Arg(DiagnosticArgName::ActualSyntaxKind),
+        ]),
+        DiagnosticKind::CheckingPostconditionChangedOwnedInput => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a postcondition cannot mention owned parameter "),
+            MessageTemplatePart::Arg(DiagnosticArgName::ReferencedName),
+            MessageTemplatePart::Text(" because the body "),
+            MessageTemplatePart::Arg(DiagnosticArgName::OwnedInputChange),
+            MessageTemplatePart::Text(" it"),
+        ]),
+        DiagnosticKind::CheckingContractAssertionMessageNotLiteral => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "the message of a contract assertion must be a string literal or none",
+        )]),
+        DiagnosticKind::CheckingContractAssertionNotCheckable => MessageTemplate::new(&[
+            MessageTemplatePart::Text("a runtime check cannot establish "),
+            MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
+            MessageTemplatePart::Text(", so it cannot be asserted"),
         ]),
         DiagnosticKind::CheckingContractConditionNotPortable => MessageTemplate::new(&[MessageTemplatePart::Text("cannot represent this contract condition in a package interface")]),
         DiagnosticKind::CheckingPostconditionNotProven => MessageTemplate::new(&[MessageTemplatePart::Text("cannot verify this postcondition")]),
@@ -3318,6 +3340,11 @@ pub(crate) const fn note_template(kind: DiagnosticNoteKind) -> MessageTemplate {
                 "borrow the value, or move its complete owner together with its dependencies",
             )])
         }
+        DiagnosticNoteKind::FalseAssertedCondition => MessageTemplate::new(&[
+            MessageTemplatePart::Text("the asserted condition "),
+            MessageTemplatePart::Arg(DiagnosticArgName::AssertedCondition),
+            MessageTemplatePart::Text(" is false"),
+        ]),
         DiagnosticNoteKind::StoredTypeRequiresIndirection => {
             MessageTemplate::new(NOTE_STORED_TYPE_REQUIRES_INDIRECTION)
         }

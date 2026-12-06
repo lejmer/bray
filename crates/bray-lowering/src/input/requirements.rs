@@ -1,19 +1,20 @@
 use std::sync::Arc;
 
 use bray_base::shared_slice;
-use bray_symbols::{ReceiverMode, SymbolOrdinal};
+use bray_ir::MirPredicateReference;
+use bray_symbols::{ConstantValueId, ReceiverMode, SymbolOrdinal};
 
 /// Executable declaration requirements and their receiver observation mode.
 #[derive(Clone, Debug)]
 pub struct DeclarationPreconditions {
-    clauses: Arc<[SymbolOrdinal]>,
+    clauses: Arc<[ClauseCheck]>,
     receiver: Option<ReceiverMode>,
 }
 
 impl DeclarationPreconditions {
-    /// Retains checked ordinary clause ordinals in declaration order.
+    /// Retains checked ordinary clauses in declaration order.
     pub fn new(
-        clauses: impl IntoIterator<Item = SymbolOrdinal>,
+        clauses: impl IntoIterator<Item = ClauseCheck>,
         receiver: Option<ReceiverMode>,
     ) -> Self {
         Self {
@@ -23,8 +24,88 @@ impl DeclarationPreconditions {
     }
 
     /// Returns the runtime clauses in declaration order.
-    pub fn clauses(&self) -> &[SymbolOrdinal] {
+    pub fn clauses(&self) -> &[ClauseCheck] {
         &self.clauses
+    }
+
+    /// Returns the declared receiver mode when this callable has a receiver.
+    pub const fn receiver(&self) -> Option<ReceiverMode> {
+        self.receiver
+    }
+}
+
+/// The report of each asserted requirement without a message of a callable value, by the
+/// callable type and the condition. The report names the condition.
+pub type ErasedRequirementReports =
+    std::collections::BTreeMap<(bray_symbols::TypeId, bray_symbols::ConstantTermId), ConstantValueId>;
+
+pub(crate) static NO_ERASED_REQUIREMENT_REPORTS: ErasedRequirementReports =
+    std::collections::BTreeMap::new();
+
+/// A contract entry that a call checks through the clause helper of its callable instance.
+/// The helper depends on the instance that the call selects, so the entry names it by ordinal.
+#[derive(Clone, Debug)]
+pub struct ClauseCheck {
+    /// The contract entry ordinal, which selects its clause helper.
+    pub ordinal: SymbolOrdinal,
+    /// The positions of the inputs that the helper reads, among the receiver and then the
+    /// parameters of its callable. The helper takes no other input, so a check never borrows
+    /// an input that the entry doesn't read.
+    pub inputs: Arc<[usize]>,
+    /// The string that a failed check reports, when the entry is asserted with one.
+    pub message: Option<ConstantValueId>,
+}
+
+/// A contract entry that a runtime check evaluates through a predicate helper, either at a call
+/// or in the body of its callable.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct EntryCheck {
+    /// The helper that evaluates the entry.
+    pub predicate: MirPredicateReference,
+    /// The positions of the inputs that the helper reads, among the receiver and then the
+    /// parameters of the callable. The helper takes no other input, so a check never borrows
+    /// an input that the entry doesn't read.
+    pub inputs: Arc<[usize]>,
+    /// Whether the helper reads the result after them.
+    pub reads_result: bool,
+    /// The string that a failed check reports, when the entry is asserted with one. A guard is
+    /// never checked, so it has none.
+    pub message: Option<ConstantValueId>,
+}
+
+/// The asserted postconditions that a callable body doesn't prove, so it checks them at each
+/// normal return.
+#[derive(Clone, Debug)]
+pub struct AssertedPostconditions {
+    entries: Arc<[AssertedPostcondition]>,
+    receiver: Option<ReceiverMode>,
+}
+
+/// One asserted postcondition entry that its callable checks at runtime.
+#[derive(Clone, Debug)]
+pub struct AssertedPostcondition {
+    /// The checked entry.
+    pub entry: EntryCheck,
+    /// The guard entries of every group that encloses the entry.
+    pub guards: Arc<[EntryCheck]>,
+}
+
+impl AssertedPostconditions {
+    /// Retains each unproven entry in declaration order.
+    pub fn new(
+        entries: impl IntoIterator<Item = AssertedPostcondition>,
+        receiver: Option<ReceiverMode>,
+    ) -> Self {
+        let entries = shared_slice(entries);
+
+        assert!(!entries.is_empty(), "asserted postcondition checks retain an unproven entry");
+
+        Self { entries, receiver }
+    }
+
+    /// Returns each unproven entry in declaration order.
+    pub fn entries(&self) -> &[AssertedPostcondition] {
+        &self.entries
     }
 
     /// Returns the declared receiver mode when this callable has a receiver.

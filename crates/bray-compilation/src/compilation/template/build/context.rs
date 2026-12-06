@@ -40,12 +40,16 @@ pub(in crate::compilation) struct SourceTemplateRequest<'a> {
     pub(in crate::compilation) inputs: Vec<SourceTemplateInput>,
     pub(in crate::compilation) execution: Option<&'a bray_checker::ExecutionCandidate>,
     pub(in crate::compilation) behavior: CheckedTemplateBehavior,
+    /// The asserted postconditions of a constant callable body.
+    pub(in crate::compilation) postconditions: super::super::contract::ConstantPostconditions,
 }
 
+/// Builds the template that `request` describes, with the asserted postconditions that its
+/// checks name by position.
 pub(in crate::compilation) fn build_source_template(
     context: &CompilationBindingContext<'_>,
-    request: SourceTemplateRequest,
-) -> Result<CheckedTemplate, FactQueryError> {
+    mut request: SourceTemplateRequest,
+) -> Result<(CheckedTemplate, Vec<bray_checker::ConstantContractEntry>), FactQueryError> {
     let checker_context = context
         .compilation()
         .checker_context_for(request.unit.key(), context.cancellation())?;
@@ -57,6 +61,8 @@ pub(in crate::compilation) fn build_source_template(
         bray_checker::CheckerUnitView::new(request.unit, &semantic_context, &checker_context);
 
     let mut builder = SourceTemplateBuilder::new(context, &request, checker)?;
+
+    builder.postconditions = std::mem::take(&mut request.postconditions.entries);
 
     let result = if let bray_bound_tree::BoundUnitRoot::CallableBody { body, .. }
     | bray_bound_tree::BoundUnitRoot::AnonymousCallable { body, .. } =
@@ -77,7 +83,7 @@ pub(in crate::compilation) fn build_source_template(
             .callable_result_type()
             .expect("checked callable retains its result type");
 
-        builder.callable_body(block, result)?
+        builder.checked_callable_body(block, result, &request.postconditions.checks)?
     } else {
         let root = request
             .unit
@@ -88,6 +94,17 @@ pub(in crate::compilation) fn build_source_template(
                     request.kind, request.expression
                 )
             });
+
+        // A contract assertion means its condition wherever the contract is evaluated.
+        let root = match request.unit.view().expression(root) {
+            Some(bray_bound_tree::BoundExpression::Structured(assertion))
+                if request.kind == CheckedTemplateKind::CallableContract
+                    && assertion.kind() == bray_bound_tree::BoundStructuredExpressionKind::Assertion =>
+            {
+                assertion.operands()[0]
+            }
+            _ => root,
+        };
 
         let result_type = request
             .types
@@ -134,14 +151,16 @@ pub(in crate::compilation) fn build_source_template(
         }
     }
 
-    Ok(CheckedTemplate::from_checked_parts(
+    let template = CheckedTemplate::from_checked_parts(
         request.kind,
         builder.inputs,
         builder.nodes,
         builder.temporaries,
         result,
         request.behavior,
-    ))
+    );
+
+    Ok((template, builder.postconditions))
 }
 
 pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -188,6 +207,8 @@ pub(in crate::compilation) struct SourceTemplateBuilder<'context, 'compilation, 
         BTreeMap<SyntaxAnchor, bray_bound_tree::StorageIdentityId>,
     pub(in crate::compilation::template) pattern_values:
         BTreeMap<bray_bound_tree::BoundPatternId, CheckedTemplateNodeId>,
+    /// The asserted postconditions that the checks of a constant callable body name by position.
+    pub(in crate::compilation::template) postconditions: Vec<bray_checker::ConstantContractEntry>,
 }
 
 impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation, 'unit> {
@@ -297,6 +318,7 @@ impl<'context, 'compilation, 'unit> SourceTemplateBuilder<'context, 'compilation
             .into(),
             return_type: None,
             pattern_values: BTreeMap::new(),
+            postconditions: Vec::new(),
         })
     }
 }

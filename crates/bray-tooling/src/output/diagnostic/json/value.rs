@@ -77,8 +77,19 @@ impl DiagnosticLinkRequirementJson {
 
 #[derive(Serialize)]
 pub(in crate::output::diagnostic::json) struct DiagnosticRuntimeAbiVersionJson {
-    pub(in crate::output::diagnostic::json) major: u16,
-    pub(in crate::output::diagnostic::json) minor: u16,
+    major: u16,
+    minor: u16,
+}
+
+impl DiagnosticRuntimeAbiVersionJson {
+    pub(in crate::output::diagnostic::json) fn from_version(
+        version: &bray_diagnostics::DiagnosticRuntimeAbiVersion,
+    ) -> Self {
+        Self {
+            major: version.major(),
+            minor: version.minor(),
+        }
+    }
 }
 
 #[derive(Serialize)]

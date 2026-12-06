@@ -19,9 +19,19 @@ pub(in crate::lowering) enum CleanupDestination {
     PropagateCancellation,
 }
 enum CleanupEntry {
-    Ordinary,
+    Ordinary(ParameterScopeCleanup),
     Panic(MirOperand),
     Cancellation(MirOperand),
+}
+
+/// The storage of the parameter scope that an ordinary cleanup runs. A normal completion that
+/// checks asserted postconditions cleans the body's locals, checks, and then cleans the
+/// parameters. A failure while cleaning the locals still cleans the parameters.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(in crate::lowering) enum ParameterScopeCleanup {
+    Whole,
+    Locals,
+    Parameters,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -107,7 +117,7 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             self.active_scopes.len().saturating_sub(1),
-            CleanupEntry::Ordinary,
+            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
             CleanupDestination::Goto(continuation),
             None,
             exit,
@@ -129,7 +139,7 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             scope_depth,
-            CleanupEntry::Ordinary,
+            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
             CleanupDestination::Goto(target),
             value,
             exit,
@@ -169,11 +179,118 @@ impl<'unit> Lowerer<'unit> {
             current,
             source,
             0,
-            CleanupEntry::Ordinary,
+            CleanupEntry::Ordinary(ParameterScopeCleanup::Whole),
             destination,
             value,
             exit,
         )
+    }
+
+    /// Completes the callable normally, including by returning a propagated error. The asserted
+    /// postconditions are checked after every local is cleaned up, so after `with` exits and
+    /// local destructors run, and before the parameters are cleaned up.
+    pub(in crate::lowering) fn finish_normal_completion(
+        &mut self,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        value: Option<(MirOperand, TypeId)>,
+        exit: AnyBoundNodeId,
+    ) -> Result<(), LoweringError> {
+        if self.input.asserted_postconditions().is_none() {
+            return self.finish_return(current, source, value, exit);
+        }
+
+        let continuation = self
+            .builder
+            .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+
+        let parameter = self.cleanup_parameter(continuation, source, value.as_ref())?;
+        let ty = value.as_ref().map(|(_, ty)| *ty);
+
+        self.finish_cleanup(
+            current,
+            source,
+            0,
+            CleanupEntry::Ordinary(ParameterScopeCleanup::Locals),
+            CleanupDestination::Goto(continuation),
+            value,
+            exit,
+        )?;
+
+        // Only the parameters remain. The inner scopes, the pending inputs and the catches are
+        // already finished, so a failed check cleans up only the parameters.
+        let scopes = self.active_scopes.split_off(1);
+        let catches = std::mem::take(&mut self.catch_targets);
+        let inputs = std::mem::take(&mut self.input_temporaries);
+
+        let finished = self.after_body_locals(|lowerer| {
+            let value = parameter.map(MirOperand::Value).zip(ty);
+
+            let (current, value) = lowerer.lower_postcondition_checks(continuation, source, exit, value)?;
+
+            lowerer.finish_return(current, source, value, exit)
+        });
+
+        self.active_scopes.extend(scopes);
+        self.catch_targets = catches;
+        self.input_temporaries = inputs;
+
+        finished
+    }
+
+    /// Falls through the end of the callable body. With asserted postconditions, the checks run
+    /// between the cleanup of the body's locals and that of the parameters.
+    pub(in crate::lowering) fn finish_body_fallthrough(
+        &mut self,
+        scope: StorageScope,
+        current: MirBlockId,
+        source: &MirSourceAnchor,
+        exit: AnyBoundNodeId,
+    ) -> Result<MirBlockId, LoweringError> {
+        if self.input.asserted_postconditions().is_none() {
+            return self.finish_scope(scope, current, source, exit);
+        }
+
+        let current = if self.scope_cleanup_status(scope, exit) == ScopeExitCleanupStatus::Cleanup {
+            let continuation = self
+                .builder
+                .push_block(Self::retained_source(source), MirBlockKind::Ordinary)?;
+
+            self.finish_cleanup(
+                current,
+                source,
+                0,
+                CleanupEntry::Ordinary(ParameterScopeCleanup::Locals),
+                CleanupDestination::Goto(continuation),
+                None,
+                exit,
+            )?;
+
+            continuation
+        } else {
+            current
+        };
+
+        self.after_body_locals(|lowerer| {
+            let (current, _) = lowerer.lower_postcondition_checks(current, source, exit, None)?;
+
+            lowerer.finish_scope(scope, current, source, exit)
+        })
+    }
+
+    /// Lowers what follows the cleanup of the body's locals, where the cleanup of the parameter
+    /// scope covers only the parameters.
+    pub(super) fn after_body_locals<T>(
+        &mut self,
+        lower: impl FnOnce(&mut Self) -> Result<T, LoweringError>,
+    ) -> Result<T, LoweringError> {
+        self.body_locals_finished = true;
+
+        let lowered = lower(self);
+
+        self.body_locals_finished = false;
+
+        lowered
     }
 
     #[expect(
@@ -336,7 +453,7 @@ impl<'unit> Lowerer<'unit> {
         let plans = self.cleanup_plans(scope_depth, exit);
 
         let input_exit = match &entry {
-            CleanupEntry::Ordinary => InputExit::Scope(scope_depth),
+            CleanupEntry::Ordinary(_) => InputExit::Scope(scope_depth),
             CleanupEntry::Panic(_) => self.abnormal_input_exit(destination),
             CleanupEntry::Cancellation(_) => InputExit::All,
         };
@@ -344,7 +461,7 @@ impl<'unit> Lowerer<'unit> {
         if self.input_cleanup(input_exit).is_empty() && plans.iter().all(|plan| !plan.has_cleanup())
         {
             match &entry {
-                CleanupEntry::Ordinary => {
+                CleanupEntry::Ordinary(_) => {
                     return self.set_ordinary_destination(
                         current,
                         source,
@@ -368,7 +485,7 @@ impl<'unit> Lowerer<'unit> {
 
         match entry {
             CleanupEntry::Panic(report) => {
-                return self.finish_abnormal_cleanup(
+                self.finish_abnormal_cleanup(
                     super::CleanupStart::Broadcast,
                     current,
                     source,
@@ -376,10 +493,10 @@ impl<'unit> Lowerer<'unit> {
                     destination,
                     &plans,
                     None,
-                );
+                )
             }
             CleanupEntry::Cancellation(report) => {
-                return self.finish_abnormal_cleanup(
+                self.finish_abnormal_cleanup(
                     super::CleanupStart::Broadcast,
                     current,
                     source,
@@ -387,20 +504,19 @@ impl<'unit> Lowerer<'unit> {
                     destination,
                     &plans,
                     None,
-                );
+                )
             }
-            CleanupEntry::Ordinary => {}
+            CleanupEntry::Ordinary(coverage) => self.finish_ordinary_cleanup(
+                current,
+                source,
+                destination,
+                value,
+                exit,
+                &plans,
+                input_exit,
+                coverage,
+            ),
         }
-
-        self.finish_ordinary_cleanup(
-            current,
-            source,
-            destination,
-            value,
-            exit,
-            &plans,
-            input_exit,
-        )
     }
 
     pub(super) fn cleanup_plans(
@@ -675,7 +791,7 @@ impl<'unit> Lowerer<'unit> {
         value: Option<(MirOperand, TypeId)>,
     ) -> Result<(), LoweringError> {
         match entry {
-            CleanupEntry::Ordinary => {
+            CleanupEntry::Ordinary(_) => {
                 self.set_destination(current, source, destination, value.map(|(value, _)| value))
             }
             entry @ (CleanupEntry::Panic(_) | CleanupEntry::Cancellation(_)) => {
@@ -723,7 +839,7 @@ impl<'unit> Lowerer<'unit> {
                     CleanupEntry::Cancellation(_) => {
                         MirTerminatorKind::CancelCurrentRun { cleanup: edge }
                     }
-                    CleanupEntry::Ordinary => unreachable!(),
+                    CleanupEntry::Ordinary(_) => unreachable!(),
                 };
 
                 self.set_terminator(current, Self::retained_source(source), terminator)?;

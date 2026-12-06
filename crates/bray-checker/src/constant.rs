@@ -24,7 +24,7 @@ pub use array::{ArrayLengthError, check_array_length};
 pub(crate) use array::known_array_length;
 pub use call::{
     ConstantCallContract, ConstantCallRequest, ConstantCallResolution, ConstantCallResolver,
-    ConstantCallTarget, ConstantTemplateResolver, EvaluatedConstantCall,
+    ConstantCallTarget, ConstantContractEntry, ConstantTemplateResolver, EvaluatedConstantCall,
     constant_invocation_targets,
 };
 pub(crate) use equality::constant_values_equal;

@@ -304,7 +304,17 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
     let mut predicates = Vec::new();
     let mut execution_requirements = Vec::new();
 
-    for (expression, condition, domain) in normalized {
+    for entry in normalized {
+        let assertion = contract_assertion(
+            context,
+            bound.result().value(),
+            semantics.result().value(),
+            &entry,
+            &mut diagnostics,
+        )?;
+
+        let bray_checker::PredicateEntry { expression, condition, domain, .. } = entry;
+
         let contract = dependencies
             .expression(expression)
             .and_then(|contract| dependencies.contract(contract));
@@ -326,7 +336,9 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         })?;
 
         predicates.push(
-            bray_symbols::PredicateSemanticSummary::new(dependency).with_condition(term, domain),
+            bray_symbols::PredicateSemanticSummary::new(dependency)
+                .with_condition(term, domain)
+                .with_assertion(assertion),
         );
 
         if let Some(requirement) = execution_requirement(
@@ -345,6 +357,91 @@ pub(in crate::compilation::binder::symbol) fn checked_source_predicate_sequence(
         execution_requirements,
         diagnostics,
     })
+}
+
+/// Returns the explicit message of a contract assertion, `Some(None)` for an assertion without
+/// one and `None` for an entry that isn't a valid assertion. Only the report of a failed check
+/// names the condition of an assertion without a message.
+pub(in crate::compilation::binder::symbol) fn contract_assertion(
+    context: &CompilationBindingContext<'_>,
+    bound: &BoundUnit,
+    semantics: &CheckedExpressionSemantics,
+    entry: &bray_checker::PredicateEntry,
+    diagnostics: &mut DiagnosticBag,
+) -> BindingQueryResult<Option<Option<bray_symbols::ConstantValueId>>> {
+    use bray_bound_tree::{BoundExpression, BoundLiteralKind, BoundStructuredExpressionKind};
+
+    use bray_diagnostics::{
+        Diagnostic, DiagnosticId, DiagnosticKind, DiagnosticLabel, DiagnosticLabelKind, SeverityKind,
+    };
+
+    let Some(assertion) = entry.assertion else {
+        return Ok(None);
+    };
+
+    let source = |expression| {
+        let origin = bound.view().expression(expression).expect("checked contract entry retains its expressions").origin();
+
+        super::super::surface::syntax_node_for_anchor(context, origin.source_anchor().syntax())
+    };
+
+    let Some(BoundExpression::Structured(structured)) = bound.view().expression(assertion) else {
+        panic!("contract assertion {assertion:?} retains its assertion expression");
+    };
+
+    let message = structured.operands().get(1).copied();
+
+    let literal = message.filter(|message| matches!(bound.view().expression(*message),
+        Some(BoundExpression::Literal(literal)) if literal.kind() == BoundLiteralKind::String));
+
+    let uncheckable = match entry.domain {
+        bray_symbols::PredicateDomain::Value => None,
+        bray_symbols::PredicateDomain::Trusted => Some(bray_diagnostics::DiagnosticUncheckableCondition::Trusted),
+        bray_symbols::PredicateDomain::Execution => {
+            Some(bray_diagnostics::DiagnosticUncheckableCondition::ExecutionRequirement)
+        }
+    };
+
+    let failure = if let Some(condition) = uncheckable {
+        Some((
+            DiagnosticKind::CheckingContractAssertionNotCheckable,
+            DiagnosticLabelKind::UncheckableContractAssertion,
+            assertion,
+            Some(bray_diagnostics::DiagnosticArg::uncheckable_condition(condition)),
+        ))
+    } else {
+        message.filter(|message| literal.is_none() && !matches!(bound.view().expression(*message),
+            Some(BoundExpression::Structured(absent)) if absent.kind() == BoundStructuredExpressionKind::Absence))
+            .map(|message| {
+                (
+                    DiagnosticKind::CheckingContractAssertionMessageNotLiteral,
+                    DiagnosticLabelKind::ContractAssertionMessage,
+                    message,
+                    None,
+                )
+            })
+    };
+
+    if let Some((kind, label, expression, argument)) = failure {
+        let node = source(expression)?;
+        let span = bray_source::SourceSpan::new(node.source().source_id(), node.range());
+
+        let diagnostic = Diagnostic::new(DiagnosticId::new(span.start().bytes()), kind, SeverityKind::Error)
+            .with_primary_span(span);
+
+        // The uncheckable condition names its cause in the message and in the label.
+        diagnostics.add(match argument {
+            Some(argument) => diagnostic
+                .with_arg(argument.clone())
+                .with_label(DiagnosticLabel::primary(label, span).with_arg(argument)),
+            None => diagnostic.with_label(DiagnosticLabel::primary(label, span)),
+        });
+
+        return Ok(None);
+    }
+
+    // An invalid literal has no value and already reports its own error.
+    Ok(Some(literal.and_then(|literal| semantics.literals().expression(literal))))
 }
 
 fn execution_requirement(

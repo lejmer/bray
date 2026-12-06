@@ -15,6 +15,21 @@ impl DiagnosticArg {
         Self::new(DiagnosticArgName::ExecutionProofFailure, DiagnosticArgValue::ExecutionProofFailure(cause))
     }
 
+    /// Creates an argument saying whether a body changes or moves an owned input.
+    pub const fn owned_input_change(change: crate::DiagnosticOwnedInputChange) -> Self {
+        Self::new(DiagnosticArgName::OwnedInputChange, DiagnosticArgValue::OwnedInputChange(change))
+    }
+
+    /// Creates an argument naming the kind of condition that a contract assertion can't check.
+    pub const fn uncheckable_condition(condition: crate::DiagnosticUncheckableCondition) -> Self {
+        Self::new(DiagnosticArgName::UncheckableCondition, DiagnosticArgValue::UncheckableCondition(condition))
+    }
+
+    /// Creates an argument naming the condition of a contract assertion without a message.
+    pub fn asserted_condition(condition: crate::DiagnosticCondition) -> Self {
+        Self::new(DiagnosticArgName::AssertedCondition, DiagnosticArgValue::AssertedCondition(condition))
+    }
+
     /// Creates a condition-proof failure argument.
     pub fn contract_obligation(obligation: crate::DiagnosticContractObligation) -> Self {
         Self::new(DiagnosticArgName::ContractObligation, DiagnosticArgValue::ContractObligation(obligation))

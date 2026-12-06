@@ -725,6 +725,10 @@ impl Lowerer<'_> {
     ) -> Result<MirBlockId, LoweringError> {
         let temporaries = self.input_cleanup(input_exit);
 
+        let coverage = ordinary
+            .as_ref()
+            .map_or(super::ParameterScopeCleanup::Whole, |ordinary| ordinary.coverage);
+
         let lifecycle = self.builder.push_block(
             Self::retained_source(source),
             MirBlockKind::LifecycleResolution,
@@ -737,6 +741,7 @@ impl Lowerer<'_> {
             plans,
             &temporaries,
             pending,
+            coverage,
             None,
         )?;
 
@@ -756,6 +761,7 @@ impl Lowerer<'_> {
             plans,
             &temporaries,
             pending,
+            coverage,
             ordinary,
         )
     }

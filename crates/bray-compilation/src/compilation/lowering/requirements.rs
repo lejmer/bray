@@ -1,19 +1,28 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bray_binder::SymbolQueryProvider;
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExecutionSite, CheckedSemanticSelections, ConversionTarget,
-    SelectedArgument, SelectedConstructionInput, SelectedConversion, SelectedOperation,
-    SemanticSelection, StorageFlow,
+    BoundCallableTarget, BoundExecutionSite, BoundUnitKey, CheckedSemanticSelections,
+    CheckedTemplateInputKind,
+    ConversionTarget, SelectedArgument, SelectedConstructionInput, SelectedConversion,
+    SelectedOperation, SemanticSelection, StorageFlow,
 };
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
-use bray_lowering::DeclarationPreconditions;
+use bray_ir::MirPredicateReference;
+use bray_lowering::{
+    AssertedPostcondition, AssertedPostconditions, ClauseCheck, DeclarationPreconditions,
+    EntryCheck,
+};
+use bray_diagnostics::DiagnosticName;
 use bray_symbols::{
-    CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
-    CallableSignatureQuery, SymbolQueryRequest,
+    CallableAbi, CallableDefinitionId, CallableInstanceData, CallablePredicateContractsQuery,
+    CallableSignatureQuery, CallableSymbolId, ConstantTermId, ConstantValueId, GenericOwnerId,
+    PredicateSemanticSummary, SymbolOrdinal, SymbolQueryRequest, TypeData, TypeId,
 };
 
 use crate::compilation::Compilation;
+use crate::compilation::template::{argument_names, parameter_names};
 use crate::compilation::binder::binding_query_error;
 use crate::fact::{CancellationToken, FactQueryError};
 
@@ -65,19 +74,32 @@ impl Compilation {
 
                 diagnostics.add_range(checked.diagnostics().clone());
 
-                let clauses = checked
-                    .value()
-                    .iter()
-                    .filter(|clause| {
-                        clause.kind() == bray_symbols::CallableContractClauseKind::Requires
-                    })
-                    .filter(|clause| {
-                        clause
-                            .predicate()
-                            .is_some_and(|predicate| predicate.requires_runtime_check())
-                    })
-                    .map(|clause| clause.ordinal())
-                    .collect::<Vec<_>>();
+                let mut clauses = Vec::new();
+
+                for clause in checked.value().iter().filter(|clause| {
+                    clause.kind() == bray_symbols::CallableContractClauseKind::Requires
+                }) {
+                    let Some(predicate) =
+                        clause.predicate().filter(|predicate| predicate.requires_runtime_check())
+                    else {
+                        continue;
+                    };
+
+                    // A call selects the clause helper of its own callable instance.
+                    if let Some(check) =
+                        self.clause_check(*callable, clause.ordinal(), &mut diagnostics, cancellation)?
+                    {
+                        clauses.push(ClauseCheck {
+                            ordinal: clause.ordinal(),
+                            inputs: check.inputs,
+                            message: self.declared_assertion_report(
+                                declaration.callable_symbol(),
+                                predicate,
+                                cancellation,
+                            )?,
+                        });
+                    }
+                }
 
                 if clauses.is_empty() {
                     continue;
@@ -102,6 +124,409 @@ impl Compilation {
         }
 
         Ok(DiagnosticResult::new(preconditions, diagnostics))
+    }
+
+    /// Returns the check of one contract entry of `callable` through its Bray clause helper,
+    /// with the inputs that the helper takes. Without a checked entry, the diagnostics explain
+    /// why.
+    fn clause_check(
+        &self,
+        callable: CallableInstanceData,
+        ordinal: SymbolOrdinal,
+        diagnostics: &mut DiagnosticBag,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<EntryCheck>, FactQueryError> {
+        let (template, errors) =
+            self.declared_predicate_template(callable.definition(), ordinal, cancellation)?.into_parts();
+
+        diagnostics.add_range(errors);
+
+        Ok(template.map(|template| {
+            let helper = crate::compilation::template::clause_helper_inputs(&template)
+                .map(|input| input.kind().clone())
+                .collect::<Vec<_>>();
+
+            let inputs = template
+                .inputs()
+                .iter()
+                .filter(|input| {
+                    matches!(
+                        input.kind(),
+                        CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_)
+                    )
+                })
+                .enumerate()
+                .filter(|(_, input)| helper.contains(input.kind()))
+                .map(|(position, _)| position)
+                .collect();
+
+            EntryCheck {
+                predicate: MirPredicateReference::Clause {
+                    callable: bray_ir::MirCallableReference::new(callable, CallableAbi::Bray),
+                    ordinal,
+                },
+                inputs,
+                reads_result: helper.contains(&CheckedTemplateInputKind::PostconditionResult),
+                message: None,
+            }
+        }))
+    }
+
+    /// Returns the asserted postconditions that a callable body doesn't prove, with the guards
+    /// of their groups, so that the body checks them at each normal return.
+    pub(super) fn lowering_asserted_postconditions(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+        match key.kind() {
+            bray_bound_tree::BoundUnitKind::CallableBody => {}
+            bray_bound_tree::BoundUnitKind::AnonymousCallable => {
+                return self.anonymous_asserted_postconditions(key, cancellation);
+            }
+            _ => return Ok(DiagnosticResult::new(None, DiagnosticBag::new())),
+        }
+
+        let context = self.binding_context(cancellation)?;
+        let symbols = self.symbol_graph()?;
+
+        let owner = symbols
+            .symbol_for_key(key.declared_owner())
+            .expect("callable body retains its declaration");
+
+        let callable =
+            CallableSymbolId::try_from_any(owner).expect("callable body belongs to a callable");
+
+        let (asserted, mut diagnostics) =
+            self.asserted_postcondition_entries(callable, cancellation)?.into_parts();
+
+        if asserted.is_empty() || diagnostics.has_errors() {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
+
+        if certified.result().diagnostics().has_errors() {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let values = self.semantic_value_store()?;
+
+        let definition = CallableDefinitionId::try_new(owner)
+            .expect("callable body belongs to a callable definition");
+
+        let substitution = crate::compilation::substitution::identity_substitution(
+            values,
+            GenericOwnerId::try_new(owner).expect("callable is a generic owner"),
+            &crate::compilation::binder::visible_generic_parameters(symbols, owner),
+        )?;
+
+        let instance = CallableInstanceData::new(definition, substitution);
+        let mut entries = Vec::new();
+
+        for asserted in asserted {
+            if certified.result().value().postconditions.contains(&asserted.span) {
+                continue;
+            }
+
+            let mut guards = Vec::with_capacity(asserted.guards.len());
+
+            for guard in asserted.guards {
+                let Some(guard) =
+                    self.clause_check(instance, guard, &mut diagnostics, cancellation)?
+                else {
+                    return Ok(DiagnosticResult::new(None, diagnostics));
+                };
+
+                guards.push(guard);
+            }
+
+            let Some(entry) =
+                self.clause_check(instance, asserted.ordinal, &mut diagnostics, cancellation)?
+            else {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            };
+
+            let message =
+                self.declared_assertion_report(callable, asserted.predicate, cancellation)?;
+
+            entries.push(AssertedPostcondition {
+                entry: EntryCheck { message, ..entry },
+                guards: guards.into(),
+            });
+        }
+
+        if entries.is_empty() {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let signature = context
+            .resolve_symbol_query(SymbolQueryRequest::<CallableSignatureQuery>::new(callable))
+            .map_err(binding_query_error)?;
+
+        diagnostics.add_range(signature.diagnostics().iter().cloned());
+
+        Ok(DiagnosticResult::new(
+            Some(AssertedPostconditions::new(
+                entries,
+                signature.value().receiver().map(|receiver| receiver.mode()),
+            )),
+            diagnostics,
+        ))
+    }
+
+    /// Returns the asserted postconditions that an anonymous callable body doesn't prove. Each
+    /// entry and guard is checked through a helper over its condition and the parameters it
+    /// reads.
+    fn anonymous_asserted_postconditions(
+        &self,
+        key: &BoundUnitKey,
+        cancellation: &CancellationToken,
+    ) -> Result<DiagnosticResult<Option<AssertedPostconditions>>, FactQueryError> {
+        let declared = self.execution_unit_declaration(key)?;
+        let mut diagnostics = declared.diagnostics().clone();
+
+        let anchors = declared
+            .value()
+            .domains()
+            .iter()
+            .flat_map(|domain| domain.postconditions.iter().copied())
+            .collect::<Vec<_>>();
+
+        let certified = self.certified_execution_with_cancellation(key.clone(), cancellation)?;
+
+        if anchors.is_empty()
+            || diagnostics.has_errors()
+            || certified.result().diagnostics().has_errors()
+        {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let declared_types =
+            self.declared_value_type_templates_with_cancellation(key.clone(), cancellation)?;
+
+        let template = declared_types
+            .result()
+            .value()
+            .callable_type()
+            .expect("anonymous unit owns its callable type");
+
+        let constants =
+            self.checked_constant_terms_for_templates_with_cancellation([template], cancellation)?;
+
+        diagnostics.add_range(declared_types.result().diagnostics().iter().cloned());
+        diagnostics.add_range(constants.diagnostics().iter().cloned());
+
+        if diagnostics.has_errors() {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        let values = self.semantic_value_store()?;
+        let boolean = self.target_property_type(bray_target::TargetPropertyKind::ScalarBool)?;
+
+        let ty = bray_checker::resolve_type_expression_template(values, template, constants.value())
+            .expect("checked anonymous callable type resolves");
+
+        let TypeData::Callable(callable) = values.type_data(ty) else {
+            panic!("anonymous callable has a callable type");
+        };
+
+        let context = self.binding_context(cancellation)?;
+
+        let owner = self
+            .symbol_graph()?
+            .symbol_for_key(key.declared_owner())
+            .expect("anonymous callable retains its lexical declaration");
+
+        let syntax = self.execution_declaration_node(key.source().syntax())?;
+        let mut entries = Vec::new();
+
+        for anchor in anchors {
+            let (clause, errors) =
+                crate::compilation::binder::callable_clause_entries(&context, owner, syntax, anchor)
+                    .map_err(binding_query_error)?
+                    .into_parts();
+
+            diagnostics.add_range(errors);
+
+            if diagnostics.has_errors() {
+                return Ok(DiagnosticResult::new(None, diagnostics));
+            }
+
+            // Each check evaluates the condition over only the parameters it reads, in order,
+            // and then the result.
+            let check = |condition: &bray_checker::ExecutionCondition, reads_result: bool, message| {
+                let read = condition.inputs();
+
+                let (inputs, references): (Vec<_>, Vec<_>) = clause
+                    .inputs
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, input)| read.iter().any(|name| name.reference() == Some(**input)))
+                    .unzip();
+
+                let term =
+                    bray_checker::execution_condition_term(values, condition, &references, boolean)?
+                        .expect("checked contract entry has a portable condition");
+
+                let types = inputs
+                    .iter()
+                    .map(|position| callable.parameters()[*position].ty())
+                    .chain(reads_result.then_some(callable.result()));
+
+                Ok::<_, FactQueryError>(EntryCheck {
+                    predicate: MirPredicateReference::condition(term, types),
+                    inputs: inputs.into(),
+                    reads_result,
+                    message,
+                })
+            };
+
+            let guards = clause
+                .entries
+                .iter()
+                .filter(|entry| entry.guard)
+                .map(|entry| check(&entry.condition, false, None))
+                .collect::<Result<Arc<[_]>, _>>()?;
+
+            for entry in clause.entries.iter().filter(|entry| !entry.guard) {
+                let Some(span) = entry.assertion else {
+                    continue;
+                };
+
+                if certified.result().value().postconditions.contains(&span) {
+                    continue;
+                }
+
+                // Without a message, the check reports the condition over every parameter.
+                let message = match entry.message.expect("checked contract assertion is asserted") {
+                    Some(message) => message,
+                    None => {
+                        let term = bray_checker::execution_condition_term(
+                            values,
+                            &entry.condition,
+                            &clause.inputs,
+                            boolean,
+                        )?
+                        .expect("checked contract entry has a portable condition");
+
+                        self.condition_report(
+                            term,
+                            &argument_names(&parameter_names(values, ty), false, callable.parameters().len()),
+                            cancellation,
+                        )?
+                    }
+                };
+
+                entries.push(AssertedPostcondition {
+                    entry: check(
+                        &entry.condition,
+                        entry.condition.observes_completion_result(),
+                        Some(message),
+                    )?,
+                    guards: Arc::clone(&guards),
+                });
+            }
+        }
+
+        if entries.is_empty() {
+            return Ok(DiagnosticResult::new(None, diagnostics));
+        }
+
+        Ok(DiagnosticResult::new(Some(AssertedPostconditions::new(entries, None)), diagnostics))
+    }
+}
+
+impl Compilation {
+    /// Returns the reports of the asserted requirements without a message of the callable values
+    /// that `selections` call, by the callable type and the condition. A declaration's
+    /// requirements are checked through its own preconditions instead.
+    pub(super) fn lowering_erased_requirement_reports(
+        &self,
+        selections: &CheckedSemanticSelections,
+        cancellation: &CancellationToken,
+    ) -> Result<BTreeMap<(TypeId, ConstantTermId), ConstantValueId>, FactQueryError> {
+        let values = self.semantic_value_store()?;
+        let mut reports = BTreeMap::new();
+
+        for entry in selections.entries() {
+            let SemanticSelection::Call(call) = entry.selection() else {
+                continue;
+            };
+
+            if matches!(call.target(), BoundCallableTarget::Declaration(_)) {
+                continue;
+            }
+
+            for requirement in call.phase_behaviors().invocation().predicate_requirements() {
+                if requirement.assertion() != Some(None) {
+                    continue;
+                }
+
+                let condition = requirement
+                    .condition()
+                    .expect("asserted callable requirement retains its checked condition");
+
+                if let std::collections::btree_map::Entry::Vacant(report) =
+                    reports.entry((call.callable_type(), condition))
+                {
+                    let arguments = argument_names(
+                        &parameter_names(values, call.callable_type()),
+                        call.receiver().is_some(),
+                        call.arguments().len(),
+                    );
+
+                    report.insert(self.condition_report(condition, &arguments, cancellation)?);
+                }
+            }
+        }
+
+        Ok(reports)
+    }
+
+    /// Returns the string that a failed check of the contract entry `predicate` of `callable`
+    /// reports when the entry is asserted: its explicit message, or otherwise its condition.
+    fn declared_assertion_report(
+        &self,
+        callable: CallableSymbolId,
+        predicate: PredicateSemanticSummary,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ConstantValueId>, FactQueryError> {
+        let Some(assertion) = predicate.assertion() else {
+            return Ok(None);
+        };
+
+        if let Some(message) = assertion {
+            return Ok(Some(message));
+        }
+
+        let arguments = self.declared_condition_arguments(callable, cancellation)?;
+
+        let condition = predicate
+            .condition()
+            .expect("asserted contract entry retains its checked condition");
+
+        self.condition_report(condition, &arguments, cancellation).map(Some)
+    }
+
+    /// Interns the report of a failed contract assertion without a message, which names its
+    /// condition `term` as diagnostics show it. `arguments` names the callable inputs that the
+    /// condition reads, receiver first.
+    fn condition_report(
+        &self,
+        term: ConstantTermId,
+        arguments: &[Option<DiagnosticName>],
+        cancellation: &CancellationToken,
+    ) -> Result<ConstantValueId, FactQueryError> {
+        let condition =
+            bray_checker::portable_condition(&self.checker_context(cancellation)?, term, arguments)?;
+
+        let text = bray_messages::DiagnosticRenderer::english().render_condition(&condition);
+        let string = self.compiler_known_type(bray_compiler_known::RepresentationRole::String)?;
+
+        Ok(self.semantic_value_store()?.intern_constant_value(
+            bray_symbols::ConstantValueData::new(string, bray_symbols::ConstantValueKind::string(text)),
+        )?)
     }
 }
 

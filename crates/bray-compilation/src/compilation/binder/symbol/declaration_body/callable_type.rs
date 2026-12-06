@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
 
 use bray_binder::{BindingQueryContext, BindingQueryError, bind_callable_type_clause};
-use bray_bound_tree::{BoundSourceAnchor, BoundUnitId, BoundUnitKey};
+use bray_bound_tree::{BoundReferenceTarget, BoundSourceAnchor, BoundUnitId, BoundUnitKey};
 use bray_diagnostics::{DiagnosticBag, DiagnosticResult};
+use bray_source::SourceSpan;
 use bray_symbols::{
-    AnySymbolId, CallablePhaseBehaviors, PredicateSemanticSummary, TypeData, TypeExpressionTemplate,
+    AnySymbolId, CallablePhaseBehaviors, ConstantValueId, PredicateDomain,
+    PredicateSemanticSummary, TypeData, TypeExpressionTemplate,
 };
 use bray_syntax::SyntaxNodeView;
 
@@ -59,119 +61,49 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
     let mut guarantees = Vec::new();
     let mut diagnostics = constants.into_parts().1;
 
-    for (clause, _, postcondition, guards) in clauses {
-        let owner_key = context
-            .symbols()
-            .symbol_key(owner)
-            .expect("contract type has a lexical owner");
+    let boolean = compilation
+        .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
+        .map_err(super::super::binding::binder_error)?;
 
-        let source = BoundSourceAnchor::new(clause, syntax.source().version());
-
-        let key = BoundUnitKey::callable_type_clause(
-            owner_key.clone(),
-            BoundSourceAnchor::new(
-                bray_declarations::SyntaxAnchor::from_node(&syntax),
-                syntax.source().version(),
-            ),
-            source,
-        );
-
-        let guard_count = guards.len();
-
-        let computation = compilation
-            .bound_unit_with_cancellation(key.clone(), context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let bound = computation.result().value();
-
-        let references = compilation
-            .execution_unit_inputs(&key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let guard_expressions = callable_type_guard_expressions(bound, guard_count);
-
-        let checked = compilation
-            .expression_semantics_with_cancellation(key.clone(), context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let patterns = compilation
-            .patterns_with_cancellation(key.clone(), context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        let semantics = checked.result().value();
-        let patterns = patterns.result().value();
-
-        let eligibility = compilation
-            .check_predicate_eligibility(&key, context.cancellation)
-            .map_err(super::super::binding::binder_error)?;
-
-        diagnostics.add_range(eligibility);
-        diagnostics.add_range(checked.result().diagnostics().iter().cloned());
-
-        let mut inputs = compilation
-            .execution_constant_inputs(bound, semantics, context.cancellation, &mut diagnostics)
-            .map_err(super::super::binding::binder_error)?;
-
-        inputs.extend(references.iter().map(|reference| {
-            let place = bray_checker::ExecutionPlace::from(*reference);
-
-            (
-                place.clone(),
-                bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(bray_checker::ValueName::initial(&place))),
-            )
-        }));
-
-        let predicate_definitions = compilation
-            .execution_predicate_inputs(semantics, context.cancellation, &mut diagnostics)
-            .map_err(super::super::binding::binder_error)?;
-
-        let conditions = bray_checker::predicate_conditions_with_inputs(
-            bound,
-            semantics,
-            patterns,
-            context.semantic_values(),
-            compilation.available_compiler_known_symbols(),
-            &inputs,
-            None,
-            Some(&predicate_definitions),
-        )
+    let dependency = context
+        .semantic_values()
+        .empty_dependency_contract_template()
         .map_err(BindingQueryError::SemanticValue)?;
 
-        let boolean = compilation
-            .target_property_type(bray_target::TargetPropertyKind::ScalarBool)
-            .map_err(super::super::binding::binder_error)?;
+    for (clause, _, postcondition, _) in clauses {
+        let (entries, clause_diagnostics) =
+            callable_clause_entries(context, owner, syntax, clause)?.into_parts();
 
-        let dependency = context
-            .semantic_values()
-            .empty_dependency_contract_template()
-            .map_err(BindingQueryError::SemanticValue)?;
+        diagnostics.add_range(clause_diagnostics);
 
         let mut guards = Vec::new();
         let mut predicates = Vec::new();
 
-        for (expression, condition, domain) in conditions {
+        for entry in entries.entries {
             let term = bray_checker::execution_condition_term(
                 context.semantic_values(),
-                &condition,
-                &references,
+                &entry.condition,
+                &entries.inputs,
                 boolean,
             )
             .map_err(BindingQueryError::SemanticValue)?;
 
-            if guard_expressions.contains(&expression) {
-                guards.push((term, domain));
+            if entry.guard {
+                guards.push((term, entry.domain));
             } else {
-                predicates.push((term, domain));
+                predicates.push((term, entry.domain, entry.message));
             }
         }
 
-        for (mut term, mut domain) in predicates {
+        for (mut term, mut domain, assertion) in predicates {
             for (guard, guard_domain) in &guards {
                 term = super::super::contract::guarded_postcondition(context, *guard, term)?;
                 domain = domain.max(*guard_domain);
             }
 
-            let predicate = PredicateSemanticSummary::new(dependency).with_condition(term, domain);
+            let predicate = PredicateSemanticSummary::new(dependency)
+                .with_condition(term, domain)
+                .with_assertion(assertion);
 
             if postcondition {
                 guarantees.push(predicate);
@@ -179,11 +111,6 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
                 requirements.push(predicate);
             }
         }
-
-        diagnostics.add_range(DiagnosticBag::merged_all([
-            computation.result().diagnostics(),
-            checked.result().diagnostics(),
-        ]));
     }
 
     let capabilities = super::super::contract::bind_trusted_capability_clauses(
@@ -247,6 +174,159 @@ pub(in crate::compilation) fn checked_callable_type_contracts(
 
     Ok(DiagnosticResult::new(
         normalized.unwrap_or(phases),
+        diagnostics,
+    ))
+}
+
+/// The normalized entries of one clause of a callable type or anonymous callable.
+pub(in crate::compilation) struct CallableClauseEntries {
+    /// The clause unit's inputs, which are the callable's parameters in order.
+    pub inputs: Vec<BoundReferenceTarget>,
+    pub entries: Vec<CallableClauseEntry>,
+}
+
+/// One normalized entry of a callable clause, over the inputs of its clause unit.
+pub(in crate::compilation) struct CallableClauseEntry {
+    pub condition: bray_checker::ExecutionCondition,
+    pub domain: PredicateDomain,
+    /// Whether the entry is a guard of a `when` group that encloses the clause.
+    pub guard: bool,
+    /// The source of the assertion that forms the entry.
+    pub assertion: Option<SourceSpan>,
+    /// Whether the entry is asserted, with its explicit message, if any.
+    pub message: Option<Option<ConstantValueId>>,
+}
+
+/// Normalizes the entries of one clause of the callable type or anonymous callable `syntax`.
+/// A postcondition clause in `when` groups binds the guards of its groups first.
+pub(in crate::compilation) fn callable_clause_entries(
+    context: &CompilationBindingContext<'_>,
+    owner: AnySymbolId,
+    syntax: SyntaxNodeView<'_>,
+    clause: bray_declarations::SyntaxAnchor,
+) -> BindingQueryResult<DiagnosticResult<CallableClauseEntries>> {
+    let compilation = context.compilation();
+
+    let guard_count = callable_type_clauses(syntax)
+        .1
+        .into_iter()
+        .find(|(anchor, ..)| *anchor == clause)
+        .map_or(0, |(.., guards)| guards.len());
+
+    let owner_key = context
+        .symbols()
+        .symbol_key(owner)
+        .expect("contract type has a lexical owner");
+
+    let key = BoundUnitKey::callable_type_clause(
+        owner_key.clone(),
+        BoundSourceAnchor::new(
+            bray_declarations::SyntaxAnchor::from_node(&syntax),
+            syntax.source().version(),
+        ),
+        BoundSourceAnchor::new(clause, syntax.source().version()),
+    );
+
+    let computation = compilation
+        .bound_unit_with_cancellation(key.clone(), context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    let bound = computation.result().value();
+
+    let references = compilation
+        .execution_unit_inputs(&key, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    let guard_expressions = callable_type_guard_expressions(bound, guard_count);
+
+    let checked = compilation
+        .expression_semantics_with_cancellation(key.clone(), context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    let patterns = compilation
+        .patterns_with_cancellation(key.clone(), context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    let semantics = checked.result().value();
+    let patterns = patterns.result().value();
+
+    let mut diagnostics = compilation
+        .check_predicate_eligibility(&key, context.cancellation)
+        .map_err(super::super::binding::binder_error)?;
+
+    diagnostics.add_range(checked.result().diagnostics().iter().cloned());
+
+    let mut inputs = compilation
+        .execution_constant_inputs(bound, semantics, context.cancellation, &mut diagnostics)
+        .map_err(super::super::binding::binder_error)?;
+
+    inputs.extend(references.iter().map(|reference| {
+        let place = bray_checker::ExecutionPlace::from(*reference);
+
+        (
+            place.clone(),
+            bray_checker::ExecutionCondition::new(bray_checker::ExecutionConditionKind::Input(bray_checker::ValueName::initial(&place))),
+        )
+    }));
+
+    let predicate_definitions = compilation
+        .execution_predicate_inputs(semantics, context.cancellation, &mut diagnostics)
+        .map_err(super::super::binding::binder_error)?;
+
+    let conditions = bray_checker::predicate_conditions_with_inputs(
+        bound,
+        semantics,
+        patterns,
+        context.semantic_values(),
+        compilation.available_compiler_known_symbols(),
+        &inputs,
+        None,
+        Some(&predicate_definitions),
+    )
+    .map_err(BindingQueryError::SemanticValue)?;
+
+    let mut entries = Vec::new();
+
+    for entry in conditions {
+        let message = super::shared::contract_assertion(
+            context,
+            bound,
+            semantics,
+            &entry,
+            &mut diagnostics,
+        )?;
+
+        let assertion = entry.assertion.map(|assertion| {
+            let anchor = bound
+                .view()
+                .expression(assertion)
+                .expect("normalized contract assertion retains its expression")
+                .origin()
+                .source_anchor()
+                .syntax();
+
+            SourceSpan::new(anchor.source_id(), anchor.range())
+        });
+
+        entries.push(CallableClauseEntry {
+            guard: guard_expressions.contains(&entry.expression),
+            condition: entry.condition,
+            domain: entry.domain,
+            assertion,
+            message,
+        });
+    }
+
+    diagnostics.add_range(DiagnosticBag::merged_all([
+        computation.result().diagnostics(),
+        checked.result().diagnostics(),
+    ]));
+
+    Ok(DiagnosticResult::new(
+        CallableClauseEntries {
+            inputs: references,
+            entries,
+        },
         diagnostics,
     ))
 }
@@ -518,4 +598,31 @@ pub(in crate::compilation) fn callable_requirement_source(
         })
         .nth(index)
         .expect("selected callable requirement retains its source expression")
+}
+
+/// One `ensures` clause of a callable type or anonymous callable.
+pub(in crate::compilation) struct CallablePostconditionSource {
+    pub clause: bray_declarations::SyntaxAnchor,
+    pub expressions: Vec<bray_declarations::SyntaxAnchor>,
+    /// The guards of the `when` groups that enclose the clause.
+    pub guards: Vec<bray_declarations::SyntaxAnchor>,
+}
+
+pub(in crate::compilation) fn callable_postcondition_sources(
+    syntax: SyntaxNodeView<'_>,
+) -> Vec<CallablePostconditionSource> {
+    let anchors = |expressions: Vec<bray_syntax::ExpressionSyntax>| {
+        expressions.iter().map(bray_declarations::SyntaxAnchor::from_node).collect()
+    };
+
+    callable_type_clauses(syntax)
+        .1
+        .into_iter()
+        .filter(|(_, _, postcondition, _)| *postcondition)
+        .map(|(clause, expressions, _, guards)| CallablePostconditionSource {
+            clause,
+            expressions: anchors(expressions),
+            guards: anchors(guards),
+        })
+        .collect()
 }

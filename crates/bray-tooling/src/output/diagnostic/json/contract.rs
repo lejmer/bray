@@ -83,7 +83,7 @@ impl ExecutionProofFailureJson {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
-enum ConditionJson {
+pub(super) enum ConditionJson {
     Source(String),
     Named(Vec<String>),
     Literal(String),
@@ -105,7 +105,7 @@ enum ConditionJson {
 }
 
 impl ConditionJson {
-    fn from_condition(value: &Condition) -> Self {
+    pub(super) fn from_condition(value: &Condition) -> Self {
         match value {
             Condition::Source(value) => Self::Source(value.structured_output_source().to_owned()),
             Condition::Named(path) => Self::Named(path.iter().map(String::from).collect()),
@@ -142,7 +142,7 @@ impl ConditionJson {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", content = "value", rename_all = "snake_case")]
-enum ProjectionJson {
+pub(super) enum ProjectionJson {
     Field(String),
     TupleElement(u32),
     ArrayElement(u32),

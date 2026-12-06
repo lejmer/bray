@@ -89,14 +89,14 @@ pub(in crate::compilation::binder::symbol) fn checked_bound_predicates(
 
     let predicates = normalized
         .into_iter()
-        .map(|(_, condition, domain)| {
+        .map(|entry| {
             bray_checker::execution_condition_term(
                 context.semantic_values(),
-                &condition,
+                &entry.condition,
                 &inputs,
                 boolean,
             )
-            .map(|term| PredicateSemanticSummary::new(dependency).with_condition(term, domain))
+            .map(|term| PredicateSemanticSummary::new(dependency).with_condition(term, entry.domain))
             .map_err(BindingQueryError::SemanticValue)
         })
         .collect::<BindingQueryResult<Vec<_>>>()?;

@@ -44,4 +44,4 @@ pub use storage::{
     DiagnosticStorageRoot,
 };
 
-pub use contract::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind};
+pub use contract::{DiagnosticCondition, DiagnosticConditionProjection, DiagnosticContractObligation, DiagnosticContractObligationKind, DiagnosticExecutionProofFailure, DiagnosticOwnedInputChange, DiagnosticUncheckableCondition, DiagnosticWitnessTransfer, DiagnosticWitnessTransferKind};

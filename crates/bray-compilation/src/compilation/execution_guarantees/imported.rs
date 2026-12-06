@@ -201,7 +201,9 @@ impl Compilation {
             ExecutionObligation::Postcondition(ExecutionClauseId::Imported(_)) => {
                 Ok(Some(required))
             }
-            ExecutionObligation::Postcondition(ExecutionClauseId::Source(_)) => Ok(None),
+            ExecutionObligation::Postcondition(
+                ExecutionClauseId::Source(_) | ExecutionClauseId::TotalEntry { .. },
+            ) => Ok(None),
         };
 
         collected.add_range(diagnostics);

@@ -139,11 +139,34 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
     let mut inputs = Vec::new();
     let mut ordinal = 0;
 
-    for input in template.inputs() {
+    // A contract entry's helper takes only the inputs that its entry reads, so a postcondition
+    // check never borrows an owned parameter that the body moved.
+    let clause = matches!(reference, MirPredicateReference::Clause { .. });
+
+    let read = if clause {
+        template.read_inputs()
+    } else {
+        vec![true; template.inputs().len()]
+    };
+
+    for (input, read) in template.inputs().iter().zip(read) {
         let ty = context.predicate_type(input.ty())?;
 
         let value = match input.kind() {
-            CheckedTemplateInputKind::Receiver | CheckedTemplateInputKind::Parameter(_) => {
+            CheckedTemplateInputKind::PostconditionResult if !clause => {
+                panic!("only a contract entry's helper reads a postcondition result: {reference:?}")
+            }
+            CheckedTemplateInputKind::Receiver
+            | CheckedTemplateInputKind::Parameter(_)
+            | CheckedTemplateInputKind::PostconditionResult
+                if !read =>
+            {
+                None
+            }
+            // A postcondition check borrows the result after the parameters.
+            CheckedTemplateInputKind::Receiver
+            | CheckedTemplateInputKind::Parameter(_)
+            | CheckedTemplateInputKind::PostconditionResult => {
                 let storage = builder
                     .push_storage(
                         source.clone(),
@@ -162,9 +185,6 @@ pub fn lower_predicate<C: PredicateLoweringContext + ?Sized>(
             CheckedTemplateInputKind::GenericType(_) => {
                 // Type inputs occur in semantic substitutions, never runtime value expressions.
                 None
-            }
-            CheckedTemplateInputKind::PostconditionResult => {
-                panic!("invocation predicate cannot observe a completion result")
             }
         };
 

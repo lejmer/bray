@@ -32,6 +32,60 @@ const OUTCOME_CASES: &[OutcomeCase] = &[
         },
     ),
     OutcomeCase::new(
+        "asserted-requirement-failure",
+        "asserted_requirement_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted requirement failure",
+        },
+    ),
+    OutcomeCase::new(
+        "asserted-requirement-condition-failure",
+        "asserted_requirement_condition_failure",
+        OutcomeExpectation::Assertion { message: "(value > 0)" },
+    ),
+    OutcomeCase::new(
+        "asserted-postcondition-failure",
+        "asserted_postcondition_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted postcondition failure",
+        },
+    ),
+    OutcomeCase::new(
+        "asserted-postcondition-after-move-failure",
+        "asserted_postcondition_after_move_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted postcondition failure after a move",
+        },
+    ),
+    OutcomeCase::new(
+        "asserted-postcondition-after-with-exit-failure",
+        "asserted_postcondition_after_with_exit_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted postcondition failure after a with exit",
+        },
+    ),
+    OutcomeCase::new(
+        "asserted-postcondition-after-local-destructor-failure",
+        "asserted_postcondition_after_local_destructor_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted postcondition failure after a local destructor",
+        },
+    ),
+    OutcomeCase::new(
+        "asserted-postcondition-after-suspension-failure",
+        "asserted_postcondition_after_suspension_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected asserted postcondition failure after a suspension",
+        },
+    ),
+    OutcomeCase::new(
+        "lambda-postcondition-check-failure",
+        "lambda_postcondition_check_failure",
+        OutcomeExpectation::Assertion {
+            message: "expected lambda postcondition check failure",
+        },
+    ),
+    OutcomeCase::new(
         "explicit-failure",
         "explicit_failure",
         OutcomeExpectation::Explicit {

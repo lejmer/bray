@@ -29,6 +29,12 @@ pub enum DiagnosticArgName {
     ContractObligation,
     /// The rejected operation, complete carrier and affected trusted guarantee.
     WitnessTransfer,
+    /// Whether a body changes or moves an owned input.
+    OwnedInputChange,
+    /// The kind of condition that a contract assertion can't check.
+    UncheckableCondition,
+    /// The condition of a contract assertion without a message.
+    AssertedCondition,
     /// Actual externally supplied count or size.
     ActualCount,
     /// Exact number required by a source construct.
@@ -309,6 +315,9 @@ impl DiagnosticArgName {
             Self::ExecutionProofFailure => "execution_proof_failure",
             Self::ContractObligation => "contract_obligation",
             Self::WitnessTransfer => "witness_transfer",
+            Self::OwnedInputChange => "owned_input_change",
+            Self::UncheckableCondition => "uncheckable_condition",
+            Self::AssertedCondition => "asserted_condition",
             Self::ActualCount => "actual_count",
             Self::ExpectedCount => "expected_count",
             Self::ActualByteCount => "actual_byte_count",
@@ -458,6 +467,12 @@ pub enum DiagnosticArgValue {
     ExecutionProofFailure(crate::DiagnosticExecutionProofFailure),
     /// A failed condition with its actual arguments and owning boundary.
     ContractObligation(crate::DiagnosticContractObligation),
+    /// How a body leaves an owned input.
+    OwnedInputChange(crate::DiagnosticOwnedInputChange),
+    /// The kind of condition that a contract assertion can't check.
+    UncheckableCondition(crate::DiagnosticUncheckableCondition),
+    /// The condition of a contract assertion without a message.
+    AssertedCondition(crate::DiagnosticCondition),
     /// A rejected witness copy or separation, retaining the actual guarantee.
     WitnessTransfer(crate::DiagnosticWitnessTransfer),
     /// Externally supplied or configured count.

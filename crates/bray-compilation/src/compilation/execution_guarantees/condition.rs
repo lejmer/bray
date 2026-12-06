@@ -581,11 +581,21 @@ impl Compilation {
                     span,
                 ));
             } else {
-                conditions.extend(
-                    normalized
-                        .into_iter()
-                        .map(|(_, condition, domain)| (condition, domain, span)),
-                );
+                // An asserted entry is certified on its own, so it carries the span of its entry.
+                conditions.extend(normalized.into_iter().map(|entry| {
+                    let span = entry.assertion.map_or(span, |assertion| {
+                        let expression = bound
+                            .result()
+                            .value()
+                            .view()
+                            .expression(assertion)
+                            .expect("normalized contract assertion retains its expression");
+
+                        super::failure::source_span(expression.origin().source_anchor().syntax())
+                    });
+
+                    (entry.condition, entry.domain, span)
+                }));
             }
 
             diagnostics.add_range(clause_diagnostics);
@@ -1415,6 +1425,278 @@ mod tests {
         }
     }
 
+    /// The owned-input errors as each mention's offset, its text and the reported change.
+    fn changed_owned_inputs(
+        source: &str,
+    ) -> Vec<(usize, String, bray_diagnostics::DiagnosticOwnedInputChange)> {
+        let compilation = compilation(source);
+        let diagnostics = compilation.check_diagnostics();
+
+        let changed = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.kind() == DiagnosticKind::CheckingPostconditionChangedOwnedInput
+            })
+            .map(|diagnostic| {
+                let span = diagnostic.primary_span().expect("owned input error names its mention");
+                let range = span.range();
+
+                let change = diagnostic.args().iter().find_map(|argument| match argument.value() {
+                    bray_diagnostics::DiagnosticArgValue::OwnedInputChange(change) => Some(*change),
+                    _ => None,
+                });
+
+                (
+                    range.start().bytes() as usize,
+                    range.slice_str(source).expect("mention text").to_owned(),
+                    change.expect("owned input error says how the body leaves the input"),
+                )
+            })
+            .collect::<Vec<_>>();
+
+        let others = diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.severity() == bray_diagnostics::SeverityKind::Error
+                    && diagnostic.kind() != DiagnosticKind::CheckingPostconditionChangedOwnedInput
+            })
+            .count();
+
+        assert_eq!(others, 0, "{source}: {diagnostics:#?}");
+
+        changed
+    }
+
+    /// The offset of `name` inside the first occurrence of `context`.
+    fn mention(source: &str, context: &str, name: &str) -> usize {
+        source.find(context).expect("context occurs in source")
+            + context.find(name).expect("name occurs in context")
+    }
+
+    #[test]
+    fn postconditions_reject_owned_inputs_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        // Callers substitute their argument for `n`, so `inc(5)` could prove both 5 and 6.
+        let source = r#"
+            module app;
+
+            func inc(pos mut n: u32) -> u32
+                requires(n < 100)
+                ensures(result == n)
+            {
+                n = n + 1;
+                return n;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(result == n)", "n)"), "n".to_owned(), Changed)],
+        );
+
+        bray_testing::assert_goal_state_diagnostic_kind(
+            compilation(source).check_diagnostics(),
+            DiagnosticKind::CheckingPostconditionChangedOwnedInput,
+        );
+
+        let guarded = r#"
+            module app;
+
+            struct Box { mut count: u32; }
+
+            func set(pos mut item: Box, pos flag: bool) -> u32
+                when(flag) { ensures(result == item.count) }
+            {
+                item.count = 5;
+                return 5;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(guarded),
+            [(mention(guarded, "result == item.count", "item"), "item".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_owned_inputs_the_body_moves() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Moved;
+
+        let source = r#"
+            module app;
+
+            struct Box { count: u32; }
+
+            func keep(pos item: Box) -> Box
+                ensures(result.count == item.count)
+            {
+                return item;
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "== item.count", "item"), "item".to_owned(), Moved)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_a_consumed_receiver_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Box
+            {
+                mut count: u32;
+
+                consume mut func bump() -> u32
+                    requires(self.count < 100)
+                    ensures(result == self.count)
+                {
+                    self.count = self.count + 1;
+                    return self.count;
+                }
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(result == self.count)", "self"), "self".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_reject_a_destructor_receiver_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Box
+            {
+                mut count: u32;
+
+                destruct()
+                    ensures(self.count == 0)
+                {
+                    self.count = 0;
+                }
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "ensures(self.count == 0)", "self"), "self".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn anonymous_postconditions_reject_owned_inputs_the_body_changes() {
+        use bray_diagnostics::DiagnosticOwnedInputChange::Changed;
+
+        let source = r#"
+            module app;
+
+            struct Flags { mut ready: bool; }
+
+            func root() {
+                let action = lambda(pos mut value: Flags) -> bool
+                    ensures(result == value.ready)
+                {
+                    value.ready = true;
+                    return true;
+                };
+            }
+        "#;
+
+        assert_eq!(
+            changed_owned_inputs(source),
+            [(mention(source, "result == value.ready", "value"), "value".to_owned(), Changed)],
+        );
+    }
+
+    #[test]
+    fn postconditions_accept_unchanged_owned_and_borrowed_inputs() {
+        for declaration in [
+            // The body only reads its owned input.
+            "func read(pos item: Box) -> u32 ensures(result == item.count) { return item.count; }",
+            // A mutable borrow describes the caller's storage after the change.
+            "func store(pos item: &mut Box) ensures(item.count == 5) { item.count = 5; }",
+            // Lending the owned input to a reader leaves it unchanged.
+            "func lend(pos item: Box) -> u32 ensures(result == item.count) { look(&item); return item.count; }",
+            // A change on a path that panics never reaches a normal completion.
+            "func guard(pos mut item: Box) -> u32 ensures(result == item.count) { if item.count > 9 { item.count = 0; panic(\"too large\"); } return item.count; }",
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                struct Box
+                {{
+                    mut count: u32;
+
+                    consume func get() -> u32
+                        ensures(result == self.count)
+                    {{
+                        return self.count;
+                    }}
+
+                    mut func set()
+                        ensures(self.count == 3)
+                    {{
+                        self.count = 3;
+                    }}
+                }}
+
+                func look(pos item: &Box) {{}}
+
+                {declaration}
+            "#
+            );
+
+            assert_eq!(changed_owned_inputs(&source), [], "{source}");
+        }
+    }
+
+    #[test]
+    fn postconditions_describe_the_state_after_with_exits() {
+        for (body, valid) in [
+            // The exit runs after `return` and clears the flag.
+            ("lock.held = true; with guard = lock { return; }", false),
+            ("with guard = lock {} lock.held = true;", true),
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                struct Lock
+                {{
+                    mut held: bool;
+
+                    mut enter() -> &mut Lock {{ return &mut self; }}
+
+                    exit(pos lease: &mut Lock) {{ lease.held = false; }}
+                }}
+
+                func hold(pos lock: &mut Lock)
+                    ensures(lock.held)
+                {{
+                    {body}
+                }}
+            "#
+            );
+
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                (!valid).then_some(DiagnosticKind::CheckingPostconditionNotProven),
+                &source,
+            );
+        }
+    }
+
     #[test]
     fn returned_owned_fields_use_the_latest_mutation() {
         for (body, valid) in [
@@ -1515,14 +1797,15 @@ mod tests {
                     ready: bool;
                 }
 
-                func root(pos mut value: Flags, other: Flags)
+                func root(pos mut value: Flags, other: Flags) -> Flags
                     requires(REQUIREMENT)
                     when(value.ready)
                     {
-                        ensures(value.ready)
+                        ensures(result.ready)
                     }
                 {
                     value = other;
+                    return value;
                 }
             "#
             .replace("REQUIREMENT", requirement);
@@ -1588,14 +1871,15 @@ mod tests {
                     mut other: bool;
                 }
 
-                func update(pos mut value: Flags)
+                func update(pos mut value: Flags) -> Flags
                     requires(value.ready)
                     when(true)
                     {
-                        ensures(value.ready)
+                        ensures(result.ready)
                     }
                 {
                     value.FIELD = false;
+                    return value;
                 }
             "#
             .replace("FIELD", field);
@@ -2276,11 +2560,13 @@ func other(pos x: u32) {{ let y = f(x); }}");
 
     #[test]
     fn guarded_postconditions_observe_exit_values_after_mutating_the_guard_input() {
-        for (postcondition, valid) in [("!flag", true), ("flag", false)] {
+        // The guard reads the entry value of `flag`. A postcondition can't mention the changed
+        // owned input itself, so it observes the exit value through `result`.
+        for (postcondition, valid) in [("!result", true), ("result", false)] {
             let source = r#"
                 module app;
 
-                func change(pos mut flag: bool)
+                func change(pos mut flag: bool) -> bool
                     when(flag)
                     {
                         executes(total)
@@ -2288,6 +2574,7 @@ func other(pos x: u32) {{ let y = f(x); }}");
                     }
                 {
                     flag = false;
+                    return flag;
                 }
             "#
             .replace("POSTCONDITION", postcondition);
@@ -2323,6 +2610,544 @@ func other(pos x: u32) {{ let y = f(x); }}");
             compilation.check_diagnostics(),
             DiagnosticKind::CheckingPostconditionNotProven,
         );
+    }
+
+    #[test]
+    fn contract_assertions_check_their_entry() {
+        for (prefix, entry, error) in [
+            ("", r#"assert(value > 0, "positive")"#, None),
+            ("", "assert(value > 0, none)", None),
+            ("", "assert(value > 0, label)", Some(DiagnosticKind::CheckingContractAssertionMessageNotLiteral)),
+            (
+                "trusted predicate admitted(value: i32);",
+                "assert(trusted admitted(value))",
+                Some(DiagnosticKind::CheckingContractAssertionNotCheckable),
+            ),
+        ] {
+            let source = format!(r#"
+                trusted module app;
+
+                {prefix}
+
+                func select(pos value: i32, pos label: string)
+                    requires({entry}) {{}}
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn guards_reject_assertions() {
+        // Only a whole `requires` or `ensures` entry can be asserted. An assertion in a guard can
+        // panic, so the guard isn't a total predicate.
+        for (guard, error) in [
+            ("value > 0", None),
+            ("assert(value > 0)", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+        ] {
+            let contract = format!("when({guard}) {{ ensures(result > 0) }}");
+
+            for declaration in [
+                format!("func select(pos value: i32) -> i32 {contract} {{ return 1; }}"),
+                format!("func root() {{ let select = lambda(pos value: i32) -> i32 {contract} {{ return 1; }}; }}"),
+                format!("callable Select = func(pos value: i32) -> i32 {contract}; func root(pos select: Select) {{}}"),
+            ] {
+                let source = format!("module app; {declaration}");
+
+                bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+            }
+        }
+    }
+
+    #[test]
+    fn condition_spelling_does_not_distinguish_asserted_callable_types() {
+        // A mutable borrow requires identical callable types. Only an explicit message belongs to
+        // an assertion, so the spelling of its condition doesn't change the type.
+        for (spelling, error) in [
+            ("assert(value>0)", None),
+            ("assert(value > // positive\n 0)", None),
+            ("assert(value > 0, none)", None),
+            (r#"assert(value > 0, "positive")"#, Some(DiagnosticKind::CheckingIncompatibleExpressionType)),
+        ] {
+            let source = format!(
+                r#"
+                module app;
+
+                callable Spaced = func(pos value: i32) -> i32
+                    requires(assert(value > 0));
+
+                callable Spelled = func(pos value: i32) -> i32
+                    requires({spelling});
+
+                func rebind(pos spelled: &mut Spelled)
+                {{
+                    let spaced: &mut Spaced = spelled;
+                }}
+            "#
+            );
+
+            bray_testing::assert_goal_state_diagnostic_outcome(
+                compilation(&source).check_diagnostics(),
+                error,
+                &source,
+            );
+        }
+    }
+
+    #[test]
+    fn postconditions_do_not_grant_rebinding_borrowed_parameters() {
+        let source = r#"
+            module app;
+
+            func pick(pos mut r: &[u8], pos other: &[u8]) -> unit
+                requires(other.length() == 0)
+                ensures(r.length() == 0)
+            {
+                r = other;
+            }
+        "#;
+
+        bray_testing::assert_goal_state_diagnostic_outcome(
+            compilation(source).check_diagnostics(),
+            Some(DiagnosticKind::CheckingMissingMutationAuthority),
+            source,
+        );
+    }
+
+    #[test]
+    fn unproven_asserted_postconditions_are_not_total_for_callers() {
+        // A failed check panics, so a caller is total only when the callee proves the entry.
+        for (echo, error) in [
+            ("", Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven)),
+            ("requires(v > 0)", None),
+        ] {
+            for caller in [
+                "func total() -> i32 executes(total) { return echo(1); }",
+                "func checked(pos v: i32) -> i32 requires(v > 0 && echo(v) > 0) { return v; }",
+                "predicate positive(v: i32) = v > 0 && echo(v) > 0;",
+            ] {
+                let source = format!(
+                    r#"
+                    module app;
+
+                    const func echo(pos v: i32) -> i32
+                        {echo}
+                        ensures(assert(result > 0))
+                    {{
+                        return v;
+                    }}
+
+                    {caller}
+                "#
+                );
+
+                bray_testing::assert_goal_state_diagnostic_outcome(
+                    compilation(&source).check_diagnostics(),
+                    error,
+                    &source,
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn proven_asserted_postconditions_hold_for_callers() {
+        let source = r#"
+            module app;
+
+            func positive(pos value: i32) -> i32
+                requires(value > 0)
+                ensures(assert(result > 0, "positive"))
+            {
+                return value;
+            }
+
+            func caller(pos value: i32) -> i32
+                requires(value > 0)
+                ensures(result > 0)
+            {
+                return positive(value);
+            }
+        "#;
+
+        bray_testing::assert_goal_state_diagnostic_outcome(compilation(source).check_diagnostics(), None, source);
+    }
+
+    #[test]
+    fn total_bodies_prove_their_asserted_postconditions() {
+        let not_proven = Some(DiagnosticKind::CheckingPostconditionNotProven);
+
+        for (contract, error) in [
+            ("ensures(assert(result > 1))", None),
+            ("executes(total) ensures(assert(result > 1))", not_proven),
+            // The entry must hold wherever both guards hold.
+            ("when(value > 5) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", None),
+            ("when(value >= 0) { executes(total) } when(value < 10) { ensures(assert(result > 1)) }", not_proven),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                func select(pos value: i32) -> i32
+                    {contract}
+                {{
+                    return value;
+                }}
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn anonymous_asserted_postconditions_hold_for_callers_unless_total() {
+        for (properties, error) in [
+            ("", None),
+            ("executes(total)", Some(DiagnosticKind::CheckingPostconditionNotProven)),
+        ] {
+            // The caller relies on the entry that the lambda checks before it returns.
+            let source = format!(r#"
+                module app;
+
+                func caller(pos value: i32) -> i32
+                    ensures(result > 0)
+                {{
+                    let pick = lambda(pos value: i32) -> i32
+                        ensures(assert(result > 0, "positive"))
+                        {properties}
+                    {{
+                        return value;
+                    }};
+
+                    return pick(value);
+                }}
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn constant_calls_reject_false_asserted_requirements() {
+        for (argument, error) in [("2", None), ("0", Some(DiagnosticKind::CheckingConstantCallRequirementNotProven))] {
+            let source = format!(r#"
+                module app;
+
+                const func half(pos value: i32) -> i32
+                    requires(assert(value > 0, "positive"))
+                {{
+                    return value / 2;
+                }}
+
+                const VALUE: i32 = half({argument});
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn constant_calls_reject_false_asserted_postconditions() {
+        for (call, error) in [
+            ("echo(2)", None),
+            ("echo(0)", Some(DiagnosticKind::CheckingConstantCallPostconditionFailed)),
+            // The check runs only when the guard holds at entry.
+            ("pick(false, 0)", None),
+            ("pick(true, 0)", Some(DiagnosticKind::CheckingConstantCallPostconditionFailed)),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                const func echo(pos value: i32) -> i32
+                    ensures(assert(result > 0, "positive"))
+                {{
+                    return value;
+                }}
+
+                const func pick(pos flag: bool, pos value: i32) -> i32
+                    when(flag) {{ ensures(assert(result > 0)) }}
+                {{
+                    return value;
+                }}
+
+                const VALUE: i32 = {call};
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn constant_calls_evaluate_inner_guards_only_where_outer_guards_hold() {
+        let failed = Some(DiagnosticKind::CheckingConstantCallPostconditionFailed);
+
+        // The inner guard divides by the input, so it is defined only where the outer guard holds.
+        for (argument, error) in [("0", None), ("20", None), ("5", failed)] {
+            let source = format!(r#"
+                module app;
+
+                const func pick(pos divisor: i32) -> i32
+                    when(divisor != 0) {{ when(10 / divisor > 1) {{ ensures(assert(result > 0)) }} }}
+                {{
+                    return 0;
+                }}
+
+                const VALUE: i32 = pick({argument});
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn constant_calls_reject_false_asserted_lambda_postconditions() {
+        let failed = Some(DiagnosticKind::CheckingConstantCallPostconditionFailed);
+
+        for (arguments, error) in [
+            ("false, 2", None),
+            ("false, 0", failed),
+            // The check runs only when the guard holds at entry.
+            ("true, 0", None),
+            ("true, -1", failed),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                const VALUE: i32 = (const lambda(pos lenient: bool, pos value: i32) -> i32
+                    ensures(assert(result >= 0))
+                    when(!lenient) {{ ensures(assert(result > 0, "positive")) }}
+                {{
+                    return value;
+                }})({arguments});
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn constant_callable_bodies_check_asserted_lambda_postconditions() {
+        let failed = Some(DiagnosticKind::CheckingConstantCallPostconditionFailed);
+
+        for (argument, error) in [("2", None), ("0", failed)] {
+            let source = format!(r#"
+                module app;
+
+                const func outer(pos value: i32) -> i32
+                {{
+                    return (const lambda(pos v: i32) -> i32
+                        ensures(assert(result > 0, "positive"))
+                    {{
+                        return v;
+                    }})(value);
+                }}
+
+                const VALUE: i32 = outer({argument});
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    /// Returns the source of the related locations of kind `origin` and the rendered notes of the
+    /// `kind` diagnostic that `source` reports.
+    fn contract_failure(
+        source: &str,
+        kind: DiagnosticKind,
+        origin: bray_diagnostics::DiagnosticRelatedLocationKind,
+    ) -> (Vec<String>, Vec<String>) {
+        let compilation = compilation(source);
+        let diagnostics = compilation.check_diagnostics();
+
+        bray_testing::assert_goal_state_diagnostic_outcome(diagnostics, Some(kind), source);
+
+        let failure = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.kind() == kind)
+            .unwrap_or_else(|| panic!("{diagnostics:#?}"));
+
+        let origins = failure
+            .related_locations()
+            .iter()
+            .filter(|location| location.kind() == origin)
+            .map(|location| source[location.span().range().to_usize_range().expect("source range fits host")].to_owned())
+            .collect();
+
+        let rendered = bray_messages::DiagnosticRenderer::english().render(failure);
+
+        (origins, rendered.notes().iter().map(|note| note.message().to_owned()).collect())
+    }
+
+    #[test]
+    fn failed_constant_postconditions_point_at_their_entry() {
+        let entry = r#"assert(result > 0, "positive")"#;
+
+        let source = format!(r#"
+            module app;
+
+            const func echo(pos value: i32) -> i32
+                ensures({entry})
+            {{
+                return value;
+            }}
+
+            const VALUE: i32 = echo(0);
+        "#);
+
+        let (origins, notes) = contract_failure(
+            &source,
+            DiagnosticKind::CheckingConstantCallPostconditionFailed,
+            bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
+        );
+
+        // The entry's message shows at its origin.
+        assert_eq!((origins, notes), (vec![entry.to_owned()], Vec::new()));
+    }
+
+    #[test]
+    fn failed_constant_postconditions_without_a_message_name_their_condition() {
+        let source = r#"
+            module app;
+
+            const func echo(pos value: i32) -> i32
+                ensures(assert(result > 0))
+            {
+                return value;
+            }
+
+            const VALUE: i32 = echo(0);
+        "#;
+
+        let (origins, notes) = contract_failure(
+            source,
+            DiagnosticKind::CheckingConstantCallPostconditionFailed,
+            bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
+        );
+
+        assert_eq!(origins, ["assert(result > 0)"]);
+        assert_eq!(notes, ["the asserted condition `(result > 0)` is false"]);
+    }
+
+    #[test]
+    fn failed_lambda_postconditions_in_constant_callable_bodies_point_at_their_entry() {
+        let source = r#"
+            module app;
+
+            const func outer(pos value: i32) -> i32
+            {
+                return (const lambda(pos v: i32) -> i32
+                    ensures(assert(result > 0))
+                {
+                    return v;
+                })(value);
+            }
+
+            const VALUE: i32 = outer(0);
+        "#;
+
+        let (origins, notes) = contract_failure(
+            source,
+            DiagnosticKind::CheckingConstantCallPostconditionFailed,
+            bray_diagnostics::DiagnosticRelatedLocationKind::PostconditionOrigin,
+        );
+
+        assert_eq!(origins, ["assert(result > 0)"]);
+        assert_eq!(notes, ["the asserted condition `(result > 0)` is false"]);
+    }
+
+    #[test]
+    fn failed_constant_requirements_without_a_message_name_their_condition() {
+        let source = r#"
+            module app;
+
+            const func half(pos value: i32) -> i32
+                requires(assert(value > 0))
+            {
+                return value / 2;
+            }
+
+            const VALUE: i32 = half(0);
+        "#;
+
+        let (origins, notes) = contract_failure(
+            source,
+            DiagnosticKind::CheckingConstantCallRequirementNotProven,
+            bray_diagnostics::DiagnosticRelatedLocationKind::RequirementOrigin,
+        );
+
+        assert_eq!(origins, ["assert(value > 0)"]);
+
+        assert_eq!(notes, [
+            "supply constant arguments that satisfy the selected callable's requires(...) clauses",
+            "the asserted condition `(value > 0)` is false",
+        ]);
+    }
+
+    #[test]
+    fn constant_callable_bodies_prove_asserted_lambda_requirements() {
+        // A constant callable can't check a requirement at runtime, so even an asserted one
+        // must hold at each call in its body.
+        let unproven = Some(DiagnosticKind::CheckingExecutionGuaranteeNotProven);
+
+        for (requirement, error) in [
+            ("v > 0", None),
+            ("assert(v > 0)", None),
+            ("v > 5", unproven),
+            ("assert(v > 5)", unproven),
+        ] {
+            let source = format!(r#"
+                module app;
+
+                const func outer(pos value: i32) -> i32
+                    requires(value > 1)
+                {{
+                    return (const lambda(pos v: i32) -> i32
+                        requires({requirement})
+                    {{
+                        return v;
+                    }})(value);
+                }}
+            "#);
+
+            bray_testing::assert_goal_state_diagnostic_outcome(compilation(&source).check_diagnostics(), error, &source);
+        }
+    }
+
+    #[test]
+    fn postcondition_guards_read_inputs_at_entry() {
+        // Each body changes what its guard reads before one of its returns. The guard
+        // holds at entry exactly when the body returns zero.
+        let entry_guard = [
+            ("pos mut n: i32", "n == 0", "if n == 0 { return 0; } n = 0; return 1;"),
+            ("pos x: &mut i32", "x == 0", "if x == 0 { return 0; } x = 0; return 1;"),
+        ];
+
+        // Each body returns one when its guard holds at entry, after making the guard false.
+        let changed_guard = [
+            ("pos mut n: i32", "n == 0", "if n == 0 { n = 1; return 1; } return 0;"),
+            ("pos x: &mut i32", "x == 0", "if x == 0 { x = 1; return 1; } return 0;"),
+        ];
+
+        for (cases, error) in [
+            (entry_guard, None),
+            (changed_guard, Some(DiagnosticKind::CheckingPostconditionNotProven)),
+        ] {
+            for (parameter, guard, body) in cases {
+                let callable = format!(
+                    "({parameter}) -> i32 when({guard}) {{ ensures(result == 0) }} {{ {body} }}"
+                );
+
+                for source in [
+                    format!("module app; func select{callable}"),
+                    format!("module app; func root() {{ let select = lambda{callable}; }}"),
+                ] {
+                    bray_testing::assert_goal_state_diagnostic_outcome(
+                        compilation(&source).check_diagnostics(),
+                        error,
+                        &source,
+                    );
+                }
+            }
+        }
     }
 
     #[test]

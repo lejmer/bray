@@ -122,27 +122,32 @@ pub(super) fn export_callable_semantics(
         return Ok(());
     };
 
+    // Only the callable's own body evaluates the guards of its `when` groups.
     for expression in template.expressions() {
-        if expression.kind() == DeclarationPredicateClauseKind::Static {
+        if matches!(
+            expression.kind(),
+            DeclarationPredicateClauseKind::Static | DeclarationPredicateClauseKind::Guard
+        ) {
             continue;
         }
 
-        let clause = contracts
-            .value()
-            .invocation_preconditions()
-            .iter()
-            .chain(contracts.value().static_constraints())
-            .chain(contracts.value().normal_completion_postconditions())
-            .find(|clause| clause.ordinal() == expression.ordinal())
-            .ok_or_else(|| incomplete(symbol))?;
+        let predicate = crate::compilation::binder::contract_entry_predicate(
+            binder,
+            callable,
+            template.expressions(),
+            expression.ordinal(),
+        )
+        .map_err(super::super::binding_query_export_error)?;
+
+        if predicate.diagnostics().has_errors() {
+            return Err(incomplete(symbol));
+        }
+
+        let predicate = predicate.into_parts().0.ok_or_else(|| incomplete(symbol))?;
 
         let source = compilation
             .bound_source(expression.unit_syntax())
             .map_err(super::super::fact_query_export_error)?;
-
-        let Some(predicate) = clause.predicate() else {
-            continue;
-        };
 
         // The unit key must own its Arc-backed symbol identity beyond this graph borrow.
         let owner = graph
@@ -422,7 +427,7 @@ fn export_runtime_default(
             .expect("missing checked source default retains its diagnostics")
     })?;
 
-    let checked = export.value(template)?;
+    let checked = export.value(&template.template)?;
 
     push_declaration_template(export, provider, bray_symbols::SymbolOrdinal::new(0), checked, semantics)
 }

@@ -448,6 +448,10 @@ where
 
         self.push_bound(current, id.into());
 
+        if self.request().is_contract_assertion(id) {
+            return Some(Some(self.build_operands(&operands[..1], current)?));
+        }
+
         let success = self.push_block();
         let failure = self.push_block();
 

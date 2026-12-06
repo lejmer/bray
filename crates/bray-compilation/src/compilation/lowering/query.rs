@@ -149,7 +149,7 @@ impl Compilation {
                     .result()
                     .value()
                     .as_ref()
-                    .is_some_and(|template| template.behavior().execution().constant_eligible())
+                    .is_some_and(|body| body.template.behavior().execution().constant_eligible())
             } else {
                 self.unit_requires_constant_evaluation(&key, cancellation)?
             };
@@ -165,6 +165,8 @@ impl Compilation {
             cancellation,
         )?;
 
+        let asserted_postconditions = self.lowering_asserted_postconditions(key, cancellation)?;
+
         let diagnostics = DiagnosticBag::merged_all([
             completed.result().diagnostics(),
             unit.result().diagnostics(),
@@ -176,6 +178,7 @@ impl Compilation {
             behavior.result().diagnostics(),
             &constant_reference_diagnostics,
             declaration_preconditions.diagnostics(),
+            asserted_postconditions.diagnostics(),
         ]);
 
         if diagnostics.has_errors() {
@@ -227,10 +230,17 @@ impl Compilation {
         let runtime_calls =
             self.runtime_lowering_calls(expressions.result().value().selections(), cancellation)?;
 
+        let erased_requirement_reports = self.lowering_erased_requirement_reports(
+            expressions.result().value().selections(),
+            cancellation,
+        )?;
+
         let input = input
             .with_unwind(body.result().value().unwind())
             .with_native_static_templates(&native_static_templates)
-            .with_runtime_calls(&runtime_calls);
+            .with_runtime_calls(&runtime_calls)
+            .with_asserted_postconditions(asserted_postconditions.value().as_ref())
+            .with_erased_requirement_reports(&erased_requirement_reports);
 
         let span = self
             .state

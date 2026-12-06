@@ -32,7 +32,7 @@ impl Compilation {
         if let Some(key) = self.predicate_definition_key(predicate)? {
             let template = self.constant_body_template(key, cancellation)?;
 
-            return Ok(template.result().as_ref().clone());
+            return Ok(template.result().as_ref().clone().map(|body| body.map(|body| body.template)));
         }
 
         let context = self.binding_context(cancellation)?;
@@ -56,7 +56,7 @@ impl Compilation {
         &self,
         key: BoundUnitKey,
         cancellation: &CancellationToken,
-    ) -> Result<Arc<PublishedUnitResult<Option<CheckedTemplate>>>, FactQueryError> {
+    ) -> Result<Arc<PublishedUnitResult<Option<super::SourceTemplate>>>, FactQueryError> {
         self.unit_query(
             &self.state.constant_body_templates,
             CompilationFactKey::ConstantBodyTemplate(key.clone()),

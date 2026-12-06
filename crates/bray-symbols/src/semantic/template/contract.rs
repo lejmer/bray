@@ -16,6 +16,8 @@ pub enum DeclarationPredicateClauseKind {
     Ensures,
     /// A callable static constraint.
     Static,
+    /// The entry guard of a group of guarded promises.
+    Guard,
 }
 
 /// One callable contract expression retained for later checking.
@@ -123,6 +125,31 @@ impl SourceCallableContractTemplate {
     /// Returns declared trusted capability paths in declaration order.
     pub fn capabilities(&self) -> &[DeclarationCapabilityTemplate] {
         &self.capabilities
+    }
+
+    /// Returns the guards of every group that encloses the `ensures` entry `entry`, outermost
+    /// first. Other entries have no guards.
+    pub fn enclosing_guards(&self, entry: SymbolOrdinal) -> Vec<SymbolOrdinal> {
+        let entry = self
+            .expressions
+            .iter()
+            .find(|expression| expression.ordinal() == entry)
+            .expect("contract entry belongs to its contract");
+
+        if entry.kind() != DeclarationPredicateClauseKind::Ensures {
+            return Vec::new();
+        }
+
+        let clause = entry.unit_syntax().range();
+
+        self.expressions
+            .iter()
+            .filter(|guard| {
+                guard.kind() == DeclarationPredicateClauseKind::Guard
+                    && guard.unit_syntax().range().contains_range(clause)
+            })
+            .map(|guard| guard.ordinal())
+            .collect()
     }
 }
 

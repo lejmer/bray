@@ -2905,9 +2905,15 @@ fn imported_callable_postconditions_can_weaken_but_cannot_strengthen() {
 
 #[test]
 fn imported_callable_conversion_keeps_entry_guards_separate_from_exit_facts() {
-    for (parameter, observation) in [
-        ("mut flag: bool", "flag"),
-        ("flag: &mut Flag", "flag.value"),
+    // A body can't promise a fact about an owned input that it changes, so only the borrowed
+    // input has an implementation that changes the observed value.
+    for (parameter, observation, implementation) in [
+        ("mut flag: bool", "flag", ""),
+        (
+            "flag: &mut Flag",
+            "flag.value",
+            "func change(pos flag: &mut Flag) -> bool ensures(!flag.value) { flag.value = false; return false; }",
+        ),
     ] {
         let provider = compilation(&format!(
             r#"
@@ -2919,11 +2925,7 @@ fn imported_callable_conversion_keeps_entry_guards_separate_from_exit_facts() {
             callable Source = func(pos {parameter}) -> bool ensures(!{observation});
             callable Target = func(pos {parameter}) -> bool
                 when({observation}) {{ ensures(result) }};
-            func change(pos {parameter}) -> bool ensures(!{observation})
-            {{
-                {observation} = false;
-                return false;
-            }}
+            {implementation}
         "#
         ));
 

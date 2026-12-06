@@ -72,7 +72,13 @@ pub(super) struct Lowerer<'unit> {
     pub(super) owned_targets: BTreeMap<MirStorageId, MirPlace>,
     pub(super) initialization_guards: BTreeMap<MirStorageId, InitializationState>,
     pub(super) parameter_positions: BTreeMap<StorageIdentityId, u32>,
+    /// Whether the guards of each asserted postcondition entry held at entry, in entry order.
+    /// An entry outside every guarded group has none.
+    pub(super) postcondition_guards: Vec<Option<MirPlace>>,
     pub(super) active_scopes: Vec<bray_bound_tree::StorageScope>,
+    /// Whether the body's locals are cleaned up, so a cleanup of the parameter scope covers only
+    /// the parameters.
+    pub(super) body_locals_finished: bool,
     pub(super) scoped_guards:
         BTreeMap<bray_bound_tree::BoundExpressionId, super::scoped::ScopedCleanup>,
     pub(super) yield_targets: Vec<YieldTarget>,
@@ -119,7 +125,9 @@ impl<'unit> Lowerer<'unit> {
             owned_targets: BTreeMap::new(),
             initialization_guards: BTreeMap::new(),
             parameter_positions,
+            postcondition_guards: Vec::new(),
             active_scopes: Vec::new(),
+            body_locals_finished: false,
             scoped_guards: BTreeMap::new(),
             yield_targets: Vec::new(),
             generator_observations: BTreeMap::new(),

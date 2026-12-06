@@ -100,7 +100,11 @@ pub(super) fn add_semantic_context_constraints<C>(
                 return;
             };
 
-            for expression in block.items().iter().filter_map(|item| item.expression()) {
+            // A contract assertion types its own condition.
+            for expression in block.items().iter().filter_map(|item| item.expression()).filter(|expression| {
+                !matches!(request.view().expression(*expression), Some(BoundExpression::Structured(structured))
+                    if structured.kind() == BoundStructuredExpressionKind::Assertion)
+            }) {
                 add_operand_expectation(
                     request,
                     Some(expression),
@@ -289,13 +293,21 @@ where
                     inference,
                 );
 
-                add_operand_expectation(
-                    request,
-                    structured.operands().get(1).copied(),
-                    Some(types.string),
-                    variables,
-                    inference,
-                );
+                let message = structured.operands().get(1).copied();
+
+                // In a contract, `none` states that the assertion has no message.
+                let absent = matches!(request.semantic_context(), SemanticUnitContext::ContractClause(_))
+                    && matches!(message.and_then(|message| request.view().expression(message)),
+                        Some(BoundExpression::Structured(message)) if message.kind() == BoundStructuredExpressionKind::Absence);
+
+                let message_type = if absent {
+                    request.semantic_values().intern_type(TypeData::Nullable(types.string))
+                        .unwrap_or_else(|error| panic!("semantic store interns the absent message type: {error:?}"))
+                } else {
+                    types.string
+                };
+
+                add_operand_expectation(request, message, Some(message_type), variables, inference);
             }
             BoundExpression::Structured(structured)
                 if structured.kind() == BoundStructuredExpressionKind::Panic =>

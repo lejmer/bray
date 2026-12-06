@@ -356,6 +356,16 @@ pub(crate) const fn template(kind: DiagnosticLabelKind) -> MessageTemplate {
                 "the caller must establish this execution-context condition",
             )])
         }
+        DiagnosticLabelKind::ChangedOwnedInput => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "this parameter no longer holds its entry value when the body completes",
+        )]),
+        DiagnosticLabelKind::ContractAssertionMessage => MessageTemplate::new(&[MessageTemplatePart::Text(
+            "write a string literal or none here",
+        )]),
+        DiagnosticLabelKind::UncheckableContractAssertion => MessageTemplate::new(&[
+            MessageTemplatePart::Text("this is "),
+            MessageTemplatePart::Arg(DiagnosticArgName::UncheckableCondition),
+        ]),
         DiagnosticLabelKind::ForbiddenPredicateBlock => MessageTemplate::new(&[
             MessageTemplatePart::Text("this expression introduces a block in a predicate context"),
         ]),

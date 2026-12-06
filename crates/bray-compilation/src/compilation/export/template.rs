@@ -32,5 +32,5 @@ pub(in crate::compilation::export) fn export_checked_source_template(
             .unwrap_or_else(|| panic!("checked source template {kind:?} at {expression:?} is absent without a source error")));
     };
 
-    export.value(template)
+    export.value(&template.template)
 }

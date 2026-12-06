@@ -1,16 +1,21 @@
 use bray_bound_tree::{
-    BoundCallableTarget, BoundExecutionSite, BoundExpressionId, SelectedCall,
-    SelectedImplementationWitness,
+    AnyBoundNodeId, BoundCallableTarget, BoundExecutionSite, BoundExpressionId, BoundNodeOrigin,
+    SelectedCall, SelectedImplementationWitness, StorageIdentity,
 };
 use bray_compiler_known::RepresentationRole;
 use bray_ir::{
-    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirOperand,
-    MirOperationKind, MirPredicateReference, MirSourceAnchor,
+    MirBlockId, MirCall, MirCallArgument, MirCallTarget, MirCallableReference, MirEdge,
+    MirOperand, MirOperationKind, MirPlace, MirPredicateReference, MirProjectionKind,
+    MirSourceAnchor,
+    MirTerminatorKind,
 };
-use bray_symbols::ReceiverMode;
+use bray_symbols::{
+    BorrowKind, CallablePhaseBehavior, CallablePhaseBehaviors, ReceiverMode, TypeId,
+};
 
 use super::LoweringError;
 use super::lowerer::Lowerer;
+use crate::input::EntryCheck;
 
 impl Lowerer<'_> {
     pub(in crate::lowering) fn lower_primitive_requirements(
@@ -94,13 +99,13 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let references = self.requirement_references(selection, arguments);
+        let checks = self.requirement_checks(selection, arguments);
 
         self.lower_requirement_checks(
             expression.into(),
             block,
             source,
-            &references,
+            &checks,
             arguments,
             selection.receiver().map(|receiver| receiver.mode()),
             selection.witnesses(),
@@ -120,9 +125,9 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let references = self.declaration_requirement_references(callable);
+        let checks = self.declaration_requirement_checks(callable);
 
-        self.lower_requirement_checks(site, block, source, &references, arguments, receiver, &[])
+        self.lower_requirement_checks(site, block, source, &checks, arguments, receiver, &[])
     }
 
     pub(in crate::lowering) fn lower_protocol_requirements(
@@ -149,7 +154,7 @@ impl Lowerer<'_> {
             return Ok((block, call));
         }
 
-        let references = self.declaration_requirement_references(*callable);
+        let checks = self.declaration_requirement_checks(*callable);
         let receiver = preconditions.receiver();
 
         let call = call.try_map_inputs(|value| {
@@ -163,7 +168,7 @@ impl Lowerer<'_> {
             site,
             block,
             source,
-            &references,
+            &checks,
             call.arguments(),
             receiver,
             call.witnesses(),
@@ -181,12 +186,12 @@ impl Lowerer<'_> {
         site: BoundExecutionSite,
         mut block: MirBlockId,
         source: &MirSourceAnchor,
-        references: &[MirPredicateReference],
+        checks: &[EntryCheck],
         arguments: &[MirCallArgument],
         receiver: Option<ReceiverMode>,
         witnesses: &[SelectedImplementationWitness],
     ) -> Result<MirBlockId, LoweringError> {
-        if references.is_empty() {
+        if checks.is_empty() {
             return Ok(block);
         }
 
@@ -196,7 +201,22 @@ impl Lowerer<'_> {
 
         let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
 
-        for reference in references {
+        // Inputs in the receiver-first order that a requirement's positions index.
+        let mut staged = arguments
+            .iter()
+            .enumerate()
+            .map(|(index, argument)| match argument {
+                MirCallArgument::Receiver { value, .. } => (None, value),
+                MirCallArgument::Explicit { value, .. } if receiver.is_some() && index == 0 => {
+                    (None, value)
+                }
+                MirCallArgument::Explicit { ordinal, value, .. } => (Some(*ordinal), value),
+            })
+            .collect::<Vec<_>>();
+
+        staged.sort_by_key(|(ordinal, _)| *ordinal);
+
+        for check in checks {
             // Checks branch independently. Observe the same staged owners through
             // borrows defined in this clause's block rather than an earlier one.
             let inputs = self.borrow_staged_inputs(
@@ -204,22 +224,17 @@ impl Lowerer<'_> {
                 block,
                 source,
                 receiver,
-                arguments
-                    .iter()
-                    .enumerate()
-                    .map(|(index, argument)| match argument {
-                        MirCallArgument::Receiver { value, .. } => (None, value),
-                        MirCallArgument::Explicit { value, .. }
-                            if receiver.is_some() && index == 0 =>
-                        {
-                            (None, value)
-                        }
-                        MirCallArgument::Explicit { ordinal, value, .. } => (Some(*ordinal), value),
-                    }),
+                check.inputs.iter().map(|position| staged[*position]),
             )?;
 
-            let condition =
-                self.requirement_value(expression, block, source, reference, &inputs, witnesses)?;
+            let condition = self.requirement_value(
+                expression,
+                block,
+                source,
+                &check.predicate,
+                &inputs,
+                witnesses,
+            )?;
 
             let (continued, condition) = self.finish_typed_call_panic_check(
                 site,
@@ -235,7 +250,9 @@ impl Lowerer<'_> {
 
             let (success, failure) = self.branch_on_boolean(block, source, condition)?;
 
-            self.finish_assertion_failure(expression, None, failure, source)?;
+            let message = self.assertion_message(check.message)?;
+
+            self.finish_assertion_report(expression, failure, source, message)?;
             block = success;
         }
 
@@ -292,20 +309,26 @@ impl Lowerer<'_> {
             return Ok(block);
         }
 
-        let references = self.declaration_requirement_references(callable);
+        let checks = self.declaration_requirement_checks(callable);
 
-        if references.is_empty() {
+        if checks.is_empty() {
             return Ok(block);
         }
 
         let value = MirOperand::Move(Self::retained_place(place));
+        let staged = [(Some(0), &value)];
 
-        for reference in references {
-            let inputs =
-                self.borrow_staged_inputs(expression, block, source, None, [(Some(0), &value)])?;
+        for check in checks {
+            let inputs = self.borrow_staged_inputs(
+                expression,
+                block,
+                source,
+                None,
+                check.inputs.iter().map(|position| staged[*position]),
+            )?;
 
             let condition =
-                self.requirement_value(expression, block, source, &reference, &inputs, &[])?;
+                self.requirement_value(expression, block, source, &check.predicate, &inputs, &[])?;
 
             let (continued, condition) = self.check_scoped_exit_call(
                 expression,
@@ -321,11 +344,13 @@ impl Lowerer<'_> {
 
             let report_type = self.representation_type(RepresentationRole::PanicReport)?;
 
+            let message = self.assertion_message(check.message)?;
+
             let report = self.push_panic_report(
                 expression,
                 failure,
                 source,
-                bray_ir::MirPanicCause::Assertion(None),
+                bray_ir::MirPanicCause::Assertion(message),
                 report_type,
             )?;
 
@@ -382,28 +407,383 @@ impl Lowerer<'_> {
         Ok(block)
     }
 
-    fn declaration_requirement_references(
-        &self,
-        callable: MirCallableReference,
-    ) -> Vec<MirPredicateReference> {
+    /// Evaluates the guards that the unproven asserted postconditions read, once, before user
+    /// code runs. Each check then reads whether its guards held at entry. An inner guard may be
+    /// defined only where its enclosing guards hold, so it is evaluated only there.
+    pub(super) fn lower_postcondition_guards(
+        &mut self,
+        mut block: MirBlockId,
+        source: &MirSourceAnchor,
+    ) -> Result<MirBlockId, LoweringError> {
+        let Some(postconditions) = self.input.asserted_postconditions() else {
+            return Ok(block);
+        };
+
+        // Whether each evaluated chain of enclosing guards held. Sibling groups can have equal
+        // guard predicates over different inputs, so a guard is identified with its inputs.
+        let mut evaluated = Vec::<(&[EntryCheck], MirPlace)>::new();
+        let mut held = Vec::with_capacity(postconditions.entries().len());
+
+        for entry in postconditions.entries() {
+            let mut enclosing = None::<MirPlace>;
+
+            for depth in 1..=entry.guards.len() {
+                let chain = &entry.guards[..depth];
+
+                let place = match evaluated.iter().find(|(guards, _)| *guards == chain) {
+                    Some((_, place)) => Self::retained_place(place),
+                    None => {
+                        let (continued, place) = self.lower_postcondition_guard(
+                            block,
+                            source,
+                            &chain[depth - 1],
+                            enclosing.as_ref(),
+                        )?;
+
+                        evaluated.push((chain, Self::retained_place(&place)));
+                        block = continued;
+
+                        place
+                    }
+                };
+
+                enclosing = Some(place);
+            }
+
+            held.push(enclosing);
+        }
+
+        self.postcondition_guards = held;
+
+        Ok(block)
+    }
+
+    /// Evaluates one guard where its enclosing guards held, and stores whether they all held.
+    fn lower_postcondition_guard(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        guard: &EntryCheck,
+        enclosing: Option<&MirPlace>,
+    ) -> Result<(MirBlockId, MirPlace), LoweringError> {
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+
+        let Some(enclosing) = enclosing else {
+            let value = self.postcondition_value(block, source, guard, None)?;
+
+            let place =
+                self.materialize_synthetic_place(block, Self::retained_source(source), value, boolean)?;
+
+            return Ok((block, place));
+        };
+
+        let joined = self
+            .builder
+            .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+
+        let value = self
+            .builder
+            .push_block_parameter(joined, Self::retained_source(source), boolean)?;
+
+        let held = MirOperand::Copy(Self::retained_place(enclosing));
+
+        let (evaluated, skipped) = self.branch_on_boolean(block, source, Self::retained_operand(&held))?;
+
+        let guard = self.postcondition_value(evaluated, source, guard, None)?;
+
+        // Where an enclosing guard didn't hold, the chain didn't either.
+        for (block, value) in [(evaluated, guard), (skipped, held)] {
+            self.set_terminator(
+                block,
+                Self::retained_source(source),
+                MirTerminatorKind::Goto(MirEdge::new(joined, [value])),
+            )?;
+        }
+
+        let place = self.materialize_synthetic_place(
+            joined,
+            Self::retained_source(source),
+            MirOperand::Value(value),
+            boolean,
+        )?;
+
+        Ok((joined, place))
+    }
+
+    /// Checks each unproven asserted postcondition at a normal completion, after every local is
+    /// cleaned up and before the parameters are. A failed check panics out of the callable, past
+    /// any catch in its body.
+    pub(in crate::lowering) fn lower_postcondition_checks(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        exit: AnyBoundNodeId,
+        value: Option<(MirOperand, TypeId)>,
+    ) -> Result<(MirBlockId, Option<(MirOperand, TypeId)>), LoweringError> {
+        let Some(postconditions) = self.input.asserted_postconditions() else {
+            return Ok((block, value));
+        };
+
+        let retained = self.input_temporaries.len();
+        let catches = std::mem::take(&mut self.catch_targets);
+
+        let reads_result = postconditions.entries().iter().any(|entry| entry.entry.reads_result);
+
+        let checked = (|| {
+            // The checks branch, so the result moves into a slot that owns it until the return.
+            // The predicate helpers borrow it from there.
+            let (value, result) = match value {
+                Some((value, ty)) => {
+                    let value = self.materialize_owned_input(block, source, value, ty)?;
+
+                    (Some((Self::retained_operand(&value), ty)), Some(value))
+                }
+                None if reads_result => {
+                    let ty = self
+                        .input
+                        .expression_types()
+                        .callable_result_type()
+                        .expect("checked callable body retains its result type");
+
+                    let unit = self.unit_operand(ty);
+
+                    let place = self.materialize_synthetic_place(
+                        block,
+                        Self::retained_source(source),
+                        unit,
+                        ty,
+                    )?;
+
+                    (None, Some(MirOperand::Move(place)))
+                }
+                None => (None, None),
+            };
+
+            let mut block = block;
+
+            for (index, entry) in postconditions.entries().iter().enumerate() {
+                let guards = self.postcondition_guards[index].as_ref().map(Self::retained_place);
+
+                block = self.lower_postcondition_check(
+                    block,
+                    source,
+                    exit,
+                    entry,
+                    guards,
+                    result.as_ref().filter(|_| entry.entry.reads_result),
+                )?;
+            }
+
+            Ok((block, value))
+        })();
+
+        self.catch_targets = catches;
+        self.input_temporaries.truncate(retained);
+
+        checked
+    }
+
+    fn lower_postcondition_check(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        exit: AnyBoundNodeId,
+        entry: &crate::input::AssertedPostcondition,
+        guards: Option<MirPlace>,
+        result: Option<&MirOperand>,
+    ) -> Result<MirBlockId, LoweringError> {
+        let mut checked = block;
+        let mut joined = None;
+
+        // The check runs only when every guard of its group held at entry.
+        if let Some(guards) = guards {
+            let join = self
+                .builder
+                .push_block(Self::retained_source(source), self.builder.block_kind(block))?;
+
+            let (success, failure) =
+                self.branch_on_boolean(block, source, MirOperand::Copy(guards))?;
+
+            self.goto(failure, source, join)?;
+            checked = success;
+            joined = Some(join);
+        }
+
+        let condition = self.postcondition_value(checked, source, &entry.entry, result)?;
+
+        let (success, failure) = self.branch_on_boolean(checked, source, condition)?;
+
+        let message = self.assertion_message(entry.entry.message)?;
+
+        self.finish_assertion_report(exit, failure, source, message)?;
+
+        let Some(joined) = joined else {
+            return Ok(success);
+        };
+
+        self.goto(success, source, joined)?;
+
+        Ok(joined)
+    }
+
+    fn goto(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        target: MirBlockId,
+    ) -> Result<(), LoweringError> {
+        self.set_terminator(
+            block,
+            Self::retained_source(source),
+            MirTerminatorKind::Goto(MirEdge::new(target, [])),
+        )?;
+
+        Ok(())
+    }
+
+    /// Evaluates one contract entry of this callable over the current values of the parameters
+    /// it reads and, when it reads it, the result.
+    fn postcondition_value(
+        &mut self,
+        block: MirBlockId,
+        source: &MirSourceAnchor,
+        clause: &EntryCheck,
+        result: Option<&MirOperand>,
+    ) -> Result<MirOperand, LoweringError> {
+        let postconditions = self
+            .input
+            .asserted_postconditions()
+            .expect("postcondition helper belongs to a checked callable");
+
+        let boolean = self.representation_type(RepresentationRole::ScalarBool)?;
+        let origin = BoundNodeOrigin::source(self.input.unit().key().source());
+
+        let mut parameters = self
+            .parameter_positions
+            .iter()
+            .map(|(identity, position)| (*position, *identity))
+            .collect::<Vec<_>>();
+
+        parameters.sort_unstable();
+
+        let mut places = Vec::with_capacity(clause.inputs.len() + 1);
+
+        for identity in clause.inputs.iter().map(|position| parameters[*position].1) {
+            let ty = self
+                .input
+                .storage_plan()
+                .identity_type(identity)
+                .expect("callable parameter retains its planned type");
+
+            let mut place = self.place_for_identity(identity, ty, origin)?;
+
+            // A borrowed receiver is observed through its reference, as at a call.
+            if matches!(
+                self.input.storage_plan().identity(identity),
+                Some(StorageIdentity::Receiver(_))
+            ) && matches!(
+                postconditions.receiver(),
+                Some(ReceiverMode::Shared | ReceiverMode::Mutable)
+            ) {
+                let bray_symbols::TypeData::Borrow { target, .. } =
+                    self.input.semantic_values().type_data(ty)
+                else {
+                    panic!("checked receiver parameter retains its selected borrow");
+                };
+
+                place = place.project(MirProjectionKind::Dereference, *target);
+            }
+
+            places.push(place);
+        }
+
+        if let Some(result) = result {
+            let MirOperand::Move(place) = result else {
+                panic!("checked postcondition reads its staged result");
+            };
+
+            places.push(Self::retained_place(place));
+        }
+
+        let mut inputs = Vec::with_capacity(places.len());
+
+        for place in places {
+            let ty = self
+                .input
+                .semantic_values()
+                .intern_type(bray_symbols::TypeData::Borrow {
+                    kind: BorrowKind::Shared,
+                    target: place.ty(),
+                })?;
+
+            let borrow = self.push_operation(
+                block,
+                Self::retained_source(source),
+                MirOperationKind::Borrow {
+                    kind: BorrowKind::Shared,
+                    place,
+                },
+                Some(ty),
+            )?;
+
+            inputs.push(MirOperand::Value(
+                borrow.result().expect("borrow operation produces its reference"),
+            ));
+        }
+
+        // A contract condition is total, so its helper neither panics nor cancels, and the call
+        // needs no failure edge. Such an edge would leave with the cleanup of some other point.
+        let total = CallablePhaseBehaviors::synchronous(
+            CallablePhaseBehavior::empty(self.input.semantic_values().empty_dependency_contract_template()?)
+                .with_may_unwind(false),
+        );
+
+        let predicate = MirCall::protocol(
+            MirCallTarget::Predicate(clause.predicate.clone()),
+            bray_bound_tree::BoundCallResult::Immediate(boolean),
+            inputs,
+            [],
+        )
+        .with_phase_behaviors(std::sync::Arc::new(total));
+
+        let value = self
+            .push_operation(
+                block,
+                Self::retained_source(source),
+                MirOperationKind::Call(predicate),
+                Some(boolean),
+            )?
+            .result()
+            .expect("predicate call produces its Boolean");
+
+        Ok(MirOperand::Value(value))
+    }
+
+    /// Returns the check of each runtime requirement of `callable`.
+    fn declaration_requirement_checks(&self, callable: MirCallableReference) -> Vec<EntryCheck> {
         self.input
             .declaration_preconditions(callable.instance().definition())
             .into_iter()
             .flat_map(|preconditions| preconditions.clauses())
-            .map(|ordinal| MirPredicateReference::Clause {
-                callable,
-                ordinal: *ordinal,
+            .map(|clause| EntryCheck {
+                predicate: MirPredicateReference::Clause {
+                    callable,
+                    ordinal: clause.ordinal,
+                },
+                inputs: std::sync::Arc::clone(&clause.inputs),
+                reads_result: false,
+                message: clause.message,
             })
             .collect()
     }
 
-    fn requirement_references(
+    fn requirement_checks(
         &self,
         selection: &SelectedCall,
         arguments: &[MirCallArgument],
-    ) -> Vec<MirPredicateReference> {
+    ) -> Vec<EntryCheck> {
         if let BoundCallableTarget::Declaration(instance) = selection.target() {
-            return self.declaration_requirement_references(MirCallableReference::new(
+            return self.declaration_requirement_checks(MirCallableReference::new(
                 instance,
                 selection.abi(),
             ));
@@ -427,6 +807,9 @@ impl Lowerer<'_> {
 
         inputs.sort_by_key(|(ordinal, _)| *ordinal);
 
+        // An erased condition takes every input.
+        let positions = (0..inputs.len()).collect::<std::sync::Arc<[_]>>();
+
         selection
             .phase_behaviors()
             .invocation()
@@ -434,12 +817,24 @@ impl Lowerer<'_> {
             .iter()
             .filter(|requirement| requirement.requires_runtime_check())
             .map(|requirement| {
-                MirPredicateReference::condition(
-                    requirement.condition().expect(
-                        "erased callable requirement retains its checked executable condition",
+                let condition = requirement
+                    .condition()
+                    .expect("erased callable requirement retains its checked executable condition");
+
+                EntryCheck {
+                    predicate: MirPredicateReference::condition(
+                        condition,
+                        inputs.iter().map(|(_, ty)| *ty),
                     ),
-                    inputs.iter().map(|(_, ty)| *ty),
-                )
+                    inputs: std::sync::Arc::clone(&positions),
+                    reads_result: false,
+                    message: requirement.assertion().map(|message| {
+                        message.unwrap_or_else(|| {
+                            self.input
+                                .erased_requirement_report(selection.callable_type(), condition)
+                        })
+                    }),
+                }
             })
             .collect()
     }

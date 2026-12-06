@@ -524,6 +524,38 @@ impl<I: SemanticIds> CheckedTemplate<I> {
         self.result
     }
 
+    /// Returns, for each input in binding order, whether evaluating the result reads it.
+    /// Producers bind inputs to nodes that nothing may use, so only the result's dependencies
+    /// count.
+    pub fn read_inputs(&self) -> Vec<bool> {
+        let index = |raw: u32| usize::try_from(raw).expect("checked template identity fits host");
+        let mut read = vec![false; self.inputs.len()];
+        let mut visited = vec![false; self.nodes.len()];
+        let mut pending = vec![self.result];
+
+        while let Some(node) = pending.pop() {
+            if std::mem::replace(&mut visited[index(node.raw())], true) {
+                continue;
+            }
+
+            match self.nodes[index(node.raw())].operation() {
+                CheckedTemplateOperation::Input(input) => read[index(input.raw())] = true,
+                CheckedTemplateOperation::Temporary(temporary) => {
+                    pending.push(self.temporaries[index(temporary.raw())].initializer());
+                }
+                operation => operation
+                    .try_for_each_node_reference(|child| {
+                        pending.push(child);
+
+                        Ok::<_, std::convert::Infallible>(())
+                    })
+                    .unwrap_or_else(|never| match never {}),
+            }
+        }
+
+        read
+    }
+
     /// Returns effects, capabilities, dependencies, and implementation witnesses.
     pub const fn behavior(&self) -> &CheckedTemplateBehavior<I> {
         &self.behavior

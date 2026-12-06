@@ -177,6 +177,12 @@ pub enum DiagnosticLabelKind {
     ExecutionGuaranteeFailure,
     /// A block-shaped expression forbidden in a predicate context.
     ForbiddenPredicateBlock,
+    /// A contract assertion message that isn't a string literal or `none`.
+    ContractAssertionMessage,
+    /// A contract assertion whose condition a runtime check can't establish.
+    UncheckableContractAssertion,
+    /// A postcondition mention of an owned input that the body changes or moves.
+    ChangedOwnedInput,
     /// A compound execution-context requirement lacks caller evidence.
     ExecutionRequirementFailure,
     /// A callable body that falls through without its result.
@@ -294,6 +300,9 @@ impl DiagnosticLabelKind {
             Self::BoxStoragePolicy => "box_storage_policy",
             Self::ExecutionGuaranteeFailure => "execution_guarantee_failure",
             Self::ForbiddenPredicateBlock => "forbidden_predicate_block",
+            Self::ContractAssertionMessage => "contract_assertion_message",
+            Self::UncheckableContractAssertion => "uncheckable_contract_assertion",
+            Self::ChangedOwnedInput => "changed_owned_input",
             Self::ExecutionRequirementFailure => "execution_requirement_failure",
             Self::CallableResultRequired => "callable_result_required",
             Self::InvalidProductEntry => "invalid_product_entry",

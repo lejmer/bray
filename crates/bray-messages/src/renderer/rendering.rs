@@ -5,7 +5,7 @@ use bray_diagnostics::{
 };
 use bray_source::{SourceLocation, SourceSpan};
 
-use crate::argument::{ArgumentFormatter, format_source_location, format_source_span};
+use crate::argument::{ArgumentFormatter, format_condition, format_source_location, format_source_span};
 use crate::catalog::{MessageCatalog, MessageTemplate, MessageTemplatePart};
 use crate::locale::DiagnosticLocale;
 use crate::rendered_diagnostic::{
@@ -79,6 +79,12 @@ impl DiagnosticRenderer {
         bag.iter()
             .map(|diagnostic| self.render(diagnostic))
             .collect()
+    }
+
+    /// Renders a contract condition as diagnostics show it, such as the report of a failed
+    /// contract assertion without a message.
+    pub fn render_condition(self, condition: &bray_diagnostics::DiagnosticCondition) -> String {
+        format_condition(self.locale, condition)
     }
 
     /// Renders a source span for terminal diagnostic output.
